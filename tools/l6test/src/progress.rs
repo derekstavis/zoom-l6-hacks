@@ -1,5 +1,13 @@
 //! Suite event writer and replaying live watcher.
 use crate::report;
+use ratatui::{
+    Frame, Terminal,
+    backend::CrosstermBackend,
+    layout::{Constraint, Layout},
+    style::{Color, Modifier, Style},
+    text::{Line, Span},
+    widgets::{Gauge, Paragraph, Wrap},
+};
 use smoke_core::progress::{self, AttemptId, CaseEvent, CaseId, Outcome, SuiteEvent, Writer};
 use std::{
     collections::{BTreeMap, BTreeSet},
@@ -417,6 +425,13 @@ fn render(view: &View, color: bool) -> String {
         count(Outcome::Flaky),
         count(Outcome::Blocked)
     );
+    s.push_str(&render_details(view));
+    s
+}
+
+fn render_details(view: &View) -> String {
+    let mut s = String::new();
+    let count = |outcome| view.cases.values().filter(|o| **o == outcome).count();
     if count(Outcome::Xfail) + count(Outcome::Xpass) > 0 {
         s.push_str(&format!(
             "  {} expected failures   {} unexpected passes\n",
@@ -497,7 +512,7 @@ fn render(view: &View, color: bool) -> String {
         }
         for failure in &a.deferred {
             s.push_str(&format!(
-                "\n    {red}Assertion failed (continuing){reset}: step {} · {} · {}",
+                "\n    Assertion failed (continuing): step {} · {} · {}",
                 failure.index, failure.label, failure.error
             ));
         }
@@ -620,6 +635,117 @@ fn follow(root: PathBuf, terminal: bool, snapshots: mpsc::SyncSender<Result<View
     }
 }
 
+fn draw_watcher(frame: &mut Frame<'_>, view: &View, color: bool, scroll: u16) {
+    let area = frame.area();
+    if view.run_id.is_none() {
+        frame.render_widget(Paragraph::new("  Loading progress…"), area);
+        if area.height > 0 {
+            frame.set_cursor_position((area.x, area.bottom() - 1));
+        }
+        return;
+    }
+    let [title, gauge, summary, details, footer] = Layout::vertical([
+        Constraint::Length(2),
+        Constraint::Length(1),
+        Constraint::Length(1),
+        Constraint::Min(0),
+        Constraint::Length(1),
+    ])
+    .areas(area);
+    let cyan = if color {
+        Style::default()
+            .fg(Color::Cyan)
+            .add_modifier(Modifier::BOLD)
+    } else {
+        Style::default()
+    };
+    let status = view
+        .outcome
+        .as_ref()
+        .map(|o| format!("{o:?}").to_uppercase())
+        .unwrap_or_else(|| "RUNNING".into());
+    frame.render_widget(
+        Paragraph::new(vec![
+            Line::from(vec![
+                Span::styled("  L6 test suite", cyan),
+                Span::raw(format!("  {status}")),
+            ]),
+            Line::from(format!("  {}", "━".repeat(42))),
+        ]),
+        title,
+    );
+    let total = view.total.unwrap_or(0);
+    let done = view.cases.len();
+    let ratio = if total == 0 {
+        0.0
+    } else {
+        (done as f64 / total as f64).min(1.0)
+    };
+    let gauge_style = if color {
+        cyan.bg(Color::DarkGray)
+    } else {
+        cyan
+    };
+    frame.render_widget(
+        Gauge::default()
+            .gauge_style(gauge_style)
+            .ratio(ratio)
+            .label(format!("{done}/{total} ({:.0}%)", ratio * 100.0)),
+        gauge,
+    );
+    let count = |outcome| view.cases.values().filter(|o| **o == outcome).count();
+    let style = |c| {
+        if color {
+            Style::default().fg(c)
+        } else {
+            Style::default()
+        }
+    };
+    frame.render_widget(
+        Paragraph::new(Line::from(vec![
+            Span::styled(
+                format!("  ✓ {} passed", count(Outcome::Pass)),
+                style(Color::Green),
+            ),
+            Span::styled(
+                format!("   ✗ {} failed", count(Outcome::Fail)),
+                style(Color::Red),
+            ),
+            Span::styled(
+                format!(
+                    "   ! {} flaky   {} blocked",
+                    count(Outcome::Flaky),
+                    count(Outcome::Blocked)
+                ),
+                style(Color::Yellow),
+            ),
+        ])),
+        summary,
+    );
+    frame.render_widget(
+        Paragraph::new(render_details(view))
+            .wrap(Wrap { trim: false })
+            .scroll((scroll, 0)),
+        details,
+    );
+    let help = if view.outcome.is_none() {
+        "  ↑/↓ scroll · q or Ctrl+C close · tests keep running"
+    } else {
+        "  ↑/↓ scroll · q or Ctrl+C close"
+    };
+    frame.render_widget(Paragraph::new(help), footer);
+    if area.height > 0 {
+        frame.set_cursor_position((area.x, area.bottom() - 1));
+    }
+}
+
+struct RawMode;
+impl Drop for RawMode {
+    fn drop(&mut self) {
+        let _ = crossterm::terminal::disable_raw_mode();
+    }
+}
+
 pub fn watch(args: &[OsString]) -> Result<(), String> {
     if args.len() != 1 {
         return Err("Usage: cargo l6test watch RUN_DIRECTORY".into());
@@ -632,7 +758,7 @@ pub fn watch(args: &[OsString]) -> Result<(), String> {
             path.display()
         ));
     }
-    let terminal = io::stdout().is_terminal();
+    let terminal = io::stdout().is_terminal() && io::stdin().is_terminal();
     let (tx, rx) = mpsc::sync_channel(1);
     thread::spawn(move || follow(root, terminal, tx));
     let mut view = if terminal {
@@ -643,24 +769,66 @@ pub fn watch(args: &[OsString]) -> Result<(), String> {
     };
     let mut last_draw = Instant::now();
     let mut redraw = true;
+    if !terminal {
+        print!("{}", render(&view, false));
+        return io::stdout().flush().map_err(|e| e.to_string());
+    }
+    let mut screen =
+        Terminal::new(CrosstermBackend::new(io::stdout())).map_err(|e| e.to_string())?;
+    screen.clear().map_err(|e| e.to_string())?;
+    crossterm::terminal::enable_raw_mode().map_err(|e| e.to_string())?;
+    let _raw = RawMode;
+    let mut scroll = 0u16;
     loop {
         if redraw {
-            if terminal {
-                print!("\x1b[H\x1b[J");
-            }
-            print!(
-                "{}",
-                render(&view, terminal && std::env::var_os("NO_COLOR").is_none())
-            );
-            if terminal && view.outcome.is_none() {
-                println!("\n  Ctrl+C to close · tests keep running");
-            }
-            io::stdout().flush().map_err(|e| e.to_string())?;
-            if !terminal || view.outcome.is_some() {
-                return Ok(());
-            }
+            screen
+                .draw(|frame| {
+                    draw_watcher(frame, &view, std::env::var_os("NO_COLOR").is_none(), scroll)
+                })
+                .map_err(|e| e.to_string())?;
             last_draw = Instant::now();
             redraw = false;
+        }
+        let input_wait = if view.outcome.is_some() {
+            Duration::from_millis(100)
+        } else {
+            Duration::ZERO
+        };
+        if crossterm::event::poll(input_wait).map_err(|e| e.to_string())? {
+            use crossterm::event::{KeyCode, KeyModifiers};
+            let event = crossterm::event::read().map_err(|e| e.to_string())?;
+            if matches!(event, crossterm::event::Event::Resize(..)) {
+                redraw = true;
+            }
+            let crossterm::event::Event::Key(key) = event else {
+                continue;
+            };
+            if key.kind != crossterm::event::KeyEventKind::Press {
+                continue;
+            }
+            match key.code {
+                KeyCode::Char('q') | KeyCode::Char('c')
+                    if key.code == KeyCode::Char('q')
+                        || key.modifiers.contains(KeyModifiers::CONTROL) =>
+                {
+                    screen.show_cursor().map_err(|e| e.to_string())?;
+                    print!("\r\n");
+                    io::stdout().flush().map_err(|e| e.to_string())?;
+                    return Ok(());
+                }
+                KeyCode::Up => {
+                    scroll = scroll.saturating_sub(1);
+                    redraw = true;
+                }
+                KeyCode::Down => {
+                    scroll = scroll.saturating_add(1);
+                    redraw = true;
+                }
+                _ => {}
+            }
+        }
+        if view.outcome.is_some() {
+            continue;
         }
         // Process a 100 ms UI tick independently of the reader. The current
         // screen only needs one-second clock updates; animated widgets can
@@ -686,6 +854,29 @@ pub fn watch(args: &[OsString]) -> Result<(), String> {
 mod tests {
     use super::*;
     use std::io::Write;
+    #[test]
+    fn watcher_widgets_render_progress() {
+        let mut terminal = Terminal::new(ratatui::backend::TestBackend::new(80, 15)).unwrap();
+        let mut view = View::default();
+        view.run_id = Some("run".into());
+        view.total = Some(2);
+        view.cases.insert(id(), Outcome::Pass);
+        terminal
+            .draw(|frame| draw_watcher(frame, &view, false, 0))
+            .unwrap();
+        let buffer = terminal.backend().buffer();
+        let text = (0..15)
+            .map(|y| (0..80).map(|x| buffer[(x, y)].symbol()).collect::<String>())
+            .collect::<Vec<_>>()
+            .join("\n");
+        assert!(text.contains("L6 test suite"));
+        assert!(text.contains("1/2 (50%)"));
+        assert!(text.contains("1 passed"));
+        terminal
+            .draw(|frame| draw_watcher(frame, &view, true, 0))
+            .unwrap();
+        assert_eq!(terminal.backend().buffer()[(78, 2)].bg, Color::DarkGray);
+    }
     fn id() -> CaseId {
         CaseId {
             case: "boot".into(),

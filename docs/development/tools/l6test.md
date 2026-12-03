@@ -29,8 +29,9 @@ cargo l6test cache clean --persistent-cache target/l6test-fixtures
   current steps, and failed step names and errors, including after late attachment.
   Deferred assertions are shown while evidence collection continues and are
   attributed to their original steps when the case finishes.
-  Ctrl+C closes the view without stopping the suite. Non-terminal output is a
-  single plain-text snapshot. Only runs started by a version that writes
+  Use the arrow keys to scroll details; `q` or Ctrl+C closes the view without
+  stopping the suite. The completed view stays open until closed. Non-terminal
+  output is a single plain-text snapshot. Only runs started by a version that writes
   `progress.jsonl` can be watched; a different progress format version is rejected.
 - `run` selects a `--suite NAME`, or `--case` with comma-separated ids or
   globs (`--case 'patches-l6max_*'`), optionally filtered by

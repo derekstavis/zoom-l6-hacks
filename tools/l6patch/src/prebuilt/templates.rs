@@ -287,8 +287,6 @@ fn build_loader_template(
     firmware: &[u8],
     scratch: &Path,
     loader_base: u32,
-    static_patches: &[&str],
-    _patch_rows: &HashMap<&'static str, Vec<HookRow>>,
 ) -> Result<(Vec<u8>, Vec<Window>, serde_json::Value), Box<dyn std::error::Error>> {
     let repo = Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
     let patches = repo.join("patches");
@@ -469,7 +467,6 @@ fn build_loader_template(
     let metadata = serde_json::json!({
         "model": model.label(),
         "base": format!("{loader_base:#x}"),
-        "static_patches": static_patches,
         "reserve_end": format!("{reserve_end:#x}"),
         "module_base": format!("{module_base:#x}"),
         "payload_length": template.len(),
@@ -538,63 +535,49 @@ struct Unit {
     knob_callback_offset: Option<u32>,
 }
 
-/// Regenerate `patch-wasm/templates` from unpacked stock firmware
-/// for both models, and stamp the manifest with `fingerprint`.
-pub(crate) fn generate(
-    l6max_source: &Path,
-    l6_source: &Path,
-    fingerprint: &str,
-) -> Result<(), Box<dyn std::error::Error>> {
-    let source = l6max_source.canonicalize()?;
-    let l6_source = l6_source.canonicalize()?;
-    let firmware = fs::read(source.join("main_firmware.bin"))?;
-    let digest = format!("{:x}", Sha256::digest(&firmware));
-    verify_firmware_for(Model::L6max, &firmware)?;
-    let l6_firmware = fs::read(l6_source.join("main_firmware.bin"))?;
-    verify_firmware_for(Model::L6, &l6_firmware)?;
-
-    let patches_dir = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../patches");
-    let scratch =
-        std::env::temp_dir().join(format!("l6patch-prebuilt-templates-{}", std::process::id()));
-    fs::create_dir_all(&scratch)?;
-    let output_scratch = scratch.join("compile-out");
-    fs::create_dir_all(&output_scratch)?;
-
-    // Per patch: its hook windows, derived from emitted attribute metadata, and a
-    // sentinel firmware + reverse lookup built once and reused at every base
-    // that patch needs (the sentinel substitution doesn't depend on base).
+/// Build all combinations the browser offers for one model, both with and
+/// without the SD loader. Only the catalog differs between the models.
+fn model_templates(
+    model: Model,
+    source: &Path,
+    firmware: &[u8],
+    patches_dir: &Path,
+    scratch: &Path,
+    templates_dir: &Path,
+) -> Result<(Vec<serde_json::Value>, Vec<serde_json::Value>), Box<dyn std::error::Error>> {
     struct PerPatch {
         root: PathBuf,
         rows: Vec<HookRow>,
         sentinel_source: PathBuf,
         value_to_address: HashMap<u8, u32>,
     }
-    let mut per_patch: HashMap<&'static str, PerPatch> = HashMap::new();
-    for name in WASM_PATCHES {
-        let patch_root = patches_dir.join(name);
-        let patch_root = if patch_root.join("l6max/src/payload.rs").is_file() {
-            patch_root.join("l6max")
-        } else if name == "midi-sync" {
-            patch_root.join("l6max")
+
+    let output = scratch.join("compile-out");
+    fs::create_dir_all(&output)?;
+    let supported: Vec<_> = WASM_PATCHES
+        .iter()
+        .copied()
+        .filter(|name| patch_core::supports_wasm_patch(name, model))
+        .collect();
+    let firmware_base = model.main_base();
+    let first_base = model.first_payload(firmware.len());
+    let mut patches = HashMap::new();
+    for name in &supported {
+        let root = patches_dir.join(name);
+        let model_root = root.join(model.name());
+        let root = if model_root.join("src/payload.rs").is_file() {
+            model_root
         } else {
-            patch_root
+            root
         };
-        let root = patch_root.canonicalize()?;
-        let rows = compile_hook_rows(
-            &source,
-            &root,
-            &output_scratch,
-            name,
-            &firmware,
-            0x8000_0000,
-        )?;
-        let (sentinel, value_to_address) =
-            build_sentinel_firmware(&firmware, &rows, Model::L6max.main_base());
+        let root = root.canonicalize()?;
+        let rows = compile_hook_rows(source, &root, &output, name, firmware, firmware_base)?;
+        let (sentinel, value_to_address) = build_sentinel_firmware(firmware, &rows, firmware_base);
         let sentinel_source = scratch.join(format!("{name}-sentinel"));
         fs::create_dir_all(&sentinel_source)?;
         fs::write(sentinel_source.join("main_firmware.bin"), &sentinel)?;
-        per_patch.insert(
-            name,
+        patches.insert(
+            *name,
             PerPatch {
                 root,
                 rows,
@@ -603,216 +586,134 @@ pub(crate) fn generate(
             },
         );
     }
-    let patch_rows = per_patch
-        .iter()
-        .map(|(name, info)| (*name, info.rows.clone()))
-        .collect::<HashMap<_, _>>();
 
-    let mut units: HashMap<(&'static str, u32), Unit> = HashMap::new();
-    for mask in 1u16..(1u16 << WASM_PATCHES.len()) {
-        let subset: Vec<&'static str> = WASM_PATCHES
+    // The resident loader's code does not depend on the set of static
+    // features. Each loader profile still records its exact static selection.
+    let (loader, _, loader_metadata) =
+        build_loader_template(model, source, firmware, scratch, first_base)?;
+    let loader_base = (first_base + loader.len() as u32 + 15) & !15;
+    let profiles = 1usize
+        .checked_shl(supported.len() as u32)
+        .ok_or("too many browser patches")?;
+    let mut units = HashMap::new();
+    let mut loader_manifest = Vec::new();
+    for mask in 0..profiles {
+        let selected: Vec<_> = supported
             .iter()
+            .copied()
             .enumerate()
-            .filter(|(i, _)| mask & (1u16 << i) != 0)
-            .map(|(_, name)| *name)
+            .filter_map(|(index, name)| ((mask & (1 << index)) != 0).then_some(name))
             .collect();
-        let mut base = Model::L6max.first_payload(firmware.len());
-        for name in subset {
-            if !units.contains_key(&(name, base)) {
-                let info = &per_patch[name];
-                let (real_payload, symbols) =
-                    compile(&source, &info.root, &output_scratch, name, base)?;
-                let (sentinel_payload, _) = compile_sentinel(
-                    &info.sentinel_source,
-                    &info.root,
-                    &output_scratch,
-                    name,
-                    base,
-                )?;
-                let windows =
-                    find_windows(&real_payload, &sentinel_payload, &info.value_to_address)?;
-
-                // The load-bearing self-check: zero the windows, then refill
-                // them from the REAL firmware, and confirm that reproduces
-                // the real compile exactly. If this doesn't hold, the
-                // template is unsafe to ship (either leaking real bytes, or
-                // unable to reconstruct a working payload) and we must stop.
-                let mut template = real_payload.clone();
-                for window in &windows {
-                    template[window.payload_offset..window.payload_offset + window.length].fill(0);
-                }
-                let mut reconstructed = template.clone();
-                for window in &windows {
-                    let start = (window.firmware_address - Model::L6max.main_base()) as usize;
-                    reconstructed[window.payload_offset..window.payload_offset + window.length]
-                        .copy_from_slice(&firmware[start..start + window.length]);
-                }
-                if reconstructed != real_payload {
-                    return Err(format!(
-                        "{name} at {base:#x}: template + real firmware bytes does not reconstruct the real payload"
-                    )
-                    .into());
-                }
-
-                let hooks = info
-                    .rows
-                    .iter()
-                    .map(|row| Ok((row.address, symbol(&symbols, &row.symbol)?, row.length)))
-                    .collect::<Result<Vec<_>, Box<dyn std::error::Error>>>()?;
-                let patch_info_offset = symbol(&symbols, patch_compile::PATCH_INFO_SYMBOL)?
-                    .checked_sub(base)
-                    .ok_or("identity record precedes the payload")?;
-                let knob_callback_offset = if name == "knob-dialog" {
-                    Some(
-                        symbol(&symbols, "knob_dialog_display_tick")?
-                            .checked_sub(base)
-                            .ok_or("knob callback precedes payload")?,
-                    )
-                } else {
-                    None
-                };
-                units.insert(
-                    (name, base),
-                    Unit {
-                        name,
-                        base,
-                        template,
-                        windows,
-                        hooks,
-                        patch_info_offset,
-                        knob_callback_offset,
-                    },
-                );
-            }
-            base = {
-                let len = units[&(name, base)].template.len() as u32;
-                (base + len + 15) & !15
-            };
-        }
-    }
-    // Additional position-dependent feature templates for loader-enabled
-    // images. The native builder places the loader first, then appends static
-    // feature payloads; preserve that order in the browser output as well.
-    for mask in 1u16..(1u16 << WASM_PATCHES.len()) {
-        let subset: Vec<&'static str> = WASM_PATCHES
-            .iter()
-            .enumerate()
-            .filter(|(index, _)| mask & (1u16 << index) != 0)
-            .map(|(_, name)| *name)
-            .collect();
-        let (loader_template, _, _) = build_loader_template(
-            Model::L6max,
-            &source,
-            &firmware,
-            &scratch,
-            Model::L6max.first_payload(firmware.len()),
-            &subset,
-            &patch_rows,
+        let stem = format!("patch-loader-{}-{mask:03}-{first_base:08x}", model.label());
+        let payload_file = format!("{stem}.bin");
+        let metadata_file = format!("{stem}.json");
+        fs::write(templates_dir.join(&payload_file), &loader)?;
+        let mut meta = loader_metadata.clone();
+        meta["name"] = serde_json::json!("patch-loader");
+        meta["payload_file"] = serde_json::json!(payload_file);
+        meta["static_patches"] = serde_json::json!(selected);
+        fs::write(
+            templates_dir.join(&metadata_file),
+            serde_json::to_string_pretty(&meta)?,
         )?;
-        let mut base =
-            (Model::L6max.first_payload(firmware.len()) + loader_template.len() as u32 + 15) & !15;
-        for name in subset {
-            if !units.contains_key(&(name, base)) {
-                let info = &per_patch[name];
-                let (real_payload, symbols) =
-                    compile(&source, &info.root, &output_scratch, name, base)?;
-                let (sentinel_payload, _) = compile_sentinel(
-                    &info.sentinel_source,
-                    &info.root,
-                    &output_scratch,
-                    name,
-                    base,
-                )?;
-                let windows =
-                    find_windows(&real_payload, &sentinel_payload, &info.value_to_address)?;
-                let mut template = real_payload.clone();
-                for window in &windows {
-                    template[window.payload_offset..window.payload_offset + window.length].fill(0);
-                }
-                let mut reconstructed = template.clone();
-                for window in &windows {
-                    let start = (window.firmware_address - Model::L6max.main_base()) as usize;
-                    reconstructed[window.payload_offset..window.payload_offset + window.length]
-                        .copy_from_slice(&firmware[start..start + window.length]);
-                }
-                if reconstructed != real_payload {
-                    return Err(format!(
-                        "loader-enabled {name} at {base:#x}: template windows do not reconstruct payload"
-                    ).into());
-                }
-                let hooks = info
-                    .rows
-                    .iter()
-                    .map(|row| Ok((row.address, symbol(&symbols, &row.symbol)?, row.length)))
-                    .collect::<Result<Vec<_>, Box<dyn std::error::Error>>>()?;
-                let patch_info_offset = symbol(&symbols, patch_compile::PATCH_INFO_SYMBOL)?
-                    .checked_sub(base)
-                    .ok_or("identity record precedes the payload")?;
-                let knob_callback_offset = if name == "knob-dialog" {
-                    Some(
-                        symbol(&symbols, "knob_dialog_display_tick")?
+        loader_manifest.push(serde_json::json!({
+            "model": model.label(),
+            "base": format!("{first_base:#x}"),
+            "metadata_file": metadata_file,
+        }));
+
+        for mut base in [first_base, loader_base] {
+            for &name in &selected {
+                let unit = match units.entry((name, base)) {
+                    std::collections::hash_map::Entry::Occupied(existing) => existing.into_mut(),
+                    std::collections::hash_map::Entry::Vacant(entry) => {
+                        let patch = &patches[name];
+                        let (real, symbols) = compile(source, &patch.root, &output, name, base)?;
+                        let (sentinel, _) = compile_sentinel(
+                            &patch.sentinel_source,
+                            &patch.root,
+                            &output,
+                            name,
+                            base,
+                        )?;
+                        let windows = find_windows(&real, &sentinel, &patch.value_to_address)?;
+                        let mut template = real.clone();
+                        for window in &windows {
+                            template[window.payload_offset..window.payload_offset + window.length]
+                                .fill(0);
+                        }
+                        // Never ship original firmware bytes. Verify the template can
+                        // be reconstructed exactly from the user's verified upload.
+                        let mut reconstructed = template.clone();
+                        for window in &windows {
+                            let start = (window.firmware_address - firmware_base) as usize;
+                            reconstructed
+                                [window.payload_offset..window.payload_offset + window.length]
+                                .copy_from_slice(&firmware[start..start + window.length]);
+                        }
+                        if reconstructed != real {
+                            return Err(format!("{model:?} {name} at {base:#x}: template does not reconstruct payload").into());
+                        }
+                        let hooks = patch
+                            .rows
+                            .iter()
+                            .map(|row| {
+                                Ok((row.address, symbol(&symbols, &row.symbol)?, row.length))
+                            })
+                            .collect::<Result<Vec<_>, Box<dyn std::error::Error>>>()?;
+                        let patch_info_offset = symbol(&symbols, patch_compile::PATCH_INFO_SYMBOL)?
                             .checked_sub(base)
-                            .ok_or("knob callback precedes payload")?,
-                    )
-                } else {
-                    None
+                            .ok_or("identity record precedes the payload")?;
+                        let knob_callback_offset = if name == "knob-dialog" {
+                            Some(
+                                symbol(&symbols, "knob_dialog_display_tick")?
+                                    .checked_sub(base)
+                                    .ok_or("knob callback precedes payload")?,
+                            )
+                        } else {
+                            None
+                        };
+                        entry.insert(Unit {
+                            name,
+                            base,
+                            template,
+                            windows,
+                            hooks,
+                            patch_info_offset,
+                            knob_callback_offset,
+                        })
+                    }
                 };
-                units.insert(
-                    (name, base),
-                    Unit {
-                        name,
-                        base,
-                        template,
-                        windows,
-                        hooks,
-                        patch_info_offset,
-                        knob_callback_offset,
-                    },
-                );
+                base = (base + unit.template.len() as u32 + 15) & !15;
             }
-            let len = units[&(name, base)].template.len() as u32;
-            base = (base + len + 15) & !15;
-        }
-    }
-    assert!(
-        units.len() >= WASM_PATCHES.len(),
-        "expected standard build units"
-    );
-
-    let templates_dir = Path::new(env!("CARGO_MANIFEST_DIR")).join("../patch-wasm/templates");
-    fs::create_dir_all(&templates_dir)?;
-    for entry in fs::read_dir(&templates_dir)? {
-        let entry = entry?;
-        let path = entry.path();
-        if path
-            .extension()
-            .is_some_and(|ext| ext == "bin" || ext == "json")
-        {
-            fs::remove_file(path)?;
         }
     }
 
-    let mut unit_list = units.into_values().collect::<Vec<_>>();
-    unit_list.sort_by_key(|unit| (unit.name, unit.base));
-    let mut manifest_units = Vec::new();
-    for unit in &unit_list {
-        let stem = format!("{}-{:08x}", unit.name, unit.base);
-        fs::write(templates_dir.join(format!("{stem}.bin")), &unit.template)?;
-        let windows_json: Vec<_> = unit
+    let mut units: Vec<_> = units.into_values().collect();
+    units.sort_by_key(|unit| (unit.name, unit.base));
+    let mut unit_manifest = Vec::new();
+    for unit in units {
+        let stem = match model {
+            Model::L6 => format!("{}-l6-{:08x}", unit.name, unit.base),
+            Model::L6max => format!("{}-{:08x}", unit.name, unit.base),
+        };
+        let payload_file = format!("{stem}.bin");
+        let metadata_file = format!("{stem}.json");
+        let windows: Vec<_> = unit
             .windows
             .iter()
-            .map(|w| {
+            .map(|window| {
                 serde_json::json!({
-                    "payload_offset": w.payload_offset,
-                    "firmware_address": format!("{:#x}", w.firmware_address),
-                    "length": w.length,
+                    "payload_offset": window.payload_offset,
+                    "firmware_address": format!("{:#x}", window.firmware_address),
+                    "length": window.length,
                 })
             })
             .collect();
-        let hooks_json: Vec<_> = unit
+        let hooks: Vec<_> = unit
             .hooks
             .iter()
-            .zip(&per_patch[unit.name].rows)
+            .zip(&patches[unit.name].rows)
             .map(|((address, target, length), row)| {
                 serde_json::json!({
                     "address": format!("{address:#x}"),
@@ -827,305 +728,96 @@ pub(crate) fn generate(
             .collect();
         let mut metadata = serde_json::json!({
             "name": unit.name,
-            "model": Model::L6max.label(),
+            "model": model.label(),
             "base": format!("{:#x}", unit.base),
-            "payload_file": format!("{stem}.bin"),
+            "payload_file": payload_file,
             "payload_length": unit.template.len(),
-            "windows": windows_json,
-            "hooks": hooks_json,
+            "windows": windows,
+            "hooks": hooks,
             "patch_info_offset": unit.patch_info_offset,
-            "window_byte_total": unit.windows.iter().map(|w| w.length).sum::<usize>(),
+            "window_byte_total": unit.windows.iter().map(|window| window.length).sum::<usize>(),
         });
         if let Some(offset) = unit.knob_callback_offset {
             metadata["knob_callback_offset"] = serde_json::json!(offset);
         }
+        fs::write(templates_dir.join(&payload_file), &unit.template)?;
         fs::write(
-            templates_dir.join(format!("{stem}.json")),
+            templates_dir.join(&metadata_file),
             serde_json::to_string_pretty(&metadata)?,
         )?;
-        manifest_units.push(serde_json::json!({"name": unit.name, "model": Model::L6max.label(), "base": format!("{:#x}", unit.base), "metadata_file": format!("{stem}.json")}));
-        println!(
-            "{stem}: {} bytes, {} window(s), {} window byte(s)",
-            unit.template.len(),
-            unit.windows.len(),
-            unit.windows.iter().map(|w| w.length).sum::<usize>()
-        );
-    }
-
-    // Build the supported L6 profiles at the addresses selected by the native
-    // CLI, then zero only firmware-derived continuation windows in browser templates.
-    {
-        let (l6_source, l6_firmware) = (l6_source.as_path(), l6_firmware.as_slice());
-        let l6_root = patches_dir.join("midi-sync/l6").canonicalize()?;
-        let l6_rows = compile_hook_rows(
-            &l6_source,
-            &l6_root,
-            &output_scratch,
-            "midi-sync-l6",
-            &l6_firmware,
-            Model::L6.main_base(),
-        )?;
-        let l6_base = Model::L6.first_payload(l6_firmware.len());
-        let (l6_sentinel, l6_value_to_address) =
-            build_sentinel_firmware(&l6_firmware, &l6_rows, Model::L6.main_base());
-        let l6_sentinel_source = scratch.join("l6-midi-sync-sentinel");
-        fs::create_dir_all(&l6_sentinel_source)?;
-        fs::write(l6_sentinel_source.join("main_firmware.bin"), &l6_sentinel)?;
-        let (l6_payload, l6_symbols) = compile(
-            &l6_source,
-            &l6_root,
-            &output_scratch,
-            "l6-midi-sync",
-            l6_base,
-        )?;
-        let (l6_sentinel_payload, _) = compile_sentinel(
-            &l6_sentinel_source,
-            &l6_root,
-            &output_scratch,
-            "l6-midi-sync",
-            l6_base,
-        )?;
-        let l6_windows = find_windows(&l6_payload, &l6_sentinel_payload, &l6_value_to_address)?;
-        let mut l6_template = l6_payload.clone();
-        for window in &l6_windows {
-            l6_template[window.payload_offset..window.payload_offset + window.length].fill(0);
-        }
-        let mut l6_reconstructed = l6_template.clone();
-        for window in &l6_windows {
-            let start = (window.firmware_address - Model::L6.main_base()) as usize;
-            l6_reconstructed[window.payload_offset..window.payload_offset + window.length]
-                .copy_from_slice(&l6_firmware[start..start + window.length]);
-        }
-        if l6_reconstructed != l6_payload {
-            return Err(
-                "L6 midi-sync: template + L6 firmware windows do not reconstruct payload".into(),
-            );
-        }
-        let l6_hooks = l6_rows
-            .iter()
-            .map(|row| Ok((row.address, symbol(&l6_symbols, &row.symbol)?, row.length)))
-            .collect::<Result<Vec<_>, Box<dyn std::error::Error>>>()?;
-        let l6_stem = format!("midi-sync-l6-{l6_base:08x}");
-        fs::write(templates_dir.join(format!("{l6_stem}.bin")), &l6_template)?;
-        let l6_windows_json: Vec<_> = l6_windows
-            .iter()
-            .map(|window| {
-                serde_json::json!({
-                    "payload_offset": window.payload_offset,
-                    "firmware_address": format!("{:#x}", window.firmware_address),
-                    "length": window.length,
-                })
-            })
-            .collect();
-        let l6_hooks_json: Vec<_> = l6_hooks
-            .iter()
-            .zip(&l6_rows)
-            .map(|((address, target, length), row)| {
-                serde_json::json!({
-                    "address": format!("{address:#x}"),
-                    "target": format!("{target:#x}"),
-                    "length": length,
-                    "symbol": row.symbol,
-                    "continuation_site": row.continuation_site,
-                    "continuation_handler": row.continuation_handler,
-                    "continuation_slot_offset": row.continuation_slot_offset,
-                })
-            })
-            .collect();
-        let l6_metadata = serde_json::json!({
-            "name": "midi-sync",
-            "model": Model::L6.label(),
-            "base": format!("{l6_base:#x}"),
-            "payload_file": format!("{l6_stem}.bin"),
-            "payload_length": l6_template.len(),
-            "windows": l6_windows_json,
-            "hooks": l6_hooks_json,
-            "patch_info_offset": symbol(&l6_symbols, patch_compile::PATCH_INFO_SYMBOL)?
-                .checked_sub(l6_base)
-                .ok_or("identity record precedes the payload")?,
-            "window_byte_total": l6_windows.iter().map(|w| w.length).sum::<usize>(),
-        });
-        let l6_metadata_file = format!("{l6_stem}.json");
-        fs::write(
-            templates_dir.join(&l6_metadata_file),
-            serde_json::to_string_pretty(&l6_metadata)?,
-        )?;
-        manifest_units.push(serde_json::json!({
-            "name": "midi-sync",
-            "model": Model::L6.label(),
-            "base": format!("{l6_base:#x}"),
-            "metadata_file": l6_metadata_file,
+        unit_manifest.push(serde_json::json!({
+            "name": unit.name, "model": model.label(), "base": format!("{:#x}", unit.base),
+            "metadata_file": metadata_file,
         }));
-        println!(
-            "{}: {} bytes, {} window(s), {} window byte(s)",
-            l6_stem,
-            l6_template.len(),
-            l6_windows.len(),
-            l6_windows.iter().map(|w| w.length).sum::<usize>()
-        );
+        println!("{stem}: {} payload bytes", unit.template.len());
+    }
+    Ok((unit_manifest, loader_manifest))
+}
 
-        let (l6_loader_template, _, _) = build_loader_template(
-            Model::L6,
-            &l6_source,
-            &l6_firmware,
-            &scratch,
-            l6_base,
-            &["midi-sync"],
-            &patch_rows,
-        )?;
-        let l6_static_base = (l6_base + l6_loader_template.len() as u32 + 15) & !15;
-        let (loader_l6_payload, loader_l6_symbols) = compile(
-            &l6_source,
-            &l6_root,
-            &output_scratch,
-            "midi-sync",
-            l6_static_base,
-        )?;
-        let (loader_l6_sentinel_payload, _) = compile_sentinel(
-            &l6_sentinel_source,
-            &l6_root,
-            &output_scratch,
-            "midi-sync",
-            l6_static_base,
-        )?;
-        let loader_l6_windows = find_windows(
-            &loader_l6_payload,
-            &loader_l6_sentinel_payload,
-            &l6_value_to_address,
-        )?;
-        let mut loader_l6_template = loader_l6_payload.clone();
-        for window in &loader_l6_windows {
-            loader_l6_template[window.payload_offset..window.payload_offset + window.length]
-                .fill(0);
-        }
-        let mut loader_l6_reconstructed = loader_l6_template.clone();
-        for window in &loader_l6_windows {
-            let start = (window.firmware_address - Model::L6.main_base()) as usize;
-            loader_l6_reconstructed[window.payload_offset..window.payload_offset + window.length]
-                .copy_from_slice(&l6_firmware[start..start + window.length]);
-        }
-        if loader_l6_reconstructed != loader_l6_payload {
-            return Err("loader-enabled L6 midi-sync template does not reconstruct payload".into());
-        }
-        let loader_l6_hooks = l6_rows
-            .iter()
-            .map(|row| {
-                Ok((
-                    row.address,
-                    symbol(&loader_l6_symbols, &row.symbol)?,
-                    row.length,
-                ))
-            })
-            .collect::<Result<Vec<_>, Box<dyn std::error::Error>>>()?;
-        let loader_l6_stem = format!("midi-sync-l6-loader-{l6_static_base:08x}");
-        fs::write(
-            templates_dir.join(format!("{loader_l6_stem}.bin")),
-            &loader_l6_template,
-        )?;
-        let loader_l6_metadata = serde_json::json!({
-            "name": "midi-sync", "model": Model::L6.label(), "base": format!("{l6_static_base:#x}"),
-            "payload_file": format!("{loader_l6_stem}.bin"), "payload_length": loader_l6_template.len(),
-            "patch_info_offset": symbol(&loader_l6_symbols, patch_compile::PATCH_INFO_SYMBOL)?
-                .checked_sub(l6_static_base)
-                .ok_or("identity record precedes the payload")?,
-            "windows": loader_l6_windows.iter().map(|window| serde_json::json!({
-                "payload_offset":window.payload_offset,
-                "firmware_address":format!("{:#x}",window.firmware_address),
-                "length":window.length,
-            })).collect::<Vec<_>>(),
-            "hooks": loader_l6_hooks.iter().zip(&l6_rows).map(|((address,target,length),row)| serde_json::json!({
-                "address":format!("{address:#x}"),"target":format!("{target:#x}"),"length":length,"symbol":row.symbol,
-            })).collect::<Vec<_>>(),
-            "window_byte_total": loader_l6_windows.iter().map(|window| window.length).sum::<usize>(),
-        });
-        let loader_l6_metadata_file = format!("{loader_l6_stem}.json");
-        fs::write(
-            templates_dir.join(&loader_l6_metadata_file),
-            serde_json::to_string_pretty(&loader_l6_metadata)?,
-        )?;
-        manifest_units.push(serde_json::json!({
-            "name":"midi-sync", "model":Model::L6.label(), "base":format!("{l6_static_base:#x}"),
-            "metadata_file":loader_l6_metadata_file,
-        }));
-    }
-
-    let mut loader_manifest = Vec::new();
-    let mut loader_profiles = Vec::new();
-    for mask in 0u8..(1 << WASM_PATCHES.len()) {
-        let selected: Vec<&'static str> = WASM_PATCHES
-            .iter()
-            .enumerate()
-            .filter(|(index, _)| mask & (1 << index) != 0)
-            .map(|(_, name)| *name)
-            .collect();
-        loader_profiles.push((
-            Model::L6max,
-            source.as_path(),
-            firmware.as_slice(),
-            mask,
-            selected,
-            Model::L6max.first_payload(firmware.len()),
-        ));
-    }
-    {
-        let (l6_source, l6_firmware) = (l6_source.as_path(), l6_firmware.as_slice());
-        let l6_base = Model::L6.first_payload(l6_firmware.len());
-        for mask in 0u8..2 {
-            let selected = if mask == 0 { vec![] } else { vec!["midi-sync"] };
-            loader_profiles.push((Model::L6, l6_source, l6_firmware, mask, selected, l6_base));
-        }
-    }
-    for (model, loader_source, loader_firmware, mask, selected, base) in loader_profiles {
-        let (loader_template, loader_windows, mut metadata) = build_loader_template(
+/// Regenerate the browser templates from locally supplied stock firmware.
+pub(crate) fn generate(
+    l6max_source: &Path,
+    l6_source: &Path,
+    fingerprint: &str,
+) -> Result<(), Box<dyn std::error::Error>> {
+    let root = Path::new(env!("CARGO_MANIFEST_DIR"));
+    let patches_dir = root.join("../../patches");
+    let templates_dir = root.join("../patch-wasm/templates");
+    let scratch =
+        std::env::temp_dir().join(format!("l6patch-prebuilt-templates-{}", std::process::id()));
+    let staged = scratch.join("templates");
+    fs::create_dir_all(&staged)?;
+    let mut units = Vec::new();
+    let mut loaders = Vec::new();
+    let mut digests = Vec::new();
+    for (model, source) in [(Model::L6max, l6max_source), (Model::L6, l6_source)] {
+        let source = source.canonicalize()?;
+        let firmware = fs::read(source.join("main_firmware.bin"))?;
+        verify_firmware_for(model, &firmware)?;
+        digests.push(format!("{:x}", Sha256::digest(&firmware)));
+        let (model_units, model_loaders) = model_templates(
             model,
-            loader_source,
-            loader_firmware,
-            &scratch,
-            base,
-            &selected,
-            &patch_rows,
+            &source,
+            &firmware,
+            &patches_dir,
+            &scratch.join(model.name()),
+            &staged,
         )?;
-        let model_name = model.label();
-        let stem = format!("patch-loader-{model_name}-{mask:03}-{base:08x}");
-        let payload_file = format!("patch-loader-{model_name}-{mask:03}-{base:08x}.bin");
-        let payload_path = templates_dir.join(&payload_file);
-        fs::write(&payload_path, &loader_template)?;
-        metadata["name"] = serde_json::json!("patch-loader");
-        metadata["payload_file"] = serde_json::json!(payload_file);
-        fs::write(
-            templates_dir.join(format!("{stem}.json")),
-            serde_json::to_string_pretty(&metadata)?,
-        )?;
-        loader_manifest.push(serde_json::json!({
-            "model": model_name,
-            "base": format!("{base:#x}"),
-            "metadata_file": format!("{stem}.json"),
-        }));
-        println!(
-            "{stem}: {} bytes, {} firmware window(s), reserves through {}",
-            loader_template.len(),
-            loader_windows.len(),
-            metadata["reserve_end"].as_str().unwrap_or("?")
-        );
+        units.extend(model_units);
+        loaders.extend(model_loaders);
     }
-
-    let loader_template_count = loader_manifest.len();
-    let l6_digest = format!("{:x}", Sha256::digest(&l6_firmware));
     fs::write(
-        templates_dir.join("manifest.json"),
+        staged.join("manifest.json"),
         serde_json::to_string_pretty(&serde_json::json!({
-            "source_firmware_sha256": digest,
-            "l6_source_firmware_sha256": l6_digest,
+            "source_firmware_sha256": digests[0],
+            "l6_source_firmware_sha256": digests[1],
             "generator_source_sha256": fingerprint,
-            "units": manifest_units,
-            "loaders": loader_manifest,
+            "units": units,
+            "loaders": loaders,
         }))?,
     )?;
+    // Keep the last set intact if a model fails to compile or verify.
+    fs::create_dir_all(&templates_dir)?;
+    for entry in fs::read_dir(&templates_dir)? {
+        let entry = entry?;
+        if entry
+            .path()
+            .extension()
+            .is_some_and(|ext| ext == "bin" || ext == "json")
+            && !staged.join(entry.file_name()).is_file()
+        {
+            fs::remove_file(entry.path())?;
+        }
+    }
+    for entry in fs::read_dir(&staged)? {
+        let entry = entry?;
+        fs::copy(entry.path(), templates_dir.join(entry.file_name()))?;
+    }
     fs::remove_dir_all(&scratch)?;
     println!(
         "Wrote {} feature units and {} loader templates (Zoom-byte-free) to {}",
-        unit_list.len() + 2,
-        loader_template_count,
+        units.len(),
+        loaders.len(),
         templates_dir.display()
     );
     Ok(())

@@ -1,8 +1,8 @@
 version = 1
-name = "native-44k1-audio"
+name = "rate-44k1hz-audio"
 models = ["l6", "l6max"]
 backends = ["headless"]
-patches = ["native-44k1-audio"]
+patches = ["rate-44k1hz"]
 card = "none"
 
 [case]

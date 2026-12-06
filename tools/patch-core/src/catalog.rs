@@ -96,6 +96,7 @@ pub enum PatchCategory {
     Display,
     Midi,
     Effects,
+    Audio,
 }
 
 /// Build-time registration metadata for a custom effect implementation.

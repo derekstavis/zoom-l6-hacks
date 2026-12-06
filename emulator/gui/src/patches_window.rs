@@ -255,6 +255,7 @@ impl PatchesWindow {
             "display" => PatchCategory::Display,
             "midi" => PatchCategory::Midi,
             "effects" => PatchCategory::Effects,
+            "audio" => PatchCategory::Audio,
             _ => panic!("unknown patch category: {category}"),
         };
     }
@@ -795,6 +796,7 @@ impl PatchesWindow {
             PatchCategory::Display => 0,
             PatchCategory::Midi => 1,
             PatchCategory::Effects => 2,
+            PatchCategory::Audio => 3,
         };
         let category_tabs = TabBar::new("patch-category")
             .underline()
@@ -802,11 +804,13 @@ impl PatchesWindow {
             .child(KitTab::new().label("Display"))
             .child(KitTab::new().label("MIDI"))
             .child(KitTab::new().label("Effects"))
+            .child(KitTab::new().label("Audio"))
             .on_click(cx.listener(|window, index: &usize, _, cx| {
                 window.category = match index {
                     0 => PatchCategory::Display,
                     1 => PatchCategory::Midi,
-                    _ => PatchCategory::Effects,
+                    2 => PatchCategory::Effects,
+                    _ => PatchCategory::Audio,
                 };
                 cx.notify();
             }));
@@ -872,6 +876,21 @@ mod tests {
 
     fn names(list: &[&str]) -> Vec<String> {
         list.iter().map(|name| (*name).to_owned()).collect()
+    }
+
+    #[test]
+    fn fixed_rate_is_offered_as_a_firmware_only_audio_patch() {
+        let package = offered()
+            .into_iter()
+            .find(|package| package.name == "rate-44k1hz")
+            .expect("native audio should be offered in the Patches window");
+        assert_eq!(package.category, Some(PatchCategory::Audio));
+        assert_eq!(
+            package.firmware_models,
+            [l6fw::Model::L6, l6fw::Model::L6max]
+        );
+        assert!(package.emulator_sd_models.is_empty());
+        assert!(package.sd_card_models.is_empty());
     }
 
     #[test]

@@ -220,7 +220,8 @@ impl Parity {
                 .take(16)
                 .collect::<Vec<_>>();
             return Err(format!(
-                "L6max loader {patches:?} mismatch at {differences:?}: WASM {} bytes SHA-256 {}, native {} bytes SHA-256 {}",
+                "{:?} loader {patches:?} mismatch at {differences:?}: WASM {} bytes SHA-256 {}, native {} bytes SHA-256 {}",
+                self.model,
                 browser.len(),
                 digest(&browser),
                 native.len(),

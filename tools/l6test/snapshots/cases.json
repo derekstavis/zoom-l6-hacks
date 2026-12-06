@@ -916,66 +916,6 @@
     "definition": "c122edf8620474762a20a6982887b1e3543f6db721d31e356964703f1761e444"
   },
   {
-    "case": "native-44k1-audio",
-    "model": "l6",
-    "backend": "headless",
-    "suites": [
-      "regression",
-      "full"
-    ],
-    "definition": "0089c717cbaf80fc760f3e56bc9b95b1b4edfc92778f75f731dd7cb6b81d9dcf"
-  },
-  {
-    "case": "native-44k1-audio",
-    "model": "l6max",
-    "backend": "headless",
-    "suites": [
-      "regression",
-      "full"
-    ],
-    "definition": "f87fac364ce7af40773bc20b4b635a814103772da3b8812c6fc5a79a823b35a9"
-  },
-  {
-    "case": "native-44k1-pads",
-    "model": "l6",
-    "backend": "headless",
-    "suites": [
-      "regression",
-      "full"
-    ],
-    "definition": "83e06e21ec3472b6663dcbccd27556d693a3136738653049bfbf053fa4d2e22b"
-  },
-  {
-    "case": "native-44k1-pads",
-    "model": "l6max",
-    "backend": "headless",
-    "suites": [
-      "regression",
-      "full"
-    ],
-    "definition": "2e70bda59a06bd445bdca294c9a0d4c9363409869b731bf3554ed2983985425e"
-  },
-  {
-    "case": "native-44k1-record",
-    "model": "l6",
-    "backend": "headless",
-    "suites": [
-      "regression",
-      "full"
-    ],
-    "definition": "50e0c4552095c5361a56153fd0a6b073eceda2371ae1d23a10e5bee07a60fec5"
-  },
-  {
-    "case": "native-44k1-record",
-    "model": "l6max",
-    "backend": "headless",
-    "suites": [
-      "regression",
-      "full"
-    ],
-    "definition": "d58455927803d40f63803476f645e0242de5deb32d58cde74771aa3a8fb26e46"
-  },
-  {
     "case": "panel",
     "model": "l6",
     "backend": "gui",
@@ -3030,6 +2970,66 @@
     "definition": "f970a4b92b7f650054e913b22807278bd5d8dc6b7743bf898e23b15e59a6ee5d"
   },
   {
+    "case": "rate-44k1hz-audio",
+    "model": "l6",
+    "backend": "headless",
+    "suites": [
+      "regression",
+      "full"
+    ],
+    "definition": "981eaf1c2f85d411ed70d82b53fcd40d50ab95d80a3e694294363754d632ca9b"
+  },
+  {
+    "case": "rate-44k1hz-audio",
+    "model": "l6max",
+    "backend": "headless",
+    "suites": [
+      "regression",
+      "full"
+    ],
+    "definition": "90eaf46bc4dbdeac0465ed0fab1f6f93c4457da2350bd5c514237870a879cfec"
+  },
+  {
+    "case": "rate-44k1hz-pads",
+    "model": "l6",
+    "backend": "headless",
+    "suites": [
+      "regression",
+      "full"
+    ],
+    "definition": "4586d880f765e199f5a9089d07a712b074fdbb94f46e76c8c22fd1df647e1ae5"
+  },
+  {
+    "case": "rate-44k1hz-pads",
+    "model": "l6max",
+    "backend": "headless",
+    "suites": [
+      "regression",
+      "full"
+    ],
+    "definition": "5a87695b8e8fb6a5a83f2f8230cebbf64fde1333c41f34cca401ac65ddb05713"
+  },
+  {
+    "case": "rate-44k1hz-record",
+    "model": "l6",
+    "backend": "headless",
+    "suites": [
+      "regression",
+      "full"
+    ],
+    "definition": "e7fbc2a689b58129f75533c55de933d73573ab7e0be7b4ec20fad5b7425038d5"
+  },
+  {
+    "case": "rate-44k1hz-record",
+    "model": "l6max",
+    "backend": "headless",
+    "suites": [
+      "regression",
+      "full"
+    ],
+    "definition": "05ba2209246002d8a9a46b82c0d31f9064bf516483ff6bcabfe4dc2eefc35b45"
+  },
+  {
     "case": "ring-pwm",
     "model": "l6",
     "backend": "gui",
@@ -3475,7 +3475,7 @@
     "suites": [
       "full"
     ],
-    "definition": "a4e732f73f57ad2a7605a6508c6536b800290ffaa8ea6656fb20d3abca28a3a6"
+    "definition": "e37d3c1461826b90757de8aedd9a305d6e5cc1000dde164844c2d0a7c5937ca3"
   },
   {
     "case": "wasm-patch",
@@ -3484,6 +3484,6 @@
     "suites": [
       "full"
     ],
-    "definition": "de81b4be3fbfc97937928187b3de40f188f8e5b7078154371f576f75b588c92f"
+    "definition": "3d327f3667728998c96bdb24042e1db7a33512c46c5f2b3c950577708def94d2"
   }
 ]

@@ -28,6 +28,9 @@ pub struct PatchPackage {
     pub name: String,
     pub version: String,
     pub kind: PackageKind,
+    /// Qualifies in focused tests before joining the release patch matrix.
+    #[serde(default, skip_serializing_if = "is_false")]
+    pub experimental: bool,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub category: Option<PatchCategory>,
     pub order: u32,
@@ -196,6 +199,10 @@ pub fn finish(mut packages: Vec<PatchPackage>) -> Result<Vec<PatchPackage>, Stri
     Ok(packages)
 }
 
+fn is_false(value: &bool) -> bool {
+    !*value
+}
+
 /// Every rule a catalog must follow beyond what its types enforce.
 pub fn validate(packages: &[PatchPackage]) -> Result<(), String> {
     let mut names = BTreeSet::new();
@@ -208,7 +215,10 @@ pub fn validate(packages: &[PatchPackage]) -> Result<(), String> {
         if !valid_version(&package.version) {
             return Err(format!("{name}: invalid version {}", package.version));
         }
-        if package.kind == PackageKind::Patch && package.category.is_none() {
+        if package.kind == PackageKind::Patch
+            && package.category.is_none()
+            && (!package.experimental || package.website || package.emulator_gui)
+        {
             return Err(format!("{name}: a patch needs a category"));
         }
         if !valid_github_username(&package.author) {

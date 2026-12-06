@@ -33,3 +33,8 @@ firmware_variables! {
     /// Further mixer state, 6 bytes.
     pub mixer_state_tail: u8, at 0x8044_0e9a;
 }
+
+firmware_functions! {
+    /// Selects a stock audio PLL preset and runs the audio clock setup.
+    pub unsafe fn native_audio_clock_select(hz: u32, mode: u32) at 0x8001_a830;
+}

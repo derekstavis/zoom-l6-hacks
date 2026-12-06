@@ -194,7 +194,11 @@ fn is_effect_package(package: &PatchPackage) -> bool {
 fn placeable(model: Model) -> Vec<(&'static PatchPackage, Vec<Placement>)> {
     patch_catalog()
         .iter()
-        .filter(|package| package.kind == PackageKind::Patch && !is_effect_package(package))
+        .filter(|package| {
+            package.kind == PackageKind::Patch
+                && !package.experimental
+                && !is_effect_package(package)
+        })
         .filter_map(|package| {
             let mut placements = Vec::new();
             if package.firmware_models.contains(&model) {
@@ -761,7 +765,7 @@ fn delivery_cases(model: Model, all: &Checks) -> Result<Vec<GeneratedCase>, Stri
     let mut cases = Vec::new();
     for package in patch_catalog()
         .iter()
-        .filter(|p| p.kind == PackageKind::Patch)
+        .filter(|p| p.kind == PackageKind::Patch && !p.experimental)
     {
         let patch = package.name.as_str();
         let closure = in_package_order(&closure(&[package.name.clone()])?);

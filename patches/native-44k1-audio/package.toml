@@ -1,0 +1,22 @@
+[package]
+name = "native-44k1-audio"
+version = "0.1.0"
+kind = "patch"
+experimental = true
+order = 81
+title = "Fixed native 44.1 kHz audio (experimental)"
+author = "derekstavis"
+summary = "Boots the mixer and USB audio at a fixed 44.1 kHz without USB resampling."
+description = "A clock-path prototype for L6 and L6max MAIN 1.10. Recorder, pads, DSP timing and physical hardware are not qualified."
+models = ["L6", "L6max"]
+firmware_models = ["L6", "L6max"]
+sd_card_models = []
+wasm_models = []
+website = false
+website_order = 81
+website_sd_models = []
+emulator_gui = false
+emulator_order = 81
+emulator_sd_models = []
+readme = "README.md"
+requires = []

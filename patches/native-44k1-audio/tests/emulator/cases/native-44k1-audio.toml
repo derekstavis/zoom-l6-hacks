@@ -1,0 +1,27 @@
+version = 1
+name = "native-44k1-audio"
+models = ["l6", "l6max"]
+backends = ["headless"]
+patches = ["native-44k1-audio"]
+card = "none"
+
+[case]
+suites = ["regression", "full"]
+
+[[step]]
+action = "wait"
+until = "boot-ready"
+guest_timeout_ms = 120000
+wall_timeout_s = 300
+
+[[step]]
+action = "wait-memory"
+symbol = "usb_audio_clock_current_hz"
+bytes = [68, 172, 0, 0]
+guest_timeout_ms = 60000
+wall_timeout_s = 300
+
+[[step]]
+action = "expect-memory"
+symbol = "usb_audio_clock_rates"
+bytes = [1, 0, 0, 0]

@@ -26,6 +26,35 @@
 #define L6_CCM_ANALOG_PFD_528 0x0d8100
 #define L6_CCM_ANALOG_PFD_528_RESET 0x1018101bu
 
+/*
+ * Direct MAIN boot on both mixer profiles omits the bootloader's CCM/IOMUX
+ * setup, so the board already supplies the nominal SAI route. Once stock
+ * MAIN enables PLL4 in its unity-post-divider mode, use its programmed
+ * oscillator rate with the existing effective divide-by-32 route. This is
+ * not a generic CCM mux model. Leave the legacy root in place at reset or
+ * for unmodeled routes.
+ */
+static inline uint32_t l6_audio_pll_sai_root(uint32_t fallback,
+                                            uint32_t control,
+                                            uint32_t numerator,
+                                            uint32_t denominator)
+{
+    unsigned loop = control & 0x7f;
+    denominator &= 0x3fffffffu;
+    int64_t num = numerator & 0x3fffffffu;
+    if (num & (1u << 29)) {
+        num -= 1u << 30;
+    }
+    if (!fallback || (control & 0x001ff000u) != 0x00102000u ||
+        loop < 27 || loop > 54 || !denominator ||
+        num <= -(int64_t)denominator || num >= denominator) {
+        return fallback;
+    }
+
+    uint64_t ratio = (int64_t)loop * denominator + num;
+    return 24000000ull * ratio / denominator / 32;
+}
+
 #define L6_USB1_PLL_LOCK       (1u << 31)
 #define L6_USB1_PLL_BYPASS     (1u << 16)
 #define L6_USB1_PLL_ENABLE     (1u << 13)

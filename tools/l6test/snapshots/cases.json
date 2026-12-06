@@ -916,6 +916,26 @@
     "definition": "c122edf8620474762a20a6982887b1e3543f6db721d31e356964703f1761e444"
   },
   {
+    "case": "native-44k1-audio",
+    "model": "l6",
+    "backend": "headless",
+    "suites": [
+      "regression",
+      "full"
+    ],
+    "definition": "0089c717cbaf80fc760f3e56bc9b95b1b4edfc92778f75f731dd7cb6b81d9dcf"
+  },
+  {
+    "case": "native-44k1-audio",
+    "model": "l6max",
+    "backend": "headless",
+    "suites": [
+      "regression",
+      "full"
+    ],
+    "definition": "f87fac364ce7af40773bc20b4b635a814103772da3b8812c6fc5a79a823b35a9"
+  },
+  {
     "case": "panel",
     "model": "l6",
     "backend": "gui",

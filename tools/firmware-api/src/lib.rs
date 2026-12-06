@@ -111,6 +111,14 @@ mod tests {
     }
 
     #[test]
+    fn native_audio_clock_fields_are_available_to_both_models() {
+        for lookup in [l6::symbol, l6max::symbol] {
+            assert!(lookup("usb_audio_clock_current_hz").is_some());
+            assert!(lookup("usb_audio_clock_rates").is_some());
+        }
+    }
+
+    #[test]
     fn every_declaration_registers_its_symbol_once() {
         for (model, symbols) in [
             ("l6", l6::symbols().collect::<Vec<_>>()),

@@ -2146,6 +2146,7 @@ impl Runner {
                     }));
                 }
                 Action::ExpectOutputTone {
+                    sample_rate,
                     hz,
                     left_db,
                     right_db,
@@ -2153,6 +2154,7 @@ impl Runner {
                 } => {
                     return Ok(Progress::Device(devices::Operation::ExpectTone {
                         file: None,
+                        sample_rate,
                         hz,
                         levels: [left_db, right_db],
                         tolerance_db,
@@ -2160,6 +2162,7 @@ impl Runner {
                 }
                 Action::ExpectRecordedTone {
                     file,
+                    sample_rate,
                     hz,
                     left_db,
                     right_db,
@@ -2167,6 +2170,7 @@ impl Runner {
                 } => {
                     return Ok(Progress::Device(devices::Operation::ExpectTone {
                         file: Some(file.clone()),
+                        sample_rate,
                         hz,
                         levels: [left_db, right_db],
                         tolerance_db,

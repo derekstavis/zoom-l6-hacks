@@ -785,6 +785,7 @@ pub enum Operation {
     },
     ExpectTone {
         file: Option<String>,
+        sample_rate: Option<u32>,
         hz: f64,
         levels: [Option<f64>; 2],
         tolerance_db: f64,

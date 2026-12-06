@@ -2578,6 +2578,18 @@ impl Scenario {
             {
                 return Err("wait-effect-mode needs a panel or edit mode".into());
             }
+            if let Action::ExpectOutputTone {
+                sample_rate: Some(rate),
+                ..
+            }
+            | Action::ExpectRecordedTone {
+                sample_rate: Some(rate),
+                ..
+            } = &step.action
+                && !(8000..=192000).contains(rate)
+            {
+                return Err("tone sample_rate must be 8000..192000 Hz".into());
+            }
             if let Action::WaitRecordedFiles { files } = &step.action
                 && (files.is_empty()
                     || files.len() > 16

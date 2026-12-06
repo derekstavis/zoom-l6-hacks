@@ -16,34 +16,10 @@ mod firmware_bindings;
 use firmware_bindings::*;
 use patch_api::{function_entry_hook, function_offset_hook};
 
+mod media;
+
 const NATIVE_HZ: u32 = 44_100;
 static RATES: [u32; 1] = [NATIVE_HZ];
-
-mod hook_catalog {
-    macro_rules! sites {
-        ($usb_guard:literal) => {
-            define_function_hooks! {
-                firmware_bindings;
-                native_audio_clock_select {
-                    displaced_len: 6,
-                    guard_sha256: "0daca8cc1e99ac4b3769cbbf03b65d8a76c4ba6990d85226bafc0e1e3cd70540",
-                    continuation: Linear,
-                    dynamic_dispatch: false,
-                };
-                usb_start_initializer {
-                    displaced_len: 6,
-                    guard_sha256: $usb_guard,
-                    continuation: RelocatedBl,
-                    dynamic_dispatch: false,
-                };
-            }
-        };
-    }
-    #[cfg(sd_l6)]
-    sites!("c491f9d0d5ade2131f039d6b654db2b0a00b4382a4f357bb9c7c0c09f1633d0a");
-    #[cfg(not(sd_l6))]
-    sites!("ac5f9f404c185b63455840b694d263e74180288446f5119ac30114ee3b233e26");
-}
 
 #[function_entry_hook(native_audio_clock_select)]
 unsafe fn select_native_audio_clock(hz: u32, mode: u32) {

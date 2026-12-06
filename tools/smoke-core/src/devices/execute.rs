@@ -225,11 +225,31 @@ fn sysex_reply_complete(
         })
 }
 
+/// Read the recorder WAV rate and validate the associated byte rate.
+fn recorded_wav_sample_rate(bytes: &[u8]) -> Result<u32, String> {
+    let fmt = l6ctl::WavChunks::new(bytes)
+        .and_then(|mut chunks| chunks.find_map(|(id, body)| (id == b"fmt ").then_some(body)))
+        .filter(|fmt| fmt.len() >= 16)
+        .ok_or("WAV has no complete format chunk")?;
+    let hz = u32::from_le_bytes(fmt[4..8].try_into().unwrap());
+    let byte_rate = u32::from_le_bytes(fmt[8..12].try_into().unwrap());
+    let frame_bytes = u32::from(u16::from_le_bytes(fmt[12..14].try_into().unwrap()));
+    if !(8000..=192000).contains(&hz)
+        || frame_bytes == 0
+        || hz.checked_mul(frame_bytes) != Some(byte_rate)
+    {
+        return Err(format!(
+            "invalid WAV timing: {hz} Hz, {frame_bytes} bytes/frame, {byte_rate} bytes/sec"
+        ));
+    }
+    Ok(hz)
+}
+
 /// Require a complete RIFF container and enough audio for the tone checks.
 fn recorded_wav_ready(bytes: &[u8]) -> Result<(), String> {
     l6ctl::validate_complete_wav(bytes)?;
     let frames = waveform::decode_wav(bytes)?;
-    if frames.len() < 96_000 {
+    if frames.len() < recorded_wav_sample_rate(bytes)? as usize * 2 {
         return Err(format!("only {} frames", frames.len()));
     }
     Ok(())
@@ -256,6 +276,11 @@ mod recorded_wav_tests {
         wav.extend_from_slice(&192_000u32.to_le_bytes());
         wav.resize(wav.len() + 192_000, 0);
         assert!(recorded_wav_ready(&wav).is_ok());
+        let mut native = wav.clone();
+        native[24..28].copy_from_slice(&44_100u32.to_le_bytes());
+        assert!(recorded_wav_ready(&native).is_err());
+        native[28..32].copy_from_slice(&88_200u32.to_le_bytes());
+        assert!(recorded_wav_ready(&native).is_ok());
         let mut truncated = wav.clone();
         truncated.pop();
         assert!(recorded_wav_ready(&truncated).is_err());
@@ -2193,17 +2218,19 @@ impl State {
             }
             Operation::ExpectTone {
                 file,
+                sample_rate,
                 hz,
                 levels,
                 tolerance_db,
             } => {
-                const RATE: usize = 48000;
-                let frames = match &file {
+                let rate = sample_rate.unwrap_or(48_000) as usize;
+                let (frames, frame_count) = match &file {
                     None => {
                         let path = std::env::var_os("L6_AUDIO_RAW_CAPTURE")
                             .ok_or("expect-output-tone requires L6_AUDIO_RAW_CAPTURE")?;
                         let frames = waveform::decode_capture(&fs::read(path)?);
-                        frames[frames.len().saturating_sub(RATE)..].to_vec()
+                        let tail = frames[frames.len().saturating_sub(rate)..].to_vec();
+                        (tail, frames.len())
                     }
                     Some(file) => {
                         let card = options
@@ -2219,16 +2246,23 @@ impl State {
                             .max()
                             .ok_or("the card has no recorder project")?;
                         let bytes = volume.read(&format!("RECORDER/{project}/{file}"))?;
+                        let header_rate = recorded_wav_sample_rate(&bytes)?;
+                        if header_rate as usize != rate {
+                            return Err(format!(
+                                "{file}: expected {rate} Hz WAV, got {header_rate} Hz"
+                            )
+                            .into());
+                        }
                         let frames = waveform::decode_wav(&bytes)?;
-                        frames[RATE.min(frames.len())..].to_vec()
+                        (frames[rate.min(frames.len())..].to_vec(), frames.len())
                     }
                 };
-                if frames.len() < RATE {
+                if frames.len() < rate {
                     return Err(format!("only {} frames to measure", frames.len()).into());
                 }
-                let measured = waveform::tone_levels_db(&frames[..RATE], hz, RATE as f64);
-                let evidence =
-                    json!({"file": file, "hz": hz, "measured_db": measured, "expected_db": levels});
+                let measured = waveform::tone_levels_db(&frames[..rate], hz, rate as f64);
+                let evidence = json!({"file": file, "sample_rate": rate, "frames": frame_count,
+                    "hz": hz, "measured_db": measured, "expected_db": levels});
                 for (side, (measured, expected)) in
                     ["left", "right"].iter().zip(measured.iter().zip(levels))
                 {

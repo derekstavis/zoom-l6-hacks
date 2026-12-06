@@ -329,10 +329,10 @@ pub fn function_offset_hook(args: TokenStream, input: TokenStream) -> TokenStrea
     if let Err(error) = validate_hook_function(&function) {
         return error.to_compile_error().into();
     }
-    if !function.sig.inputs.is_empty() || !matches!(function.sig.output, ReturnType::Default) {
+    if function.sig.inputs.len() > 1 || !matches!(function.sig.output, ReturnType::Default) {
         return syn::Error::new_spanned(
             function.sig,
-            "offset hook helpers take no arguments and return `()`",
+            "offset hook helpers take at most one register frame and return `()`",
         )
         .to_compile_error()
         .into();
@@ -368,8 +368,10 @@ pub fn function_offset_hook(args: TokenStream, input: TokenStream) -> TokenStrea
     }
     let offset_literal = LitInt::new(&format!("{offset:#x}"), args.at.span());
     let site = args.function;
+    let registers = !function.sig.inputs.is_empty();
+    let kind = if registers { "offset_frame" } else { "offset" };
     let metadata = format_ident!(
-        "__l6_patch_hook_offset__{site}__{offset:x}__{displaced_len}__{}__{helper}",
+        "__l6_patch_hook_{kind}__{site}__{offset:x}__{displaced_len}__{}__{helper}",
         args.guard_sha256.value()
     );
     let body = function.block;
@@ -383,8 +385,14 @@ pub fn function_offset_hook(args: TokenStream, input: TokenStream) -> TokenStrea
     }));
     let section = format!(".text.{helper}");
     add_handler_attributes(&mut function, &section);
+    let signature_check = registers.then(|| {
+        quote! {
+            const _: unsafe extern "C" fn(&mut crate::patch_api::OffsetHookFrame) -> u32 = #helper;
+        }
+    });
     quote! {
         #function
+        #signature_check
 
         #[used]
         #[unsafe(no_mangle)]

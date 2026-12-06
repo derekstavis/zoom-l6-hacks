@@ -566,6 +566,7 @@ fn patch_header(
         .flex()
         .flex_1()
         .min_w_0()
+        .flex_wrap()
         .items_baseline()
         .gap_2()
         .when(togglable, |row| {

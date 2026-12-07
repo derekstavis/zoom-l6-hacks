@@ -1434,9 +1434,12 @@ mod tests {
     #[test]
     fn scope_cleanup_reports_failed_release_and_clears_scope() {
         use super::*;
-        use std::{net::Shutdown, os::unix::net::UnixStream, sync::Arc};
+        use std::{os::unix::net::UnixStream, sync::Arc};
         let (main_host, _main_peer) = UnixStream::pair().unwrap();
-        let (panel_host, panel_peer) = UnixStream::pair().unwrap();
+        let (panel_host, mut panel_peer) = UnixStream::pair().unwrap();
+        panel_peer
+            .set_read_timeout(Some(Duration::from_secs(2)))
+            .unwrap();
         let inputs = Arc::new(l6max_host::input::InputHub::new(
             l6max_host::input::EngineInput::new(main_host).unwrap(),
             l6max_host::input::EngineInput::new(panel_host).unwrap(),
@@ -1446,20 +1449,19 @@ mod tests {
         options.qemu = None;
         options.auto_setup = false;
         let mut engine = l6max_host::engine::Engine::start(&options).unwrap();
-        engine.inputs = Some(inputs.clone());
+        engine.inputs = Some(inputs);
         let mut button = l6ctl::OwnedControl::new(&engine)
             .raw_button(l6ctl::InputSource::Panel, 1)
             .unwrap();
         button.press(0).unwrap();
-        panel_peer.shutdown(Shutdown::Both).unwrap();
-        let until = Instant::now() + std::time::Duration::from_secs(2);
-        while inputs.panel.snapshot().connected && Instant::now() < until {
-            std::thread::yield_now();
-        }
+        let press = l6max_host::protocol::Message::read(&mut panel_peer).unwrap();
         assert!(
-            !inputs.panel.snapshot().connected,
-            "input reader did not observe disconnect"
+            press.kind == l6max_host::protocol::DOWN && press.target == 1,
+            "expected panel key 1 to be pressed"
         );
+        // Closing the peer makes the release fail whether or not the input
+        // reader has already observed the disconnect.
+        drop(panel_peer);
         let mut state = State::default();
         state.panel_keys = Some(PanelKeyScope {
             deadline: Instant::now(),

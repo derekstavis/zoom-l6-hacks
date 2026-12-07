@@ -1755,6 +1755,12 @@ static void l6_rom_uart_tick(void *opaque)
  * overrides. Normal profiles use the clocked SAI/eDMA paths instead. */
 static unsigned l6_sai_audio_clock_advance(L6ChipState *s, unsigned frames);
 
+static uint32_t l6_audio_clock_register(L6ChipState *s, hwaddr offset)
+{
+    return GPOINTER_TO_UINT(g_hash_table_lookup(
+        s->registers, GUINT_TO_POINTER((offset >> 2) + 1)));
+}
+
 static unsigned l6_sai_master_sample_rate(L6ChipState *s)
 {
     if (!s->profile->audio_source_clock_hz) {
@@ -1766,8 +1772,12 @@ static unsigned l6_sai_master_sample_rate(L6ChipState *s)
         uint32_t tx = sai->regs[L6_SAI_TCSR / 4];
         uint32_t rx = sai->regs[L6_SAI_RCSR / 4];
         if ((tcr2 & L6_SAI_BCD) && ((tx & L6_SAI_TE) || (rx & L6_SAI_RE))) {
-            return l6_sai_sample_rate(s->profile->audio_source_clock_hz,
-                                      tcr2,
+            uint32_t root = l6_audio_pll_sai_root(
+                s->profile->audio_source_clock_hz,
+                l6_audio_clock_register(s, L6_CCM_ANALOG_PLL_AUDIO),
+                l6_audio_clock_register(s, L6_CCM_ANALOG_PLL_AUDIO_NUM),
+                l6_audio_clock_register(s, L6_CCM_ANALOG_PLL_AUDIO_DENOM));
+            return l6_sai_sample_rate(root, tcr2,
                                       sai->regs[L6_SAI_TCR4 / 4],
                                       sai->regs[L6_SAI_TCR5 / 4]);
         }
@@ -2835,7 +2845,7 @@ static bool l6_edma_service_request(L6ChipState *s, uint8_t request)
                     if (!s->audio_dma_source_capture_header_written) {
                         static const uint8_t header[4] = { 'L', '6', 'D', 'M' };
                         uint8_t metadata[12];
-                        stl_le_p(metadata, s->profile->audio_sample_rate_hz);
+                        stl_le_p(metadata, s->audio_service_rate_hz);
                         stl_le_p(metadata + 4, s->profile->sai_bases[0]);
                         stl_le_p(metadata + 8, 1); /* address/length records */
                         if (fwrite(header, 1, sizeof(header),
@@ -3153,7 +3163,7 @@ static unsigned l6_sai_audio_clock_advance(L6ChipState *s, unsigned frames)
         if (ftell(s->audio_tdm_capture) == 0) {
             static const uint8_t header[4] = { 'L', '6', 'T', 'D' };
             uint8_t metadata[12];
-            stl_le_p(metadata, s->profile->audio_sample_rate_hz);
+            stl_le_p(metadata, s->audio_service_rate_hz);
             stl_le_p(metadata + 4, s->audio_tdm_capture_slots);
             stl_le_p(metadata + 8, 1); /* signed 32-bit little-endian samples */
             if (fwrite(header, 1, sizeof(header), s->audio_tdm_capture) !=

@@ -27,6 +27,14 @@ fn patches_window_renders_its_states() {
         ("l6", &["l6", "--active-firmware", "midi-sync"][..]),
         ("l6-sd", &["l6", "--sd-card", "midi-sync"][..]),
         (
+            "l6-native-rate",
+            &["l6", "--category", "audio", "--firmware", "rate-44k1hz"][..],
+        ),
+        (
+            "l6max-native-rate",
+            &["l6max", "--category", "audio", "--firmware", "rate-44k1hz"][..],
+        ),
+        (
             "error",
             &[
                 "l6max",

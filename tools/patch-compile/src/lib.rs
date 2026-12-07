@@ -49,6 +49,7 @@ pub enum HookRegistration {
     Offset {
         function: String,
         offset: u32,
+        registers: bool,
         displaced_len: u16,
         guard_sha256: String,
         handler: String,
@@ -1326,6 +1327,7 @@ fn generate_continuations_from_metadata(
         let HookRegistration::Offset {
             function,
             offset: instruction_offset,
+            registers,
             displaced_len,
             guard_sha256,
             handler,
@@ -1365,7 +1367,22 @@ fn generate_continuations_from_metadata(
         validate_asm_symbol(handler)?;
         validate_asm_symbol(&veneer)?;
         assembly.push_str(&format!(
-            ".section .text.generated_hook_{handler}, \"ax\"\n.global {veneer}\n.thumb_func\n{veneer}:\n    push {{r0-r3, r4-r12, lr}}\n    bl {handler}\n    cmp r0, #1\n    beq 1f\n    pop {{r0-r3, r4-r12, lr}}\n"
+            ".section .text.generated_hook_{handler}, \"ax\"\n.global {veneer}\n.thumb_func\n{veneer}:\n    push {{r0-r3, r4-r12, lr}}\n"
+        ));
+        // Keep the existing zero-argument veneer unchanged. The opt-in frame
+        // form also preserves NZCVQ, so it can replace a flag-neutral instruction.
+        let restore_flags = if *registers {
+            assembly.push_str("    mrs r2, apsr\n    push {r2, r3}\n    add r0, sp, #8\n");
+            "    msr APSR_nzcvq, r2\n"
+        } else {
+            ""
+        };
+        assembly.push_str(&format!("    bl {handler}\n"));
+        if *registers {
+            assembly.push_str("    pop {r2, r3}\n");
+        }
+        assembly.push_str(&format!(
+            "    cmp r0, #1\n    beq 1f\n{restore_flags}    pop {{r0-r3, r4-r12, lr}}\n"
         ));
         emit_bytes(&mut assembly, displaced);
         let resume = address
@@ -1373,7 +1390,7 @@ fn generate_continuations_from_metadata(
             .ok_or("offset hook continuation address overflow")?
             | 1;
         assembly.push_str(&format!(
-            "    ldr pc, ={resume:#x}\n1:\n    pop {{r0-r3, r4-r12, lr}}\n    ldr pc, ={resume:#x}\n.ltorg\n"
+            "    ldr pc, ={resume:#x}\n1:\n{restore_flags}    pop {{r0-r3, r4-r12, lr}}\n    ldr pc, ={resume:#x}\n.ltorg\n"
         ));
         offset_wrappers.push(format!(
             "unsafe extern \"C\" {{ fn {veneer}(); }}\n#[used]\nstatic __L6_KEEP_OFFSET_{handler}: unsafe extern \"C\" fn() = {veneer};"
@@ -1989,7 +2006,7 @@ pub fn hook_registrations(
                 });
             }
             [
-                "offset",
+                kind @ ("offset" | "offset_frame"),
                 function,
                 offset,
                 displaced_len,
@@ -2007,6 +2024,7 @@ pub fn hook_registrations(
                 registrations.push(HookRegistration::Offset {
                     function: (*function).to_owned(),
                     offset: u32::from_str_radix(offset, 16).map_err(|_| invalid())?,
+                    registers: *kind == "offset_frame",
                     displaced_len,
                     guard_sha256: (*guard_sha256).to_owned(),
                     handler: (*handler).to_owned(),
@@ -2127,6 +2145,30 @@ mod tests {
 00001300 00000018 T __l6_patch_info
 00001400 00000010 T unrelated_symbol
 ";
+
+    #[test]
+    fn offset_metadata_distinguishes_the_register_frame() {
+        let guard = "a".repeat(64);
+        let input = format!(
+            "0 R __l6_patch_hook_offset__test__a__4__{guard}__plain\n0 R __l6_patch_hook_offset_frame__test__10__4__{guard}__framed"
+        );
+        let hooks = hook_registrations(&input).unwrap();
+        assert!(matches!(
+            &hooks[..],
+            [
+                HookRegistration::Offset {
+                    offset: 0xa,
+                    registers: false,
+                    ..
+                },
+                HookRegistration::Offset {
+                    offset: 0x10,
+                    registers: true,
+                    ..
+                },
+            ]
+        ));
+    }
 
     #[test]
     fn identity_lists_patches_and_menu_groups() {

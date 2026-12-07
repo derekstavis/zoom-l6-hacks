@@ -352,8 +352,8 @@ message delivered just after the interval.
 | `audio-input-transport` | `command` (`play`, `pause`, `stop` or `seek`), `position_ms` for `seek` | Control input playback |
 | `audio-input-load` | `channel`, `loaded` | Map a channel's prepared audio again, or drop it |
 | `expect-audio-input` | `playing`, `min_ms`, `max_ms` | Check the reported input playback state |
-| `expect-output-tone` | `hz`, optional `left_db`, `right_db`, `tolerance_db` (default 1) | Measure a tone in the last second of `L6_AUDIO_RAW_CAPTURE`. A side with no level must be below -70 dB |
-| `expect-recorded-tone` | `file`, `hz`, optional `left_db`, `right_db`, `tolerance_db` (default 1) | Measure a tone in a file of the newest recorder project, after its first second. A side with no level must be below -70 dB |
+| `expect-output-tone` | `hz`, optional `sample_rate` (default 48000), `left_db`, `right_db`, `tolerance_db` (default 1) | Measure a tone in the last second of `L6_AUDIO_RAW_CAPTURE`. A side with no level must be below -70 dB |
+| `expect-recorded-tone` | `file`, `hz`, optional `sample_rate` (default 48000), `left_db`, `right_db`, `tolerance_db` (default 1) | Check the WAV header rate and measure a tone in a file of the newest recorder project, after its first second. A side with no level must be below -70 dB |
 | `expect-card-entry` | `path`; optional `size`, `matches_state` | Wait until the firmware has created `path` on the SD card, within `wall_timeout_s`. With `size`, the file must have exactly that many bytes. With `matches_state`, its bytes must equal that file in the device state directory, for example `main-nor.bin` |
 | `l6max-tap-begin`, `l6max-tap-press`, `l6max-tap-wait`, `l6max-tap-assert`, `l6max-tap-release`, `l6max-tap-end` | none | Ordered L6max stock-firmware TAP handler check. The scope retains debugger and input ownership, uses one shared step budget, and bounds the handler wait by 5,000 MAIN guest milliseconds. |
 | `l6-dispatch-*` | `group`, `cc`, `value` on begin; `index`, `value` for each setter | Ordered terminal L6 stock-firmware DIN event and nine setter observations. MAIN remains stopped after this synthetic-context probe. |

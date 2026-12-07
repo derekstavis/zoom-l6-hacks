@@ -37,3 +37,8 @@ firmware_variables! {
     /// Channel 1's EQ high gain; 64 is neutral.
     pub mixer_first_channel_eq_high: u8, at 0x8045_ff86;
 }
+
+firmware_functions! {
+    /// Selects a stock audio PLL preset and runs the audio clock setup.
+    pub unsafe fn native_audio_clock_select(hz: u32, mode: u32) at 0x8002_1240;
+}

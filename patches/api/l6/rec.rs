@@ -1,6 +1,8 @@
 // L6 MAIN 1.10 rec bindings.
 
 firmware_symbols! {
+    /// Scans and validates candidate recorded WAV tracks.
+    pub rec_scan_audio_track_files at 0x8000_35d0;
     /// Handles the Play event.
     pub rec_play_handler at 0x8000_8a08;
     /// Recorder playback callback.
@@ -32,4 +34,18 @@ firmware_variables! {
     pub rec_playstop_lamp: u16, at 0x8062_93c8;
     /// The four sound-pad lamps, level-meter records 0x2c-0x2f.
     pub sound_pad_lamps: [u16; 4], at 0x8062_93f4;
+}
+
+firmware_functions! {
+    /// Recorder WAV rate and recorder sample-based duration conversions.
+    pub unsafe fn rec_file_rate() -> u32, at 0x8000_6150;
+    /// Native mixer rate consulted by the sound-pad and internal stream paths.
+    pub unsafe fn pad_mixer_rate() -> u32, at 0x8000_5eb0;
+}
+
+firmware_symbols! {
+    /// Opens an assigned pad WAV and checks rate and format.
+    pub pad_open_wave at 0x8000_92a0;
+    /// Validates the file selected for a sound pad before assignment.
+    pub pad_validate_wave at 0x8000_9568;
 }

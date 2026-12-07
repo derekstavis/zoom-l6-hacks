@@ -279,6 +279,16 @@ pub enum OffsetHookAction {
     Done = 1,
 }
 
+/// Saved argument registers in an opt-in static offset hook. Changes
+/// take effect when the displaced instructions or continuation run.
+#[repr(C)]
+pub struct OffsetHookFrame {
+    pub r0: u32,
+    pub r1: u32,
+    pub r2: u32,
+    pub r3: u32,
+}
+
 pub struct FirmwareVariable<T, Access> {
     address: usize,
     _type: PhantomData<fn() -> (T, Access)>,

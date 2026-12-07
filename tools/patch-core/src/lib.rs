@@ -249,6 +249,7 @@ mod tests {
             name: name.into(),
             version: "1.0.0".into(),
             kind: PackageKind::Patch,
+            experimental: false,
             category: Some(PatchCategory::Effects),
             order: 0,
             title: name.into(),

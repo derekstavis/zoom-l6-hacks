@@ -1228,6 +1228,8 @@ pub enum Action {
     /// Measure a tone in the last second of captured output. A side without
     /// a level must be below -70 dB.
     ExpectOutputTone {
+        /// Expected frames per second. The default is 48,000.
+        sample_rate: Option<u32>,
         hz: f64,
         left_db: Option<f64>,
         right_db: Option<f64>,
@@ -1238,6 +1240,8 @@ pub enum Action {
     /// first second. A side without a level must be below -70 dB.
     ExpectRecordedTone {
         file: String,
+        /// Expected frames per second. The default is 48,000.
+        sample_rate: Option<u32>,
         hz: f64,
         left_db: Option<f64>,
         right_db: Option<f64>,

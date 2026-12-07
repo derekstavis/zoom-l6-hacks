@@ -1,5 +1,5 @@
 {
-  "generator_source_sha256": "5e595da8ad7c20126813e564c477c84c056dced88c8aa9a63b789ae2557fd620",
+  "generator_source_sha256": "d0b984c337ea96a618533e0985a90a1accce6f6d9959b71290a5cea5165bdd71",
   "l6_source_firmware_sha256": "827c7c5cb2a43cc3a011d4556462b8cb9539242f817ebeed7727d66a36c03799",
   "loaders": [
     {
@@ -43,6 +43,46 @@
       "model": "L6max"
     },
     {
+      "base": "0x80108000",
+      "metadata_file": "patch-loader-L6max-008-80108000.json",
+      "model": "L6max"
+    },
+    {
+      "base": "0x80108000",
+      "metadata_file": "patch-loader-L6max-009-80108000.json",
+      "model": "L6max"
+    },
+    {
+      "base": "0x80108000",
+      "metadata_file": "patch-loader-L6max-010-80108000.json",
+      "model": "L6max"
+    },
+    {
+      "base": "0x80108000",
+      "metadata_file": "patch-loader-L6max-011-80108000.json",
+      "model": "L6max"
+    },
+    {
+      "base": "0x80108000",
+      "metadata_file": "patch-loader-L6max-012-80108000.json",
+      "model": "L6max"
+    },
+    {
+      "base": "0x80108000",
+      "metadata_file": "patch-loader-L6max-013-80108000.json",
+      "model": "L6max"
+    },
+    {
+      "base": "0x80108000",
+      "metadata_file": "patch-loader-L6max-014-80108000.json",
+      "model": "L6max"
+    },
+    {
+      "base": "0x80108000",
+      "metadata_file": "patch-loader-L6max-015-80108000.json",
+      "model": "L6max"
+    },
+    {
       "base": "0x800b6af0",
       "metadata_file": "patch-loader-L6-000-800b6af0.json",
       "model": "L6"
@@ -50,6 +90,16 @@
     {
       "base": "0x800b6af0",
       "metadata_file": "patch-loader-L6-001-800b6af0.json",
+      "model": "L6"
+    },
+    {
+      "base": "0x800b6af0",
+      "metadata_file": "patch-loader-L6-002-800b6af0.json",
+      "model": "L6"
+    },
+    {
+      "base": "0x800b6af0",
+      "metadata_file": "patch-loader-L6-003-800b6af0.json",
       "model": "L6"
     }
   ],
@@ -140,6 +190,102 @@
       "name": "midi-sync"
     },
     {
+      "base": "0x80108000",
+      "metadata_file": "rate-44k1hz-80108000.json",
+      "model": "L6max",
+      "name": "rate-44k1hz"
+    },
+    {
+      "base": "0x801080a0",
+      "metadata_file": "rate-44k1hz-801080a0.json",
+      "model": "L6max",
+      "name": "rate-44k1hz"
+    },
+    {
+      "base": "0x801083f0",
+      "metadata_file": "rate-44k1hz-801083f0.json",
+      "model": "L6max",
+      "name": "rate-44k1hz"
+    },
+    {
+      "base": "0x80108490",
+      "metadata_file": "rate-44k1hz-80108490.json",
+      "model": "L6max",
+      "name": "rate-44k1hz"
+    },
+    {
+      "base": "0x80108cd0",
+      "metadata_file": "rate-44k1hz-80108cd0.json",
+      "model": "L6max",
+      "name": "rate-44k1hz"
+    },
+    {
+      "base": "0x80108d70",
+      "metadata_file": "rate-44k1hz-80108d70.json",
+      "model": "L6max",
+      "name": "rate-44k1hz"
+    },
+    {
+      "base": "0x801090c0",
+      "metadata_file": "rate-44k1hz-801090c0.json",
+      "model": "L6max",
+      "name": "rate-44k1hz"
+    },
+    {
+      "base": "0x80109160",
+      "metadata_file": "rate-44k1hz-80109160.json",
+      "model": "L6max",
+      "name": "rate-44k1hz"
+    },
+    {
+      "base": "0x8010aa10",
+      "metadata_file": "rate-44k1hz-8010aa10.json",
+      "model": "L6max",
+      "name": "rate-44k1hz"
+    },
+    {
+      "base": "0x8010aab0",
+      "metadata_file": "rate-44k1hz-8010aab0.json",
+      "model": "L6max",
+      "name": "rate-44k1hz"
+    },
+    {
+      "base": "0x8010ae00",
+      "metadata_file": "rate-44k1hz-8010ae00.json",
+      "model": "L6max",
+      "name": "rate-44k1hz"
+    },
+    {
+      "base": "0x8010aea0",
+      "metadata_file": "rate-44k1hz-8010aea0.json",
+      "model": "L6max",
+      "name": "rate-44k1hz"
+    },
+    {
+      "base": "0x8010b6e0",
+      "metadata_file": "rate-44k1hz-8010b6e0.json",
+      "model": "L6max",
+      "name": "rate-44k1hz"
+    },
+    {
+      "base": "0x8010b780",
+      "metadata_file": "rate-44k1hz-8010b780.json",
+      "model": "L6max",
+      "name": "rate-44k1hz"
+    },
+    {
+      "base": "0x8010bad0",
+      "metadata_file": "rate-44k1hz-8010bad0.json",
+      "model": "L6max",
+      "name": "rate-44k1hz"
+    },
+    {
+      "base": "0x8010bb70",
+      "metadata_file": "rate-44k1hz-8010bb70.json",
+      "model": "L6max",
+      "name": "rate-44k1hz"
+    },
+    {
       "base": "0x800b6af0",
       "metadata_file": "midi-sync-l6-800b6af0.json",
       "model": "L6",
@@ -147,9 +293,33 @@
     },
     {
       "base": "0x800b86f0",
-      "metadata_file": "midi-sync-l6-loader-800b86f0.json",
+      "metadata_file": "midi-sync-l6-800b86f0.json",
       "model": "L6",
       "name": "midi-sync"
+    },
+    {
+      "base": "0x800b6af0",
+      "metadata_file": "rate-44k1hz-l6-800b6af0.json",
+      "model": "L6",
+      "name": "rate-44k1hz"
+    },
+    {
+      "base": "0x800b6c40",
+      "metadata_file": "rate-44k1hz-l6-800b6c40.json",
+      "model": "L6",
+      "name": "rate-44k1hz"
+    },
+    {
+      "base": "0x800b86f0",
+      "metadata_file": "rate-44k1hz-l6-800b86f0.json",
+      "model": "L6",
+      "name": "rate-44k1hz"
+    },
+    {
+      "base": "0x800b8840",
+      "metadata_file": "rate-44k1hz-l6-800b8840.json",
+      "model": "L6",
+      "name": "rate-44k1hz"
     }
   ]
 }

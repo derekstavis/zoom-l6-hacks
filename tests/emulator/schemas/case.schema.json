@@ -34,6 +34,15 @@
                   "format": "double",
                   "type": "number"
                 },
+                "sample_rate": {
+                  "description": "WAV sample rate, default 48 kHz.",
+                  "format": "uint32",
+                  "minimum": 0,
+                  "type": [
+                    "integer",
+                    "null"
+                  ]
+                },
                 "seconds": {
                   "format": "double",
                   "type": "number"
@@ -7914,6 +7923,7 @@
                 "mixer_setter",
                 "mixer_state",
                 "mixer_state_tail",
+                "native_audio_clock_select",
                 "next_project",
                 "nor_read",
                 "notification_active",
@@ -7924,6 +7934,9 @@
                 "notification_queue_write",
                 "notification_slot",
                 "notification_timer",
+                "pad_mixer_rate",
+                "pad_open_wave",
+                "pad_validate_wave",
                 "panel_event_dispatcher",
                 "panel_handle_main_button_event",
                 "panel_handle_main_button_event_end",
@@ -7941,6 +7954,7 @@
                 "pxReadyTasksLists",
                 "queue_items_in_flight",
                 "rec_command_running",
+                "rec_file_rate",
                 "rec_gui_refresh_tick",
                 "rec_mode",
                 "rec_mode_lock",
@@ -7959,6 +7973,7 @@
                 "rec_record_lamp",
                 "rec_scan_audio_track_files",
                 "rec_selected_key",
+                "rec_set_source_format",
                 "rec_start_callback",
                 "rec_state",
                 "rec_stop_callback",
@@ -7997,6 +8012,10 @@
                 "timer_4_restart",
                 "uicycle_init",
                 "update_package_flags",
+                "usb_audio_clock_current_hz",
+                "usb_audio_clock_rates",
+                "usb_audio_rate_hz",
+                "usb_audio_stock_rates",
                 "usb_phy_gate",
                 "usb_start_initializer",
                 "usb_start_wrapper",
@@ -8236,6 +8255,7 @@
                 "mixer_setter",
                 "mixer_state",
                 "mixer_state_tail",
+                "native_audio_clock_select",
                 "next_project",
                 "nor_read",
                 "notification_active",
@@ -8246,6 +8266,9 @@
                 "notification_queue_write",
                 "notification_slot",
                 "notification_timer",
+                "pad_mixer_rate",
+                "pad_open_wave",
+                "pad_validate_wave",
                 "panel_event_dispatcher",
                 "panel_handle_main_button_event",
                 "panel_handle_main_button_event_end",
@@ -8263,6 +8286,7 @@
                 "pxReadyTasksLists",
                 "queue_items_in_flight",
                 "rec_command_running",
+                "rec_file_rate",
                 "rec_gui_refresh_tick",
                 "rec_mode",
                 "rec_mode_lock",
@@ -8281,6 +8305,7 @@
                 "rec_record_lamp",
                 "rec_scan_audio_track_files",
                 "rec_selected_key",
+                "rec_set_source_format",
                 "rec_start_callback",
                 "rec_state",
                 "rec_stop_callback",
@@ -8319,6 +8344,10 @@
                 "timer_4_restart",
                 "uicycle_init",
                 "update_package_flags",
+                "usb_audio_clock_current_hz",
+                "usb_audio_clock_rates",
+                "usb_audio_rate_hz",
+                "usb_audio_stock_rates",
                 "usb_phy_gate",
                 "usb_start_initializer",
                 "usb_start_wrapper",
@@ -17144,6 +17173,15 @@
                 "null"
               ]
             },
+            "sample_rate": {
+              "description": "Expected frames per second. The default is 48,000.",
+              "format": "uint32",
+              "minimum": 0,
+              "type": [
+                "integer",
+                "null"
+              ]
+            },
             "setup_input": {
               "default": false,
               "description": "UI input that only brings the device to the scenario's starting\nstate. Skipped when the case state was built from a state spec.",
@@ -17206,6 +17244,15 @@
               "format": "double",
               "type": [
                 "number",
+                "null"
+              ]
+            },
+            "sample_rate": {
+              "description": "Expected frames per second. The default is 48,000.",
+              "format": "uint32",
+              "minimum": 0,
+              "type": [
+                "integer",
                 "null"
               ]
             },

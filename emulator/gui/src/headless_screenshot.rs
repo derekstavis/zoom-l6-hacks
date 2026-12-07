@@ -286,7 +286,7 @@ fn option<'a>(args: &'a [String], name: &str) -> Option<&'a str> {
 pub fn render_patches(args: &[String]) -> Result<(), String> {
     use crate::patches_window::{HEIGHT, PatchesWindow, Selection, Status, WIDTH};
     let usage = "usage: --render-patches <l6|l6max> [--firmware a,b] [--sd-card a,b] [--effects slot=id,...] \
-                 [--active-firmware a,b] [--active-sd-card a,b] [--active-effects slot=id,...] [--no-card] [--error TEXT] \
+                 [--category display|midi|effects|audio] [--active-firmware a,b] [--active-sd-card a,b] [--active-effects slot=id,...] [--no-card] [--error TEXT] \
                  --output <path.png>";
     let model = match args.first().map(String::as_str) {
         Some("l6") => l6fw::Model::L6,
@@ -330,10 +330,15 @@ pub fn render_patches(args: &[String]) -> Result<(), String> {
         active.clone()
     };
     // What the stock 1.10 packages offer.
-    let available = Ok(match model {
-        l6fw::Model::L6 => vec!["midi-sync"],
-        l6fw::Model::L6max => patch_core::PATCHES.to_vec(),
-    });
+    let available = Ok(patch_core::WASM_PATCHES
+        .iter()
+        .copied()
+        .filter(|name| patch_core::supports_wasm_patch(name, model))
+        .collect());
+    let category = option(args, "--category");
+    if category.is_some_and(|name| !matches!(name, "display" | "midi" | "effects" | "audio")) {
+        return Err(usage.into());
+    }
     let status = Status {
         model,
         firmware: "fixed".into(),
@@ -351,7 +356,13 @@ pub fn render_patches(args: &[String]) -> Result<(), String> {
     let handle = app
         .open_window(size(px(WIDTH), px(HEIGHT)), |window, cx: &mut App| {
             crate::components::theme::init(cx);
-            let patches = cx.new(|_| PatchesWindow::fixed(status, available, selection));
+            let patches = cx.new(|_| {
+                let mut patches = PatchesWindow::fixed(status, available, selection);
+                if let Some(category) = category {
+                    patches.select_category_for_screenshot(category);
+                }
+                patches
+            });
             cx.new(|cx| gpui_component::Root::new(patches, window, cx))
         })
         .map_err(|error| error.to_string())?;

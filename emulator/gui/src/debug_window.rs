@@ -35,6 +35,7 @@ pub struct DebugWindow {
 }
 impl DebugWindow {
     #[cfg(feature = "headless-screenshots")]
+    #[allow(dead_code, reason = "only the render_ui example calls this preview")]
     pub fn preview(
         panel: Entity<NativePanel>,
         kind: &str,

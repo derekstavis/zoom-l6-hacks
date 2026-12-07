@@ -71,6 +71,9 @@ pub enum Content {
         hz: f64,
         seconds: f64,
         amplitude: f64,
+        /// WAV sample rate, default 48 kHz.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        sample_rate: Option<u32>,
     },
     /// A stereo tone with no fade, for audio that loops: each loop must hold
     /// a whole number of cycles.
@@ -104,6 +107,10 @@ const FADE_SECONDS: f64 = 0.002;
 /// A 48 kHz 32-bit float WAV. `pad` adds the zeroed chunk the recorder writes
 /// between the format and the data.
 fn wav_file(channels: u16, pad: u32, samples: &[f32]) -> Vec<u8> {
+    wav_file_at_rate(channels, pad, samples, SAMPLE_RATE)
+}
+
+fn wav_file_at_rate(channels: u16, pad: u32, samples: &[f32], rate: u32) -> Vec<u8> {
     let data_bytes = (samples.len() * 4) as u32;
     let frame_bytes = u32::from(channels) * 4;
     let pad_bytes = if pad == 0 { 0 } else { 8 + pad };
@@ -114,8 +121,8 @@ fn wav_file(channels: u16, pad: u32, samples: &[f32]) -> Vec<u8> {
     wav.extend_from_slice(&16u32.to_le_bytes());
     wav.extend_from_slice(&3u16.to_le_bytes()); // IEEE float
     wav.extend_from_slice(&channels.to_le_bytes());
-    wav.extend_from_slice(&SAMPLE_RATE.to_le_bytes());
-    wav.extend_from_slice(&(SAMPLE_RATE * frame_bytes).to_le_bytes());
+    wav.extend_from_slice(&rate.to_le_bytes());
+    wav.extend_from_slice(&(rate * frame_bytes).to_le_bytes());
     wav.extend_from_slice(&(frame_bytes as u16).to_le_bytes());
     wav.extend_from_slice(&32u16.to_le_bytes());
     if pad != 0 {
@@ -133,10 +140,19 @@ fn wav_file(channels: u16, pad: u32, samples: &[f32]) -> Vec<u8> {
 
 /// Stereo samples with a short fade at each end.
 fn stereo(seconds: f64, amplitude: f64, sample: impl Fn(f64) -> (f64, f64)) -> Vec<f32> {
-    let frames = (seconds * f64::from(SAMPLE_RATE)) as u32;
+    stereo_at_rate(seconds, amplitude, SAMPLE_RATE, sample)
+}
+
+fn stereo_at_rate(
+    seconds: f64,
+    amplitude: f64,
+    rate: u32,
+    sample: impl Fn(f64) -> (f64, f64),
+) -> Vec<f32> {
+    let frames = (seconds * f64::from(rate)) as u32;
     let mut samples = Vec::with_capacity(frames as usize * 2);
     for frame in 0..frames {
-        let time = f64::from(frame) / f64::from(SAMPLE_RATE);
+        let time = f64::from(frame) / f64::from(rate);
         let fade = (time.min(seconds - time) / FADE_SECONDS).min(1.);
         let (left, right) = sample(time);
         samples.push((left * fade * amplitude) as f32);
@@ -157,14 +173,21 @@ impl Content {
                 hz,
                 seconds,
                 amplitude,
-            } => wav_file(
-                2,
-                0,
-                &stereo(seconds, amplitude, |time| {
+                sample_rate,
+            } => {
+                let rate = sample_rate.unwrap_or(SAMPLE_RATE);
+                if !(8000..=192000).contains(&rate) {
+                    return Err(io::Error::new(
+                        io::ErrorKind::InvalidInput,
+                        "invalid tone sample_rate",
+                    ));
+                }
+                let samples = stereo_at_rate(seconds, amplitude, rate, |time| {
                     let value = (TAU * hz * time).sin();
                     (value, value)
-                }),
-            ),
+                });
+                wav_file_at_rate(2, 0, &samples, rate)
+            }
             Content::LoopTone {
                 hz,
                 seconds,

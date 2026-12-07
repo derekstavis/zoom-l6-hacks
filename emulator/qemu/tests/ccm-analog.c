@@ -16,6 +16,19 @@ int main(void)
     assert(L6_CCM_ANALOG_PFD_480_RESET == 0x13111018u);
     assert(L6_CCM_ANALOG_PFD_528_RESET == 0x1018101bu);
 
+    /* MAIN configures the same route at both rates. Reset, bypass,
+     * unsupported post-dividers and invalid fractions use the nominal root. */
+    assert(l6_audio_pll_sai_root(24576000, 0x80102020, 12000, 15625)
+           == 24576000);
+    assert(l6_audio_pll_sai_root(24576000, 0x8010201e, 1650, 15625)
+           == 22579200);
+    assert(l6_audio_pll_sai_root(24576000, 0x8011201e, 1650, 15625)
+           == 24576000);
+    assert(l6_audio_pll_sai_root(24576000, 0x8000201e, 1650, 15625)
+           == 24576000);
+    assert(l6_audio_pll_sai_root(24576000, 0x8010201e, 1650, 0)
+           == 24576000);
+
     /* Separate SET writes are cumulative; LOCK appears only after both the
      * documented POWER and ENABLE controls have been set. */
     control = l6_usb1_pll_apply(control, L6_USB1_PLL_POWER, L6_USB1_PLL_SET);

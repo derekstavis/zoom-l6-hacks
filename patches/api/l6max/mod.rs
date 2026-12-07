@@ -12,3 +12,4 @@ include!("rec.rs");
 include!("panel.rs");
 include!("gui.rs");
 include!("menu.rs");
+include!("usb.rs");

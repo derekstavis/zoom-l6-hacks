@@ -5,10 +5,10 @@ use std::{env, fs, path::Path};
 
 fn main() {
     let templates_dir = Path::new(env!("CARGO_MANIFEST_DIR")).join("templates");
-    println!("cargo:rerun-if-changed={}", templates_dir.display());
+    let manifest_path = templates_dir.join("manifest.json");
+    println!("cargo:rerun-if-changed={}", manifest_path.display());
     let manifest: serde_json::Value = serde_json::from_str(
-        &fs::read_to_string(templates_dir.join("manifest.json"))
-            .expect("read templates/manifest.json"),
+        &fs::read_to_string(&manifest_path).expect("read templates/manifest.json"),
     )
     .expect("parse templates/manifest.json");
 

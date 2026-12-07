@@ -86,7 +86,8 @@ Card spec details:
   needed, and one source: `tone` (`hz`, `seconds`, `amplitude`), `loop-tone` (`hz`, `seconds`, `amplitude`; no fade, so it loops cleanly when each loop holds whole cycles), `sweep` (`low_hz`,
   `high_hz`, `seconds`, `amplitude`), `levels` (`hz` and `steps`, each with `seconds`,
   `left`, and `right`), `copy` (a host path from the repository root), or `text`. Generated
-  audio is 48 kHz stereo 32-bit float. On L6max, each `[[project]]` (`name`, `hz`,
+  audio is 48 kHz stereo 32-bit float by default. For `tone`, set
+  `sample_rate` to generate a WAV at a different rate. On L6max, each `[[project]]` (`name`, `hz`,
   `seconds`, `amplitude`, and optional `level`, the mixer level of every channel,
   default 0, which plays silently) writes a recorder project under `RECORDER`, with its settings
   file, eight tracks, and a master.

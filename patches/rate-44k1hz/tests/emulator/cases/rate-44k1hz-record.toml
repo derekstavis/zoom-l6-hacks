@@ -1,0 +1,151 @@
+version = 1
+name = "rate-44k1hz-record"
+models = ["l6", "l6max"]
+state = "volume-meter-ready"
+backends = ["headless"]
+patches = ["rate-44k1hz"]
+
+[case]
+suites = ["regression", "full"]
+environment = { L6_AUDIO_RAW_CAPTURE = "{logs}/sai-output.s32" }
+
+# The host supplies a 48 kHz table. Consuming one sample per 44.1 kHz
+# frame makes this 800 Hz table emit 735 Hz at the emulated SAI input.
+[[audio_input]]
+channel = 1
+loop-tone = { hz = 800.0, seconds = 1.0, amplitude = 0.004 }
+
+[[step]]
+action = "wait"
+until = "mixer-ready"
+guest_timeout_ms = 60000
+wall_timeout_s = 300
+
+[[step]]
+action = "wait"
+until = "boot-ready"
+guest_timeout_ms = 60000
+wall_timeout_s = 300
+
+[[step]]
+action = "select-mode"
+mode = "level"
+
+[[step]]
+action = "encoder"
+channel = 1
+steps = 32
+
+[[step]]
+action = "audio-input-transport"
+command = "play"
+
+[[step]]
+action = "wait-audio-input"
+playing = true
+min_ms = 250
+max_ms = 999
+
+[[step]]
+action = "press"
+control = "rec-record"
+
+[[step]]
+action = "observe-duration"
+activity = "recording"
+guest_ms = 3000
+guest_timeout_ms = 20000
+wall_timeout_s = 300
+
+[[step]]
+models = ["l6"]
+action = "press"
+control = "rec-record"
+
+[[step]]
+models = ["l6max"]
+action = "press"
+control = "rec-play-stop"
+
+[[step]]
+action = "audio-input-transport"
+command = "pause"
+
+[[step]]
+models = ["l6"]
+action = "wait-recorded-files"
+files = ["TRACK01.WAV", "MASTER.WAV"]
+
+[[step]]
+models = ["l6max"]
+action = "wait-recorded-files"
+files = ["TRACK01_01.wav", "MASTER_01.wav"]
+
+[[step]]
+models = ["l6"]
+action = "expect-recorded-tone"
+file = "TRACK01.WAV"
+sample_rate = 44100
+hz = 735.0
+left_db = -33.0
+right_db = -33.0
+tolerance_db = 2.0
+
+[[step]]
+models = ["l6max"]
+action = "expect-recorded-tone"
+file = "TRACK01_01.wav"
+sample_rate = 44100
+hz = 735.0
+left_db = -33.0
+right_db = -33.0
+tolerance_db = 2.0
+
+[[step]]
+models = ["l6"]
+action = "press"
+control = "play"
+
+[[step]]
+models = ["l6max"]
+action = "press"
+control = "rec-play-stop"
+
+[[step]]
+action = "observe-duration"
+activity = "playback"
+guest_ms = 1600
+guest_timeout_ms = 20000
+wall_timeout_s = 300
+
+[[step]]
+models = ["l6"]
+action = "expect-output-tone"
+sample_rate = 44100
+hz = 735.0
+left_db = -34.0
+right_db = -34.0
+tolerance_db = 8.0
+
+[[step]]
+models = ["l6max"]
+action = "expect-output-tone"
+sample_rate = 44100
+hz = 735.0
+left_db = -24.0
+right_db = -24.0
+tolerance_db = 8.0
+
+# Allow the take to finish and leave a complete one-second silent
+# capture window. MAIN audio and panel guest clocks are independent.
+[[step]]
+action = "observe-duration"
+activity = "playback"
+guest_ms = 4500
+guest_timeout_ms = 20000
+wall_timeout_s = 300
+
+[[step]]
+action = "expect-output-tone"
+sample_rate = 44100
+hz = 735.0

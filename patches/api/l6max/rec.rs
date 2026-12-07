@@ -72,3 +72,19 @@ firmware_variables! {
     /// The sound pad being recorded, or -1. Play does nothing while set.
     pub recording_pad: i8, at 0x8046_3005;
 }
+
+firmware_functions! {
+    /// Recorder WAV rate and recorder sample-based duration conversions.
+    pub unsafe fn rec_file_rate() -> u32, at 0x8000_b3d8;
+    /// Native mixer rate consulted by the sound-pad and internal stream paths.
+    pub unsafe fn pad_mixer_rate() -> u32, at 0x8000_afe8;
+    /// Stores recorder source scan sample rate and frame-block size.
+    pub unsafe fn rec_set_source_format(hz: u32, block: u32) at 0x8002_aac0;
+}
+
+firmware_symbols! {
+    /// Opens an assigned pad WAV and checks rate and format.
+    pub pad_open_wave at 0x8000_e1b8;
+    /// Validates the file selected for a sound pad before assignment.
+    pub pad_validate_wave at 0x8000_e480;
+}

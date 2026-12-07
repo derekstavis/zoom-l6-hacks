@@ -1,0 +1,23 @@
+[package]
+name = "rate-44k1hz"
+version = "0.1.0"
+kind = "patch"
+category = "audio"
+experimental = true
+order = 81
+title = "Fixed native 44.1 kHz audio (experimental)"
+author = "derekstavis"
+summary = "Runs the mixer, USB audio, recorder, and sound pads at a fixed 44.1 kHz."
+description = "Runs the mixer, USB audio, recorder, and sound pads at a fixed 44.1 kHz."
+models = ["L6", "L6max"]
+firmware_models = ["L6", "L6max"]
+sd_card_models = []
+wasm_models = ["L6", "L6max"]
+website = true
+website_order = 81
+website_sd_models = []
+emulator_gui = true
+emulator_order = 81
+emulator_sd_models = []
+readme = "README.md"
+requires = []

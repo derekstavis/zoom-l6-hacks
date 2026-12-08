@@ -172,7 +172,7 @@ function PatchFeatureControls({ patch, model, selection, onChoose }: {
     const conflicts = peers.some((item) => item.conflicts?.includes(feature.id) || feature.conflicts?.includes(item.id))
     const disabled = (model !== null && !!feature.models?.length && !feature.models.includes(model)) || (!checked && conflicts)
     return (
-      <label key={feature.id} className="flex flex-col gap-1 py-1 text-sm">
+      <label key={feature.id} className={`flex flex-col gap-1 py-1 text-sm ${disabled ? 'cursor-not-allowed opacity-55' : ''}`}>
         <span className="flex items-center gap-2">
           <input
             type={feature.group ? 'radio' : 'checkbox'}
@@ -182,7 +182,7 @@ function PatchFeatureControls({ patch, model, selection, onChoose }: {
             onChange={(event) => onChoose(feature.id, event.target.checked)}
           />
           {feature.label}
-          {feature.models?.length ? <span className="text-muted-foreground text-xs">{feature.models.join(', ')}</span> : null}
+          {feature.models?.length ? <span className="text-muted-foreground text-xs">{feature.models.join(', ')} only</span> : null}
         </span>
         {feature.description && <span className="text-muted-foreground pl-5 text-xs leading-relaxed">{feature.description}</span>}
       </label>
@@ -194,7 +194,10 @@ function PatchFeatureControls({ patch, model, selection, onChoose }: {
       {patch.featureGroups.map((group) => (
         <fieldset key={group.id} className="flex flex-col gap-1">
           <legend className="mb-1 text-xs font-medium">{group.label}</legend>
-          {patch.features.filter((feature) => feature.group === group.id).map(control)}
+          {patch.features
+            .filter((feature) => feature.group === group.id)
+            .sort((a, b) => Number(!!a.models?.length) - Number(!!b.models?.length))
+            .map(control)}
         </fieldset>
       ))}
       {patch.features.filter((feature) => !feature.group).map(control)}

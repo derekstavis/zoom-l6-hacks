@@ -719,21 +719,27 @@ fn feature_controls(
     };
     let mut controls = div().flex().flex_col().gap_2();
     for group in &package.feature_groups {
-        let features: Vec<_> = package
+        let mut features: Vec<_> = package
             .features
             .iter()
             .filter(|feature| feature.group.as_ref() == Some(&group.id))
             .collect();
+        // Show choices shared by all models before model-specific options.
+        features.sort_by_key(|feature| !feature.models.is_empty());
         let mut toggles = ToggleGroup::new(format!("{}-{}", package.name, group.id))
             .single()
             .segmented()
             .outline();
         for feature in &features {
+            let unavailable = disabled(feature);
             toggles = toggles.child(
                 Toggle::new(format!("{}-{}", package.name, feature.id))
                     .label(feature.label.as_str())
                     .checked(active.contains(feature))
-                    .disabled(disabled(feature)),
+                    .disabled(unavailable)
+                    .when(unavailable, |toggle| {
+                        toggle.text_color(cx.theme().muted_foreground)
+                    }),
             );
         }
         controls = controls

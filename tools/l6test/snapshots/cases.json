@@ -3500,6 +3500,26 @@
     "definition": "953c4124e1180188b77512ab719227619770601ceb8ce50fa8fae5563bb643df"
   },
   {
+    "case": "usb-audio-sample-rate",
+    "model": "l6",
+    "backend": "headless",
+    "suites": [
+      "regression",
+      "full"
+    ],
+    "definition": "0479b11fb5ef00b05f2065b53712715fa64ad875c4ae5f526119b858aa7409cf"
+  },
+  {
+    "case": "usb-audio-sample-rate",
+    "model": "l6max",
+    "backend": "headless",
+    "suites": [
+      "regression",
+      "full"
+    ],
+    "definition": "9ab6705f74f55dadb63e1bb31177028e5265218d613ebc07128072b956d5b52f"
+  },
+  {
     "case": "usb-storage",
     "model": "l6max",
     "backend": "headless",
@@ -3516,7 +3536,7 @@
     "suites": [
       "full"
     ],
-    "definition": "e37d3c1461826b90757de8aedd9a305d6e5cc1000dde164844c2d0a7c5937ca3"
+    "definition": "a80ae1d4d93835e0c3b11d4b5348bd712d37e3dde9ee91dad60d132119350696"
   },
   {
     "case": "wasm-patch",
@@ -3525,6 +3545,6 @@
     "suites": [
       "full"
     ],
-    "definition": "ead67d3c1997ec1a9fe8532a1b2d0491584046d149b25d9a8605d28486e38a88"
+    "definition": "324f57c737dfd3f3b9d74a9610a3dc13d4fdc49337c01fce51217d81973feb46"
   }
 ]

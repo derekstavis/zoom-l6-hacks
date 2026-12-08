@@ -129,6 +129,46 @@ models = ["l6max"]
 patches = ["knob-dialog", "midi-sync", "din-mixer-control", "rate-44k1hz+selectable-native"]
 
 [[step]]
+action = "patch-parity-firmware"
+models = ["l6max"]
+patches = ["rate-44k1hz+usb-host"]
+
+[[step]]
+action = "patch-parity-firmware"
+models = ["l6max"]
+patches = ["knob-dialog", "rate-44k1hz+usb-host"]
+
+[[step]]
+action = "patch-parity-firmware"
+models = ["l6max"]
+patches = ["midi-sync", "rate-44k1hz+usb-host"]
+
+[[step]]
+action = "patch-parity-firmware"
+models = ["l6max"]
+patches = ["knob-dialog", "midi-sync", "rate-44k1hz+usb-host"]
+
+[[step]]
+action = "patch-parity-firmware"
+models = ["l6max"]
+patches = ["din-mixer-control", "rate-44k1hz+usb-host"]
+
+[[step]]
+action = "patch-parity-firmware"
+models = ["l6max"]
+patches = ["knob-dialog", "din-mixer-control", "rate-44k1hz+usb-host"]
+
+[[step]]
+action = "patch-parity-firmware"
+models = ["l6max"]
+patches = ["midi-sync", "din-mixer-control", "rate-44k1hz+usb-host"]
+
+[[step]]
+action = "patch-parity-firmware"
+models = ["l6max"]
+patches = ["knob-dialog", "midi-sync", "din-mixer-control", "rate-44k1hz+usb-host"]
+
+[[step]]
 action = "patch-parity-loader"
 models = ["l6max"]
 patches = []
@@ -249,6 +289,46 @@ models = ["l6max"]
 patches = ["knob-dialog", "midi-sync", "din-mixer-control", "rate-44k1hz+selectable-native"]
 
 [[step]]
+action = "patch-parity-loader"
+models = ["l6max"]
+patches = ["rate-44k1hz+usb-host"]
+
+[[step]]
+action = "patch-parity-loader"
+models = ["l6max"]
+patches = ["knob-dialog", "rate-44k1hz+usb-host"]
+
+[[step]]
+action = "patch-parity-loader"
+models = ["l6max"]
+patches = ["midi-sync", "rate-44k1hz+usb-host"]
+
+[[step]]
+action = "patch-parity-loader"
+models = ["l6max"]
+patches = ["knob-dialog", "midi-sync", "rate-44k1hz+usb-host"]
+
+[[step]]
+action = "patch-parity-loader"
+models = ["l6max"]
+patches = ["din-mixer-control", "rate-44k1hz+usb-host"]
+
+[[step]]
+action = "patch-parity-loader"
+models = ["l6max"]
+patches = ["knob-dialog", "din-mixer-control", "rate-44k1hz+usb-host"]
+
+[[step]]
+action = "patch-parity-loader"
+models = ["l6max"]
+patches = ["midi-sync", "din-mixer-control", "rate-44k1hz+usb-host"]
+
+[[step]]
+action = "patch-parity-loader"
+models = ["l6max"]
+patches = ["knob-dialog", "midi-sync", "din-mixer-control", "rate-44k1hz+usb-host"]
+
+[[step]]
 action = "patch-parity-firmware"
 models = ["l6"]
 patches = ["midi-sync"]
@@ -262,6 +342,16 @@ patches = ["rate-44k1hz"]
 action = "patch-parity-firmware"
 models = ["l6"]
 patches = ["midi-sync", "rate-44k1hz"]
+
+[[step]]
+action = "patch-parity-firmware"
+models = ["l6"]
+patches = ["rate-44k1hz+usb-host"]
+
+[[step]]
+action = "patch-parity-firmware"
+models = ["l6"]
+patches = ["midi-sync", "rate-44k1hz+usb-host"]
 
 [[step]]
 action = "patch-parity-loader"
@@ -282,6 +372,16 @@ patches = ["rate-44k1hz"]
 action = "patch-parity-loader"
 models = ["l6"]
 patches = ["midi-sync", "rate-44k1hz"]
+
+[[step]]
+action = "patch-parity-loader"
+models = ["l6"]
+patches = ["rate-44k1hz+usb-host"]
+
+[[step]]
+action = "patch-parity-loader"
+models = ["l6"]
+patches = ["midi-sync", "rate-44k1hz+usb-host"]
 
 [[step]]
 action = "patch-parity-unsupported"

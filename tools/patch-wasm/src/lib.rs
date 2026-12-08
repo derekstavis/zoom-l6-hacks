@@ -626,6 +626,36 @@ mod tests {
     }
 
     #[test]
+    fn usb_host_is_exclusive_and_uses_only_its_own_payload_on_both_models() {
+        let usb = "rate-44k1hz+usb-host";
+        for model in Model::ALL {
+            let base = stock_payload_base(model).unwrap();
+            let unit = find_unit(usb, model, base).unwrap();
+            let mut hooks = unit.hook_symbols.clone();
+            hooks.sort();
+            assert_eq!(
+                hooks,
+                [
+                    "__l6_offset_veneer_usb_prepare_converter",
+                    "usb_capture_convert",
+                    "usb_playback_convert"
+                ]
+            );
+            assert_eq!(
+                firmware_payload_size(model, &[usb.into()], false).unwrap(),
+                unit.template.len()
+            );
+            assert_eq!(
+                firmware_payload_size(model, &["usb-audio-sample-rate".into()], false).unwrap(),
+                unit.template.len()
+            );
+            for other in ["fixed-native", "selectable-native"] {
+                assert!(firmware_payload_size(model, &[format!("{usb}+{other}")], false).is_err());
+            }
+        }
+    }
+
+    #[test]
     fn embedded_template_metadata_requires_an_explicit_model() {
         let metadata = r#"{
             "base": "0x80000000",

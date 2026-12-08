@@ -1,0 +1,11 @@
+[[step]]
+action = "wait-memory"
+symbol = "usb_audio_clock_rates"
+bytes = [2, 0, 0, 0]
+guest_timeout_ms = 60000
+wall_timeout_s = 300
+
+[[step]]
+action = "expect-memory"
+symbol = "usb_audio_rate_hz"
+bytes = [128, 187, 0, 0]

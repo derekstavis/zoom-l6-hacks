@@ -1,0 +1,53 @@
+{
+  "base": "0x800b6af0",
+  "model": "L6",
+  "module_base": "0x800c0000",
+  "name": "patch-loader",
+  "patch_info_offset": 6696,
+  "payload_file": "patch-loader-L6-004-800b6af0.bin",
+  "payload_length": 6720,
+  "reserve_end": "0x800c8000",
+  "sites": [
+    {
+      "address": "0x80067a84",
+      "dynamic_dispatch": false,
+      "guard_sha256": "0360cab6934417a2ec4e6d8e81a452db698d5fc5f0965ae39b13d02391dc2132",
+      "length": 4,
+      "target_offset": 4696
+    },
+    {
+      "address": "0x8005fc98",
+      "dynamic_dispatch": false,
+      "guard_sha256": "cfa045938b57940b57930f97cd7cdf3e1a8c3b1ddb72c2609b95b97c1b1921ed",
+      "length": 4,
+      "target_offset": 4732
+    },
+    {
+      "address": "0x8002f490",
+      "dynamic_dispatch": true,
+      "guard_sha256": "25ab4500d49822a9cbf8d068b2823a1f42f7f6b1ad4c6db6025e8b14eaad1b74",
+      "length": 4,
+      "target_offset": 16
+    }
+  ],
+  "static_patches": [
+    "rate-44k1hz+usb-host"
+  ],
+  "windows": [
+    {
+      "firmware_address": "0x8005fc98",
+      "length": 4,
+      "payload_offset": 4672
+    },
+    {
+      "firmware_address": "0x8002f490",
+      "length": 4,
+      "payload_offset": 4684
+    },
+    {
+      "firmware_address": "0x80067a84",
+      "length": 4,
+      "payload_offset": 4712
+    }
+  ]
+}

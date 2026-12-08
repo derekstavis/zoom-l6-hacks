@@ -31,12 +31,27 @@ At 44.1 kHz, 48 kHz recordings and pad files won't play. At 48 kHz,
 stock media rules apply, including conversion of supported pad files
 when assigned.
 
-## Planned USB only 44.1 kHz mode
+## USB only 44.1 kHz
 
-Exposes 44.1 kHz USB input and output while keeping the mixer, recorder,
-and pads at stock 48 kHz. Real-time resampling in both USB directions
-makes this the most CPU- and memory-intensive option. This mode is not
-available in this package yet.
+On L6 and L6max, choose **USB only 44.1 kHz** to keep the mixer,
+recorder, and pads at stock 48 kHz. The USB interface advertises both
+44.1 and 48 kHz, boots at 48 kHz, and accepts rate changes from the
+host while the streaming alternate settings are idle. The 48 kHz USB
+path uses the original mixer handoffs. At 44.1 kHz, a 56-tap band-limited
+converter resamples both directions at the exact 147:160 ratio. The
+coefficient tables and histories are allocated once from the firmware
+heap. If allocation fails, the interface stays at stock 48 kHz.
+
+This is the most CPU- and memory-intensive mode. USB clock selection,
+resampling quality, and timing still need qualification on physical
+hardware, including MPC hosts. Only this mode compiles in the converter
+and its coefficient data. It neither needs nor includes the menu and
+configuration loaders.
+
+The [duplex probe](tests/usb-duplex.py) checks clock changes, USB packet
+counts, and pitch in both directions. It requires the timed USB
+diagnostic tooling and QEMU from the original
+`feature/usb-audio-sample-rate` branch.
 
 ## Build and check
 
@@ -46,7 +61,9 @@ Use an unpacked stock MAIN 1.10 update and an empty destination path.
 cargo l6patch firmware "$stock" "$output" --patch rate-44k1hz
 # Alternatively, on L6max only (use another empty output path)
 cargo l6patch firmware "$stock" "$output" --patch rate-44k1hz+selectable-native
-cargo l6test run --case 'rate-44k1hz-*,rate-select-restart' --model all --backend headless
+# Alternatively, on either model (use another empty output path)
+cargo l6patch firmware "$stock" "$output" --patch rate-44k1hz+usb-host
+cargo l6test run --case 'rate-44k1hz-*,rate-select-restart,usb-audio-sample-rate' --model all --backend headless
 ```
 
 QEMU's direct MAIN boot uses the nominal SAI route with a 32× divide
@@ -68,6 +85,8 @@ emulator clock model, not a physical clock measurement.
 - [Linker layout](linker/link.ld) rejects writable payload state. The
   fixed mode adds no resampler tables or runtime heap allocation. The
   selectable build adds a small boot latch and a heap-backed dialog.
+- [USB-only mode](src/usb_host/mod.rs) hooks USB initialization and the
+  capture and playback handoffs. Its FIR state lives in the firmware heap.
 - [Emulator cases](tests/emulator/cases/) cover boot and USB clock state,
   recording and playback, and pad assignment and playback.
 

@@ -5,6 +5,7 @@
 //!
 //! Never built for `wasm32-unknown-unknown`: it shells out to `rustc`/`lld`/
 //! `llvm-objcopy`, which don't exist in a browser.
+mod firmware_libc;
 mod toolchain;
 pub use toolchain::PayloadToolchain;
 
@@ -834,6 +835,7 @@ fn compile_inner_with_payload(
     let firmware = fs::read(source.join("main_firmware.bin"))?;
     let elf = output.join(format!("{name}.payload.elf"));
     let blob = output.join(format!("{name}.payload.bin"));
+    let libc = firmware_libc::Bindings::for_firmware(stock_model(&firmware), &firmware);
     let hook_macro = patch_hook_macro_library()?;
     fs::write(
         generated.join("continuations.rs"),
@@ -841,7 +843,7 @@ fn compile_inner_with_payload(
     )?;
     fs::write(
         generated.join("patch_identity.rs"),
-        identity_source(identity, "")?,
+        identity_source(identity, "")? + &libc.rust_source,
     )?;
     let _ = compile_payload_pass(
         source,
@@ -855,6 +857,7 @@ fn compile_inner_with_payload(
         &elf,
         &blob,
         &hook_macro,
+        &libc.symbols,
         payload,
         true,
     )?;
@@ -877,7 +880,7 @@ fn compile_inner_with_payload(
     fs::write(generated.join("continuations.rs"), continuation_rs)?;
     fs::write(
         generated.join("patch_identity.rs"),
-        identity_source(identity, &first_symbols)?,
+        identity_source(identity, &first_symbols)? + &libc.rust_source,
     )?;
     let (bytes, symbols) = compile_payload_pass(
         source,
@@ -891,6 +894,7 @@ fn compile_inner_with_payload(
         &elf,
         &blob,
         &hook_macro,
+        &libc.symbols,
         payload,
         false,
     )?;
@@ -961,6 +965,7 @@ fn compile_payload_pass(
     elf: &Path,
     blob: &Path,
     hook_macro: &Path,
+    libc_symbols: &[&str],
     payload: &Path,
     discovery: bool,
 ) -> Result<(Vec<u8>, String), Box<dyn std::error::Error>> {
@@ -1017,6 +1022,9 @@ fn compile_payload_pass(
         ))
         .arg("-o")
         .arg(&elf);
+    for symbol in libc_symbols {
+        command.args(["-C", &format!("link-arg=--wrap={symbol}")]);
+    }
     if discovery {
         // The discovery pass only reports hook metadata. Hook handlers call
         // their `original_<site>_<handler>` continuation stubs directly, and

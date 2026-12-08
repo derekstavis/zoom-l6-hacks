@@ -64,3 +64,12 @@ firmware_variables! {
     /// The Main task's event queue: 4096 items of 20 bytes.
     pub main_event_queue: *mut u8, at 0x801f_8f28;
 }
+
+// Stock memory helpers, rebound by the patch linker for guarded MAIN 1.10 images.
+firmware_functions! {
+    pub unsafe fn firmware_memcpy(destination: *mut u8, source: *const u8, length: usize) -> *mut u8, at 0x8000_1754;
+    pub unsafe fn firmware_aeabi_memset(destination: *mut u8, length: usize, byte: i32) at 0x8000_177c;
+    pub unsafe fn firmware_aeabi_memclr(destination: *mut u8, length: usize) at 0x8000_178a;
+    pub unsafe fn firmware_memset(destination: *mut u8, byte: i32, length: usize) -> *mut u8, at 0x8000_178e;
+    pub unsafe fn firmware_memcmp(left: *const u8, right: *const u8, length: usize) -> i32, at 0x8000_17e2;
+}

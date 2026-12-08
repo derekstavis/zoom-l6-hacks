@@ -351,7 +351,19 @@ This is not a call to the patched firmware entry, which could re-enter the
 hook. It calls the generated continuation and does not require writing
 `extern "C"` or repeating its signature.
 
-## Build and verification
+## Compiler-generated memory calls
+
+Patch payloads use Rust's `core` normally. For supported L6 and L6max MAIN
+1.10, the patch linker redirects `memcpy`, `memset`, `memcmp`, and the ARM
+copy, fill and clear variants to stock code. Each routine or group must
+match its byte fingerprint in the source firmware. Unmatched helpers and
+unmapped routines such as `memmove` retain the Rust implementation.
+
+The linker emits a local Thumb veneer only when a payload needs one. Its
+destination is a fixed stock address, so moving an SD module does not move
+that address. C and ARM fill use different argument orders and have
+separate entry points. This does not change the SD module format or ABI.
+
 
 Hook registrations and the shared catalog are emitted into the payload ELF's
 `.patch_hooks` metadata section. Builders read that section to validate and

@@ -5,24 +5,24 @@
       "address": "0x80053b28",
       "continuation_handler": null,
       "continuation_site": "mixer_apply_channel_parameter",
-      "continuation_slot_offset": 156,
+      "continuation_slot_offset": 176,
       "length": 4,
       "symbol": "__l6_call_dispatch_mixer_apply_channel_parameter",
-      "target": "0x801080ac"
+      "target": "0x801080c0"
     }
   ],
-  "knob_callback_offset": 1436,
+  "knob_callback_offset": 1456,
   "model": "L6max",
   "name": "knob-dialog",
-  "patch_info_offset": 3248,
+  "patch_info_offset": 2792,
   "payload_file": "knob-dialog-80108000.bin",
-  "payload_length": 3272,
+  "payload_length": 2816,
   "window_byte_total": 4,
   "windows": [
     {
       "firmware_address": "0x80053b28",
       "length": 4,
-      "payload_offset": 160
+      "payload_offset": 180
     }
   ]
 }

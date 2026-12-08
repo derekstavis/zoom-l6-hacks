@@ -5,7 +5,7 @@
       "format_version": 1,
       "loader_abi": 1,
       "room": "stock",
-      "sha256": "2d2a8c45bedb1c81cc69df637f56ba0391939964206e0bca90d2ca56a07f771d",
+      "sha256": "cc150792f041fa19a465647e60338f774c53d0ca9dac173ce3489d15e9c7ff4d",
       "spring": "plateau"
     },
     {
@@ -13,7 +13,7 @@
       "format_version": 1,
       "loader_abi": 1,
       "room": "stock",
-      "sha256": "0a309916b55081af78ada59d597f639f982d89d822d643c2bb3a1dc634bae8fe",
+      "sha256": "8f164c52c0cfe7e6e8d86b68330eac96dcc83bda3f673d1cefb5d5576c1fd8ec",
       "spring": "velvet"
     },
     {
@@ -21,7 +21,7 @@
       "format_version": 1,
       "loader_abi": 1,
       "room": "plateau",
-      "sha256": "abe9569af1477aedfcddcb548e62697cae29197da0fee32bc0251f2de88b34d1",
+      "sha256": "d15d3984c95e3f8eda623f8a2e0745e75f0c53fd34f9f4f5d16d44b6a746ecf1",
       "spring": "stock"
     },
     {
@@ -29,7 +29,7 @@
       "format_version": 1,
       "loader_abi": 1,
       "room": "plateau",
-      "sha256": "5b78453a49a717c550c54e7620f70fb9a86faa44fb4eb9897db8e757e1ac68da",
+      "sha256": "2fc893ea9a66aeaa114b25f9f7611e095f29057e151fe97a413f13f8193055f7",
       "spring": "plateau"
     },
     {
@@ -37,7 +37,7 @@
       "format_version": 1,
       "loader_abi": 1,
       "room": "plateau",
-      "sha256": "0ef2baf8be08885c57f2e63fe42e2464e0b8fcf4654dc6405ed2c296b555faed",
+      "sha256": "70d2d5060db656762b8292a39a553e8ac95fd24ae8baa8518ba577f2b503cccc",
       "spring": "velvet"
     },
     {
@@ -45,7 +45,7 @@
       "format_version": 1,
       "loader_abi": 1,
       "room": "velvet",
-      "sha256": "e294e9290748e8af44078dfeb67bd346320be4a5694c76b4280d2618801af45e",
+      "sha256": "2a3b4428fbc98eed372b6783334a94a8fc297517ba3c63f4c82b728d0423f21d",
       "spring": "stock"
     },
     {
@@ -53,7 +53,7 @@
       "format_version": 1,
       "loader_abi": 1,
       "room": "velvet",
-      "sha256": "2c32411e2c9ffc81e5c7c84be26557546e23a1669e612dc83b1a9b4799427d6e",
+      "sha256": "ba363352e7fe15b41dbe56a5e0a9e6b59bd48c6d9607400e0c9e4c70b4929852",
       "spring": "plateau"
     },
     {
@@ -61,11 +61,11 @@
       "format_version": 1,
       "loader_abi": 1,
       "room": "velvet",
-      "sha256": "3b312e983bd98f65eb62bd639cefb6367a9c9ca4a6874308f24ffba4ef69a155",
+      "sha256": "9cacc90a09a45de0ecfd8df4774a6711876a8dd537d88a6e537788854f3483dc",
       "spring": "velvet"
     }
   ],
-  "generator_source_sha256": "d0b984c337ea96a618533e0985a90a1accce6f6d9959b71290a5cea5165bdd71",
+  "generator_source_sha256": "6ae8386fa0b8ecae0cd63f0689bcd384479b98630f4159b22f00f85b7a2a1913",
   "l6_source_firmware_sha256": "827c7c5cb2a43cc3a011d4556462b8cb9539242f817ebeed7727d66a36c03799",
   "modules": [
     {
@@ -74,7 +74,7 @@
       "id": "knob-dialog",
       "loader_abi": 1,
       "model": "L6max",
-      "sha256": "5467d99c8b690ef6799943300c62d43ad5c1d8d5441eb4dfcfe984fed60efd93"
+      "sha256": "791c8a0599686a78c44e62d261571635c6e3ec97c1cddaadd8e2cd59bf22ed7a"
     },
     {
       "file": "L6/midi-sync-1.0.0.bin",
@@ -90,7 +90,7 @@
       "id": "midi-sync",
       "loader_abi": 1,
       "model": "L6max",
-      "sha256": "422c458db83b05b20afea49e457e07da2dc22a45168fca1e4c9d17c088294a6c"
+      "sha256": "4763d95c11a680b70c92830ec8e85d92cff7e34bb54c92d658c14fbf67d3d710"
     }
   ],
   "source_firmware_sha256": "980d92272c1f84bed200b4d2f83575202f6a00082c928d99b9e8b53af8d44461"

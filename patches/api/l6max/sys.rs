@@ -17,3 +17,12 @@ firmware_variables! {
     /// Sound Pad 4's WAV path (UTF-16) in the active settings table.
     pub sound_pad4_path: u16, at 0x8046_1872;
 }
+
+// Stock memory helpers, rebound by the patch linker for guarded MAIN 1.10 images.
+firmware_functions! {
+    pub unsafe fn firmware_memcpy(destination: *mut u8, source: *const u8, length: usize) -> *mut u8, at 0x8000_06e8;
+    pub unsafe fn firmware_aeabi_memset(destination: *mut u8, length: usize, byte: i32) at 0x8000_0710;
+    pub unsafe fn firmware_aeabi_memclr(destination: *mut u8, length: usize) at 0x8000_071e;
+    pub unsafe fn firmware_memset(destination: *mut u8, byte: i32, length: usize) -> *mut u8, at 0x8000_0722;
+    pub unsafe fn firmware_memcmp(left: *const u8, right: *const u8, length: usize) -> i32, at 0x8000_0776;
+}

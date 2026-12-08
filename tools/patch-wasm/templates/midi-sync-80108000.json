@@ -5,23 +5,23 @@
       "address": "0x8003f7c8",
       "continuation_handler": "midi_in_hook",
       "continuation_site": "midi_in",
-      "continuation_slot_offset": 32,
+      "continuation_slot_offset": 44,
       "length": 4,
       "symbol": "midi_in_hook",
-      "target": "0x80108160"
+      "target": "0x8010816c"
     }
   ],
   "model": "L6max",
   "name": "midi-sync",
-  "patch_info_offset": 972,
+  "patch_info_offset": 668,
   "payload_file": "midi-sync-80108000.bin",
-  "payload_length": 996,
+  "payload_length": 692,
   "window_byte_total": 4,
   "windows": [
     {
       "firmware_address": "0x8003f7c8",
       "length": 4,
-      "payload_offset": 12
+      "payload_offset": 24
     }
   ]
 }

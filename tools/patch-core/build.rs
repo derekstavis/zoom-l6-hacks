@@ -2,8 +2,11 @@
 #[allow(dead_code)]
 #[path = "src/catalog.rs"]
 mod catalog;
+#[allow(dead_code)]
+#[path = "../../patches/api/config_key.rs"]
+mod config_key;
 
-use std::{env, fs, path::PathBuf};
+use std::{collections::BTreeMap, env, fs, path::PathBuf};
 
 fn main() {
     let manifest_dir = PathBuf::from(env::var_os("CARGO_MANIFEST_DIR").unwrap());
@@ -30,6 +33,16 @@ fn main() {
         packages.push(file.into_package());
     }
     let packages = catalog::finish(packages).unwrap_or_else(|error| panic!("{error}"));
+    let mut namespaces = BTreeMap::new();
+    for package in &packages {
+        let id = config_key::namespace_id(&package.name);
+        if let Some(other) = namespaces.insert(id, &package.name) {
+            panic!(
+                "config namespace collision {id:#010x} between {other} and {}",
+                package.name
+            );
+        }
+    }
 
     let names = |supported: fn(&catalog::PatchPackage) -> bool| {
         packages

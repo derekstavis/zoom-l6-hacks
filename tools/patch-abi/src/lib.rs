@@ -54,6 +54,9 @@ pub mod registry {
     pub const MODULE_LEN_OFFSET: u32 = 164;
     /// Number of site records after the header, from the loader's catalog.
     pub const SITE_COUNT_OFFSET: u32 = 168;
+    /// Optional built-in patch identity ring anchor. Older loaders leave
+    /// this reserved header word zero, so clients can report unavailable.
+    pub const FIRMWARE_IDENTITY_OFFSET: u32 = 172;
     /// First site record. Site `n`'s record is at `SITES_OFFSET + n * 16`.
     pub const SITES_OFFSET: u32 = 0x100;
     pub const SITE_RECORD_LEN: u32 = 16;
@@ -64,7 +67,8 @@ pub mod registry {
     const _: () = assert!(
         MODULE_TABLE_OFFSET + MAX_MODULES * MODULE_TABLE_ENTRY_LEN <= MODULE_PTR_OFFSET
             && MODULE_LEN_OFFSET < SITE_COUNT_OFFSET
-            && SITE_COUNT_OFFSET + 4 <= SITES_OFFSET
+            && SITE_COUNT_OFFSET + 4 <= FIRMWARE_IDENTITY_OFFSET
+            && FIRMWARE_IDENTITY_OFFSET + 4 <= SITES_OFFSET
             && SITE_RECORD_LEN as usize == core::mem::size_of::<super::dynamic::SiteChain>()
     );
 
@@ -533,7 +537,6 @@ pub mod dynamic {
         if code_len == 0
             || memory_len < code_len
             || memory_len > max_code_len
-            || hook_count == 0
             || hook_count > max_hooks
             || relocation_count > max_relocations
         {

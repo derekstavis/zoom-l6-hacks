@@ -336,6 +336,42 @@ up to 23 characters, checked at compile time. An action is an
 nonzero redraws the menu. `info` adds a read-only row. `requires` takes the
 stock requirement bits. The record layout is `PATCH_INFO_LAYOUT` 1.
 
+## Patch configuration
+
+The experimental [config-loader](../../patches/config-loader/README.md)
+provides namespaced preferences to built-in L6max patches and loaded SD
+modules. Declare typed keys with `config_keys!` using a package namespace,
+stable ID, schema version and default. Unit enums can derive `ConfigValue`
+with `#[repr(u32)]` and an explicit discriminant for every variant. The
+discriminants are the stored values, and decoding rejects unknown values.
+Implement the trait manually if the type needs custom decoding.
+Use the package name as the namespace. The macro computes its 32-bit FNV-1a
+identifier at compile time, and the package catalog rejects hash collisions
+among known packages. No hash is computed when the module loads.
+
+```rust
+use patch_api::config::ConfigValue;
+
+#[derive(Clone, Copy, ConfigValue)]
+#[repr(u32)]
+enum SampleRate {
+    Hz44100 = 44_100,
+    Hz48000 = 48_000,
+}
+
+config_keys! {
+    namespace "example-audio";
+    RATE: SampleRate = { id: 1, schema: 1, default: SampleRate::Hz48000 };
+}
+```
+
+`Config::connect` uses the built-in identity ring. An SD module reaches it
+through the updated Patch loader's registry. The same typed `read`, `stage`
+and `reset` methods work in both profiles. Declaring a key or reading its
+default needs no table slot. Saving is asynchronous and separate from menu
+presentation. Existing built-in clients can still use the raw
+`patch_api::config::find` and `ConfigKey` interface.
+
 ## Calling an original continuation
 
 Within an entry hook, use `hook_continue(...)` for that hook's own chain. Use

@@ -47,7 +47,11 @@ const REGISTRY_LEN: usize = core_loader::registry::len(SITES as u32) as usize;
 /// value (before the first card mount).
 fn registry_base() -> usize {
     let root = unsafe { ptr::read_volatile(REGISTRY_POINTER as *const u32) };
-    if root == REGISTRY_STOCK { 0 } else { root as usize }
+    if root == REGISTRY_STOCK {
+        0
+    } else {
+        root as usize
+    }
 }
 fn registry_word(offset: u32) -> usize {
     registry_base() + offset as usize
@@ -123,7 +127,8 @@ const fn midi_hook_offset() -> usize {
 unsafe fn ensure_registry() -> bool {
     let current = registry_base();
     if current != 0 {
-        return unsafe { ptr::read_volatile(current as *const u32) } == core_loader::registry::MAGIC;
+        return unsafe { ptr::read_volatile(current as *const u32) }
+            == core_loader::registry::MAGIC;
     }
     let len = REGISTRY_LEN;
     let fresh = unsafe { pvPortMalloc(len) };
@@ -136,6 +141,11 @@ unsafe fn ensure_registry() -> bool {
         ptr::write_volatile(
             (base + core_loader::registry::SITE_COUNT_OFFSET as usize) as *mut u32,
             SITES as u32,
+        );
+        #[cfg(not(sd_l6))]
+        ptr::write_volatile(
+            (base + core_loader::registry::FIRMWARE_IDENTITY_OFFSET as usize) as *mut u32,
+            (&raw const patch_api::__identity::__l6_patch_info) as u32,
         );
         ptr::write_volatile(base as *mut u32, core_loader::registry::MAGIC);
         let primask: u32;
@@ -444,7 +454,11 @@ impl Staged {
         let count = usize::from(unsafe { ptr::read((base + 6) as *const u16) });
         let records = unsafe { ptr::read((base + 8) as *const u32) } as usize;
         let len = count * core::mem::size_of::<PackageRecord>();
-        if records < base || records.checked_add(len).is_none_or(|records_end| records_end > end) {
+        if records < base
+            || records
+                .checked_add(len)
+                .is_none_or(|records_end| records_end > end)
+        {
             return &[];
         }
         unsafe { slice::from_raw_parts(records as *const PackageRecord, count) }
@@ -523,12 +537,19 @@ unsafe fn stage<R: core_loader::dynamic::Reader>(reader: &mut R, order: u32) -> 
             );
         }
     }
-    Some(Staged {
+    let staged = Staged {
         block,
         loaded_base,
         memory_len,
         hook_count,
-    })
+    };
+    // A hook-free module is useful only if it exposes its identity and
+    // declarative entries. Keep rejecting anonymous, hook-free blobs.
+    if hook_count == 0 && unsafe { staged.packages() }.is_empty() {
+        unsafe { staged.discard() };
+        return None;
+    }
+    Some(staged)
 }
 
 /// Publish a staged module's complete hook set under one interrupt-masked

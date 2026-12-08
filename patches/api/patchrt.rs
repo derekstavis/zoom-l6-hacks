@@ -22,9 +22,15 @@ pub mod __continuations {
 #[doc(hidden)]
 pub mod __identity {
     #[allow(unused_imports)]
-    use super::{MenuGroup, MenuItem, PatchInfo, PatchRecord};
+    use super::{
+        MenuGroup, MenuItem, PatchInfo, PatchRecord,
+        config::{ConfigProvider, ConfigService},
+    };
     include!(concat!(env!("OUT_DIR"), "/patch_identity.rs"));
 }
+
+#[path = "config.rs"]
+pub mod config;
 
 /// "L6PI": marks a payload's identity record.
 pub const PATCH_INFO_MAGIC: u32 = 0x4950_364c;
@@ -119,6 +125,23 @@ pub const fn fixed_text<const N: usize>(text: &str) -> [u8; N] {
         index += 1;
     }
     result
+}
+
+/// Define typed keys without reserving RAM or persisting their defaults.
+/// The namespace should be the client package name.
+#[macro_export]
+macro_rules! config_keys {
+    (namespace $namespace:literal; $(
+        $vis:vis $key:ident : $ty:ty = { id: $id:literal, schema: $schema:literal, default: $default:expr };
+    )+) => {
+        $(
+            $vis const $key: $crate::patch_api::config::Preference<$ty> =
+                $crate::patch_api::config::Preference::new(
+                    $crate::patch_api::config::ConfigKey::new($namespace, $id, $schema),
+                    $default,
+                );
+        )+
+    };
 }
 
 /// Declare menu items for this patch. Use it once per patch, at the payload's

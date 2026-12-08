@@ -1,5 +1,5 @@
 {
-  "generator_source_sha256": "bd81b3295a86edde6a2c755bf03f5a3d081ee6045155d56f47e28970efa8986f",
+  "generator_source_sha256": "03e4e25eb7b5606a645aa7eb96c5a5a105246bd6699e976a40d41264050e41c3",
   "l6_source_firmware_sha256": "827c7c5cb2a43cc3a011d4556462b8cb9539242f817ebeed7727d66a36c03799",
   "loaders": [
     {
@@ -130,26 +130,26 @@
       "name": "din-mixer-control"
     },
     {
-      "base": "0x8010a810",
-      "metadata_file": "din-mixer-control-8010a810.json",
+      "base": "0x8010a870",
+      "metadata_file": "din-mixer-control-8010a870.json",
       "model": "L6max",
       "name": "din-mixer-control"
     },
     {
-      "base": "0x8010aad0",
-      "metadata_file": "din-mixer-control-8010aad0.json",
+      "base": "0x8010ab30",
+      "metadata_file": "din-mixer-control-8010ab30.json",
       "model": "L6max",
       "name": "din-mixer-control"
     },
     {
-      "base": "0x8010b310",
-      "metadata_file": "din-mixer-control-8010b310.json",
+      "base": "0x8010b370",
+      "metadata_file": "din-mixer-control-8010b370.json",
       "model": "L6max",
       "name": "din-mixer-control"
     },
     {
-      "base": "0x8010b5d0",
-      "metadata_file": "din-mixer-control-8010b5d0.json",
+      "base": "0x8010b630",
+      "metadata_file": "din-mixer-control-8010b630.json",
       "model": "L6max",
       "name": "din-mixer-control"
     },
@@ -160,8 +160,8 @@
       "name": "knob-dialog"
     },
     {
-      "base": "0x8010a810",
-      "metadata_file": "knob-dialog-8010a810.json",
+      "base": "0x8010a870",
+      "metadata_file": "knob-dialog-8010a870.json",
       "model": "L6max",
       "name": "knob-dialog"
     },
@@ -178,14 +178,14 @@
       "name": "midi-sync"
     },
     {
-      "base": "0x8010a810",
-      "metadata_file": "midi-sync-8010a810.json",
+      "base": "0x8010a870",
+      "metadata_file": "midi-sync-8010a870.json",
       "model": "L6max",
       "name": "midi-sync"
     },
     {
-      "base": "0x8010b310",
-      "metadata_file": "midi-sync-8010b310.json",
+      "base": "0x8010b370",
+      "metadata_file": "midi-sync-8010b370.json",
       "model": "L6max",
       "name": "midi-sync"
     },
@@ -238,50 +238,50 @@
       "name": "rate-44k1hz"
     },
     {
-      "base": "0x8010a810",
-      "metadata_file": "rate-44k1hz-8010a810.json",
+      "base": "0x8010a870",
+      "metadata_file": "rate-44k1hz-8010a870.json",
       "model": "L6max",
       "name": "rate-44k1hz"
     },
     {
-      "base": "0x8010a8b0",
-      "metadata_file": "rate-44k1hz-8010a8b0.json",
+      "base": "0x8010a910",
+      "metadata_file": "rate-44k1hz-8010a910.json",
       "model": "L6max",
       "name": "rate-44k1hz"
     },
     {
-      "base": "0x8010aad0",
-      "metadata_file": "rate-44k1hz-8010aad0.json",
+      "base": "0x8010ab30",
+      "metadata_file": "rate-44k1hz-8010ab30.json",
       "model": "L6max",
       "name": "rate-44k1hz"
     },
     {
-      "base": "0x8010ab70",
-      "metadata_file": "rate-44k1hz-8010ab70.json",
+      "base": "0x8010abd0",
+      "metadata_file": "rate-44k1hz-8010abd0.json",
       "model": "L6max",
       "name": "rate-44k1hz"
     },
     {
-      "base": "0x8010b310",
-      "metadata_file": "rate-44k1hz-8010b310.json",
+      "base": "0x8010b370",
+      "metadata_file": "rate-44k1hz-8010b370.json",
       "model": "L6max",
       "name": "rate-44k1hz"
     },
     {
-      "base": "0x8010b3b0",
-      "metadata_file": "rate-44k1hz-8010b3b0.json",
+      "base": "0x8010b410",
+      "metadata_file": "rate-44k1hz-8010b410.json",
       "model": "L6max",
       "name": "rate-44k1hz"
     },
     {
-      "base": "0x8010b5d0",
-      "metadata_file": "rate-44k1hz-8010b5d0.json",
+      "base": "0x8010b630",
+      "metadata_file": "rate-44k1hz-8010b630.json",
       "model": "L6max",
       "name": "rate-44k1hz"
     },
     {
-      "base": "0x8010b670",
-      "metadata_file": "rate-44k1hz-8010b670.json",
+      "base": "0x8010b6d0",
+      "metadata_file": "rate-44k1hz-8010b6d0.json",
       "model": "L6max",
       "name": "rate-44k1hz"
     },
@@ -292,8 +292,8 @@
       "name": "midi-sync"
     },
     {
-      "base": "0x800b84f0",
-      "metadata_file": "midi-sync-l6-800b84f0.json",
+      "base": "0x800b8530",
+      "metadata_file": "midi-sync-l6-800b8530.json",
       "model": "L6",
       "name": "midi-sync"
     },
@@ -310,14 +310,14 @@
       "name": "rate-44k1hz"
     },
     {
-      "base": "0x800b84f0",
-      "metadata_file": "rate-44k1hz-l6-800b84f0.json",
+      "base": "0x800b8530",
+      "metadata_file": "rate-44k1hz-l6-800b8530.json",
       "model": "L6",
       "name": "rate-44k1hz"
     },
     {
-      "base": "0x800b8640",
-      "metadata_file": "rate-44k1hz-l6-800b8640.json",
+      "base": "0x800b8680",
+      "metadata_file": "rate-44k1hz-l6-800b8680.json",
       "model": "L6",
       "name": "rate-44k1hz"
     }

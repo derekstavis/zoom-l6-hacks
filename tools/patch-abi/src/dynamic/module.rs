@@ -29,8 +29,8 @@ impl Module {
         if code_len == 0 || self.memory_len < code_len || self.memory_len > MAX_MEMORY_LEN {
             return Err("invalid SD module code or memory length");
         }
-        if self.hooks.is_empty() || self.hooks.len() > MAX_HOOKS_PER_MODULE {
-            return Err("an SD module needs between 1 and 1024 hooks");
+        if self.hooks.len() > MAX_HOOKS_PER_MODULE {
+            return Err("an SD module has at most 1024 hooks");
         }
         if self.relocations.len() > MAX_RELOCATIONS_PER_MODULE {
             return Err("an SD module has at most 256 relocations");
@@ -155,6 +155,14 @@ mod tests {
     }
 
     #[test]
+    fn round_trips_declarative_module_without_hooks() {
+        let original = module(b"L6PI", 8, &[]);
+        let file = original.encode().unwrap();
+        assert_eq!(u32_at(&file, 16), 0);
+        assert_eq!(Module::decode(&file).unwrap(), original);
+    }
+
+    #[test]
     fn encodes_the_header_code_and_hooks() {
         let code = [0x00, 0xbf, 0x70, 0x47, 0, 0, 0, 0];
         let file = module(&code, 0x48000, &[hook(0x8000_1000, 0, 4)])
@@ -212,7 +220,7 @@ mod tests {
         let entry = [hook(0x8000_1000, 0, 4)];
         assert!(module(&code, MAX_MEMORY_LEN + 1, &entry).encode().is_err());
         assert!(module(&code, 4, &entry).encode().is_err());
-        assert!(module(&code, 8, &[]).encode().is_err());
+        assert!(module(&[], 8, &[]).encode().is_err());
         assert!(
             module(&code, 8, &[hook(0x8000_1001, 0, 4)])
                 .encode()

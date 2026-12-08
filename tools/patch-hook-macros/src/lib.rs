@@ -2,6 +2,16 @@ use proc_macro::TokenStream;
 use quote::{format_ident, quote};
 use syn::{FnArg, Ident, ItemFn, LitInt, Pat, ReturnType, Token, parse::Parse, parse_macro_input};
 
+mod config_value;
+
+#[proc_macro_derive(ConfigValue)]
+pub fn derive_config_value(input: TokenStream) -> TokenStream {
+    let input = parse_macro_input!(input as syn::DeriveInput);
+    config_value::expand(&input)
+        .unwrap_or_else(syn::Error::into_compile_error)
+        .into()
+}
+
 struct CallHookArgs {
     function: Ident,
     at: LitInt,

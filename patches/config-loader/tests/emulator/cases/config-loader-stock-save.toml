@@ -1,0 +1,85 @@
+version = 1
+name = "config-loader-stock-save"
+models = ["l6max"]
+backends = ["headless"]
+patches = ["config-loader"]
+card = "none"
+state = "none"
+
+[case]
+suites = ["regression", "full"]
+
+[[step]]
+action = "wait"
+until = "boot-ready"
+guest_timeout_ms = 120000
+wall_timeout_s = 300
+
+[[step]]
+action = "expect-display-image"
+image = "tests/smoke/images/l6max-fresh-date-time.png"
+
+[[step]]
+action = "press"
+control = "recorder.confirm"
+
+[[step]]
+action = "expect-display-after-press"
+
+[[step]]
+action = "press"
+control = "recorder.confirm"
+
+[[step]]
+action = "expect-display-image"
+image = "tests/smoke/images/l6max-recorder-no-sd.png"
+
+[[step]]
+action = "expect-memory"
+symbol = "cfg_display_brightness"
+bytes = [2]
+
+[[step]]
+action = "wait-memory"
+symbol = "cfg_active_bank"
+bytes = [1, 0, 0, 0, 1, 0, 0, 0]
+
+[[step]]
+action = "checkpoint"
+name = "stock-settings-loaded"
+
+[[step]]
+action = "include"
+path = "patches/config-loader/tests/emulator/fragments/set-dark-brightness.toml"
+
+[[step]]
+action = "wait-memory"
+symbol = "cfg_active_bank"
+bytes = [2, 0, 0, 0, 2, 0, 0, 0]
+
+[[step]]
+action = "checkpoint"
+name = "stock-autosave-rotated-bank"
+
+[[step]]
+action = "restart"
+
+[[step]]
+action = "wait"
+until = "boot-ready"
+guest_timeout_ms = 120000
+wall_timeout_s = 300
+
+[[step]]
+action = "expect-memory"
+symbol = "cfg_display_brightness"
+bytes = [0]
+
+[[step]]
+action = "expect-memory"
+symbol = "cfg_active_bank"
+bytes = [2, 0, 0, 0, 2, 0, 0, 0]
+
+[[step]]
+action = "checkpoint"
+name = "stock-setting-survived-restart"

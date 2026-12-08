@@ -219,6 +219,7 @@ mod tests {
         package.features.push(catalog::PatchFeature {
             id: "extra".into(),
             label: "Extra".into(),
+            description: None,
             group: None,
             models: vec![],
             requires: vec![],

@@ -117,6 +117,8 @@ pub struct PatchFeature {
     pub id: String,
     pub label: String,
     #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub description: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
     pub group: Option<String>,
     #[serde(default, with = "labels", skip_serializing_if = "Vec::is_empty")]
     pub models: Vec<Model>,

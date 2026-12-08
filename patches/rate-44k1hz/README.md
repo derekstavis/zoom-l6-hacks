@@ -1,7 +1,7 @@
 # Audio sample rate
 
 An experimental firmware-compiled patch for L6 and L6max MAIN 1.10.
-It cannot load from SD because it changes audio initialization. In fixed-native mode it selects the stock
+It cannot load from SD because it changes audio initialization. In **Exclusive 44.1 kHz** mode it selects the stock
 44.1 kHz audio PLL at boot and exposes only 44.1 kHz over USB. The mixer
 and USB use stock handoffs with no added real-time sample-rate converter.
 This is an alternative to the host-selectable USB patch, not a companion
@@ -19,14 +19,24 @@ The recorder, pads and USB paths have emulator coverage only. Effects
 timing, recorder editing workflows such as overdub and bounce, physical
 analog I/O, and Akai MPC operation are not qualified.
 
-## Selectable native mode
+## Configurable 44.1 / 48 kHz
 
-On L6max, choose **Selectable native 44.1 / 48 kHz** when patching firmware
+On L6max, choose **Configurable 44.1 / 48 kHz** when patching firmware
 in the website or emulator. Only that build includes the settings and menu
 loaders. Open **Menu → System → Sample Rate** to choose a rate. **Yes** on
 the restart prompt saves and requests stock shutdown. **No** saves for the
 next restart without interrupting the current audio rate. **Menu** cancels
 without saving. Without a valid preference it starts at the stock 48 kHz.
+At 44.1 kHz, 48 kHz recordings and pad files won't play. At 48 kHz,
+stock media rules apply, including conversion of supported pad files
+when assigned.
+
+## Planned USB only 44.1 kHz mode
+
+Exposes 44.1 kHz USB input and output while keeping the mixer, recorder,
+and pads at stock 48 kHz. Real-time resampling in both USB directions
+makes this the most CPU- and memory-intensive option. This mode is not
+available in this package yet.
 
 ## Build and check
 

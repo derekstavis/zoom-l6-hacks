@@ -769,6 +769,17 @@ fn feature_controls(
                 })),
         );
     }
+    for description in active
+        .iter()
+        .filter_map(|feature| feature.description.as_deref())
+    {
+        controls = controls.child(
+            div()
+                .text_sm()
+                .text_color(cx.theme().muted_foreground)
+                .child(description),
+        );
+    }
     let dependencies = active
         .iter()
         .flat_map(|feature| feature.requires.iter())

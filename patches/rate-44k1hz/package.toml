@@ -30,12 +30,14 @@ selection = "one"
 
 [[package.features]]
 id = "fixed-native"
-label = "Fixed native 44.1 kHz"
+label = "Exclusive 44.1 kHz"
+description = "Runs the entire mixer at 44.1 kHz, including inputs, outputs, recording, sound pads, and USB audio. Existing 48 kHz recordings and pad files won’t play in this mode."
 group = "mode"
 
 [[package.features]]
 id = "selectable-native"
-label = "Selectable native 44.1 / 48 kHz"
+label = "Configurable 44.1 / 48 kHz"
+description = "Switch the entire mixer between 44.1 kHz and 48 kHz in Menu → System → Sample Rate. Restart to apply. At 44.1 kHz, 48 kHz recordings and pads won’t play. At 48 kHz, stock media rules apply, including pad conversion on assignment."
 group = "mode"
 models = ["L6max"]
 aliases = ["rate-select"]

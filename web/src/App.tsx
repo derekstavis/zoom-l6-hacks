@@ -172,16 +172,19 @@ function PatchFeatureControls({ patch, model, selection, onChoose }: {
     const conflicts = peers.some((item) => item.conflicts?.includes(feature.id) || feature.conflicts?.includes(item.id))
     const disabled = (model !== null && !!feature.models?.length && !feature.models.includes(model)) || (!checked && conflicts)
     return (
-      <label key={feature.id} className="flex items-center gap-2 text-sm">
-        <input
-          type={feature.group ? 'radio' : 'checkbox'}
-          name={feature.group ? `${patch.id}-${feature.group}` : undefined}
-          checked={checked}
-          disabled={disabled}
-          onChange={(event) => onChoose(feature.id, event.target.checked)}
-        />
-        {feature.label}
-        {feature.models?.length ? <span className="text-muted-foreground text-xs">{feature.models.join(', ')}</span> : null}
+      <label key={feature.id} className="flex flex-col gap-1 py-1 text-sm">
+        <span className="flex items-center gap-2">
+          <input
+            type={feature.group ? 'radio' : 'checkbox'}
+            name={feature.group ? `${patch.id}-${feature.group}` : undefined}
+            checked={checked}
+            disabled={disabled}
+            onChange={(event) => onChoose(feature.id, event.target.checked)}
+          />
+          {feature.label}
+          {feature.models?.length ? <span className="text-muted-foreground text-xs">{feature.models.join(', ')}</span> : null}
+        </span>
+        {feature.description && <span className="text-muted-foreground pl-5 text-xs leading-relaxed">{feature.description}</span>}
       </label>
     )
   }

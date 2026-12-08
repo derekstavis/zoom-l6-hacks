@@ -5,6 +5,7 @@ type Package = (typeof catalog.packages)[number]
 interface PatchFeature {
   id: string
   label: string
+  description?: string
   group?: string
   models?: string[]
   requires?: { name: string; version: string }[]

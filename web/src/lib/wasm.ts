@@ -5,7 +5,6 @@ import init, {
   applyPatches as applyPatchesWasm,
   detectModel as detectFirmwareModelWasm,
   featureSelection as featureSelectionWasm,
-  firmwarePayloadSize as firmwarePayloadSizeWasm,
 } from '../wasm/generated/patch_wasm.js'
 
 let ready: Promise<void> | null = null
@@ -62,9 +61,4 @@ export async function detectFirmwareModel(packageBytes: Uint8Array): Promise<Fir
 export async function choosePatchFeature(selection: string, feature: string, enabled: boolean): Promise<string> {
   await ensureReady()
   return featureSelectionWasm(selection, feature, enabled)
-}
-
-export async function firmwarePayloadSize(model: FirmwareModel, selected: string[]): Promise<number> {
-  await ensureReady()
-  return firmwarePayloadSizeWasm(model, selected, false)
 }

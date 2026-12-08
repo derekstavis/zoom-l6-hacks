@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState } from 'react'
+import { useMemo, useRef, useState } from 'react'
 import { zipSync } from 'fflate'
 import { AlertTriangle, Check, CheckCircle2, ChevronDown, Download, ExternalLink, Info, Upload } from 'lucide-react'
 import { DropdownMenu, Tooltip } from 'radix-ui'
@@ -7,7 +7,7 @@ import { Button } from '@/components/ui/button'
 import { Card, CardContent, CardHeader } from '@/components/ui/card'
 import { Label } from '@/components/ui/label'
 import { Switch } from '@/components/ui/switch'
-import { applyPatches, choosePatchFeature, detectFirmwareModel, firmwarePayloadSize, type FirmwareModel, type PatchOutcome } from '@/lib/wasm'
+import { applyPatches, choosePatchFeature, detectFirmwareModel, type FirmwareModel, type PatchOutcome } from '@/lib/wasm'
 import {
   EFFECT_REPLACEMENTS,
   LOADABLE_PATCHES,
@@ -154,17 +154,6 @@ function PatchFeatureControls({ patch, model, selection, onChoose }: {
   onChoose: (feature: string, enabled: boolean) => void
 }) {
   const active = enabledFeatures(selection, patch.featureGroups, patch.features)
-  const [preview, setPreview] = useState<{ key: string; bytes: number } | null>(null)
-  const key = `${model}:${selection}`
-  useEffect(() => {
-    if (!model) return
-    let canceled = false
-    firmwarePayloadSize(model, [selection]).then(
-      (bytes) => { if (!canceled) setPreview({ key, bytes }) },
-      () => { if (!canceled) setPreview(null) },
-    )
-    return () => { canceled = true }
-  }, [key, model, selection])
 
   const control = (feature: PatchInfo['features'][number]) => {
     const peers = active.filter((item) => item.id !== feature.id && (!feature.group || item.group !== feature.group))
@@ -203,9 +192,6 @@ function PatchFeatureControls({ patch, model, selection, onChoose }: {
       {patch.features.filter((feature) => !feature.group).map(control)}
       {dependencies.length > 0 && <span className="text-muted-foreground text-xs">
         Includes {Array.from(new Set(dependencies.map((item) => item.name))).join(', ')}
-      </span>}
-      {preview?.key === key && <span className="text-muted-foreground text-xs">
-        {preview.bytes.toLocaleString()} B of firmware payload including dependencies
       </span>}
     </div>
   )

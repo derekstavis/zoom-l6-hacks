@@ -321,16 +321,6 @@ pub fn feature_selection_wasm(
         .map_err(|e| JsError::new(&e))
 }
 
-#[wasm_bindgen(js_name = firmwarePayloadSize)]
-pub fn firmware_payload_size_wasm(
-    model: &str,
-    selected: Vec<String>,
-    with_loader: bool,
-) -> Result<usize, JsError> {
-    let model = Model::from_label(model).ok_or_else(|| JsError::new("unknown model"))?;
-    firmware_payload_size(model, &selected, with_loader).map_err(|e| JsError::new(&e))
-}
-
 /// The patches that apply to `package`, or why none do.
 pub fn available_patches(package: &[u8]) -> Result<Vec<&'static str>, String> {
     let model = l6fw::model_from_package(package)?;

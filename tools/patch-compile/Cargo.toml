@@ -6,6 +6,7 @@ publish.workspace = true
 license.workspace = true
 
 [dependencies]
+firmware-api.workspace = true
 patch-core.workspace = true
 l6fw.workspace = true
 patch-hook-macros = { path = "../patch-hook-macros" }

@@ -4998,6 +4998,7 @@ dependencies = [
 name = "patch-compile"
 version = "0.1.0"
 dependencies = [
+ "firmware-api",
  "l6fw",
  "patch-abi",
  "patch-core",

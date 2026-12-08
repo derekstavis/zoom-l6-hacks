@@ -31,6 +31,9 @@ firmware_functions! {
     pub unsafe fn gui_display_callback_register(slot: u32, callback: u32) at 0x8002_4ed0;
     pub unsafe fn gui_display_callback_unregister(slot: u32) at 0x8002_4eb8;
     pub unsafe fn gui_push_window(window: u32) -> u32, at 0x8008_bd40;
+    /// Confirmation renderer only. Commands 0, 1 and 17 publish, draw and clear.
+    /// Render type 0 has two choices. This function does not execute them.
+    pub unsafe fn gui_confirmation_draw(command: u32, render_type: u32, selected: u32) -> u32, at 0x8002_e4d8;
 }
 
 firmware_variables! {

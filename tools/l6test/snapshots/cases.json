@@ -3050,6 +3050,16 @@
     "definition": "05ba2209246002d8a9a46b82c0d31f9064bf516483ff6bcabfe4dc2eefc35b45"
   },
   {
+    "case": "rate-select-restart",
+    "model": "l6max",
+    "backend": "headless",
+    "suites": [
+      "regression",
+      "full"
+    ],
+    "definition": "ed5f0429ec8a74b50a9765d65b95610b737e1c343231cad464ac6a38a4b8b5f3"
+  },
+  {
     "case": "ring-pwm",
     "model": "l6",
     "backend": "gui",

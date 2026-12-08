@@ -13,7 +13,8 @@
 #[macro_use]
 pub mod patch_api;
 use patch_api::{
-    MenuGroup, MenuItem, PATCH_INFO_LAYOUT, PATCH_INFO_MAGIC, PatchInfo, function_entry_hook,
+    MENU_ITEM_SUBMENU, MenuGroup, MenuItem, PATCH_INFO_LAYOUT, PATCH_INFO_MAGIC, PatchInfo,
+    function_entry_hook, menu_parent,
 };
 mod firmware;
 use firmware as firmware_bindings;
@@ -23,11 +24,6 @@ use firmware::*;
 
 use core::ptr::{addr_of, read_volatile as read, write_volatile as write};
 
-/// "MLDR": the permanent block's state header.
-const MAGIC: u32 = 0x4d4c_4452;
-/// Text IDs reserved beyond the stock 316 for patch rows and menu items.
-const TEXT_HEADROOM: usize = 128;
-const TEXT_CAPACITY: usize = GUI_TEXT_RESOURCE_COUNT + TEXT_HEADROOM;
 /// Bounds on structures read from other payloads.
 const MAX_STATIC_PAYLOADS: usize = 32;
 const MAX_PATCHES_PER_PAYLOAD: u16 = 32;
@@ -63,9 +59,8 @@ struct State {
     /// SD modules already listed, from the loader's module table.
     sd_seen: u32,
 }
-const POINTERS_OFFSET: usize = core::mem::size_of::<State>();
-const LENGTHS_OFFSET: usize = POINTERS_OFFSET + TEXT_CAPACITY * 4;
-const BLOCK_LEN: usize = LENGTHS_OFFSET + TEXT_CAPACITY * 2;
+const _: () = assert!(core::mem::size_of::<State>() == MENU_TEXT_POINTERS_OFFSET);
+const BLOCK_LEN: usize = MENU_TEXT_LENGTHS_OFFSET + MENU_TEXT_CAPACITY * 2;
 
 fn text_pointers_slot() -> *mut u32 {
     gui_text_pointers_by_language.address() as *mut u32
@@ -80,8 +75,8 @@ unsafe fn state() -> *mut State {
         if (DATA_START..DATA_END).contains(&pointers) {
             return core::ptr::null_mut();
         }
-        let state = pointers.wrapping_sub(POINTERS_OFFSET) as *mut State;
-        if read(addr_of!((*state).magic)) == MAGIC {
+        let state = pointers.wrapping_sub(MENU_TEXT_POINTERS_OFFSET) as *mut State;
+        if read(addr_of!((*state).magic)) == MENU_TEXT_MAGIC {
             state
         } else {
             core::ptr::null_mut()
@@ -90,10 +85,10 @@ unsafe fn state() -> *mut State {
 }
 
 unsafe fn text_pointers(state: *mut State) -> *mut u32 {
-    unsafe { (state as *mut u8).add(POINTERS_OFFSET) as *mut u32 }
+    unsafe { (state as *mut u8).add(MENU_TEXT_POINTERS_OFFSET) as *mut u32 }
 }
 unsafe fn text_lengths(state: *mut State) -> *mut u16 {
-    unsafe { (state as *mut u8).add(LENGTHS_OFFSET) as *mut u16 }
+    unsafe { (state as *mut u8).add(MENU_TEXT_LENGTHS_OFFSET) as *mut u16 }
 }
 
 /// Bytes of NUL-padded ASCII in `field`.
@@ -109,7 +104,7 @@ fn text_len(field: &[u8]) -> usize {
 unsafe fn add_text(state: *mut State, parts: &[&[u8]]) -> u16 {
     unsafe {
         let id = read(addr_of!((*state).text_used)) as usize;
-        if id >= TEXT_CAPACITY {
+        if id >= MENU_TEXT_CAPACITY {
             return 0;
         }
         let length = parts.iter().map(|part| text_len(part)).sum::<usize>();
@@ -219,28 +214,69 @@ unsafe fn add_payload(state: *mut State, info: *const PatchInfo, from_sd: bool) 
             let group: *const MenuGroup = groups.add(group);
             let items = read(addr_of!((*group).items));
             let item_count = read(addr_of!((*group).count)).min(MAX_MENU_ITEMS);
-            for item in 0..item_count as usize {
-                add_menu_item(state, items.add(item));
+            if item_count != 0 && !items.is_null() {
+                add_menu_group(
+                    state,
+                    core::slice::from_raw_parts(items, item_count as usize),
+                );
             }
         }
     }
 }
 
-unsafe fn add_menu_item(state: *mut State, item: *const MenuItem) {
+unsafe fn add_menu_group(state: *mut State, mut items: &[MenuItem]) {
     unsafe {
-        let parent = read(addr_of!((*item).parent)) as usize;
-        let Some(&parent) = PARENTS.get(parent) else {
-            return;
-        };
-        let title = add_text(state, &[&(*item).title]);
-        let action = match read(addr_of!((*item).action)) {
-            Some(action) => action as usize as u32,
-            None => leaf_action(),
-        };
-        let node = new_node(title, action, read(addr_of!((*item).requires)));
-        if !node.is_null() {
-            append_child(parent as *mut u8, node);
+        while let Some((item, rest)) = items.split_first() {
+            items = rest;
+            if item.parent == menu_parent::TEXT {
+                add_text(state, &[&item.title]);
+                continue;
+            }
+            let Some(&parent) = PARENTS.get((item.parent & !MENU_ITEM_SUBMENU) as usize) else {
+                continue;
+            };
+            let submenu = item.parent & MENU_ITEM_SUBMENU != 0;
+            let children = if submenu {
+                let count = rest
+                    .iter()
+                    .take_while(|child| child.parent == menu_parent::SUBMENU)
+                    .count();
+                items = &rest[count..];
+                if count == 0 {
+                    continue;
+                }
+                &rest[..count]
+            } else {
+                &[]
+            };
+            let node = add_menu_node(state, item, submenu);
+            if !node.is_null()
+                && children.iter().all(|child| {
+                    let child = add_menu_node(state, child, false);
+                    !child.is_null() && append_child(node, child)
+                })
+            {
+                append_child(parent as *mut u8, node);
+            }
         }
+    }
+}
+
+unsafe fn add_menu_node(state: *mut State, item: &MenuItem, submenu: bool) -> *mut u8 {
+    unsafe {
+        let title = add_text(state, &[&item.title]);
+        if title == 0 {
+            return core::ptr::null_mut();
+        }
+        let action = if submenu {
+            read((MENU_NODE_SYSTEM as *const u8).add(MENU_NODE_ACTION) as *const u32)
+        } else {
+            match item.action {
+                Some(action) => action as usize as u32,
+                None => leaf_action(),
+            }
+        };
+        new_node(title, action, item.requires)
     }
 }
 
@@ -298,10 +334,12 @@ unsafe fn add_sd_modules(state: *mut State) {
             return;
         }
         let word = |offset: u32| (root + offset) as usize;
-        let count = read(word(registry::MODULE_COUNT_OFFSET) as *const u32).min(registry::MAX_MODULES);
+        let count =
+            read(word(registry::MODULE_COUNT_OFFSET) as *const u32).min(registry::MAX_MODULES);
         let seen = read(addr_of!((*state).sd_seen));
         for index in seen..count {
-            let entry = word(registry::MODULE_TABLE_OFFSET + index * registry::MODULE_TABLE_ENTRY_LEN);
+            let entry =
+                word(registry::MODULE_TABLE_OFFSET + index * registry::MODULE_TABLE_ENTRY_LEN);
             let base = read(entry as *const u32) as *const PatchInfo;
             if valid_info(base) {
                 add_payload(state, base, true);
@@ -329,7 +367,7 @@ unsafe fn install() -> *mut State {
         let state = block as *mut State;
         let stock_pointers = read(text_pointers_slot()) as *const u32;
         let stock_lengths = read(text_lengths_slot()) as *const u16;
-        for id in 0..TEXT_CAPACITY {
+        for id in 0..MENU_TEXT_CAPACITY {
             let (pointer, length) = if id < GUI_TEXT_RESOURCE_COUNT {
                 (read(stock_pointers.add(id)), read(stock_lengths.add(id)))
             } else {
@@ -341,7 +379,7 @@ unsafe fn install() -> *mut State {
         write(
             state,
             State {
-                magic: MAGIC,
+                magic: MENU_TEXT_MAGIC,
                 text_used: GUI_TEXT_RESOURCE_COUNT as u32,
                 patches: 0,
                 sd_seen: 0,

@@ -11,6 +11,8 @@ firmware_functions! {
     pub unsafe fn cfg_write_bank(payload: *const u8) at 0x8003_6070;
     /// Sets the setup-required flag. Factory reset sets it to one before saving.
     pub unsafe fn cfg_set_setup_required(required: u8) at 0x8000_ba90;
+    /// UI task handler for the periodic settings autosave event.
+    pub unsafe fn cfg_autosave() at 0x8000_c2c8;
 }
 
 firmware_variables! {

@@ -37,7 +37,7 @@ emulator clock model, not a physical clock measurement.
 - [Package metadata](package.toml) registers the built-in patch for native
   firmware builds, the website patcher, and the emulator's Audio category.
   It is not an SD module.
-- [Clock and USB](src/payload.rs) asks stock MAIN to use its 44.1 kHz PLL
+- [Clock and USB](src/clock.rs) asks stock MAIN to use its 44.1 kHz PLL
   preset and sets the UAC2 clock source and application to 44.1 kHz.
   Stock mixer and USB streaming handoffs stay in place.
 - [Recorder and pads](src/media.rs) drives the WAV writer and reader at

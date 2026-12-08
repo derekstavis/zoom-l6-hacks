@@ -1,0 +1,23 @@
+[package]
+name = "rate-select"
+version = "0.1.0"
+kind = "patch"
+category = "audio"
+experimental = true
+order = 82
+title = "Selectable native sample rate"
+author = "derekstavis"
+summary = "Choose 44.1 or 48 kHz in System > Sample Rate and power cycle to apply."
+description = "Choose 44.1 or 48 kHz in System > Sample Rate and power cycle to apply."
+models = ["L6max"]
+firmware_models = ["L6max"]
+sd_card_models = []
+wasm_models = []
+website = false
+website_order = 82
+website_sd_models = []
+emulator_gui = false
+emulator_order = 82
+emulator_sd_models = []
+readme = "README.md"
+requires = [{ name = "config-loader", version = "0.1.0" }, { name = "menu-loader", version = "1.0.0" }]

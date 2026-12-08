@@ -360,7 +360,7 @@ enum SampleRate {
 }
 
 config_keys! {
-    namespace "example-audio";
+    namespace "rate-select";
     RATE: SampleRate = { id: 1, schema: 1, default: SampleRate::Hz48000 };
 }
 ```

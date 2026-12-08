@@ -75,7 +75,14 @@ pub mod menu_parent {
     pub const SOUND_PAD: u32 = 2;
     pub const MIXER: u32 = 3;
     pub const SYSTEM: u32 = 4;
+    /// A child of the immediately preceding submenu declaration in this group.
+    pub const SUBMENU: u32 = 5;
+    /// A text resource, not a visible row.
+    pub const TEXT: u32 = 6;
 }
+
+/// Loader-only parent flag. Older loaders ignore the entire declaration.
+pub const MENU_ITEM_SUBMENU: u32 = 1 << 31;
 
 /// Longest menu item title, in characters.
 pub const MENU_TITLE_LEN: usize = 23;
@@ -153,6 +160,9 @@ macro_rules! config_keys {
 ///     SYSTEM => "Send MIDI State" => action(send_state);
 ///     MIXER => "Knob Dialog On" => info;
 ///     PROJECT => "Export Take" => action(export_take), requires 0x01;
+///     SYSTEM => "Sample Rate" => submenu;
+///     SUBMENU => "48kHz" => action(select_48k);
+///     TEXT => "Restart to apply?" => info;
 /// }
 /// ```
 #[macro_export]
@@ -164,7 +174,7 @@ macro_rules! menu_items {
         static __L6_MENU_ITEMS: [$crate::patch_api::MenuItem; $crate::menu_items!(@count $($title)+)] = [
             $(
                 $crate::patch_api::MenuItem::new(
-                    $crate::patch_api::menu_parent::$parent,
+                    $crate::patch_api::menu_parent::$parent | $crate::menu_items!(@flags $kind),
                     $title,
                     $crate::menu_items!(@action $kind $(($action))?),
                     0 $(| $requires)?,
@@ -176,6 +186,9 @@ macro_rules! menu_items {
     (@unit $title:literal) => { () };
     (@action action($action:path)) => { Some($action) };
     (@action info) => { None };
+    (@action submenu) => { None };
+    (@flags submenu) => { $crate::patch_api::MENU_ITEM_SUBMENU };
+    (@flags $kind:ident) => { 0 };
 }
 
 /// Required terminal handler for patch payloads. Payloads are built with
@@ -484,4 +497,3 @@ macro_rules! call_original {
         unsafe { continuation($($argument),*) }
     }};
 }
-

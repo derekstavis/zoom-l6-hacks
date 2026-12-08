@@ -396,7 +396,7 @@ pub fn build(options: BuildRequest) -> Result<(), Box<dyn std::error::Error>> {
         .map(|name| {
             let patch_root = Path::new(env!("CARGO_MANIFEST_DIR"))
                 .join("../../patches")
-                .join(name);
+                .join(patch_core::catalog::package_name(name));
             let model_root = patch_root.join(model.name());
             let patch_root = if model_root.join("src/payload.rs").is_file() {
                 model_root

@@ -56,7 +56,7 @@ pub fn resolve_patch_dependencies(requested: &[String]) -> Result<Vec<String>, S
     {
         return Err(format!("`{name}` is not a patch"));
     }
-    catalog::resolve_dependencies(patch_catalog(), requested)
+    catalog::resolve_selections(patch_catalog(), requested)
 }
 
 /// Every effect-replacement map the catalog's effects allow; see
@@ -270,6 +270,9 @@ mod tests {
             demo_image: None,
             request_command: None,
             requires: Vec::new(),
+            wasm_dependency_only: false,
+            feature_groups: Vec::new(),
+            features: Vec::new(),
             file_name: format!("{name}-1.0.0.bin"),
             effects: vec![EffectPackage {
                 id: id.into(),
@@ -294,7 +297,11 @@ mod tests {
             .collect::<Vec<_>>();
         let wasm_patches = catalog
             .iter()
-            .filter(|package| package.kind == PackageKind::Patch && !package.wasm_models.is_empty())
+            .filter(|package| {
+                package.kind == PackageKind::Patch
+                    && !package.wasm_models.is_empty()
+                    && !package.wasm_dependency_only
+            })
             .map(|package| package.name.as_str())
             .collect::<Vec<_>>();
         assert_eq!(PATCHES.as_slice(), firmware_patches);

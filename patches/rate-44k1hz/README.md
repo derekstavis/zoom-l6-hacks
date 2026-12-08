@@ -1,7 +1,7 @@
-# rate-44k1hz
+# Audio sample rate
 
 An experimental firmware-compiled patch for L6 and L6max MAIN 1.10.
-It cannot load from SD because it changes audio initialization. It selects the stock
+It cannot load from SD because it changes audio initialization. In fixed-native mode it selects the stock
 44.1 kHz audio PLL at boot and exposes only 44.1 kHz over USB. The mixer
 and USB use stock handoffs with no added real-time sample-rate converter.
 This is an alternative to the host-selectable USB patch, not a companion
@@ -19,13 +19,24 @@ The recorder, pads and USB paths have emulator coverage only. Effects
 timing, recorder editing workflows such as overdub and bounce, physical
 analog I/O, and Akai MPC operation are not qualified.
 
+## Selectable native mode
+
+On L6max, choose **Selectable native 44.1 / 48 kHz** when patching firmware
+in the website or emulator. Only that build includes the settings and menu
+loaders. Open **Menu → System → Sample Rate** to choose a rate. **Yes** on
+the restart prompt saves and requests stock shutdown. **No** saves for the
+next restart without interrupting the current audio rate. **Menu** cancels
+without saving. Without a valid preference it starts at the stock 48 kHz.
+
 ## Build and check
 
 Use an unpacked stock MAIN 1.10 update and an empty destination path.
 
 ```sh
 cargo l6patch firmware "$stock" "$output" --patch rate-44k1hz
-cargo l6test run --case 'rate-44k1hz-*' --model all --backend headless
+# Alternatively, on L6max only (use another empty output path)
+cargo l6patch firmware "$stock" "$output" --patch rate-44k1hz+selectable-native
+cargo l6test run --case 'rate-44k1hz-*,rate-select-restart' --model all --backend headless
 ```
 
 QEMU's direct MAIN boot uses the nominal SAI route with a 32× divide
@@ -45,7 +56,8 @@ emulator clock model, not a physical clock measurement.
   assignment checks, and passes native pad files through unchanged.
   Its per-model hook catalog guards the original bytes at each site.
 - [Linker layout](linker/link.ld) rejects writable payload state. The
-  patch adds no resampler tables or runtime heap allocation.
+  fixed mode adds no resampler tables or runtime heap allocation. The
+  selectable build adds a small boot latch and a heap-backed dialog.
 - [Emulator cases](tests/emulator/cases/) cover boot and USB clock state,
   recording and playback, and pad assignment and playback.
 

@@ -1,17 +1,3 @@
-#![no_std]
-#![no_main]
-#![allow(unexpected_cfgs)]
-
-#[path = "../../api/patchrt.rs"]
-#[macro_use]
-pub mod patch_api;
-#[path = "../../rate-44k1hz/src/clock.rs"]
-mod clock;
-#[path = "../../api/l6max/mod.rs"]
-mod firmware_bindings;
-#[path = "../../rate-44k1hz/src/media.rs"]
-mod media;
-
 use core::sync::atomic::{AtomicPtr, AtomicU8, Ordering};
 use firmware_bindings::*;
 use patch_api::{
@@ -20,7 +6,6 @@ use patch_api::{
     function_entry_hook, function_offset_hook,
 };
 
-const NATIVE_HZ: u32 = 44_100;
 const STOCK_HZ: u32 = 48_000;
 #[derive(Clone, Copy, PartialEq, Eq, ConfigValue)]
 #[repr(u32)]
@@ -274,10 +259,6 @@ unsafe extern "C" fn select_44k1() -> u32 {
 unsafe extern "C" fn select_48k() -> u32 {
     open_dialog(SampleRate::Hz48000)
 }
-
-#[macro_use]
-#[path = "../../rate-44k1hz/src/l6max_hooks.rs"]
-mod l6max_hooks;
 
 mod hooks {
     l6max_native_rate_hooks! {

@@ -2,7 +2,7 @@ version = 1
 name = "rate-select-restart"
 models = ["l6max"]
 backends = ["headless"]
-patches = ["rate-select"]
+patches = ["rate-44k1hz+selectable-native"]
 state = "none"
 card = "none"
 
@@ -53,11 +53,11 @@ name = "defaults-to-stock-rate"
 
 [[step]]
 action = "include"
-path = "patches/rate-select/tests/emulator/fragments/open-rate-choices.toml"
+path = "patches/rate-44k1hz/tests/emulator/fragments/open-rate-choices.toml"
 
 [[step]]
 action = "expect-display-image"
-image = "patches/rate-select/tests/emulator/references/choose-44k1.png"
+image = "patches/rate-44k1hz/tests/emulator/references/choose-44k1.png"
 
 [[step]]
 action = "press"
@@ -68,7 +68,7 @@ action = "expect-display-after-press"
 
 [[step]]
 action = "expect-display-image"
-image = "patches/rate-select/tests/emulator/references/restart-no.png"
+image = "patches/rate-44k1hz/tests/emulator/references/restart-no.png"
 
 [[step]]
 action = "press"
@@ -92,7 +92,7 @@ control = "recorder.confirm"
 
 [[step]]
 action = "expect-display-image"
-image = "patches/rate-select/tests/emulator/references/restart-no.png"
+image = "patches/rate-44k1hz/tests/emulator/references/restart-no.png"
 
 [[step]]
 action = "press"
@@ -106,7 +106,7 @@ bytes = [2, 0, 0, 0, 2, 0, 0, 0]
 # The rate list stays visible across the next UI autosave period.
 [[step]]
 action = "expect-display-image"
-image = "patches/rate-select/tests/emulator/references/choose-44k1.png"
+image = "patches/rate-44k1hz/tests/emulator/references/choose-44k1.png"
 settle_ms = 11000
 guest_timeout_ms = 12000
 wall_timeout_s = 60
@@ -173,7 +173,7 @@ name = "stock-autosave-preserves-44k1"
 
 [[step]]
 action = "include"
-path = "patches/rate-select/tests/emulator/fragments/open-rate-choices.toml"
+path = "patches/rate-44k1hz/tests/emulator/fragments/open-rate-choices.toml"
 
 [[step]]
 action = "include"
@@ -181,7 +181,7 @@ path = "tests/emulator/fragments/recorder-next.toml"
 
 [[step]]
 action = "expect-display-image"
-image = "patches/rate-select/tests/emulator/references/choose-48k.png"
+image = "patches/rate-44k1hz/tests/emulator/references/choose-48k.png"
 
 [[step]]
 action = "press"
@@ -189,7 +189,7 @@ control = "recorder.confirm"
 
 [[step]]
 action = "expect-display-image"
-image = "patches/rate-select/tests/emulator/references/restart-no.png"
+image = "patches/rate-44k1hz/tests/emulator/references/restart-no.png"
 
 [[step]]
 action = "press"
@@ -197,7 +197,7 @@ control = "recorder.up"
 
 [[step]]
 action = "expect-display-image"
-image = "patches/rate-select/tests/emulator/references/restart-yes.png"
+image = "patches/rate-44k1hz/tests/emulator/references/restart-yes.png"
 settle_ms = 300
 
 [[step]]

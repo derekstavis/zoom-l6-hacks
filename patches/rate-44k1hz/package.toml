@@ -5,9 +5,9 @@ kind = "patch"
 category = "audio"
 experimental = true
 order = 81
-title = "Fixed native 44.1 kHz audio (experimental)"
+title = "Audio sample rate (experimental)"
 author = "derekstavis"
-summary = "Runs the mixer, USB audio, recorder, and sound pads at a fixed 44.1 kHz."
+summary = "Choose fixed or menu-selectable native audio rates."
 description = "Runs the mixer, USB audio, recorder, and sound pads at a fixed 44.1 kHz."
 models = ["L6", "L6max"]
 firmware_models = ["L6", "L6max"]
@@ -21,3 +21,22 @@ emulator_order = 81
 emulator_sd_models = []
 readme = "README.md"
 requires = []
+
+[[package.feature_groups]]
+id = "mode"
+label = "Sample rate mode"
+default = "fixed-native"
+selection = "one"
+
+[[package.features]]
+id = "fixed-native"
+label = "Fixed native 44.1 kHz"
+group = "mode"
+
+[[package.features]]
+id = "selectable-native"
+label = "Selectable native 44.1 / 48 kHz"
+group = "mode"
+models = ["L6max"]
+aliases = ["rate-select"]
+requires = [{ name = "config-loader", version = "0.1.0" }, { name = "menu-loader", version = "1.0.0" }]

@@ -3057,7 +3057,7 @@
       "regression",
       "full"
     ],
-    "definition": "ed5f0429ec8a74b50a9765d65b95610b737e1c343231cad464ac6a38a4b8b5f3"
+    "definition": "931b671039787e1aac213570e193b0fdf8322895550767cd2b5f24668e99f0ed"
   },
   {
     "case": "ring-pwm",
@@ -3525,6 +3525,6 @@
     "suites": [
       "full"
     ],
-    "definition": "3d327f3667728998c96bdb24042e1db7a33512c46c5f2b3c950577708def94d2"
+    "definition": "ead67d3c1997ec1a9fe8532a1b2d0491584046d149b25d9a8605d28486e38a88"
   }
 ]

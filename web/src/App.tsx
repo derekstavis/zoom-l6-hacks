@@ -1,4 +1,4 @@
-import { useMemo, useRef, useState } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import { zipSync } from 'fflate'
 import { AlertTriangle, Check, CheckCircle2, ChevronDown, Download, ExternalLink, Info, Upload } from 'lucide-react'
 import { DropdownMenu, Tooltip } from 'radix-ui'
@@ -7,12 +7,14 @@ import { Button } from '@/components/ui/button'
 import { Card, CardContent, CardHeader } from '@/components/ui/card'
 import { Label } from '@/components/ui/label'
 import { Switch } from '@/components/ui/switch'
-import { applyPatches, detectFirmwareModel, type FirmwareModel, type PatchOutcome } from '@/lib/wasm'
+import { applyPatches, choosePatchFeature, detectFirmwareModel, firmwarePayloadSize, type FirmwareModel, type PatchOutcome } from '@/lib/wasm'
 import {
   EFFECT_REPLACEMENTS,
   LOADABLE_PATCHES,
   PATCHES,
   effectReplacementFile,
+  enabledFeatures,
+  type PatchInfo,
   patchDependencies,
 } from '@/lib/patches'
 
@@ -145,10 +147,69 @@ function InstallationMethodControl({
   )
 }
 
+function PatchFeatureControls({ patch, model, selection, onChoose }: {
+  patch: PatchInfo
+  model: FirmwareModel | null
+  selection: string
+  onChoose: (feature: string, enabled: boolean) => void
+}) {
+  const active = enabledFeatures(selection, patch.featureGroups, patch.features)
+  const [preview, setPreview] = useState<{ key: string; bytes: number } | null>(null)
+  const key = `${model}:${selection}`
+  useEffect(() => {
+    if (!model) return
+    let canceled = false
+    firmwarePayloadSize(model, [selection]).then(
+      (bytes) => { if (!canceled) setPreview({ key, bytes }) },
+      () => { if (!canceled) setPreview(null) },
+    )
+    return () => { canceled = true }
+  }, [key, model, selection])
+
+  const control = (feature: PatchInfo['features'][number]) => {
+    const peers = active.filter((item) => item.id !== feature.id && (!feature.group || item.group !== feature.group))
+    const checked = active.some((item) => item.id === feature.id)
+    const conflicts = peers.some((item) => item.conflicts?.includes(feature.id) || feature.conflicts?.includes(item.id))
+    const disabled = (model !== null && !!feature.models?.length && !feature.models.includes(model)) || (!checked && conflicts)
+    return (
+      <label key={feature.id} className="flex items-center gap-2 text-sm">
+        <input
+          type={feature.group ? 'radio' : 'checkbox'}
+          name={feature.group ? `${patch.id}-${feature.group}` : undefined}
+          checked={checked}
+          disabled={disabled}
+          onChange={(event) => onChoose(feature.id, event.target.checked)}
+        />
+        {feature.label}
+        {feature.models?.length ? <span className="text-muted-foreground text-xs">{feature.models.join(', ')}</span> : null}
+      </label>
+    )
+  }
+  const dependencies = [...patch.dependencies, ...active.flatMap((feature) => feature.requires ?? [])]
+  return (
+    <div className="flex flex-col gap-2 py-2">
+      {patch.featureGroups.map((group) => (
+        <fieldset key={group.id} className="flex flex-col gap-1">
+          <legend className="mb-1 text-xs font-medium">{group.label}</legend>
+          {patch.features.filter((feature) => feature.group === group.id).map(control)}
+        </fieldset>
+      ))}
+      {patch.features.filter((feature) => !feature.group).map(control)}
+      {dependencies.length > 0 && <span className="text-muted-foreground text-xs">
+        Includes {Array.from(new Set(dependencies.map((item) => item.name))).join(', ')}
+      </span>}
+      {preview?.key === key && <span className="text-muted-foreground text-xs">
+        {preview.bytes.toLocaleString()} B of firmware payload including dependencies
+      </span>}
+    </div>
+  )
+}
+
 export default function App() {
   const [selected, setSelected] = useState<Set<string>>(
     () => new Set(PATCHES.map((patch) => patch.id)),
   )
+  const [featureSelections, setFeatureSelections] = useState<Record<string, string>>({})
   const [loadFromSd, setLoadFromSd] = useState<Set<string>>(
     () => new Set(LOADABLE_PATCHES.map((patch) => patch.id)),
   )
@@ -166,9 +227,11 @@ export default function App() {
   const hasEffectReplacements = Object.values(effectReplacements).some(Boolean)
   const enabledEffectPackages = EFFECT_REPLACEMENTS.filter((effect) => enabledEffects.has(effect.id)).map((effect) => effect.packageId)
   const assignedEffectPackages = EFFECT_REPLACEMENTS.filter((effect) => Object.values(effectReplacements).includes(effect.id)).map((effect) => effect.packageId)
+  const firmwareRoots = [...selected].filter((id) => !loadFromSd.has(id))
+  const firmwareSelections = firmwareRoots.map((id) => featureSelections[id] ?? id)
   const requiredSd = patchDependencies([...enabledEffectPackages, ...[...selected].filter((id) => loadFromSd.has(id))])
-  const requiredFirmware = patchDependencies([...selected].filter((id) => !loadFromSd.has(id)))
-  const bundled = patchDependencies([...assignedEffectPackages, ...selected])
+  const requiredFirmware = patchDependencies(firmwareSelections)
+  const bundled = patchDependencies([...assignedEffectPackages, ...selected].map((id) => featureSelections[id] ?? id))
   const installPatchLoader = hasEffectReplacements || [...selected].some((id) => loadFromSd.has(id))
   const sdPatchesToDownload = model
     ? LOADABLE_PATCHES.filter(
@@ -193,6 +256,17 @@ export default function App() {
     setArchiveStatus({ kind: 'idle' })
   }
 
+  async function chooseFeature(patch: string, feature: string, enabled: boolean) {
+    try {
+      const next = await choosePatchFeature(featureSelections[patch] ?? patch, feature, enabled)
+      setFeatureSelections((previous) => ({ ...previous, [patch]: next }))
+      setStatus({ kind: 'idle' })
+      setArchiveStatus({ kind: 'idle' })
+    } catch (error) {
+      setStatus({ kind: 'error', message: error instanceof Error ? error.message : String(error) })
+    }
+  }
+
   function choosePatchDelivery(id: string, fromSd: boolean) {
     setLoadFromSd((previous) => {
       const next = new Set(previous)
@@ -208,6 +282,7 @@ export default function App() {
     const request = ++fileRequest.current
     setFile(file)
     setModel(null)
+    setFeatureSelections({})
     setStatus({ kind: 'idle' })
     setArchiveStatus({ kind: 'idle' })
     if (!file) return
@@ -259,7 +334,7 @@ export default function App() {
     setArchiveStatus({ kind: 'idle' })
     try {
       const bytes = new Uint8Array(await file.arrayBuffer())
-      const firmwarePatches = [...selected].filter((id) => !loadFromSd.has(id) && !bundled.has(id))
+      const firmwarePatches = firmwareRoots.filter((id) => !bundled.has(id)).map((id) => featureSelections[id] ?? id)
       const outcome = await applyPatches(bytes, firmwarePatches, installPatchLoader)
       setStatus({ kind: 'done', outcome, fileName: file.name })
     } catch (error) {
@@ -438,7 +513,7 @@ export default function App() {
                 >
                   <div className="min-h-0 overflow-hidden">
                     <CardContent className={`flex flex-col gap-1 pt-3 ${supported ? '' : 'opacity-45'}`}>
-                      <p className="text-muted-foreground text-sm leading-relaxed">{patch.description}</p>
+                      <p className="text-muted-foreground text-sm leading-relaxed">{patch.features.length > 0 ? patch.summary : patch.description}</p>
                       <a
                         className="text-muted-foreground mt-0.5 w-fit text-xs underline underline-offset-3 hover:text-foreground"
                         href={patch.readmeUrl}
@@ -448,6 +523,14 @@ export default function App() {
                         Read the docs
                       </a>
                       <ModelSupportTags models={patch.models} />
+                      {supported && patchEnabled && patch.features.length > 0 && (
+                        <PatchFeatureControls
+                          patch={patch}
+                          model={model}
+                          selection={featureSelections[patch.id] ?? patch.id}
+                          onChoose={(feature, enabled) => { void chooseFeature(patch.id, feature, enabled) }}
+                        />
+                      )}
                       {'demoImage' in patch && patch.demoImage && (
                         <img
                           src={`${import.meta.env.BASE_URL}demos/${patch.demoImage}`}

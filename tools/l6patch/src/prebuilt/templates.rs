@@ -30,7 +30,9 @@ use patch_compile::{
     compile_sentinel_with_continuations, compile_with_continuations, function_hook_sites,
     hook_registrations, hook_windows, symbol,
 };
-use patch_core::{WASM_PATCHES, verify_firmware_for};
+use patch_core::{
+    Delivery, Plan, catalog::package_name, plan::browser_profiles, verify_firmware_for,
+};
 use sha2::{Digest, Sha256};
 use std::{
     collections::HashMap,
@@ -524,8 +526,8 @@ fn preserved_instructions(
 /// One precompiled build unit: a patch's payload at one specific base
 /// address, with verbatim displaced bytes removed, plus everything `patch-core::apply_patch`
 /// needs once the browser fills in `windows` from the user's own upload.
-struct Unit {
-    name: &'static str,
+struct Unit<'a> {
+    name: &'a str,
     base: u32,
     template: Vec<u8>,
     windows: Vec<Window>,
@@ -554,16 +556,20 @@ fn model_templates(
 
     let output = scratch.join("compile-out");
     fs::create_dir_all(&output)?;
-    let supported: Vec<_> = WASM_PATCHES
+    let resolved_profiles = browser_profiles(model)?
         .iter()
-        .copied()
-        .filter(|name| patch_core::supports_wasm_patch(name, model))
+        .map(|profile| Plan::new(model, Delivery::Browser, profile, &[]).map(|plan| plan.patches))
+        .collect::<Result<Vec<_>, _>>()?;
+    let supported: std::collections::BTreeSet<_> = resolved_profiles
+        .iter()
+        .flatten()
+        .map(String::as_str)
         .collect();
     let firmware_base = model.main_base();
     let first_base = model.first_payload(firmware.len());
     let mut patches = HashMap::new();
     for name in &supported {
-        let root = patches_dir.join(name);
+        let root = patches_dir.join(package_name(name));
         let model_root = root.join(model.name());
         let root = if model_root.join("src/payload.rs").is_file() {
             model_root
@@ -592,18 +598,10 @@ fn model_templates(
     let (loader, _, loader_metadata) =
         build_loader_template(model, source, firmware, scratch, first_base)?;
     let loader_base = (first_base + loader.len() as u32 + 15) & !15;
-    let profiles = 1usize
-        .checked_shl(supported.len() as u32)
-        .ok_or("too many browser patches")?;
     let mut units = HashMap::new();
     let mut loader_manifest = Vec::new();
-    for mask in 0..profiles {
-        let selected: Vec<_> = supported
-            .iter()
-            .copied()
-            .enumerate()
-            .filter_map(|(index, name)| ((mask & (1 << index)) != 0).then_some(name))
-            .collect();
+    for (mask, profile) in resolved_profiles.iter().enumerate() {
+        let selected: Vec<_> = profile.iter().map(String::as_str).collect();
         let stem = format!("patch-loader-{}-{mask:03}-{first_base:08x}", model.label());
         let payload_file = format!("{stem}.bin");
         let metadata_file = format!("{stem}.json");

@@ -5,7 +5,7 @@
 //! files with the same code.
 use l6fw::Model;
 use serde::{Deserialize, Serialize};
-use std::collections::BTreeSet;
+use std::collections::{BTreeMap, BTreeSet};
 
 /// Stable identifiers for L6max MAIN 1.10 stock effect slots exposed to
 /// build-time replacement. Names are also used in package metadata.
@@ -67,6 +67,12 @@ pub struct PatchPackage {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub request_command: Option<String>,
     pub requires: Vec<PatchDependency>,
+    #[serde(default, skip_serializing_if = "is_false")]
+    pub wasm_dependency_only: bool,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub feature_groups: Vec<FeatureGroup>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub features: Vec<PatchFeature>,
     /// The SD module file name, from [`composed_file_name`]. Filled in by
     /// the build script.
     #[serde(default)]
@@ -87,6 +93,39 @@ pub enum PackageKind {
 pub struct PatchDependency {
     pub name: String,
     pub version: String,
+}
+
+/// A group selects exactly one member, with a default when omitted.
+#[derive(Clone, Debug, Serialize, Deserialize, PartialEq, Eq)]
+#[serde(deny_unknown_fields)]
+pub struct FeatureGroup {
+    pub id: String,
+    pub label: String,
+    pub default: String,
+    pub selection: FeatureSelection,
+}
+
+#[derive(Clone, Copy, Debug, Serialize, Deserialize, PartialEq, Eq)]
+#[serde(rename_all = "kebab-case")]
+pub enum FeatureSelection {
+    One,
+}
+
+#[derive(Clone, Debug, Serialize, Deserialize, PartialEq, Eq)]
+#[serde(deny_unknown_fields)]
+pub struct PatchFeature {
+    pub id: String,
+    pub label: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub group: Option<String>,
+    #[serde(default, with = "labels", skip_serializing_if = "Vec::is_empty")]
+    pub models: Vec<Model>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub requires: Vec<PatchDependency>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub conflicts: Vec<String>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub aliases: Vec<String>,
 }
 
 /// User-facing category used to organize selectable patches.
@@ -246,8 +285,15 @@ pub fn validate(packages: &[PatchPackage]) -> Result<(), String> {
             }
         }
     }
+    let mut aliases = BTreeSet::new();
     for package in packages {
-        for dependency in &package.requires {
+        validate_features(package, &names, &mut aliases)?;
+        for dependency in package.requires.iter().chain(
+            package
+                .features
+                .iter()
+                .flat_map(|feature| &feature.requires),
+        ) {
             let required = packages
                 .iter()
                 .find(|other| other.name == dependency.name)
@@ -272,9 +318,250 @@ pub fn validate(packages: &[PatchPackage]) -> Result<(), String> {
         }
     }
     for package in packages {
-        resolve_dependencies(packages, std::slice::from_ref(&package.name))?;
+        resolve_selections(packages, std::slice::from_ref(&package.name))?;
     }
     Ok(())
+}
+
+fn feature_id(id: &str) -> bool {
+    !id.is_empty()
+        && id
+            .bytes()
+            .all(|b| b.is_ascii_lowercase() || b.is_ascii_digit() || b == b'-')
+}
+
+fn validate_features<'a>(
+    package: &'a PatchPackage,
+    names: &BTreeSet<&str>,
+    aliases: &mut BTreeSet<&'a str>,
+) -> Result<(), String> {
+    let fail = |message: &str| Err(format!("{}: {message}", package.name));
+    if !package.features.is_empty() && !package.sd_card_models.is_empty() {
+        return fail("feature selections are not supported in SD bundles yet");
+    }
+    if package.wasm_dependency_only && package.wasm_models.is_empty() {
+        return fail("a browser dependency needs supported browser models");
+    }
+    let mut groups = BTreeSet::new();
+    for group in &package.feature_groups {
+        if !feature_id(&group.id) || !groups.insert(&group.id) || group.label.trim().is_empty() {
+            return fail("invalid or duplicate feature group");
+        }
+        let default = package
+            .features
+            .iter()
+            .find(|f| f.id == group.default && f.group.as_deref() == Some(group.id.as_str()));
+        if !default.is_some_and(|f| {
+            f.models.is_empty() || package.models.iter().all(|m| f.models.contains(m))
+        }) {
+            return fail("feature group needs a default available on every package model");
+        }
+    }
+    let mut ids = BTreeSet::new();
+    for feature in &package.features {
+        if !feature_id(&feature.id) || !ids.insert(&feature.id) || feature.label.trim().is_empty() {
+            return fail("invalid or duplicate feature id");
+        }
+        if feature.group.as_ref().is_some_and(|g| !groups.contains(g))
+            || feature.models.iter().any(|m| !package.models.contains(m))
+        {
+            return fail("unknown feature group or unsupported feature model");
+        }
+        if feature
+            .conflicts
+            .iter()
+            .any(|id| id == &feature.id || !package.features.iter().any(|f| f.id == *id))
+        {
+            return fail("feature has an unknown conflict or conflicts with itself");
+        }
+        for alias in &feature.aliases {
+            if !feature_id(alias) || names.contains(alias.as_str()) || !aliases.insert(alias) {
+                return fail("invalid or duplicate feature alias");
+            }
+        }
+    }
+    Ok(())
+}
+
+pub fn package_name(selection: &str) -> &str {
+    selection.split('+').next().unwrap_or(selection)
+}
+
+pub fn selection_features<'a>(
+    package: &'a PatchPackage,
+    selection: &str,
+) -> Result<Vec<&'a PatchFeature>, String> {
+    let mut active = BTreeSet::new();
+    for id in selection.split('+').skip(1) {
+        if !package.features.iter().any(|f| f.id == id) {
+            return Err(format!("{}: unknown feature `{id}`", package.name));
+        }
+        active.insert(id);
+    }
+    for group in &package.feature_groups {
+        let selected = package
+            .features
+            .iter()
+            .filter(|f| f.group.as_ref() == Some(&group.id) && active.contains(f.id.as_str()))
+            .count();
+        match selected {
+            0 => {
+                active.insert(&group.default);
+            }
+            1 => {}
+            _ => {
+                return Err(format!(
+                    "{}: features in `{}` are mutually exclusive",
+                    package.name, group.id
+                ));
+            }
+        }
+    }
+    let selected: Vec<_> = package
+        .features
+        .iter()
+        .filter(|f| active.contains(f.id.as_str()))
+        .collect();
+    for feature in &selected {
+        if let Some(other) = feature
+            .conflicts
+            .iter()
+            .find(|id| active.contains(id.as_str()))
+        {
+            return Err(format!(
+                "{}: feature `{}` conflicts with `{other}`",
+                package.name, feature.id
+            ));
+        }
+    }
+    Ok(selected)
+}
+
+fn canonical(package: &PatchPackage, selection: &str) -> Result<String, String> {
+    let mut name = package.name.clone();
+    for feature in selection_features(package, selection)? {
+        if !package
+            .feature_groups
+            .iter()
+            .any(|g| g.default == feature.id)
+        {
+            name.push('+');
+            name.push_str(&feature.id);
+        }
+    }
+    Ok(name)
+}
+
+pub fn normalized_selection(catalog: &[PatchPackage], selection: &str) -> Result<String, String> {
+    if let Some((package, feature)) = catalog.iter().find_map(|package| {
+        package
+            .features
+            .iter()
+            .find(|f| f.aliases.iter().any(|a| a == selection))
+            .map(|feature| (package, feature))
+    }) {
+        return canonical(package, &format!("{}+{}", package.name, feature.id));
+    }
+    canonical(package(catalog, package_name(selection))?, selection)
+}
+
+/// Apply one UI action without dropping unrelated feature choices. A grouped
+/// feature replaces its peer, an independent feature can be turned off.
+pub fn choose_feature(
+    package: &PatchPackage,
+    selection: &str,
+    id: &str,
+    enabled: bool,
+) -> Result<String, String> {
+    let feature = package
+        .features
+        .iter()
+        .find(|f| f.id == id)
+        .ok_or_else(|| format!("{}: unknown feature `{id}`", package.name))?;
+    if feature.group.is_some() && !enabled {
+        return Err(format!("{}: choose a replacement for `{id}`", package.name));
+    }
+    let mut next = package.name.clone();
+    for current in selection_features(package, selection)? {
+        if current.id != id && (feature.group.is_none() || feature.group != current.group) {
+            next.push('+');
+            next.push_str(&current.id);
+        }
+    }
+    if enabled {
+        next.push('+');
+        next.push_str(id);
+    }
+    canonical(package, &next)
+}
+
+/// Resolve feature edges before topologically ordering packages. Dependencies
+/// select the default features unless the caller chose an explicit variant.
+pub fn resolve_selections(
+    catalog: &[PatchPackage],
+    requested: &[String],
+) -> Result<Vec<String>, String> {
+    let mut selections = BTreeMap::<String, String>::new();
+    for value in requested {
+        let normalized = normalized_selection(catalog, value)?;
+        let name = package_name(&normalized).to_owned();
+        if let Some(previous) = selections.insert(name.clone(), normalized.clone())
+            && previous != normalized
+        {
+            return Err(format!(
+                "`{name}` was requested with incompatible feature selections"
+            ));
+        }
+    }
+    // Keep the dependency sort and cycle checks identical to ordinary packages.
+    let mut expanded = catalog.to_vec();
+    for package in &mut expanded {
+        let selection = selections.get(&package.name).unwrap_or(&package.name);
+        let dependencies: Vec<_> = selection_features(package, selection)?
+            .into_iter()
+            .flat_map(|feature| feature.requires.iter().cloned())
+            .collect();
+        package.requires.extend(dependencies);
+    }
+    let names = selections.keys().cloned().collect::<Vec<_>>();
+    Ok(resolve_dependencies(&expanded, &names)?
+        .into_iter()
+        .map(|name| selections.remove(&name).unwrap_or(name))
+        .collect())
+}
+
+/// All valid configurations of a single package on a model, including defaults.
+pub fn model_selections(package: &PatchPackage, model: Model) -> Vec<String> {
+    let supported = |f: &&PatchFeature| f.models.is_empty() || f.models.contains(&model);
+    let mut selections = vec![package.name.clone()];
+    for group in &package.feature_groups {
+        let mut options = Vec::new();
+        for feature in package
+            .features
+            .iter()
+            .filter(supported)
+            .filter(|f| f.group.as_ref() == Some(&group.id))
+        {
+            options.extend(selections.iter().map(|s| format!("{s}+{}", feature.id)));
+        }
+        selections = options;
+    }
+    for feature in package
+        .features
+        .iter()
+        .filter(supported)
+        .filter(|f| f.group.is_none())
+    {
+        let extra: Vec<_> = selections
+            .iter()
+            .map(|s| format!("{s}+{}", feature.id))
+            .collect();
+        selections.extend(extra);
+    }
+    selections
+        .into_iter()
+        .filter_map(|selection| canonical(package, &selection).ok())
+        .collect()
 }
 
 fn validate_effect(name: &str, effect: &EffectPackage) -> Result<(), String> {

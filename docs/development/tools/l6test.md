@@ -189,6 +189,11 @@ measurement. Firmware update cases can change composition between boots and
 must not be treated as a stable patch selection. MAIN bytes refer to the image
 provided to that boot, not a scan of live NOR.
 
+To also write the report to an existing directory, pass
+`--resource-accounting DIRECTORY`. The copy uses the same format as the
+run-local file. Only a passing run replaces the copy. Reports and logs
+remain in the run directory.
+
 Accounting samples the existing allocator low-water mark before an explicit
 guest restart or stop and at scenario completion, through an isolated MAIN QMP
 connection. It does not halt the guest, subscribe to allocator events, or sample

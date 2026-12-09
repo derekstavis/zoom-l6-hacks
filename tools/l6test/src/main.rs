@@ -71,6 +71,7 @@ struct Args {
     /// rendered display, for review in the diff.
     update_references: bool,
     resource_accounting: bool,
+    accounting_output: Option<PathBuf>,
 }
 /// Each guest runs one single-threaded TCG engine plus its scenario process.
 /// Leave headroom so concurrent guests keep up with real time.
@@ -78,7 +79,7 @@ fn default_jobs() -> usize {
     thread::available_parallelism().map_or(1, |cores| (cores.get() / 4).clamp(1, 4))
 }
 fn parse_args() -> Result<Args, String> {
-    let mut args = env::args().skip(1);
+    let mut args = env::args().skip(1).peekable();
     let command = args.next().unwrap_or_else(|| "help".into());
     let cache_action = if command == "cache" {
         Some(args.next().ok_or("cache needs an action: clean")?)
@@ -109,6 +110,7 @@ fn parse_args() -> Result<Args, String> {
         persistent_cache: None,
         update_references: false,
         resource_accounting: false,
+        accounting_output: None,
     };
     while let Some(arg) = args.next() {
         match arg.as_str() {
@@ -148,7 +150,12 @@ fn parse_args() -> Result<Args, String> {
             }
             "--strict" => result.strict = true,
             "--fixtures-only" => result.fixtures_only = true,
-            "--resource-accounting" => result.resource_accounting = true,
+            "--resource-accounting" => {
+                result.resource_accounting = true;
+                if args.peek().is_some_and(|next| !next.starts_with('-')) {
+                    result.accounting_output = args.next().map(PathBuf::from);
+                }
+            }
             "--no-cache" => result.no_cache = true,
             "--persistent-cache" => {
                 result.persistent_cache = Some(PathBuf::from(
@@ -187,6 +194,17 @@ fn parse_args() -> Result<Args, String> {
     }
     if result.rerun.is_some() && result.case.is_some() {
         return Err("--rerun selects cases itself; do not combine it with --case".into());
+    }
+    if let Some(directory) = &result.accounting_output {
+        if result.command != "run" || result.fixtures_only {
+            return Err("--resource-accounting DIRECTORY requires an executed test run".into());
+        }
+        if !directory.is_dir() {
+            return Err(format!(
+                "accounting output is not an existing directory: {}",
+                directory.display()
+            ));
+        }
     }
     Ok(result)
 }
@@ -303,7 +321,7 @@ fn execute() -> Result<i32, String> {
     }
     if !["run", "check"].contains(&args.command.as_str()) {
         println!(
-            "Usage: cargo l6test list [--format text|json]\n       cargo l6test schema\n       cargo l6test watch RUN_DIRECTORY\n       cargo l6test cache clean --persistent-cache DIRECTORY\n       cargo l6test check|run [--config config.toml] [--suite NAME | --case ID,GLOB,... | --rerun RUN [--only OUTCOMES]] [--model l6|l6max|all] [--backend headless|gui|both] [--shard I/N] [--retries N] [--strict] [--fixtures-only] [--no-cache | --persistent-cache DIRECTORY] [--update-references] [--resource-accounting] [--output NEW_DIR] [--no-build] [--jobs N] [--qemu BINARY] [--app PACKAGED_APP]\n       cargo l6test probe gui --keys TARGET,... --volatile [engine options]\n       cargo l6test capture screen --out FILE.gif [capture options] --volatile [engine options]"
+            "Usage: cargo l6test list [--format text|json]\n       cargo l6test schema\n       cargo l6test watch RUN_DIRECTORY\n       cargo l6test cache clean --persistent-cache DIRECTORY\n       cargo l6test check|run [--config config.toml] [--suite NAME | --case ID,GLOB,... | --rerun RUN [--only OUTCOMES]] [--model l6|l6max|all] [--backend headless|gui|both] [--shard I/N] [--retries N] [--strict] [--fixtures-only] [--no-cache | --persistent-cache DIRECTORY] [--update-references] [--resource-accounting [DIRECTORY]] [--output NEW_DIR] [--no-build] [--jobs N] [--qemu BINARY] [--app PACKAGED_APP]\n       cargo l6test probe gui --keys TARGET,... --volatile [engine options]\n       cargo l6test capture screen --out FILE.gif [capture options] --volatile [engine options]"
         );
         return Ok(0);
     }
@@ -712,7 +730,12 @@ fn execute() -> Result<i32, String> {
     )
     .map_err(|e| e.to_string())?;
     if args.resource_accounting {
-        accounting::write(&output, &outcome.to_string(), &results)?;
+        accounting::write_run(
+            &output,
+            args.accounting_output.as_deref(),
+            outcome,
+            &results,
+        )?;
     }
     report::write_summary(
         &output.join("summary.md"),

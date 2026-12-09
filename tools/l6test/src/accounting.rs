@@ -1,5 +1,5 @@
 //! Consumer-neutral resource accounting. No website or emulator UI paths.
-use crate::report::CaseResult;
+use crate::report::{CaseResult, Outcome};
 use l6fw::Model;
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
@@ -62,36 +62,84 @@ fn case_row(case: &CaseResult) -> Value {
         "phase": case.phase,
         "identity": case.identity,
         "resources": case.resources,
-
         "attempts": case.attempts.iter().map(|attempt| json!({
             "outcome": attempt.outcome, "phase": attempt.phase,
             "identity": attempt.identity, "resources": attempt.resources,
-
         })).collect::<Vec<_>>(),
     })
 }
 
-pub fn write(directory: &Path, outcome: &str, cases: &[CaseResult]) -> Result<(), String> {
-    let data = json!({
+fn encode(outcome: &str, cases: &[CaseResult]) -> Result<Vec<u8>, String> {
+    serde_json::to_vec_pretty(&json!({
         "schema": 1,
         "method": "guarded-heap-low-water",
         "outcome": outcome,
         "cases": cases.iter().map(case_row).collect::<Vec<_>>(),
-    });
+    }))
+    .map_err(|e| e.to_string())
+}
+
+pub fn write(directory: &Path, outcome: &str, cases: &[CaseResult]) -> Result<(), String> {
+    write_json(directory, &encode(outcome, cases)?)
+}
+
+fn write_json(directory: &Path, data: &[u8]) -> Result<(), String> {
     let path = directory.join("accounting.json");
-    let temp = path.with_extension("tmp");
-    fs::write(
-        &temp,
-        serde_json::to_vec_pretty(&data).map_err(|e| e.to_string())?,
-    )
-    .and_then(|()| fs::rename(&temp, &path))
-    .map_err(|e| format!("{}: {e}", path.display()))
+    let temp = directory.join(format!(".accounting-{}.tmp", std::process::id()));
+    fs::write(&temp, data)
+        .and_then(|()| fs::rename(&temp, &path))
+        .map_err(|e| format!("{}: {e}", path.display()))
+}
+
+/// Keep evidence for every run locally. Only replace the caller's output
+/// file when the run passes.
+pub fn write_run(
+    directory: &Path,
+    copy_to: Option<&Path>,
+    outcome: Outcome,
+    cases: &[CaseResult],
+) -> Result<(), String> {
+    let data = encode(&outcome.to_string(), cases)?;
+    write_json(directory, &data)?;
+    if let Some(target) = copy_to {
+        if outcome == Outcome::Pass {
+            write_json(target, &data)?;
+        } else {
+            tracing::warn!(directory = %target.display(), "accounting output left unchanged because the run did not pass");
+        }
+    }
+    Ok(())
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
     use smoke_core::Backend;
+
+    #[test]
+    fn only_passing_runs_replace_the_external_copy() {
+        let base = std::env::temp_dir().join(format!("l6-accounting-test-{}", std::process::id()));
+        let run = base.join("run");
+        let target = base.join("target");
+        fs::create_dir_all(&run).unwrap();
+        fs::create_dir_all(&target).unwrap();
+        let file = "accounting.json";
+        fs::write(target.join(file), "previous").unwrap();
+
+        write_run(&run, Some(&target), Outcome::Fail, &[]).unwrap();
+        assert_eq!(fs::read(target.join(file)).unwrap(), b"previous");
+        assert_eq!(
+            serde_json::from_slice::<Value>(&fs::read(run.join(file)).unwrap()).unwrap()["outcome"],
+            "FAIL"
+        );
+
+        write_run(&run, Some(&target), Outcome::Pass, &[]).unwrap();
+        assert_eq!(
+            fs::read(target.join(file)).unwrap(),
+            fs::read(run.join(file)).unwrap()
+        );
+        fs::remove_dir_all(base).unwrap();
+    }
 
     #[test]
     fn index_reports_unmeasured_cases_without_fabricating_heap() {

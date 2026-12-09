@@ -1309,6 +1309,12 @@ impl NativePanel {
 
     /// Stop using the running guest, and return it for the caller to shut down.
     fn stop_guest(&mut self, options: Options) -> Option<Engine> {
+        if let (Some(test), Some(engine)) = (&mut self.scenario_smoke, &self._qemu) {
+            test.capture_resources(
+                &l6ctl::OwnedControl::new(engine),
+                smoke_core::resources::Boundary::Restart,
+            );
+        }
         self.display.take();
         self.controls.take();
         let engine = self._qemu.take();
@@ -1391,6 +1397,12 @@ impl NativePanel {
             .is_some_and(|c| c.main.snapshot().powered_off)
         {
             return;
+        }
+        if let (Some(test), Some(engine)) = (&mut self.scenario_smoke, &self._qemu) {
+            test.capture_resources(
+                &l6ctl::OwnedControl::new(engine),
+                smoke_core::resources::Boundary::Stop,
+            );
         }
         self.physical_analog = self.controls.as_ref().unwrap().analog_positions();
         self.display.take();
@@ -2134,7 +2146,7 @@ fn main() {
                                     let input_observer = panel.controls.as_ref().map(|inputs| {
                                         l6ctl::InputObserver::from_hub(inputs.clone())
                                     });
-                                    match scenario_smoke::tick(
+                                    let result = scenario_smoke::tick(
                                         test,
                                         &panel.layout,
                                         input_observer.as_ref(),
@@ -2142,7 +2154,26 @@ fn main() {
                                         &panel.scenario_press_duration,
                                         window,
                                         cx,
-                                    ) {
+                                    );
+                                    if !matches!(&result, Ok(false)) {
+                                        if let Some(engine) = &panel._qemu {
+                                            test.capture_resources(
+                                                &l6ctl::OwnedControl::new(engine),
+                                                smoke_core::resources::Boundary::ScenarioEnd,
+                                            );
+                                        }
+                                    }
+                                    let result = match result {
+                                        Ok(false) => Ok(false),
+                                        Ok(true) => test.finish("PASS", None).map(|()| true),
+                                        Err(error) => match test.finish("FAIL", Some(&error)) {
+                                            Ok(()) => Err(error),
+                                            Err(report) => {
+                                                Err(format!("{error}; scenario report: {report}"))
+                                            }
+                                        },
+                                    };
+                                    match result {
                                         Ok(true) => {
                                             passed
                                                 .store(true, std::sync::atomic::Ordering::Relaxed);

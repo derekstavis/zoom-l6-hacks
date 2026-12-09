@@ -156,6 +156,40 @@ pub fn counters(qmp: &QmpClient, model: Model) -> Result<Counters, String> {
     counter_reader(qmp, model)?.read()
 }
 
+/// The peak of this boot's firmware allocator, not total device RAM.
+#[derive(Clone, Debug, Deserialize, Serialize)]
+pub struct Peak {
+    pub total_bytes: u32,
+    pub peak_used_bytes: u32,
+    pub counters: Counters,
+}
+
+/// Verify and sample the live allocator without pausing either CPU.
+pub fn peak_before(
+    qmp: &QmpClient,
+    model: Model,
+    deadline: std::time::Instant,
+) -> Result<Peak, String> {
+    let read = |address, length| {
+        qmp.read_memory_before(0, address, length, deadline)
+            .map_err(|error| error.to_string())
+    };
+    verify_allocator(model, read)?;
+    let counters = Counters::decode(model, &read(layout(model).counters, 16)?)?;
+    if counters.minimum_ever_free == 0 && counters.free == 0 && counters.allocations == 0 {
+        return Err("heap counters are not initialized".into());
+    }
+    let total_bytes = size(model);
+    let peak_used_bytes = total_bytes
+        .checked_sub(counters.minimum_ever_free)
+        .ok_or("heap low-water mark exceeds capacity")?;
+    Ok(Peak {
+        total_bytes,
+        peak_used_bytes,
+        counters,
+    })
+}
+
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize)]
 pub struct Heap {
     pub size: u32,

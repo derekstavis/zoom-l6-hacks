@@ -714,6 +714,7 @@ fn run_with_context(
                     let mut current = session
                         .take()
                         .ok_or("lifecycle stop requires an active guest")?;
+                    runner.capture_resources(&current.control(), crate::resources::Boundary::Stop);
                     current.engine.shutdown_checked()?;
                     drop(current);
                     lifecycle_boot_options = None;
@@ -1164,6 +1165,12 @@ fn run_with_context(
                         return Err("device transaction interrupted by guest shutdown".into());
                     }
                     device_state.restarted()?;
+                    if let Some(current) = &session {
+                        runner.capture_resources(
+                            &current.control(),
+                            crate::resources::Boundary::Restart,
+                        );
+                    }
                     drop(session.take());
                     if options.fixture_firmware_report.is_none() {
                         options.fixture_firmware_report =
@@ -1186,6 +1193,12 @@ fn run_with_context(
                 }
                 Progress::Device(operation) => {
                     let warm_reset_panel = if matches!(operation, devices::Operation::WarmReset) {
+                        if let Some(current) = &session {
+                            runner.capture_resources(
+                                &current.control(),
+                                crate::resources::Boundary::Restart,
+                            );
+                        }
                         Some(
                             session
                                 .as_ref()
@@ -1375,6 +1388,9 @@ fn run_with_context(
             Ok(()) => format!("debugger cleanup failed: {cleanup}"),
             Err(error) => format!("{error}; debugger cleanup failed: {cleanup}"),
         });
+    }
+    if let Some(current) = &session {
+        runner.capture_resources(&current.control(), crate::resources::Boundary::ScenarioEnd);
     }
     if let Err(error) = &result {
         runner.finish("FAIL", Some(error))?;

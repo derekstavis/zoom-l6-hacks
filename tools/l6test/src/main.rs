@@ -1,4 +1,5 @@
 //! Reproducible suite driver. All guest runners are supervised child processes.
+mod accounting;
 mod cache;
 mod case;
 mod catalog;
@@ -69,6 +70,7 @@ struct Args {
     /// Replace display references that are missing or differ with the
     /// rendered display, for review in the diff.
     update_references: bool,
+    resource_accounting: bool,
 }
 /// Each guest runs one single-threaded TCG engine plus its scenario process.
 /// Leave headroom so concurrent guests keep up with real time.
@@ -106,6 +108,7 @@ fn parse_args() -> Result<Args, String> {
         no_cache: false,
         persistent_cache: None,
         update_references: false,
+        resource_accounting: false,
     };
     while let Some(arg) = args.next() {
         match arg.as_str() {
@@ -145,6 +148,7 @@ fn parse_args() -> Result<Args, String> {
             }
             "--strict" => result.strict = true,
             "--fixtures-only" => result.fixtures_only = true,
+            "--resource-accounting" => result.resource_accounting = true,
             "--no-cache" => result.no_cache = true,
             "--persistent-cache" => {
                 result.persistent_cache = Some(PathBuf::from(
@@ -216,7 +220,7 @@ fn child_scenario(supervised_din: bool) -> Result<(), String> {
         }
     }
 }
-struct RunJournal(PathBuf);
+struct RunJournal(PathBuf, bool);
 impl Drop for RunJournal {
     fn drop(&mut self) {
         let path = self.0.join("report.json");
@@ -229,7 +233,17 @@ impl Drop for RunJournal {
             report["error"] = json!(
                 "driver exited before suite completion; inspect invocation/build logs and the terminal error"
             );
-            let _ = fs::write(path, serde_json::to_vec_pretty(&report).unwrap());
+            let _ = fs::write(&path, serde_json::to_vec_pretty(&report).unwrap());
+        }
+        if self.1 && !self.0.join("accounting.json").exists() {
+            let cases = report::read_results(&path).unwrap_or_default();
+            if let Err(error) = accounting::write(
+                &self.0,
+                report["outcome"].as_str().unwrap_or("BLOCKED"),
+                &cases,
+            ) {
+                tracing::warn!(%error, "could not write resource accounting");
+            }
         }
     }
 }
@@ -289,7 +303,7 @@ fn execute() -> Result<i32, String> {
     }
     if !["run", "check"].contains(&args.command.as_str()) {
         println!(
-            "Usage: cargo l6test list [--format text|json]\n       cargo l6test schema\n       cargo l6test watch RUN_DIRECTORY\n       cargo l6test cache clean --persistent-cache DIRECTORY\n       cargo l6test check|run [--config config.toml] [--suite NAME | --case ID,GLOB,... | --rerun RUN [--only OUTCOMES]] [--model l6|l6max|all] [--backend headless|gui|both] [--shard I/N] [--retries N] [--strict] [--fixtures-only] [--no-cache | --persistent-cache DIRECTORY] [--update-references] [--output NEW_DIR] [--no-build] [--jobs N] [--qemu BINARY] [--app PACKAGED_APP]\n       cargo l6test probe gui --keys TARGET,... --volatile [engine options]\n       cargo l6test capture screen --out FILE.gif [capture options] --volatile [engine options]"
+            "Usage: cargo l6test list [--format text|json]\n       cargo l6test schema\n       cargo l6test watch RUN_DIRECTORY\n       cargo l6test cache clean --persistent-cache DIRECTORY\n       cargo l6test check|run [--config config.toml] [--suite NAME | --case ID,GLOB,... | --rerun RUN [--only OUTCOMES]] [--model l6|l6max|all] [--backend headless|gui|both] [--shard I/N] [--retries N] [--strict] [--fixtures-only] [--no-cache | --persistent-cache DIRECTORY] [--update-references] [--resource-accounting] [--output NEW_DIR] [--no-build] [--jobs N] [--qemu BINARY] [--app PACKAGED_APP]\n       cargo l6test probe gui --keys TARGET,... --volatile [engine options]\n       cargo l6test capture screen --out FILE.gif [capture options] --volatile [engine options]"
         );
         return Ok(0);
     }
@@ -317,7 +331,7 @@ fn execute() -> Result<i32, String> {
     fs::create_dir_all(&output).map_err(|e| e.to_string())?;
     let output = fs::canonicalize(output).map_err(|e| e.to_string())?;
     tracing::info!(event="run_started", artifacts=%output.display(), suite=%args.suite, backend=%args.backend, model=%args.model,"smoke run started");
-    let _journal = RunJournal(output.clone());
+    let _journal = RunJournal(output.clone(), args.resource_accounting);
     let mut run_timings = report::RunTimings::default();
     run_timings.catalog_s = catalog_s;
     // Cases run from the spec in place; only the generated scenarios are
@@ -355,6 +369,10 @@ fn execute() -> Result<i32, String> {
             }
         }
         let manifest = json!({"schema":report::SCHEMA,"tooling_commit":git(root,&["rev-parse","HEAD"]),"working_tree":git(root,&["status","--short"]),"tracked_diff_sha256":format!("{:x}",Sha256::digest(git(root,&["diff","--binary","HEAD"]).as_bytes())),"untracked":untracked,"qemu":config.qemu,"qemu_sha256":config.qemu_sha256,"qemu_provenance":"explicitly pinned external binary; build source not attested","scenario_files":catalog::spec_dirs(root)?.iter().map(|dir|Ok((dir.strip_prefix(root).unwrap().display().to_string(),files(dir)?))).collect::<Result<BTreeMap<_,_>,String>>()?,"generated_scenarios":files(&generated_dir)?,"board_sources":files(&root.join("emulator/qemu/hw/arm"))?,"qemu_patches":files(&root.join("emulator/qemu/patches"))?,"logging":{"format":env::var("L6_LOG_FORMAT").unwrap_or_else(|_|"json".into()),"filter":env::var("RUST_LOG").unwrap_or_else(|_|l6max_host::logging::DEFAULT_FILTER.into())},"driver_sha256":hash(&env::current_exe().map_err(|e|e.to_string())?)?,"suite":args.suite,"case":args.case,"backend":args.backend,"model":args.model,"shard":args.shard.map(|s|format!("{}/{}",s.index,s.count)),"rerun":args.rerun,"retries":args.retries});
+        let mut manifest = manifest;
+        if args.resource_accounting {
+            manifest["resource_accounting"] = json!(true);
+        }
         Ok((config, manifest))
     };
     let started = Instant::now();
@@ -581,6 +599,7 @@ fn execute() -> Result<i32, String> {
         patch_artifact_dir: &built_dir,
         fixtures_only: args.fixtures_only,
         update_references: args.update_references,
+        resource_accounting: args.resource_accounting,
     };
     let run_job = |job: &Job| -> CaseResult {
         let progress_case = smoke_core::progress::CaseId {
@@ -692,6 +711,9 @@ fn execute() -> Result<i32, String> {
         serde_json::to_vec_pretty(&report).unwrap(),
     )
     .map_err(|e| e.to_string())?;
+    if args.resource_accounting {
+        accounting::write(&output, &outcome.to_string(), &results)?;
+    }
     report::write_summary(
         &output.join("summary.md"),
         outcome,

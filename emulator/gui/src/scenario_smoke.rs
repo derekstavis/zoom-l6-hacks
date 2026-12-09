@@ -47,16 +47,12 @@ pub fn tick(
             window,
             cx,
         )),
-        Progress::Complete => {
-            runner.finish("PASS", None)?;
-            Ok(true)
-        }
+        Progress::Complete => Ok(true),
         Progress::Waiting => Ok(false),
         Progress::Dispatch(command) => {
             if let Err(error) = dispatch(command, layout, data, press_duration, window, cx) {
                 let error =
                     cleanup_momentary(runner, error, layout, data, press_duration, window, cx);
-                runner.finish("FAIL", Some(&error))?;
                 return Err(error);
             }
             Ok(false)

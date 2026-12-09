@@ -229,6 +229,10 @@ pub struct Attempt {
     pub duration_s: f64,
     #[serde(default)]
     pub timings: Timings,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub identity: Option<Value>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub resources: Option<crate::accounting::Resources>,
 }
 
 #[derive(Clone, Debug, Deserialize, Serialize)]
@@ -244,6 +248,8 @@ pub struct CaseResult {
     pub duration_s: f64,
     #[serde(default)]
     pub timings: Timings,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub resources: Option<crate::accounting::Resources>,
     /// Hashes of the binaries and fixtures the case ran on.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub identity: Option<Value>,
@@ -266,6 +272,7 @@ impl CaseResult {
             phase: Phase::Preflight,
             duration_s: 0.0,
             timings: Timings::default(),
+            resources: None,
             identity: None,
             updated_references: Vec::new(),
             attempts: Vec::new(),
@@ -279,6 +286,8 @@ impl CaseResult {
             artifacts: self.artifacts.clone(),
             duration_s: self.duration_s,
             timings: self.timings.clone(),
+            identity: self.resources.as_ref().and_then(|_| self.identity.clone()),
+            resources: self.resources.clone(),
         }
     }
 }

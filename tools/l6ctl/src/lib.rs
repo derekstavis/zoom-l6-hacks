@@ -1214,6 +1214,26 @@ impl<'a> OwnedControl<'a> {
             .map_err(ControlError::Rejected)
     }
 
+    /// Read the guarded allocator's boot peak within the caller's deadline.
+    pub fn heap_peak_before(
+        &self,
+        deadline: std::time::Instant,
+    ) -> Result<l6max_host::heap::Peak, ControlError> {
+        let monitor = self
+            .engine
+            .resource_monitor()
+            .ok_or(ControlError::Unavailable(
+                "isolated MAIN resource monitor unavailable",
+            ))?;
+        l6max_host::heap::peak_before(monitor, self.engine.model(), deadline)
+            .map_err(ControlError::Rejected)
+    }
+
+    /// Size of the MAIN image supplied to this boot, not a read of live NOR.
+    pub fn main_fixture_bytes(&self) -> Option<u64> {
+        self.engine.main_fixture_bytes()
+    }
+
     pub fn read_symbol(&self, symbol: &str, length: usize) -> Result<MemoryRead, ControlError> {
         l6max_host::memory::read_symbol(self.main_qmp()?, self.engine.model(), symbol, length)
             .map_err(ControlError::Rejected)

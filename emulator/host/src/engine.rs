@@ -59,6 +59,8 @@ pub struct Options {
     pub no_sd: bool,
     pub state_dir: Option<PathBuf>,
     pub trace_sd: bool,
+    /// Separate MAIN QMP connection for optional diagnostics.
+    pub resource_monitor: bool,
     /// Connect the USB cable (and its 3 MIDI ports) as soon as the engine
     /// starts, rather than waiting for a later [`Engine::connect_usb`] call.
     pub usb_enabled: bool,
@@ -264,6 +266,7 @@ impl Options {
             no_sd: false,
             state_dir: Some(workspace.join("emulator/state")),
             trace_sd: false,
+            resource_monitor: false,
             usb_enabled: false,
             usb_cable_at_start: false,
             midi_enabled: false,
@@ -344,6 +347,7 @@ impl Options {
                 "--usb-cable-at-start" => options.usb_cable_at_start = true,
                 "--midi" => options.midi_enabled = true,
                 "--trace-sd" => options.trace_sd = true,
+                "--resource-monitor" => options.resource_monitor = true,
                 "--sd-image" => options.sd_image = Some(take_path(&mut args, "--sd-image")?),
                 "--no-sd" => options.no_sd = true,
                 "--state-dir" => options.state_dir = Some(take_path(&mut args, "--state-dir")?),
@@ -394,11 +398,21 @@ pub struct Engine {
     pub din_midi: Option<crate::din_midi::DinMidiBridge>,
     control_server: Option<crate::control::ControlServer>,
     debugger: Option<crate::debug::Controller>,
+    resource_monitor: Option<QmpClient>,
+    main_fixture_bytes: Option<u64>,
 }
 
 impl Engine {
     pub fn model(&self) -> l6fw::Model {
         self.model
+    }
+
+    pub fn resource_monitor(&self) -> Option<&QmpClient> {
+        self.resource_monitor.as_ref()
+    }
+
+    pub fn main_fixture_bytes(&self) -> Option<u64> {
+        self.main_fixture_bytes
     }
 
     /// Outcome of this engine start’s replacement installer, if enabled.
@@ -427,6 +441,8 @@ impl Engine {
             din_midi: None,
             control_server: None,
             debugger: None,
+            resource_monitor: None,
+            main_fixture_bytes: None,
         };
         let Some(qemu) = &options.qemu else {
             return Ok(engine);
@@ -495,6 +511,20 @@ impl Engine {
         let firmware = crate::firmware_patches::prepare(options, &firmware, model, sd.as_deref())?
             .canonicalize()
             .map_err(|e| e.to_string())?;
+        let resource_socket = if options.resource_monitor {
+            engine.main_fixture_bytes = fs::metadata(firmware.join("main_firmware.bin"))
+                .ok()
+                .map(|m| m.len());
+            match UnixStream::pair() {
+                Ok(pair) => Some(pair),
+                Err(error) => {
+                    tracing::warn!(%error, "resource monitor socket unavailable");
+                    None
+                }
+            }
+        } else {
+            None
+        };
         engine.display_memory = Some(
             SharedRam::new(crate::display::DISPLAY_BYTES)
                 .map_err(|e| format!("create anonymous display memory: {e}"))?,
@@ -633,6 +663,19 @@ impl Engine {
             let trace_options = format!("enable=sdhci_*,file={}", trace_file.display());
             command.args(["-trace", trace_options.as_str()]);
         }
+        if let Some((_, guest)) = &resource_socket {
+            fds.push(guest.as_raw_fd());
+            command
+                .args(["-chardev"])
+                .arg(format!(
+                    "socket,id=resource-monitor,fd={}",
+                    guest.as_raw_fd()
+                ))
+                .args([
+                    "-object",
+                    "monitor-qmp,id=resource-qmp,chardev=resource-monitor",
+                ]);
+        }
         engine.usb = Some(Arc::new(
             crate::usb::UsbHost::new(usb_host).map_err(|e| e.to_string())?,
         ));
@@ -659,6 +702,13 @@ impl Engine {
                 let detail = fs::read_to_string(logs.join("engine.stderr")).unwrap_or_default();
                 format!("QMP handshake:{e}; QEMU: {detail}")
             })?);
+        if let Some((parent, guest)) = resource_socket {
+            drop(guest);
+            match QmpClient::connect(parent) {
+                Ok(monitor) => engine.resource_monitor = Some(monitor),
+                Err(error) => tracing::warn!(%error, "resource monitor handshake failed"),
+            }
+        }
         let (qmp_parent, qmp_guest) = UnixStream::pair().map_err(|e| e.to_string())?;
         let fds = [
             panel_input_guest.as_raw_fd(),

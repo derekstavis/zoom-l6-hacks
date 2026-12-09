@@ -544,6 +544,26 @@ pub fn detect_firmware_model(package: &[u8]) -> Result<String, JsError> {
     Ok(model.label().into())
 }
 
+/// Identify a supported MAIN and its actual stock size for capacity display.
+#[wasm_bindgen(js_name = stockFirmwareCapacity)]
+pub fn stock_firmware_capacity_wasm(package: &[u8]) -> Result<String, JsError> {
+    let inspect = || -> Result<String, String> {
+        let model = l6fw::model_from_package(package)?;
+        let (_, segments) = l6fw::unpack_bytes(package)?;
+        let firmware = segments
+            .get("main_firmware.bin")
+            .ok_or("missing MAIN image")?;
+        verify_firmware_for(model, firmware)?;
+        Ok(serde_json::json!({
+            "main_image_bytes": firmware.len(),
+            "main_slot_bytes": model.slot_end() - model.main_base(),
+            "source": TEMPLATE_FINGERPRINT,
+        })
+        .to_string())
+    };
+    inspect().map_err(|error| JsError::new(&error))
+}
+
 /// Everything `apply_patches_wasm` hands back to JS: the patched package
 /// bytes (as a `Uint8Array`) and the report, as JSON text for the caller to
 /// `JSON.parse`.

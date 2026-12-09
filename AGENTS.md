@@ -39,11 +39,12 @@ smallest set of cases that covers the change (`--case`, globs, `--rerun`). Run
 about two hours) once at the top of a stack, and fix what it finds in the PR
 that owns the cause. Run one suite at a time; the default `--jobs` is intended.
 
-When `cargo l6patch prebuilt --check` reports stale prebuilt files (after
-changing `patches/`, the patch tool crates or their dependencies), run `cargo
-l6patch prebuilt` and commit the result. Do not hand-edit generated files. Run `wasm-patch` for both models and the
-`sd-matrix` suite to check browser/native parity and SD loading. See
-`docs/development/testing.md#firmware-patch` for commands and interpretation.
+Resolve source conflicts before regenerating prebuilt assets, scenario schemas,
+or the case matrix snapshot. After a rebase, check the artifacts at each changed
+PR tip from the bottom of the stack up. Do not hand-edit generated files or copy
+the final tip's artifacts into a lower PR. See
+[Regenerating after a rebase](docs/development/testing.md#regenerating-after-a-rebase)
+for commands and when to use them.
 
 Read `report.json`, not the exit code alone: BLOCKED cases did not run, and
 FLAKY is a timing flake to report, never a pass. Quote identities from

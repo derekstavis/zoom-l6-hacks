@@ -23,24 +23,9 @@ action = "expect-display-image"
 image = "tests/smoke/images/l6max-sound-assign/menu-project.png"
 
 [[step]]
-action = "press"
-control = "recorder.down"
-
-[[step]]
-action = "press"
-control = "recorder.down"
-
-[[step]]
-action = "press"
-control = "recorder.down"
-
-[[step]]
-action = "press"
-control = "recorder.down"
-
-[[step]]
-action = "press"
-control = "recorder.down"
+action = "select-menu-item"
+menu = "main"
+title = "USB File Transfer"
 
 [[step]]
 action = "expect-display-image"

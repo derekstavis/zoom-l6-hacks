@@ -536,13 +536,13 @@ fn effect_slot_checks(text: &mut String, combination: &Combination) {
 struct MenuPlan<'a> {
     rows: Vec<String>,
     items: Vec<String>,
-    patches_index: usize,
     actions: Vec<MenuActionPlan<'a>>,
 }
 
 #[derive(Debug, PartialEq, Eq)]
 struct MenuActionPlan<'a> {
     index: usize,
+    title: &'a str,
     steps: &'a str,
     before: Vec<&'a str>,
     after: Option<&'a str>,
@@ -554,10 +554,9 @@ fn menu_plan<'a>(
     stock_system_items: &[String],
 ) -> Result<MenuPlan<'a>, String> {
     let (rows, items) = menu_rows(combination, all, stock_system_items)?;
-    let patches_index = items
-        .iter()
-        .position(|item| item == "Patches")
-        .ok_or("System menu has no Patches")?;
+    if !items.iter().any(|item| item == "Patches") {
+        return Err("System menu has no Patches".into());
+    }
     let mut actions = Vec::new();
     for (name, patch) in &all.order {
         if !combination.installs(name) {
@@ -570,6 +569,7 @@ fn menu_plan<'a>(
                 .ok_or(format!("System menu has no {}", action.item))?;
             actions.push(MenuActionPlan {
                 index,
+                title: &action.item,
                 steps: &action.steps,
                 before: action
                     .before_if_installed
@@ -586,9 +586,15 @@ fn menu_plan<'a>(
     Ok(MenuPlan {
         rows,
         items,
-        patches_index,
         actions,
     })
+}
+
+fn select_menu_item(text: &mut String, menu: &str, title: &str) {
+    step(
+        text,
+        &format!("action = \"select-menu-item\"\nmenu = {menu:?}\ntitle = {title:?}"),
+    );
 }
 
 /// Open the System menu, expect its items and Patches rows, and run every
@@ -635,10 +641,8 @@ fn menu_checks(
         ),
     );
     // Open System > Patches and compare its rows as drawn; back in System
-    // the cursor stays on Patches. Each item a patch adds comes after
-    // Patches, so the actions below move down from there.
-    let patches = plan.patches_index;
-    press(text, "recorder-function-3", patches);
+    // the cursor stays on Patches.
+    select_menu_item(text, "system", "Patches");
     step(
         text,
         &format!(
@@ -662,17 +666,14 @@ fn menu_checks(
             items.len()
         ),
     );
-    // Run each item's action in menu order, moving down from Patches.
-    let mut cursor = patches;
+    // Run each item's action in menu order.
     for action in plan.actions {
-        let index = action.index;
-        press(text, "recorder-function-3", index - cursor);
+        select_menu_item(text, "system", action.title);
         delay(text, 500);
         for fragment in action.before {
             include(text, fragment);
         }
         press(text, "recorder-function-4", 1);
-        cursor = index;
         include(text, action.steps);
         if let Some(fragment) = action.after {
             include(text, fragment);
@@ -1159,7 +1160,7 @@ wall_timeout_s = 120
         };
         let plan = menu_plan(&combination, &checks, &menu_checks.stock_system_items).unwrap();
         assert!(plan.rows[0].starts_with("patch-loader "));
-        assert_eq!(plan.items[plan.patches_index], "Patches");
+        assert_eq!(plan.items[menu_checks.stock_system_items.len()], "Patches");
         assert!(
             plan.rows
                 .iter()
@@ -1422,12 +1423,10 @@ wall_timeout_s = 120
                 quoted_list(&rows)
             ),
         );
-        press(text, "recorder-function-3", 7);
-        step(
+        include(
             text,
-            "action = \"expect-display-image\"\nimage = \"tests/smoke/images/l6max-patch-menu/main-system.png\"\nguest_timeout_ms = 30000\nwall_timeout_s = 300",
+            "tests/emulator/fragments/patch-matrix-system-enter.toml",
         );
-        press(text, "recorder-function-4", 1);
         step(
             text,
             &format!(
@@ -1438,8 +1437,7 @@ wall_timeout_s = 120
         // Open System > Patches and compare its rows as drawn; back in System
         // the cursor stays on Patches. Each item a patch adds comes after
         // Patches, so the actions below move down from there.
-        let patches = plan.patches_index;
-        press(text, "recorder-function-3", patches);
+        select_menu_item(text, "system", "Patches");
         step(
             text,
             &format!(
@@ -1463,11 +1461,10 @@ wall_timeout_s = 120
                 items.len()
             ),
         );
-        // Run each item's action in menu order, moving down from Patches.
-        let mut cursor = patches;
+        // Run each item's action in menu order.
         for action in plan.actions {
             let index = action.index;
-            press(text, "recorder-function-3", index - cursor);
+            select_menu_item(text, "system", action.title);
             delay(text, 500);
             if items[index] == "Send MIDI State" && combination.installs("dump-rom") {
                 step(
@@ -1476,7 +1473,6 @@ wall_timeout_s = 120
                 );
             }
             press(text, "recorder-function-4", 1);
-            cursor = index;
             include(text, action.steps);
             if items[index] == "Dump ROM" {
                 // The file appears before the completion notification clears.
@@ -1508,12 +1504,16 @@ wall_timeout_s = 120
             let old_text = case.scenario.replacen(&current, &previous, 1);
             let old = smoke_core::Scenario::from_text(&old_text).unwrap();
             let new = smoke_core::Scenario::from_text(&case.scenario).unwrap();
-            assert_eq!(
-                serde_json::to_value(old.step).unwrap(),
-                serde_json::to_value(new.step).unwrap(),
-                "{}",
-                case.id
-            );
+            assert_eq!(old.step.len(), new.step.len(), "{}", case.id);
+            for (index, (old, new)) in old.step.iter().zip(&new.step).enumerate() {
+                assert_eq!(
+                    serde_json::to_value(old).unwrap(),
+                    serde_json::to_value(new).unwrap(),
+                    "{} step {}",
+                    case.id,
+                    index + 1
+                );
+            }
             count += 1;
         }
         assert!(count > 0);

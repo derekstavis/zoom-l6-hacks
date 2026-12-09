@@ -104,6 +104,7 @@ pub struct Runner {
     trace_path: PathBuf,
     history: VecDeque<Value>,
     completed: Vec<Value>,
+    resource_boots: Option<Vec<crate::resources::Boot>>,
     deferred_failures: Vec<(usize, crate::progress::StepFailure)>,
     deferred_terminal: bool,
     last: Option<Observation>,
@@ -194,6 +195,9 @@ impl Runner {
             trace,
             history: Default::default(),
             completed: vec![],
+            resource_boots: (std::env::var_os(crate::resources::ENV).as_deref()
+                == Some(std::ffi::OsStr::new("1")))
+            .then(Vec::new),
             deferred_failures: vec![],
             deferred_terminal: false,
             last: None,
@@ -3131,6 +3135,19 @@ impl Runner {
         }
         self.history.push_back(event);
     }
+    /// Capture before disposing of a boot, outside the scenario's timed steps.
+    pub fn capture_resources(
+        &mut self,
+        control: &l6ctl::OwnedControl<'_>,
+        boundary: crate::resources::Boundary,
+    ) {
+        if let Some(boots) = &mut self.resource_boots {
+            boots.push(crate::resources::Boot::capture(
+                self.model, control, boundary, self.step,
+            ));
+        }
+    }
+
     pub fn finish(&self, outcome: &str, error: Option<&str>) -> Result<(), String> {
         let deferred = if error.is_some() && self.deferred_terminal {
             self.deferred_failures.first()
@@ -3170,9 +3187,12 @@ impl Runner {
         } else {
             tracing::info!(event="scenario_finished",scenario=%self.scenario.name,model=self.model.name(),outcome,"scenario completed");
         }
-        let report = json!({"schema":1,"scenario":self.scenario.name,"model":self.model.name(),"outcome":outcome,
+        let mut report = json!({"schema":1,"scenario":self.scenario.name,"model":self.model.name(),"outcome":outcome,
             "failed_step": if error.is_some(){Some(deferred.map_or(self.step + 1, |(step, _)| *step))}else{None}, "failed_step_label":failure.as_ref().map(|f| &f.label), "error":error,"deferred_failures":self.deferred_failures.iter().map(|(_, failure)| failure).collect::<Vec<_>>(),"wall_seconds":self.started.elapsed().as_secs_f64(),
             "trace_file":self.trace_path,"completed_steps":self.completed,"last_observation":self.last.as_ref().map(Observation::summary),"events":self.history});
+        if let Some(boots) = &self.resource_boots {
+            report["resource_boots"] = json!(boots);
+        }
         fs::write(
             self.logs.join("scenario.json"),
             serde_json::to_vec_pretty(&report).unwrap(),

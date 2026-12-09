@@ -175,6 +175,32 @@ after include expansion and any `setup_input` removal, not the displayed count
 after model filtering; revisit it when inserting steps.
 For user-visible behavior, check rendered pixels against reviewed references.
 
+### Resource accounting
+
+```sh
+cargo l6test run --case card-record --resource-accounting
+```
+
+The flag writes `accounting.json` in the run directory. It includes case outcome,
+workload and fixture identities, declared patch features and delivery modes, and
+observations by boot. For automated sizing, use passing execution results with a
+matching selection and workload. A fixture-only or unsupported case has no heap
+measurement. Firmware update cases can change composition between boots and
+must not be treated as a stable patch selection. MAIN bytes refer to the image
+provided to that boot, not a scan of live NOR.
+
+To also write the report to an existing directory, pass
+`--resource-accounting DIRECTORY`. The copy uses the same format as the
+run-local file. Only a passing run replaces the copy. Reports and logs
+remain in the run directory.
+
+Accounting samples the existing allocator low-water mark before an explicit
+guest restart or stop and at scenario completion, through an isolated MAIN QMP
+connection. It does not halt the guest, subscribe to allocator events, or sample
+during a workload. It is best-effort and missing or unreadable heap evidence
+does not fail an otherwise passing test. Abrupt guest or runner termination can
+prevent a capture.
+
 ### L6max stereo level-meter sweep
 
 The `l6max-volume-meter-sweep` case uses the Pad 4 assignment already saved

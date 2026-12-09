@@ -5,6 +5,7 @@ pub mod fixture_layout;
 pub mod host_midi;
 pub mod progress;
 pub mod requirements;
+pub mod resources;
 mod runner;
 mod scenario;
 mod session;

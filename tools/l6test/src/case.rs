@@ -111,6 +111,7 @@ pub(crate) struct Context<'a> {
     pub(crate) fixtures_only: bool,
     /// Let display checks replace references that differ.
     pub(crate) update_references: bool,
+    pub(crate) resource_accounting: bool,
 }
 
 /// How an attempt ended without an error.
@@ -198,6 +199,16 @@ pub(crate) fn run_case(
                     "child failed; inspect stdout.log and stderr.log"
                 })
                 .into();
+            if let Some(resources) = &mut result.resources {
+                if let Some(boots) = scenario.get("resource_boots") {
+                    match serde_json::from_value(boots.clone()) {
+                        Ok(boots) => resources.boots = boots,
+                        Err(error) => {
+                            tracing::warn!(%error, "invalid resource accounting evidence")
+                        }
+                    }
+                }
+            }
             classify_and_label_failure(&mut result, &scenario, &case.expected_failure);
         }
         Ok(CaseRun::FixturesOnly) => {
@@ -298,6 +309,13 @@ fn run_campaign(
         });
         result.timings.fixture_s += child_result.timings.fixture_s;
         result.timings.execute_s += child_result.timings.execute_s;
+        if let Some(resources) = child_result.resources.clone() {
+            result
+                .resources
+                .get_or_insert_with(Default::default)
+                .members
+                .insert(member.name.clone(), resources);
+        }
         let passed = child_result.outcome == Outcome::Pass;
         if !passed {
             result.outcome = child_result.outcome;
@@ -346,6 +364,7 @@ struct CampaignRequest {
     cache: crate::cache::SharedCacheConfig,
     fixtures_only: bool,
     update_references: bool,
+    resource_accounting: bool,
     case: Case,
     member: crate::catalog::CampaignMember,
     model: Model,
@@ -374,6 +393,7 @@ fn run_campaign_member_process(
         cache: ctx.cache.shared_config(),
         fixtures_only: ctx.fixtures_only,
         update_references: ctx.update_references,
+        resource_accounting: ctx.resource_accounting,
         case: case.clone(),
         member: member.clone(),
         model,
@@ -496,6 +516,7 @@ pub(crate) fn campaign_member_entry(path: &Path) -> Result<(), String> {
         patch_artifact_dir: &req.patch_artifact_dir,
         fixtures_only: req.fixtures_only,
         update_references: req.update_references,
+        resource_accounting: req.resource_accounting,
     };
     let progress = crate::progress::Journal::disabled();
     let result = run_case(
@@ -558,6 +579,20 @@ fn attempt(
     let (prepared, invocation) = built?;
     let timer = stages.start(Stage::Identity);
     result.identity = identify(ctx, &prepared, &invocation).map(|identity| json!(identity));
+    if ctx.resource_accounting {
+        result.resources = Some(crate::accounting::Resources {
+            selection: prepared
+                .scenario
+                .as_ref()
+                .map(|scenario| crate::accounting::Selection::new(scenario, fixture.model)),
+            workload_sha256: prepared.scenario.as_ref().and_then(|scenario| {
+                crate::catalog::resolved_scenario(scenario, fixture.model)
+                    .ok()
+                    .map(|workload| digest(&workload))
+            }),
+            ..Default::default()
+        });
+    }
     drop(timer);
     if ctx.fixtures_only {
         return Ok(CaseRun::FixturesOnly);
@@ -971,6 +1006,9 @@ fn plan_invocation(
             serde_json::to_string(progress_id).map_err(|e| e.to_string())?,
         );
     }
+    if ctx.resource_accounting && case.scenario.is_some() {
+        command.env(smoke_core::resources::ENV, "1");
+    }
     if ctx.update_references {
         command
             .env(smoke_core::devices::UPDATE_REFERENCES_ENV, "1")
@@ -1000,6 +1038,9 @@ fn plan_invocation(
         }
     }
     command.args(engine_args(options));
+    if ctx.resource_accounting && case.scenario.is_some() {
+        command.arg("--resource-monitor");
+    }
     let timer = stages.start(Stage::AudioInputPreparation);
     let mut audio_input = Vec::new();
     if !prepared.fixture.audio_input.is_empty() {
@@ -1259,6 +1300,7 @@ mod tests {
             patch_artifact_dir: &dir,
             fixtures_only: false,
             update_references: false,
+            resource_accounting: false,
         };
         let progress = crate::progress::Journal::new(&dir, 1);
         let id = smoke_core::progress::AttemptId {

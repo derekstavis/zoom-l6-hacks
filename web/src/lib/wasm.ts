@@ -5,6 +5,7 @@ import init, {
   applyPatches as applyPatchesWasm,
   detectModel as detectFirmwareModelWasm,
   featureSelection as featureSelectionWasm,
+  stockFirmwareCapacity as stockFirmwareCapacityWasm,
 } from '../wasm/generated/patch_wasm.js'
 
 let ready: Promise<void> | null = null
@@ -61,4 +62,27 @@ export async function detectFirmwareModel(packageBytes: Uint8Array): Promise<Fir
 export async function choosePatchFeature(selection: string, feature: string, enabled: boolean): Promise<string> {
   await ensureReady()
   return featureSelectionWasm(selection, feature, enabled)
+}
+
+
+export interface StockFirmwareCapacity {
+  main_image_bytes: number
+  main_slot_bytes: number
+  source: string
+}
+
+export async function stockFirmwareCapacity(packageBytes: Uint8Array): Promise<StockFirmwareCapacity> {
+  await ensureReady()
+  return JSON.parse(stockFirmwareCapacityWasm(packageBytes)) as StockFirmwareCapacity
+}
+
+/** Use the actual composed MAIN length, including alignment and the loader reserve. */
+export async function patchedMainLength(packageBytes: Uint8Array, selected: string[], loader: boolean): Promise<number> {
+  await ensureReady()
+  const result = applyPatchesWasm(packageBytes, selected, loader)
+  try {
+    return (JSON.parse(result.reportJson) as PatchReport).image_length
+  } finally {
+    result.free()
+  }
 }

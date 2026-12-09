@@ -1,13 +1,15 @@
-import { useMemo, useRef, useState } from 'react'
+import { useRef, useState } from 'react'
 import { zipSync } from 'fflate'
-import { AlertTriangle, Check, CheckCircle2, ChevronDown, Download, ExternalLink, Info, Upload } from 'lucide-react'
+import { AlertTriangle, Check, ChevronDown, Download, ExternalLink, Info, Upload } from 'lucide-react'
 import { DropdownMenu, Tooltip } from 'radix-ui'
 import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert'
 import { Button } from '@/components/ui/button'
 import { Card, CardContent, CardHeader } from '@/components/ui/card'
+import { CapacityTooltip, PatchCapacity } from '@/components/patch-capacity'
 import { Label } from '@/components/ui/label'
 import { Switch } from '@/components/ui/switch'
-import { applyPatches, choosePatchFeature, detectFirmwareModel, type FirmwareModel, type PatchOutcome } from '@/lib/wasm'
+import { usePatchCapacity, type Profile } from '@/lib/capacity'
+import { applyPatches, choosePatchFeature, detectFirmwareModel, type FirmwareModel } from '@/lib/wasm'
 import {
   EFFECT_REPLACEMENTS,
   LOADABLE_PATCHES,
@@ -22,12 +24,55 @@ type Status =
   | { kind: 'idle' }
   | { kind: 'working' }
   | { kind: 'error'; message: string }
-  | { kind: 'done'; outcome: PatchOutcome; fileName: string }
 
-type ArchiveStatus =
-  | { kind: 'idle' }
-  | { kind: 'working' }
-  | { kind: 'error'; message: string }
+interface Selection {
+  selected: Set<string>
+  featureSelections: Record<string, string>
+  loadFromSd: Set<string>
+  effectReplacements: Record<string, string>
+  enabledEffects: Set<string>
+}
+
+function withSelection(previous: Set<string>, id: string, enabled: boolean) {
+  const next = new Set(previous)
+  if (enabled) next.add(id)
+  else next.delete(id)
+  return next
+}
+
+function resolveSelection({ selected, featureSelections, loadFromSd, effectReplacements, enabledEffects }: Selection, model: FirmwareModel | null) {
+  const hasEffectReplacements = Object.values(effectReplacements).some(Boolean)
+  const enabledEffectPackages = EFFECT_REPLACEMENTS.filter((effect) => enabledEffects.has(effect.id)).map((effect) => effect.packageId)
+  const assignedEffectPackages = EFFECT_REPLACEMENTS.filter((effect) => Object.values(effectReplacements).includes(effect.id)).map((effect) => effect.packageId)
+  const firmwareRoots = [...selected].filter((id) => !loadFromSd.has(id))
+  const firmwareSelections = firmwareRoots.map((id) => featureSelections[id] ?? id)
+  const requiredSd = patchDependencies([...enabledEffectPackages, ...[...selected].filter((id) => loadFromSd.has(id))])
+  const requiredFirmware = patchDependencies(firmwareSelections)
+  const bundled = patchDependencies([...assignedEffectPackages, ...selected].map((id) => featureSelections[id] ?? id))
+  const installPatchLoader = hasEffectReplacements || [...selected].some((id) => loadFromSd.has(id))
+  const sdPatchesToDownload = model
+    ? LOADABLE_PATCHES.filter(
+        (patch) => patch.models.includes(model) && selected.has(patch.id) && loadFromSd.has(patch.id) && !bundled.has(patch.id),
+      )
+    : []
+  const profile: Profile = {
+    firmware: firmwareRoots.filter((id) => !bundled.has(id)).map((id) => featureSelections[id] ?? id),
+    sd: sdPatchesToDownload.map((patch) => patch.id),
+    effects: effectReplacements,
+  }
+  return { profile, hasEffectReplacements, requiredSd, requiredFirmware, installPatchLoader, sdPatchesToDownload }
+}
+
+/** Predict the canonical token for an option before the WASM action validates it. */
+function candidateFeature(patch: PatchInfo, selection: string, feature: PatchInfo['features'][number]) {
+  const defaults = new Set(patch.featureGroups.map((group) => group.default))
+  const enabled = new Set(enabledFeatures(selection, patch.featureGroups, patch.features).map((item) => item.id))
+  enabled.add(feature.id)
+  return [patch.id, ...patch.features
+    .filter((item) => enabled.has(item.id) && !defaults.has(item.id) &&
+      (!feature.group || item.group !== feature.group || item.id === feature.id))
+    .map((item) => item.id)].join('+')
+}
 
 function triggerDownload(bytes: Uint8Array, name: string) {
   const blob = new Blob([bytes.slice().buffer], { type: 'application/octet-stream' })
@@ -117,11 +162,13 @@ function InstallationMethodControl({
   selected,
   disabled,
   onChange,
+  blocked,
 }: {
   title: string
   selected: 'firmware' | 'sd-card'
   disabled: boolean
   onChange?: (method: 'firmware' | 'sd-card') => void
+  blocked?: (method: 'firmware' | 'sd-card') => boolean
 }) {
   return (
     <div className="inline-flex w-fit rounded-md border p-0.5" role="group" aria-label={`Installation method for ${title}`}>
@@ -130,28 +177,31 @@ function InstallationMethodControl({
         ['sd-card', 'SD card'],
       ] as const).map(([method, label]) => {
         const isSelected = selected === method
+        const full = !disabled && !isSelected && blocked?.(method) === true
         return (
-          <button
-            key={method}
-            type="button"
-            disabled={disabled}
-            aria-pressed={isSelected}
-            onClick={() => onChange?.(method)}
-            className={`rounded px-3 py-1.5 text-xs font-medium ${isSelected ? 'bg-primary text-primary-foreground' : 'text-muted-foreground hover:text-foreground'} disabled:cursor-not-allowed disabled:opacity-50`}
-          >
-            {label}
-          </button>
+          <CapacityTooltip key={method} blocked={full}>
+            <button
+              type="button"
+              disabled={disabled || full}
+              aria-pressed={isSelected}
+              onClick={() => onChange?.(method)}
+              className={`rounded px-3 py-1.5 text-xs font-medium ${isSelected ? 'bg-primary text-primary-foreground' : 'text-muted-foreground hover:text-foreground'} disabled:cursor-not-allowed disabled:opacity-50`}
+            >
+              {label}
+            </button>
+          </CapacityTooltip>
         )
       })}
     </div>
   )
 }
 
-function PatchFeatureControls({ patch, model, selection, onChoose }: {
+function PatchFeatureControls({ patch, model, selection, onChoose, blocked }: {
   patch: PatchInfo
   model: FirmwareModel | null
   selection: string
   onChoose: (feature: string, enabled: boolean) => void
+  blocked: (selection: string) => boolean
 }) {
   const active = enabledFeatures(selection, patch.featureGroups, patch.features)
 
@@ -160,21 +210,24 @@ function PatchFeatureControls({ patch, model, selection, onChoose }: {
     const checked = active.some((item) => item.id === feature.id)
     const conflicts = peers.some((item) => item.conflicts?.includes(feature.id) || feature.conflicts?.includes(item.id))
     const disabled = (model !== null && !!feature.models?.length && !feature.models.includes(model)) || (!checked && conflicts)
+    const full = !disabled && !checked && blocked(candidateFeature(patch, selection, feature))
     return (
-      <label key={feature.id} className={`flex flex-col gap-1 py-1 text-sm ${disabled ? 'cursor-not-allowed opacity-55' : ''}`}>
-        <span className="flex items-center gap-2">
-          <input
-            type={feature.group ? 'radio' : 'checkbox'}
-            name={feature.group ? `${patch.id}-${feature.group}` : undefined}
-            checked={checked}
-            disabled={disabled}
-            onChange={(event) => onChoose(feature.id, event.target.checked)}
-          />
-          {feature.label}
-          {feature.models?.length ? <span className="text-muted-foreground text-xs">{feature.models.join(', ')} only</span> : null}
-        </span>
-        {feature.description && <span className="text-muted-foreground pl-5 text-xs leading-relaxed">{feature.description}</span>}
-      </label>
+      <CapacityTooltip key={feature.id} blocked={full}>
+        <label className={`flex flex-col gap-1 py-1 text-sm ${disabled || full ? 'cursor-not-allowed opacity-55' : ''}`}>
+          <span className="flex items-center gap-2">
+            <input
+              type={feature.group ? 'radio' : 'checkbox'}
+              name={feature.group ? `${patch.id}-${feature.group}` : undefined}
+              checked={checked}
+              disabled={disabled || full}
+              onChange={(event) => onChoose(feature.id, event.target.checked)}
+            />
+            {feature.label}
+            {feature.models?.length ? <span className="text-muted-foreground text-xs">{feature.models.join(', ')} only</span> : null}
+          </span>
+          {feature.description && <span className="text-muted-foreground pl-5 text-xs leading-relaxed">{feature.description}</span>}
+        </label>
+      </CapacityTooltip>
     )
   }
   const dependencies = [...patch.dependencies, ...active.flatMap((feature) => feature.requires ?? [])]
@@ -213,61 +266,52 @@ export default function App() {
   const [file, setFile] = useState<File | null>(null)
   const [model, setModel] = useState<FirmwareModel | null>(null)
   const [status, setStatus] = useState<Status>({ kind: 'idle' })
-  const [archiveStatus, setArchiveStatus] = useState<ArchiveStatus>({ kind: 'idle' })
   const fileInputRef = useRef<HTMLInputElement>(null)
   const fileRequest = useRef(0)
-  const hasEffectReplacements = Object.values(effectReplacements).some(Boolean)
-  const enabledEffectPackages = EFFECT_REPLACEMENTS.filter((effect) => enabledEffects.has(effect.id)).map((effect) => effect.packageId)
-  const assignedEffectPackages = EFFECT_REPLACEMENTS.filter((effect) => Object.values(effectReplacements).includes(effect.id)).map((effect) => effect.packageId)
-  const firmwareRoots = [...selected].filter((id) => !loadFromSd.has(id))
-  const firmwareSelections = firmwareRoots.map((id) => featureSelections[id] ?? id)
-  const requiredSd = patchDependencies([...enabledEffectPackages, ...[...selected].filter((id) => loadFromSd.has(id))])
-  const requiredFirmware = patchDependencies(firmwareSelections)
-  const bundled = patchDependencies([...assignedEffectPackages, ...selected].map((id) => featureSelections[id] ?? id))
-  const installPatchLoader = hasEffectReplacements || [...selected].some((id) => loadFromSd.has(id))
-  const sdPatchesToDownload = model
-    ? LOADABLE_PATCHES.filter(
-        (patch) =>
-          patch.models.includes(model) && selected.has(patch.id) && loadFromSd.has(patch.id) && !bundled.has(patch.id),
-      )
-    : []
+  const downloadRevision = useRef(0)
+  const selection = { selected, featureSelections, loadFromSd, effectReplacements, enabledEffects }
+  const recipe = resolveSelection(selection, model)
+  const { profile, hasEffectReplacements, requiredSd, requiredFirmware, installPatchLoader, sdPatchesToDownload } = recipe
+  const capacity = usePatchCapacity(file, model, profile, installPatchLoader)
+  const canDownload = file !== null && model !== null && (selected.size > 0 || hasEffectReplacements) &&
+    !capacity.blocked && status.kind !== 'working'
 
-  const canApply = useMemo(
-    () => file !== null && model !== null && (selected.size > 0 || hasEffectReplacements) && status.kind !== 'working',
-    [file, model, selected, hasEffectReplacements, status],
-  )
+  function wouldOverflow(changes: Partial<Selection>) {
+    const proposed = resolveSelection({ ...selection, ...changes }, model)
+    return capacity.cannotFit(proposed.profile, proposed.installPatchLoader)
+  }
+
+  function invalidateDownload() {
+    downloadRevision.current += 1
+    setStatus({ kind: 'idle' })
+  }
 
   function togglePatch(id: string, checked: boolean) {
-    setSelected((previous) => {
-      const next = new Set(previous)
-      if (checked) next.add(id)
-      else next.delete(id)
-      return next
-    })
-    setStatus({ kind: 'idle' })
-    setArchiveStatus({ kind: 'idle' })
+    const next = withSelection(selected, id, checked)
+    if (checked && wouldOverflow({ selected: next })) return
+    setSelected((previous) => withSelection(previous, id, checked))
+    invalidateDownload()
   }
 
   async function chooseFeature(patch: string, feature: string, enabled: boolean) {
+    const revision = downloadRevision.current
     try {
       const next = await choosePatchFeature(featureSelections[patch] ?? patch, feature, enabled)
-      setFeatureSelections((previous) => ({ ...previous, [patch]: next }))
-      setStatus({ kind: 'idle' })
-      setArchiveStatus({ kind: 'idle' })
+      if (revision !== downloadRevision.current) return
+      const features = { ...featureSelections, [patch]: next }
+      if (enabled && wouldOverflow({ featureSelections: features })) return
+      setFeatureSelections(features)
+      invalidateDownload()
     } catch (error) {
-      setStatus({ kind: 'error', message: error instanceof Error ? error.message : String(error) })
+      if (revision === downloadRevision.current) setStatus({ kind: 'error', message: error instanceof Error ? error.message : String(error) })
     }
   }
 
   function choosePatchDelivery(id: string, fromSd: boolean) {
-    setLoadFromSd((previous) => {
-      const next = new Set(previous)
-      if (fromSd) next.add(id)
-      else next.delete(id)
-      return next
-    })
-    setStatus({ kind: 'idle' })
-    setArchiveStatus({ kind: 'idle' })
+    const next = withSelection(loadFromSd, id, fromSd)
+    if (wouldOverflow({ loadFromSd: next })) return
+    setLoadFromSd((previous) => withSelection(previous, id, fromSd))
+    invalidateDownload()
   }
 
   async function handleFile(file: File | null) {
@@ -275,8 +319,7 @@ export default function App() {
     setFile(file)
     setModel(null)
     setFeatureSelections({})
-    setStatus({ kind: 'idle' })
-    setArchiveStatus({ kind: 'idle' })
+    invalidateDownload()
     if (!file) return
     try {
       const bytes = new Uint8Array(await file.arrayBuffer())
@@ -306,41 +349,25 @@ export default function App() {
         spring: previous.spring === id ? '' : previous.spring,
       }))
     }
-    setStatus({ kind: 'idle' })
-    setArchiveStatus({ kind: 'idle' })
+    invalidateDownload()
   }
 
   function toggleEffectAssignment(id: string, slot: 'room' | 'spring') {
-    setEffectReplacements((previous) => ({
-      ...previous,
-      [slot]: previous[slot] === id ? '' : id,
-    }))
+    const assigning = effectReplacements[slot] !== id
+    const effects = { ...effectReplacements, [slot]: assigning ? id : '' }
+    if (assigning && wouldOverflow({ effectReplacements: effects })) return
+    setEffectReplacements(effects)
     setEnabledEffects((previous) => new Set(previous).add(id))
-    setStatus({ kind: 'idle' })
-    setArchiveStatus({ kind: 'idle' })
+    invalidateDownload()
   }
 
-  async function handleApply() {
-    if (!file || !model) return
+  async function downloadBundle() {
+    if (!file || !model || !canDownload) return
+    const revision = ++downloadRevision.current
     setStatus({ kind: 'working' })
-    setArchiveStatus({ kind: 'idle' })
     try {
       const bytes = new Uint8Array(await file.arrayBuffer())
-      const firmwarePatches = firmwareRoots.filter((id) => !bundled.has(id)).map((id) => featureSelections[id] ?? id)
-      const outcome = await applyPatches(bytes, firmwarePatches, installPatchLoader)
-      setStatus({ kind: 'done', outcome, fileName: file.name })
-    } catch (error) {
-      setStatus({
-        kind: 'error',
-        message: error instanceof Error ? error.message : String(error),
-      })
-    }
-  }
-
-  async function handleDownloadPackageZip() {
-    if (!model || status.kind !== 'done') return
-    setArchiveStatus({ kind: 'working' })
-    try {
+      const outcome = await applyPatches(bytes, profile.firmware, installPatchLoader)
       const entries = await Promise.all(
         sdPatchesToDownload.map(async (patch) => {
           const response = await fetch(
@@ -359,12 +386,13 @@ export default function App() {
         entries.push([`PATCHES/50-${fileName}`, new Uint8Array(await response.arrayBuffer())])
       }
       const files: Record<string, Uint8Array> = Object.fromEntries(entries)
-      files[`${model}.BIN`] = status.outcome.package
+      files[`${model}.BIN`] = outcome.package
+      if (revision !== downloadRevision.current) return
       const archive = zipSync(files, { level: 0 })
       triggerDownload(archive, `${model}-firmware-update.zip`)
-      setArchiveStatus({ kind: 'idle' })
+      setStatus({ kind: 'idle' })
     } catch (error) {
-      setArchiveStatus({
+      if (revision === downloadRevision.current) setStatus({
         kind: 'error',
         message: error instanceof Error ? error.message : String(error),
       })
@@ -372,7 +400,7 @@ export default function App() {
   }
 
   return (
-    <div className="mx-auto flex min-h-svh max-w-2xl flex-col gap-8 px-4 py-10 sm:px-6">
+    <div className={`mx-auto flex min-h-svh max-w-2xl flex-col gap-8 px-4 py-10 sm:px-6 ${model ? 'pb-[calc(10rem+env(safe-area-inset-bottom))] sm:pb-32' : ''}`}>
       <header className="flex flex-col gap-3">
         <h1 className="text-3xl font-semibold tracking-tight">
           Zoom L6 / L6max Firmware Patches
@@ -447,6 +475,13 @@ export default function App() {
                 </span>
               )}
             </button>
+            {!model && status.kind === 'error' && (
+              <Alert className="mt-3" variant="destructive">
+                <AlertTriangle />
+                <AlertTitle>Couldn't read the firmware</AlertTitle>
+                <AlertDescription>{status.message}</AlertDescription>
+              </Alert>
+            )}
           </CardContent>
         </Card>
       </section>
@@ -472,6 +507,7 @@ export default function App() {
             const supported = model === null || patch.models.includes(model)
             const required = requiredSd.has(patch.id) || requiredFirmware.has(patch.id)
             const patchEnabled = selected.has(patch.id) || required
+            const full = supported && !patchEnabled && wouldOverflow({ selected: withSelection(selected, patch.id, true) })
             const loadablePatch = LOADABLE_PATCHES.find((candidate) => candidate.id === patch.id)
             const canLoadFromSd = supported && patchEnabled && loadablePatch !== undefined
             const selectedForSd = requiredSd.has(patch.id) || (!required && canLoadFromSd && loadFromSd.has(patch.id))
@@ -489,13 +525,15 @@ export default function App() {
                       {required && <span className="text-muted-foreground text-xs">Included with a selected patch or effect</span>}
                       {patch.dependencies.length > 0 && <span className="text-muted-foreground text-xs">Requires: {patch.dependencies.map((dependency) => `${dependency.name} v${dependency.version}`).join(", ")}</span>}
                     </div>
-                    <Switch
-                      id={patch.id}
-                      aria-label={`Enable ${patch.title}`}
-                      checked={patchEnabled}
-                      disabled={!supported || required}
-                      onCheckedChange={(checked) => togglePatch(patch.id, checked)}
-                    />
+                    <CapacityTooltip blocked={full}>
+                      <Switch
+                        id={patch.id}
+                        aria-label={`Enable ${patch.title}`}
+                        checked={patchEnabled}
+                        disabled={!supported || required || full}
+                        onCheckedChange={(checked) => togglePatch(patch.id, checked)}
+                      />
+                    </CapacityTooltip>
                   </div>
                 </CardHeader>
                 <div
@@ -520,6 +558,7 @@ export default function App() {
                           patch={patch}
                           model={model}
                           selection={featureSelections[patch.id] ?? patch.id}
+                          blocked={(candidate) => wouldOverflow({ featureSelections: { ...featureSelections, [patch.id]: candidate } })}
                           onChoose={(feature, enabled) => { void chooseFeature(patch.id, feature, enabled) }}
                         />
                       )}
@@ -547,6 +586,7 @@ export default function App() {
                           title={patch.title}
                           selected={selectedForSd ? 'sd-card' : 'firmware'}
                           disabled={!canLoadFromSd || required}
+                          blocked={(method) => wouldOverflow({ loadFromSd: withSelection(loadFromSd, patch.id, method === 'sd-card') })}
                           onChange={(method) => choosePatchDelivery(patch.id, method === 'sd-card')}
                         />
                       </div>
@@ -670,25 +710,28 @@ export default function App() {
                               const isAssigned = assigned === effect.id
                               const assignedEffect = EFFECT_REPLACEMENTS.find((candidate) => candidate.id === assigned)
                               const unavailable = assigned !== '' && !isAssigned
+                              const full = supported && !unavailable && !isAssigned &&
+                                wouldOverflow({ effectReplacements: { ...effectReplacements, [slot]: effect.id } })
                               return (
-                                <DropdownMenu.CheckboxItem
-                                  key={slot}
-                                  checked={isAssigned}
-                                  disabled={!supported || unavailable}
-                                  onCheckedChange={() => toggleEffectAssignment(effect.id, slot)}
-                                  onSelect={(event) => event.preventDefault()}
-                                  className="focus:bg-accent focus:text-accent-foreground relative flex cursor-default select-none items-center rounded-sm py-1.5 pr-2 pl-8 text-sm outline-none before:absolute before:left-2 before:top-1/2 before:size-4 before:-translate-y-1/2 before:rounded-[3px] before:border before:border-input data-[state=checked]:before:border-primary data-[state=checked]:before:bg-primary data-[disabled]:pointer-events-none data-[disabled]:opacity-50"
-                                >
-                                  <span>{slotLabel(slot)}</span>
-                                  {unavailable && assignedEffect && (
-                                    <span className="text-muted-foreground ml-auto pl-4 text-xs">
-                                      Used by {assignedEffect.title}
-                                    </span>
-                                  )}
-                                  <DropdownMenu.ItemIndicator className="absolute left-2 inline-flex items-center justify-center">
-                                    <Check aria-hidden="true" className="text-primary-foreground size-4" />
-                                  </DropdownMenu.ItemIndicator>
-                                </DropdownMenu.CheckboxItem>
+                                <CapacityTooltip key={slot} blocked={full} focusable={false}>
+                                  <DropdownMenu.CheckboxItem
+                                    checked={isAssigned}
+                                    disabled={!supported || unavailable || full}
+                                    onCheckedChange={() => toggleEffectAssignment(effect.id, slot)}
+                                    onSelect={(event) => event.preventDefault()}
+                                    className="focus:bg-accent focus:text-accent-foreground relative flex w-full cursor-default select-none items-center rounded-sm py-1.5 pr-2 pl-8 text-sm outline-none before:absolute before:left-2 before:top-1/2 before:size-4 before:-translate-y-1/2 before:rounded-[3px] before:border before:border-input data-[state=checked]:before:border-primary data-[state=checked]:before:bg-primary data-[disabled]:pointer-events-none data-[disabled]:opacity-50"
+                                  >
+                                    <span>{slotLabel(slot)}</span>
+                                    {unavailable && assignedEffect && (
+                                      <span className="text-muted-foreground ml-auto pl-4 text-xs">
+                                        Used by {assignedEffect.title}
+                                      </span>
+                                    )}
+                                    <DropdownMenu.ItemIndicator className="absolute left-2 inline-flex items-center justify-center">
+                                      <Check aria-hidden="true" className="text-primary-foreground size-4" />
+                                    </DropdownMenu.ItemIndicator>
+                                  </DropdownMenu.CheckboxItem>
+                                </CapacityTooltip>
                               )
                             })}
                           </DropdownMenu.Content>
@@ -707,57 +750,24 @@ export default function App() {
         })}
       </section>
 
-      <section className="flex flex-col gap-4" aria-labelledby="download-update-title">
-        <div className="flex flex-col gap-1">
-          <h2 id="download-update-title" className="text-xl font-semibold tracking-tight">
-            Download the modded package
-          </h2>
-          <p className="text-muted-foreground text-sm leading-relaxed">
-            Create your custom firmware, then download the installable package.
-          </p>
-        </div>
-        <Card>
-          <CardContent className="flex flex-col gap-4">
-            <Button size="lg" disabled={!canApply} onClick={handleApply} className="w-full">
-              {status.kind === 'working' ? 'Preparing…' : 'Create firmware update'}
-            </Button>
-            {status.kind === 'error' && (
-              <Alert variant="destructive">
-                <AlertTriangle />
-                <AlertTitle>Couldn't create the update</AlertTitle>
-                <AlertDescription>{status.message}</AlertDescription>
-              </Alert>
-            )}
-            {status.kind === 'done' && (
-              <>
-                <div className="flex items-center gap-2 text-sm font-medium">
-                  <CheckCircle2 className="size-5 text-emerald-600 dark:text-emerald-400" />
-                  Your firmware update is ready. Download it as a ZIP for your SD card.
-                </div>
-                <Button
-                  disabled={archiveStatus.kind === 'working'}
-                  onClick={() => void handleDownloadPackageZip()}
-                >
-                  <Download className="size-4" />
-                  {archiveStatus.kind === 'working' ? 'Preparing ZIP…' : 'Download ZIP for SD card'}
-                </Button>
-              </>
-            )}
-            {archiveStatus.kind === 'error' && (
-              <Alert variant="destructive">
-                <AlertTriangle />
-                <AlertTitle>Couldn't prepare the ZIP</AlertTitle>
-                <AlertDescription>{archiveStatus.message}</AlertDescription>
-              </Alert>
-            )}
-          </CardContent>
-        </Card>
-      </section>
+      {file && model && <PatchCapacity
+        ram={capacity.ram}
+        stockRam={capacity.stockRam}
+        rom={capacity.rom}
+        stockRom={capacity.stockRom}
+        error={status.kind === 'error' ? status.message : undefined}
+        action={<CapacityTooltip blocked={capacity.blocked}>
+          <Button type="button" size="lg" disabled={!canDownload} onClick={() => void downloadBundle()} className="w-full sm:w-auto">
+            <Download aria-hidden="true" />
+            {status.kind === 'working' ? 'Preparing…' : 'Download bundle'}
+          </Button>
+        </CapacityTooltip>}
+      />}
 
       <section className="flex flex-col gap-4" aria-labelledby="apply-update-title">
         <div className="flex flex-col gap-1">
           <h2 id="apply-update-title" className="text-xl font-semibold tracking-tight">
-            4. Install the update on your mixer
+            3. Install the update on your mixer
           </h2>
           <p className="text-muted-foreground text-sm leading-relaxed">
             Follow the steps for your model. Keep the mixer powered and leave the card in place until the update finishes.
@@ -767,7 +777,7 @@ export default function App() {
           <CardContent className="flex flex-col gap-3">
             {model && (
               <p className="text-sm leading-relaxed">
-                Unzip the file from step 3 into the main folder of your SD card, then follow the steps below. It contains the firmware update{installPatchLoader && <> and a <code>PATCHES</code> folder with your SD card patches</>}.
+                Unzip the downloaded bundle into the main folder of your SD card, then follow the steps below. It contains the firmware update{installPatchLoader && <> and a <code>PATCHES</code> folder with your SD card patches</>}.
               </p>
             )}
             {model && installPatchLoader && (

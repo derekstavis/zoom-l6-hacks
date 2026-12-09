@@ -1,0 +1,80 @@
+version = 1
+name = "l6max-record-after-midi"
+models = ["l6max"]
+backends = ["headless"]
+state = "patch-matrix"
+patches = ["din-mixer-control"]
+
+[case]
+suites = ["devices", "full"]
+
+[[step]]
+action = "include"
+path = "tests/emulator/fragments/patch-matrix-mixer-ready.toml"
+
+[[step]]
+action = "include"
+path = "tests/emulator/fragments/patch-matrix-l6max-home.toml"
+
+[[step]]
+action = "include"
+path = "patches/din-mixer-control/tests/emulator/fragments/check.toml"
+
+[[step]]
+action = "include"
+path = "tests/emulator/fragments/l6max-recorder-notification-clear.toml"
+
+# Record a take on the blank capacity card and confirm playback starts and stops.
+[[step]]
+action = "press"
+control = "rec-record"
+
+[[step]]
+action = "expect-card-entry"
+path = "RECORDER"
+wall_timeout_s = 60
+
+[[step]]
+action = "wait-memory"
+symbol = "rec_mode"
+bytes = [1]
+
+[[step]]
+action = "observe-duration"
+activity = "recording"
+guest_ms = 3000
+guest_timeout_ms = 30000
+wall_timeout_s = 300
+
+[[step]]
+action = "press"
+control = "rec-play-stop"
+
+[[step]]
+action = "wait-recorded-files"
+files = ["TRACK01_01.wav", "TRACK02_01.wav", "TRACK03_01.wav", "TRACK04_01.wav", "TRACK05_ST_01.wav", "TRACK06_ST_01.wav", "TRACK07_ST_01.wav", "TRACK08_ST_01.wav", "MASTER_01.wav"]
+
+[[step]]
+action = "press"
+control = "rec-play-stop"
+
+[[step]]
+action = "observe-duration"
+activity = "playback"
+guest_ms = 1000
+guest_timeout_ms = 15000
+wall_timeout_s = 300
+
+[[step]]
+action = "wait-memory"
+symbol = "rec_mode"
+bytes = [2]
+
+[[step]]
+action = "press"
+control = "rec-play-stop"
+
+[[step]]
+action = "wait-memory"
+symbol = "rec_mode"
+bytes = [0]

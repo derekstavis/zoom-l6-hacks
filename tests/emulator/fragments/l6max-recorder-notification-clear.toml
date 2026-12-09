@@ -1,0 +1,6 @@
+# MAIN can render the recorder home before a startup notification releases input.
+[[step]]
+models = ["l6max"]
+action = "wait-memory"
+symbol = "notification_active"
+bytes = [0]

@@ -574,6 +574,37 @@ cargo run --offline --locked -p l6test -- run --config config.toml \
   --suite patches --model all --backend headless --jobs 1
 ```
 
+## Regenerating after a rebase
+
+Replay the stack from the bottom up. Resolve source conflicts first. If a
+conflict is only in generated files, don't merge hashes, schema entries, case
+rows or binary templates by hand. During replay, restore a coherent generated
+version from one side to continue, then regenerate from the resolved source at
+that PR's tip. Treat the temporary version as unverified until these checks pass.
+
+- **Prebuilt patches.** Run `cargo l6patch prebuilt --check`. If it reports
+  stale files, run `cargo l6patch prebuilt` using the stock packages from
+  ignored `config.toml`, then rerun the check. This applies even if a rebase
+  only changed the generator fingerprint or if the conflict was limited to the
+  two manifests. Review the generated assets together. See [Firmware patch](#firmware-patch)
+  for browser and SD validation.
+- **Scenario schemas.** Run `cargo l6test schema` after merging changes to
+  scenario actions, symbols, suite names, or other schema inputs.
+- **Case matrix.** Run
+  `cargo test --offline --locked -p l6test case_matrix_matches_the_reviewed_snapshot`
+  when the case catalog, generator, or shared scenario fragments may have
+  changed. If the result is stale because of an expected change, rerun with
+  `L6TEST_UPDATE_SNAPSHOT=1`, review the diff, then rerun without that variable.
+  Use `cargo l6test list` to check that the resolved scenarios still load.
+
+Commit reviewed artifacts with the PR layer whose resolved sources produced
+them. Repeat for later layers, since their inputs may differ. Run focused tests
+on each changed tip before pushing. Keep the existing PR base relationships when
+syncing the stack. Run `gh stack sync` from a worktree that can check out each
+stack branch. A branch already checked out in another worktree can block the
+sync. After pushing a rebase, verify that each PR points at the expected head
+and base.
+
 ## Firmware patch
 
 Patch, factory, and update cases need explicit local configuration and matching

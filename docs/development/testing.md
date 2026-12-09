@@ -608,6 +608,30 @@ stack branch. A branch already checked out in another worktree can block the
 sync. After pushing a rebase, verify that each PR points at the expected head
 and base.
 
+## Generated patch matrix
+
+The `patches` suite exercises experimental combinations, patch features,
+effect assignments and the prebuilt bundles shipped to users. Generated cases
+compose the checks from each patch's test fragments. Hosted SD fixtures use the
+shipped binary. Effect assertions use a symbol report only after verifying byte
+identity with that binary.
+
+Run focused cases while editing the matrix. To select the exact prebuilt cases
+for qualification and capture their measurements:
+
+```sh
+cargo l6test run --case 'patches-*.prebuilt' --model all --backend headless \
+  --resource-accounting web/public/loadable-patches
+cargo l6patch prebuilt --check
+```
+
+Commit only the publishable accounting report with the matching assets.
+Repository CI requires that report and checks its fingerprint without rerunning
+the emulator matrix. Keep raw reports, firmware and card images out of Git.
+
+That measures the boot and the exercised workloads. It is not an upper bound
+for workflows the scenarios do not run.
+
 ## Firmware patch
 
 Patch, factory, and update cases need explicit local configuration and matching
@@ -630,7 +654,7 @@ cargo l6patch prebuilt
 
 The prebuilt check also validates any published `accounting.json` against the
 asset fingerprint. It does not run emulator tests or require stock firmware.
-The report is not required before the matching prebuilt matrix first ships it.
+Repository CI requires the report for the shipped prebuilt matrix.
 
 Review the generated changes under `tools/patch-wasm/templates/` and
 `web/public/loadable-patches/` and commit them with the source change. Do not edit the generated `.bin` or `.json`

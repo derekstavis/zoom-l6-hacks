@@ -1,0 +1,53 @@
+# Record a take on the blank card and confirm playback starts and stops.
+[[step]]
+action = "press"
+control = "rec-record"
+guest_timeout_ms = 30000
+wall_timeout_s = 60
+
+[[step]]
+action = "expect-card-entry"
+path = "RECORDER"
+wall_timeout_s = 60
+
+[[step]]
+action = "observe-duration"
+activity = "recording"
+guest_ms = 2000
+guest_timeout_ms = 30000
+wall_timeout_s = 300
+
+[[step]]
+action = "press"
+control = "rec-record"
+guest_timeout_ms = 30000
+wall_timeout_s = 60
+
+[[step]]
+action = "wait-recorded-files"
+files = ["TRACK01.WAV", "TRACK02.WAV", "TRACK03_ST.WAV", "TRACK04_ST.WAV", "TRACK05_ST.WAV", "TRACK06_ST.WAV"]
+
+[[step]]
+action = "press"
+control = "play"
+
+[[step]]
+action = "observe-duration"
+activity = "playback"
+guest_ms = 1000
+guest_timeout_ms = 15000
+wall_timeout_s = 300
+
+[[step]]
+action = "wait-memory"
+symbol = "rec_playstop_lamp"
+bytes = [16, 0]
+
+[[step]]
+action = "press"
+control = "play"
+
+[[step]]
+action = "wait-memory"
+symbol = "rec_playstop_lamp"
+bytes = [0, 0]

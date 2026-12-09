@@ -40,9 +40,8 @@ symbol = "cfg_display_brightness"
 bytes = [2]
 
 [[step]]
-action = "wait-memory"
-symbol = "cfg_active_bank"
-bytes = [1, 0, 0, 0, 1, 0, 0, 0]
+action = "include"
+path = "patches/config-loader/tests/emulator/fragments/stock-settings-loaded.toml"
 
 [[step]]
 action = "checkpoint"

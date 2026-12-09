@@ -673,6 +673,7 @@ pub enum Operation {
     },
     SelectMenuItem {
         menu: String,
+        path: Vec<String>,
         title: String,
     },
     PatchParityHostOnly,

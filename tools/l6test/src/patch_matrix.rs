@@ -1,9 +1,9 @@
 //! The generated `patches` suite.
 //!
-//! Every valid combination of patch placements and effect slot assignments,
-//! derived from the package declarations, plus one case per patch and
-//! delivery method. Each case boots once and runs a short functional check
-//! for every patch it installs.
+//! Valid patch placements, feature choices and effect slot assignments
+//! come from the package catalog. Compiled and prebuilt delivery reuse the
+//! same functional checks. Separate cases cover installation and update
+//! workflows that need different fixtures.
 //!
 //! - **Placements:** each patch is absent, installed in firmware, or loaded
 //!   from the SD card, wherever its package allows.
@@ -19,6 +19,7 @@
 //!   website delivers them.
 
 use l6fw::Model;
+use patch_core::catalog::{model_selections, package_name};
 use patch_core::{
     EFFECT_REPLACEMENT_ROUTER_PACKAGE, PackageKind, PatchCategory, PatchPackage,
     STOCK_EFFECT_SLOTS, patch_catalog, patch_package, resolve_patch_dependencies,
@@ -194,11 +195,7 @@ fn is_effect_package(package: &PatchPackage) -> bool {
 fn placeable(model: Model) -> Vec<(&'static PatchPackage, Vec<Placement>)> {
     patch_catalog()
         .iter()
-        .filter(|package| {
-            package.kind == PackageKind::Patch
-                && !package.experimental
-                && !is_effect_package(package)
-        })
+        .filter(|package| package.kind == PackageKind::Patch && !is_effect_package(package))
         .filter_map(|package| {
             let mut placements = Vec::new();
             if package.firmware_models.contains(&model) {
@@ -278,11 +275,17 @@ struct Combination {
 }
 
 impl Combination {
+    fn experimental(&self) -> bool {
+        self.firmware.iter().chain(&self.sd).any(|name| {
+            patch_package(package_name(name)).is_some_and(|package| package.experimental)
+        })
+    }
+
     fn installs(&self, patch: &str) -> bool {
         self.firmware
             .iter()
             .chain(&self.sd)
-            .any(|name| name == patch)
+            .any(|name| package_name(name) == patch)
     }
     fn id(&self, model: &str) -> String {
         let mut parts = vec![model.to_owned()];
@@ -292,8 +295,14 @@ impl Combination {
             .map(|name| (name, "fw"))
             .chain(self.sd.iter().map(|name| (name, "sd")))
             .collect();
-        placed.sort_by_key(|(name, _)| patch_package(name).map_or(u32::MAX, |p| p.order));
-        parts.extend(placed.iter().map(|(name, at)| format!("{name}.{at}")));
+        placed.sort_by_key(|(name, _)| {
+            patch_package(package_name(name)).map_or(u32::MAX, |p| p.order)
+        });
+        parts.extend(
+            placed
+                .iter()
+                .map(|(name, at)| format!("{}.{at}", name.replace('+', "."))),
+        );
         parts.extend(
             self.effects
                 .iter()
@@ -305,32 +314,33 @@ impl Combination {
 
 /// Every valid combination for a model, in a stable order.
 fn combinations(model: Model) -> Result<Vec<Combination>, String> {
-    let patches = placeable(model);
-    let mut choices: Vec<Vec<Option<Placement>>> = vec![Vec::new()];
-    for (_, placements) in &patches {
-        let mut next = Vec::new();
-        for prefix in &choices {
-            for choice in std::iter::once(None).chain(placements.iter().copied().map(Some)) {
-                let mut extended = prefix.clone();
-                extended.push(choice);
-                next.push(extended);
+    let mut assignments = vec![(Vec::<String>::new(), Vec::<String>::new())];
+    for (package, placements) in placeable(model) {
+        let previous = assignments.clone();
+        for selection in model_selections(package, model) {
+            for placement in &placements {
+                assignments.extend(previous.iter().map(|(firmware, sd)| {
+                    let (mut firmware, mut sd) = (firmware.clone(), sd.clone());
+                    match placement {
+                        Placement::Firmware => firmware.push(selection.clone()),
+                        Placement::Sd => sd.push(selection.clone()),
+                    }
+                    (firmware, sd)
+                }));
             }
         }
-        choices = next;
     }
     let mut result = Vec::new();
-    for choice in &choices {
-        let pick = |placement: Placement| -> Vec<String> {
-            patches
-                .iter()
-                .zip(choice)
-                .filter(|(_, chosen)| **chosen == Some(placement))
-                .map(|((package, _), _)| package.name.clone())
-                .collect()
-        };
-        let firmware = pick(Placement::Firmware);
-        let sd = pick(Placement::Sd);
+    for (firmware, sd) in assignments {
         if closure(&firmware)? != firmware.iter().cloned().collect() {
+            continue;
+        }
+        // This SD example imports both built-in APIs rather than shipping them.
+        if sd.iter().any(|p| p == "config-example")
+            && !["config-loader", "menu-loader"]
+                .iter()
+                .all(|p| firmware.iter().any(|name| name == p))
+        {
             continue;
         }
         for effects in effect_assignments(model) {
@@ -342,7 +352,13 @@ fn combinations(model: Model) -> Result<Vec<Combination>, String> {
             requested.extend(added.iter().cloned());
             let sd_closure = closure(&requested)?;
             let named: BTreeSet<String> = sd.iter().cloned().chain(added).collect();
-            if sd_closure != named || sd_closure.iter().any(|name| firmware.contains(name)) {
+            if sd_closure != named
+                || sd_closure.iter().any(|name| {
+                    firmware
+                        .iter()
+                        .any(|fw| package_name(fw) == package_name(name))
+                })
+            {
                 continue;
             }
             result.push(Combination {
@@ -407,12 +423,16 @@ fn menu_rows(
     let sd_members = in_package_order(&sd_members.into_iter().collect());
     for (names, suffix) in [(&combination.firmware, ""), (&sd_members, " (SD)")] {
         for name in in_package_order(&names.iter().cloned().collect()) {
-            let package = patch_package(&name).ok_or(format!("unknown patch {name}"))?;
+            let package =
+                patch_package(package_name(&name)).ok_or(format!("unknown patch {name}"))?;
             rows.push(format!("{} {}{suffix}", package.name, package.version));
         }
         for name in in_package_order(&names.iter().cloned().collect()) {
-            if let Some(patch) = checks.get(&name) {
+            if let Some(patch) = checks.get(package_name(&name)) {
                 items.extend(patch.system_items.iter().cloned());
+            }
+            if name == "rate-44k1hz+selectable-native" {
+                items.push("Sample Rate".into());
             }
         }
     }
@@ -447,7 +467,23 @@ fn include(text: &mut String, path: &str) {
 
 /// The steps that check every patch a combination installs, in check order.
 fn checks(text: &mut String, combination: &Combination, all: &Checks) -> Result<(), String> {
-    if !combination.sd.is_empty() {
+    checks_for(text, combination, all, false)
+}
+
+fn checks_for(
+    text: &mut String,
+    combination: &Combination,
+    all: &Checks,
+    prebuilt: bool,
+) -> Result<(), String> {
+    let hookless_example = !combination.sd.is_empty()
+        && combination.sd.iter().all(|p| p == "config-example")
+        && combination.effects.is_empty();
+    if (prebuilt || hookless_example)
+        && (!combination.sd.is_empty() || !combination.effects.is_empty())
+    {
+        step(text, "action = \"wait\"\nuntil = \"sd-patch-loaded\"");
+    } else if !combination.sd.is_empty() {
         include(text, "tests/emulator/fragments/sd-module-loaded.toml");
     }
     for (name, patch) in &all.order {
@@ -459,17 +495,85 @@ fn checks(text: &mut String, combination: &Combination, all: &Checks) -> Result<
         if !active {
             continue;
         }
-        if let Some(path) = &patch.check {
+        // The legacy effect-only headroom assertion is not a product limit:
+        // valid feature-heavy combinations can use more of the same heap.
+        if let Some(path) = &patch.check
+            && !(patch.checks_effect_slots && (prebuilt || combination.experimental()))
+        {
             include(text, path);
         }
         if patch.checks_effect_slots {
             effect_slot_checks(text, combination);
         }
         if patch.walks_menus {
-            menu_checks(text, combination, all, &patch.stock_system_items)?;
+            if prebuilt || combination.experimental() {
+                let plan = menu_plan(combination, all, &patch.stock_system_items)?;
+                include(text, "tests/emulator/fragments/patch-matrix-menu-open.toml");
+                step(text, "action = \"capture-menu\"\nmenu = \"system\"");
+                step(
+                    text,
+                    &format!(
+                        "action = \"expect-menu-items\"\nitems = {}\nordered_prefix = {}",
+                        quoted_list(&plan.items),
+                        patch.stock_system_items.len() + 1,
+                    ),
+                );
+                let rate = plan.items.iter().any(|item| item == "Sample Rate");
+                if !plan.actions.is_empty() || rate {
+                    select_menu_item(text, "main", "System");
+                    step(
+                        text,
+                        "action = \"expect-display-image\"\nimage = \"tests/smoke/images/l6max-patch-menu/main-system.png\"\nguest_timeout_ms = 30000\nwall_timeout_s = 300",
+                    );
+                    press(text, "recorder.confirm", 1);
+                    step(text, "action = \"expect-display-after-press\"");
+                    menu_actions(text, &plan, false);
+                    if rate {
+                        select_menu_item(text, "system", "Sample Rate");
+                        press(text, "recorder.confirm", 1);
+                        step(text, "action = \"expect-display-after-press\"");
+                        include(
+                            text,
+                            "patches/rate-44k1hz/tests/emulator/fragments/confirm-rate-restart.toml",
+                        );
+                        // Cancel without saving, then return from the rate
+                        // submenu before exiting the rest of the menu.
+                        for _ in 0..2 {
+                            press(text, "recorder.menu", 1);
+                            step(text, "action = \"expect-display-after-press\"");
+                        }
+                    }
+                    press(text, "recorder-function-1", 1);
+                    step(text, "action = \"expect-display-after-press\"");
+                }
+                press(text, "recorder.menu", 1);
+                step(text, "action = \"expect-display-after-press\"");
+            } else {
+                menu_checks(text, combination, all, &patch.stock_system_items)?;
+            }
         }
     }
+    if !prebuilt {
+        rate_check(text, combination);
+    }
     Ok(())
+}
+
+fn rate_check(text: &mut String, combination: &Combination) {
+    let fragment = if combination
+        .firmware
+        .iter()
+        .any(|p| p == "rate-44k1hz+usb-host")
+    {
+        Some("patches/rate-44k1hz/tests/emulator/fragments/clock-ready.toml")
+    } else if combination.firmware.iter().any(|p| p == "rate-44k1hz") {
+        Some("patches/rate-44k1hz/tests/emulator/fragments/native-clock.toml")
+    } else {
+        None
+    };
+    if let Some(fragment) = fragment {
+        include(text, fragment);
+    }
 }
 
 /// Expected state for one physical stock slot after selecting EFX mode.
@@ -590,13 +694,6 @@ fn menu_plan<'a>(
     })
 }
 
-fn select_menu_item(text: &mut String, menu: &str, title: &str) {
-    step(
-        text,
-        &format!("action = \"select-menu-item\"\nmenu = {menu:?}\ntitle = {title:?}"),
-    );
-}
-
 /// Open the System menu, expect its items and Patches rows, and run every
 /// installed patch's menu action in menu order.
 fn menu_checks(
@@ -666,12 +763,27 @@ fn menu_checks(
             items.len()
         ),
     );
-    // Run each item's action in menu order.
-    for action in plan.actions {
+    menu_actions(text, &plan, true);
+    Ok(())
+}
+
+fn select_menu_item(text: &mut String, menu: &str, title: &str) {
+    step(
+        text,
+        &format!(
+            "action = \"select-menu-item\"\nmenu = {menu:?}\ntitle = {title:?}\nguest_timeout_ms = 10000\nwall_timeout_s = 90"
+        ),
+    );
+}
+
+fn menu_actions(text: &mut String, plan: &MenuPlan<'_>, legacy_screens: bool) {
+    for action in &plan.actions {
         select_menu_item(text, "system", action.title);
         delay(text, 500);
-        for fragment in action.before {
-            include(text, fragment);
+        if legacy_screens {
+            for fragment in &action.before {
+                include(text, fragment);
+            }
         }
         press(text, "recorder-function-4", 1);
         include(text, action.steps);
@@ -679,7 +791,6 @@ fn menu_checks(
             include(text, fragment);
         }
     }
-    Ok(())
 }
 
 fn header(text: &mut String, id: &str, model: &str, state: &str, card: bool) {
@@ -702,7 +813,7 @@ fn combination_case(
     let name = model.name();
     let id = combination.id(name);
     for patch in combination.firmware.iter().chain(&combination.sd) {
-        if all.get(patch).is_none() {
+        if all.get(package_name(patch)).is_none() {
             return Err(format!(
                 "patch {patch} has no patches/{patch}/{CHECKS_FILE} for the `{SUITE}` suite"
             ));
@@ -937,13 +1048,21 @@ fn factor_values(model: Model, combination: &Combination) -> Vec<String> {
     let mut values = Vec::new();
     for (package, _) in placeable(model) {
         let name = &package.name;
-        values.push(if combination.firmware.contains(name) {
-            "fw".into()
-        } else if combination.sd.contains(name) {
-            "sd".into()
-        } else {
-            "-".into()
-        });
+        values.push(
+            combination
+                .firmware
+                .iter()
+                .find(|p| package_name(p) == name)
+                .map(|selection| format!("{selection}.fw"))
+                .or_else(|| {
+                    combination
+                        .sd
+                        .iter()
+                        .find(|p| package_name(p) == name)
+                        .map(|selection| format!("{selection}.sd"))
+                })
+                .unwrap_or_else(|| "-".into()),
+        );
     }
     for slot in STOCK_EFFECT_SLOTS {
         values.push(
@@ -1034,6 +1153,135 @@ fn singles(combinations: &[Vec<String>]) -> BTreeSet<usize> {
     chosen
 }
 
+/// Profile the effective website selection, including separate hosted SD
+/// modules and the effect bundle, not the matrix's composed test module.
+fn prebuilt_cases(model: Model, all: &Checks) -> Result<Vec<GeneratedCase>, String> {
+    use patch_core::plan::{Delivery, Plan};
+
+    let mut assignments = vec![(Vec::<String>::new(), Vec::<String>::new())];
+    for package in patch_catalog()
+        .iter()
+        .filter(|p| (p.website || p.emulator_gui) && p.kind == PackageKind::Patch)
+    {
+        let previous = assignments.clone();
+        if !package.wasm_dependency_only && package.wasm_models.contains(&model) {
+            for selection in model_selections(package, model) {
+                assignments.extend(previous.iter().map(|(firmware, sd)| {
+                    let mut firmware = firmware.clone();
+                    firmware.push(selection.clone());
+                    (firmware, sd.clone())
+                }));
+            }
+        }
+        if package.website_sd_models.contains(&model) || package.emulator_sd_models.contains(&model)
+        {
+            assignments.extend(previous.iter().map(|(firmware, sd)| {
+                let mut sd = sd.clone();
+                sd.push(package.name.clone());
+                (firmware.clone(), sd)
+            }));
+        }
+    }
+    let mut cases = Vec::new();
+    let mut factors = Vec::new();
+    for effects in effect_assignments(model) {
+        let bundled = closure(&effect_packages(&effects).into_iter().collect::<Vec<_>>())?;
+        for (firmware, sd) in &assignments {
+            if firmware.iter().any(|p| bundled.contains(package_name(p)))
+                || sd.iter().any(|p| bundled.contains(p))
+                || Plan::new(model, Delivery::Browser, firmware, &[]).is_err()
+            {
+                continue;
+            }
+            let combination = Combination {
+                firmware: firmware.clone(),
+                sd: sd.clone(),
+                effects: effects.clone(),
+            };
+            let id = format!("{}.prebuilt", combination.id(model.name()));
+            let mut effective = Combination {
+                // Resolve dependencies for the assertions without changing the requested profile.
+                firmware: in_package_order(&closure(firmware)?),
+                sd: in_package_order(&closure(sd)?),
+                effects: effects.clone(),
+            };
+            for package in &bundled {
+                if !effective.sd.contains(package) {
+                    effective.sd.push(package.clone());
+                }
+            }
+            let mut text = String::new();
+            let state = if model == Model::L6max {
+                "patch-matrix"
+            } else {
+                "setup-complete"
+            };
+            header(&mut text, &id, model.name(), state, true);
+            let _ = writeln!(text, "patches = {}", quoted_list(firmware));
+            if !sd.is_empty() || !effects.is_empty() {
+                let _ = writeln!(
+                    text,
+                    "sd_patches = {}\nsd_bundle_mode = \"website\"",
+                    quoted_list(sd)
+                );
+            }
+            if !effects.is_empty() {
+                let slots: Vec<_> = effects
+                    .iter()
+                    .map(|(slot, effect)| format!("{slot} = {effect:?}"))
+                    .collect();
+                let _ = writeln!(text, "effect_replacements = {{ {} }}", slots.join(", "));
+            }
+            if !effects.is_empty() {
+                text.push_str(
+                    "\n[[audio_input]]\nchannel = 1\nloop-tone = { hz = 440.0, seconds = 1.0, amplitude = 0.1 }\n",
+                );
+            }
+            include(
+                &mut text,
+                "tests/emulator/fragments/patch-matrix-mixer-ready.toml",
+            );
+            if model == Model::L6max || sd.is_empty() {
+                startup_readiness(&mut text, model);
+            }
+            if !effects.is_empty() {
+                step(
+                    &mut text,
+                    "action = \"audio-input-transport\"\ncommand = \"play\"",
+                );
+                step(
+                    &mut text,
+                    "action = \"wait-audio-input\"\nplaying = true\nmin_ms = 250\nmax_ms = 999",
+                );
+            }
+            checks_for(&mut text, &effective, all, true)?;
+            include(
+                &mut text,
+                &format!(
+                    "tests/emulator/fragments/patch-matrix-{}-record-play.toml",
+                    model.name()
+                ),
+            );
+            rate_check(&mut text, &effective);
+            factors.push(factor_values(model, &combination));
+            cases.push(GeneratedCase {
+                id,
+                model: model.name(),
+                scenario: text,
+                campaign: Vec::new(),
+                suites: vec![SUITE],
+            });
+        }
+    }
+    for index in covering(&factors, 2) {
+        cases[index].suites.push(PAIRWISE_SUITE);
+    }
+    for index in singles(&factors) {
+        cases[index].suites.push(SINGLE_SUITE);
+    }
+    Ok(cases)
+}
+
 /// Every generated case, for both models.
 pub fn generate() -> Result<Vec<GeneratedCase>, String> {
     let all = Checks::load()?;
@@ -1057,6 +1305,8 @@ pub fn generate() -> Result<Vec<GeneratedCase>, String> {
             cases.push(case);
         }
         cases.extend(delivery_cases(model, &all)?);
+        let prebuilt = prebuilt_cases(model, &all)?;
+        cases.extend(prebuilt);
     }
     Ok(cases)
 }
@@ -1303,8 +1553,31 @@ wall_timeout_s = 120
         // Two effect slots each take stock, Plateau or Velvet, and a
         // replacement needs knob-dialog on SD: 8 replacement assignments per
         // such set.
-        assert_eq!(l6max.len(), (18 + 8 * 6) * 3 - 1);
-        assert_eq!(combinations(Model::L6).unwrap().len(), 2);
+        let stable = l6max
+            .iter()
+            .filter(|c| {
+                !c.firmware
+                    .iter()
+                    .chain(&c.sd)
+                    .any(|p| patch_package(package_name(p)).unwrap().experimental)
+            })
+            .count();
+        assert_eq!(stable, (18 + 8 * 6) * 3 - 1);
+        assert_eq!(combinations(Model::L6).unwrap().len(), 8);
+        assert!(l6max.iter().any(|c| c.installs("config-example")));
+        for selection in [
+            "rate-44k1hz",
+            "rate-44k1hz+selectable-native",
+            "rate-44k1hz+usb-host",
+        ] {
+            assert!(
+                l6max
+                    .iter()
+                    .any(|c| c.firmware.iter().any(|p| p == selection)
+                        && c.sd.iter().any(|p| p == "midi-sync")
+                        && !c.effects.is_empty())
+            );
+        }
         assert!(
             l6max
                 .iter()
@@ -1319,10 +1592,53 @@ wall_timeout_s = 120
     }
 
     #[test]
+    fn matrix_covers_all_feature_modes_and_the_actual_prebuilt_bundles() {
+        let model = Model::L6max;
+        let cases = prebuilt_cases(model, &Checks::load().unwrap()).unwrap();
+        let scenarios = cases
+            .iter()
+            .map(|c| smoke_core::Scenario::from_text(&c.scenario).unwrap())
+            .collect::<Vec<_>>();
+        for name in [
+            "rate-44k1hz",
+            "rate-44k1hz+selectable-native",
+            "rate-44k1hz+usb-host",
+        ] {
+            assert!(
+                scenarios
+                    .iter()
+                    .any(|s| s.patches == [name] && s.sd_patches.is_none())
+            );
+            assert!(scenarios.iter().any(|s| {
+                s.patches == [name]
+                    && s.sd_patches
+                        .as_deref()
+                        .is_some_and(|sd| sd == ["midi-sync"])
+                    && s.sd_bundle_mode.as_deref() == Some("website")
+                    && s.effect_replacements.get("room").map(String::as_str) == Some("plateau")
+            }));
+        }
+        assert!(scenarios.iter().all(|s| s.step.iter().any(|step| matches!(
+            step.action,
+            smoke_core::Action::ObserveDuration {
+                activity: smoke_core::ObservationActivity::Recording,
+                ..
+            }
+        ))));
+        assert!(!scenarios.iter().any(|s| !s.effect_replacements.is_empty()
+            && (s.patches.iter().any(|p| p == "knob-dialog")
+                || s.sd_patches.iter().flatten().any(|p| p == "knob-dialog"))));
+    }
+
+    #[test]
     fn expanded_matrix_preserves_model_specific_startup() {
         use smoke_core::Action;
-        for case in generate().unwrap() {
-            if case.id.contains("_update_") {
+        for case in generate()
+            .unwrap()
+            .into_iter()
+            .filter(|case| case.suites.contains(&SUITE))
+        {
+            if case.id.contains("_update_") || case.id.ends_with(".prebuilt") {
                 continue;
             }
             let scenario = smoke_core::Scenario::from_text(&case.scenario).unwrap();
@@ -1490,11 +1806,14 @@ wall_timeout_s = 120
         let checks = Checks::load().unwrap();
         let stock = &checks.get("menu-loader").unwrap().stock_system_items;
         let mut count = 0;
-        for combination in combinations(Model::L6max)
-            .unwrap()
-            .iter()
-            .filter(|c| c.installs("menu-loader"))
-        {
+        for combination in combinations(Model::L6max).unwrap().iter().filter(|c| {
+            c.installs("menu-loader")
+                && !c
+                    .firmware
+                    .iter()
+                    .chain(&c.sd)
+                    .any(|p| patch_package(package_name(p)).unwrap().experimental)
+        }) {
             let case = combination_case(Model::L6max, combination, &checks).unwrap();
             let mut current = String::new();
             menu_checks(&mut current, combination, &checks, stock).unwrap();
@@ -1642,12 +1961,18 @@ loaded = true
 "#;
         let include = format!("[[step]]\naction = \"include\"\npath = {fragment:?}\n");
         let mut checked = 0;
-        for case in generate().unwrap() {
+        for case in generate()
+            .unwrap()
+            .into_iter()
+            .filter(|case| case.suites.contains(&SUITE))
+        {
             let scenario = smoke_core::Scenario::from_text(&case.scenario).unwrap();
-            let has_sd = scenario
-                .sd_patches
-                .as_ref()
-                .is_some_and(|patches| !patches.is_empty());
+            let has_sd = scenario.sd_bundle_mode.as_deref() != Some("website")
+                && scenario.sd_patches.as_ref().is_some_and(|patches| {
+                    !patches.is_empty()
+                        && (!scenario.effect_replacements.is_empty()
+                            || patches.iter().any(|p| p != "config-example"))
+                });
             let occurrences = case.scenario.matches(&include).count();
             assert_eq!(occurrences, usize::from(has_sd), "{}", case.id);
             if has_sd {

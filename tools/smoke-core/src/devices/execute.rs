@@ -4681,13 +4681,16 @@ impl State {
                 }
                 Ok(json!({"menu":snapshot.menu,"path":snapshot.path,"items":snapshot.items}))
             }
-            Operation::SelectMenuItem { menu, title } => Ok(super::display::select_menu_item(
-                session,
-                &menu,
-                &title,
-                guest_timeout_ms,
-                wall_timeout_s,
-            )?),
+            Operation::SelectMenuItem { menu, path, title } => {
+                Ok(super::display::select_menu_item(
+                    session,
+                    &menu,
+                    &path,
+                    &title,
+                    guest_timeout_ms,
+                    wall_timeout_s,
+                )?)
+            }
             Operation::PatchParityHostOnly => {
                 Err("patch parity must run in the host-only test runner".into())
             }

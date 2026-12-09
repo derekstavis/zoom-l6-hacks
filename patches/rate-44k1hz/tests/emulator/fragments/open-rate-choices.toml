@@ -1,76 +1,11 @@
 [[step]]
-action = "press"
-control = "recorder.menu"
-
-[[step]]
-action = "expect-display-after-press"
-
-[[step]]
 action = "include"
-path = "tests/emulator/fragments/recorder-next.toml"
+path = "patches/rate-44k1hz/tests/emulator/fragments/open-rate-system.toml"
 
 [[step]]
-action = "include"
-path = "tests/emulator/fragments/recorder-next.toml"
-
-[[step]]
-action = "include"
-path = "tests/emulator/fragments/recorder-next.toml"
-
-[[step]]
-action = "include"
-path = "tests/emulator/fragments/recorder-next.toml"
-
-[[step]]
-action = "include"
-path = "tests/emulator/fragments/recorder-next.toml"
-
-[[step]]
-action = "include"
-path = "tests/emulator/fragments/recorder-next.toml"
-
-[[step]]
-action = "include"
-path = "tests/emulator/fragments/recorder-next.toml"
-
-[[step]]
-action = "press"
-control = "recorder.confirm"
-
-[[step]]
-action = "expect-display-after-press"
-
-[[step]]
-action = "include"
-path = "tests/emulator/fragments/recorder-next.toml"
-
-[[step]]
-action = "include"
-path = "tests/emulator/fragments/recorder-next.toml"
-
-[[step]]
-action = "include"
-path = "tests/emulator/fragments/recorder-next.toml"
-
-[[step]]
-action = "include"
-path = "tests/emulator/fragments/recorder-next.toml"
-
-[[step]]
-action = "include"
-path = "tests/emulator/fragments/recorder-next.toml"
-
-[[step]]
-action = "include"
-path = "tests/emulator/fragments/recorder-next.toml"
-
-[[step]]
-action = "include"
-path = "tests/emulator/fragments/recorder-next.toml"
-
-[[step]]
-action = "include"
-path = "tests/emulator/fragments/recorder-next.toml"
+action = "select-menu-item"
+menu = "system"
+title = "Sample Rate"
 
 [[step]]
 action = "press"

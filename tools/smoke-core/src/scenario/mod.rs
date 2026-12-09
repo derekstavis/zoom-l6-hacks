@@ -1049,6 +1049,8 @@ pub enum Action {
     },
     SelectMenuItem {
         menu: String,
+        #[serde(default, skip_serializing_if = "Vec::is_empty")]
+        path: Vec<String>,
         title: String,
     },
     PatchParityPrepare,

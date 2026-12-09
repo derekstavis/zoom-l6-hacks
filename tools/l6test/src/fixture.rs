@@ -179,12 +179,22 @@ pub(crate) fn wasm_patch(
     package: &Path,
     names: &[String],
 ) -> Result<(PathBuf, Value), String> {
-    let key = json!({"package": cache.file_hash(package)?, "patches": names}).to_string();
+    wasm_patch_with_loader(cache, package, names, false)
+}
+
+fn wasm_patch_with_loader(
+    cache: &RunCache,
+    package: &Path,
+    names: &[String],
+    loader: bool,
+) -> Result<(PathBuf, Value), String> {
+    let key = json!({"package": cache.file_hash(package)?, "patches": names, "loader": loader})
+        .to_string();
     let built = cache.directory("wasm-patch", &key, |out| {
         fs::create_dir_all(out).map_err(|e| e.to_string())?;
         let bytes = fs::read(package).map_err(|e| e.to_string())?;
         let names: Vec<&str> = names.iter().map(String::as_str).collect();
-        let (patched, report) = patch_wasm::apply_patches(&bytes, &names)?;
+        let (patched, report) = patch_wasm::apply_patches_with_loader(&bytes, &names, loader)?;
         fs::write(out.join("patched.bin"), patched).map_err(|e| e.to_string())?;
         fs::write(
             out.join("report.json"),
@@ -268,12 +278,24 @@ pub(crate) fn prepare_sd_patch(
     };
     let loader = dir.join(layout::LOADER_BUILD);
     let timer = stages.start(crate::report::Stage::SdLoaderBuild);
-    build(
-        &loader,
-        l6patch::BuildMode::PatchLoader,
-        &fixture.patches,
-        &[],
-    )?;
+    if fixture.sd_bundle_mode.as_deref() == Some("website") {
+        let (built, report) = wasm_patch_with_loader(cache, &package, &fixture.patches, true)?;
+        fs::create_dir_all(&loader).map_err(|e| e.to_string())?;
+        fs::copy(built, loader.join(fixture.model.package_file_name()))
+            .map_err(|e| e.to_string())?;
+        fs::write(
+            loader.join(layout::PATCH_REPORT),
+            serde_json::to_vec_pretty(&report).map_err(|e| e.to_string())?,
+        )
+        .map_err(|e| e.to_string())?;
+    } else {
+        build(
+            &loader,
+            l6patch::BuildMode::PatchLoader,
+            &fixture.patches,
+            &[],
+        )?;
+    }
     drop(timer);
     // The case boots the loader build; its report identifies that MAIN.
     fs::copy(
@@ -286,21 +308,128 @@ pub(crate) fn prepare_sd_patch(
     if !patches.is_empty() || !fixture.effect_replacements.is_empty() {
         let timer = stages.start(crate::report::Stage::SdModuleBuild);
         let bundle = dir.join(layout::SD_BUNDLE_BUILD);
-        let effect_replacements = fixture
-            .effect_replacements
-            .iter()
-            .map(|(slot, effect)| (slot.clone(), effect.clone()))
-            .collect::<Vec<_>>();
-        build(
-            &bundle,
-            l6patch::BuildMode::Module,
-            &patches,
-            &effect_replacements,
-        )?;
+        if fixture.sd_bundle_mode.as_deref() == Some("website") {
+            if let Some(staged) = stage_website_modules(fixture, &patches, &bundle.join("PATCHES"))?
+            {
+                // Reuse the functional effect checks with the shipped binary.
+                // Rebuild only the symbol report; require byte identity before using it.
+                let symbols = bundle.join("effect-symbols");
+                let assignments = fixture
+                    .effect_replacements
+                    .iter()
+                    .map(|(slot, effect)| (slot.clone(), effect.clone()))
+                    .collect::<Vec<_>>();
+                build(&symbols, l6patch::BuildMode::Module, &[], &assignments)?;
+                let mut report: Value = serde_json::from_slice(
+                    &fs::read(symbols.join(layout::PATCH_REPORT)).map_err(|e| e.to_string())?,
+                )
+                .map_err(|e| e.to_string())?;
+                let module = report["patches"][0]["file"]
+                    .as_str()
+                    .and_then(|f| Path::new(f).file_name())
+                    .ok_or("missing rebuilt effect module name")?;
+                if hash(&symbols.join("PATCHES").join(module))? != hash(&staged)? {
+                    return Err("prebuilt effect bytes differ from the symbol-report build".into());
+                }
+                report["patches"][0]["file"] = json!(staged.file_name().unwrap().to_string_lossy());
+                fs::write(
+                    bundle.join(layout::PATCH_REPORT),
+                    serde_json::to_vec_pretty(&report).map_err(|e| e.to_string())?,
+                )
+                .map_err(|e| e.to_string())?;
+            }
+        } else {
+            let effect_replacements = fixture
+                .effect_replacements
+                .iter()
+                .map(|(slot, effect)| (slot.clone(), effect.clone()))
+                .collect::<Vec<_>>();
+            build(
+                &bundle,
+                l6patch::BuildMode::Module,
+                &patches,
+                &effect_replacements,
+            )?;
+        }
         fixture.sd_bundle = Some(bundle.join("PATCHES"));
         drop(timer);
     }
     Ok(())
+}
+
+/// Copy the same hash-verified manifest files offered by the website.
+fn stage_website_modules(
+    fixture: &Fixture,
+    patches: &[String],
+    destination: &Path,
+) -> Result<Option<PathBuf>, String> {
+    let root = l6max_host::paths::repository_root().join("web/public/loadable-patches");
+    let manifest: Value =
+        serde_json::from_slice(&fs::read(root.join("manifest.json")).map_err(|e| e.to_string())?)
+            .map_err(|e| e.to_string())?;
+    fs::create_dir_all(destination).map_err(|e| e.to_string())?;
+    let copy_entry = |order: u32, entry: &Value| -> Result<PathBuf, String> {
+        let file = Path::new(
+            entry["file"]
+                .as_str()
+                .ok_or("hosted module has no filename")?,
+        );
+        if !file
+            .components()
+            .all(|component| matches!(component, std::path::Component::Normal(_)))
+        {
+            return Err("invalid hosted module path".into());
+        }
+        let source = root.join(file);
+        if Some(hash(&source)?.as_str()) != entry["sha256"].as_str() {
+            return Err(format!(
+                "hosted module checksum mismatch: {}",
+                file.display()
+            ));
+        }
+        let file_name = file
+            .file_name()
+            .and_then(|name| name.to_str())
+            .ok_or("invalid hosted module filename")?;
+        let staged = destination.join(format!("{order:02}-{file_name}"));
+        fs::copy(source, &staged).map_err(|e| e.to_string())?;
+        Ok(staged)
+    };
+    let modules = manifest["modules"]
+        .as_array()
+        .ok_or("missing hosted modules list")?;
+    for name in patches {
+        let order = patch_core::patch_package(name)
+            .ok_or_else(|| format!("unknown hosted patch {name}"))?
+            .order;
+        copy_entry(
+            order,
+            modules
+                .iter()
+                .find(|entry| entry["id"] == *name && entry["model"] == fixture.model.label())
+                .ok_or_else(|| format!("no hosted module {name} for {}", fixture.model.label()))?,
+        )?;
+    }
+    if !fixture.effect_replacements.is_empty() {
+        let slot = |name| {
+            fixture
+                .effect_replacements
+                .get(name)
+                .map_or("stock", String::as_str)
+        };
+        // The website's archive puts the combined effect bundle after standalone modules.
+        return copy_entry(
+            50,
+            manifest["effect_replacements"]
+                .as_array()
+                .ok_or("missing effect bundles list")?
+                .iter()
+                .find(|e| e["room"] == slot("room") && e["spring"] == slot("spring"))
+                .ok_or("no hosted effect bundle for those assignments")?,
+        )
+        .map(Some);
+    }
+    Ok(None)
 }
 
 pub(crate) fn fixture_options(
@@ -392,6 +521,25 @@ pub(crate) fn fixture_options(
     // firmware, commit settings with the firmware's bank protocol, and write
     // the panel RTC/flash it declares.
     let firmware_files = files(&firmware)?;
+    // Match the same stock settings across all website profiles. In
+    // particular, config-loader changes the settings worker's code guard,
+    // but starts from the same stock banks on a real firmware upgrade.
+    let state_firmware = if fixture.name.starts_with(crate::patch_matrix::PREFIX) {
+        unpacked(
+            cache,
+            config
+                .firmware
+                .get(&fixture.model)
+                .ok_or("missing stock state source")?,
+        )?
+    } else {
+        firmware.clone()
+    };
+    let state_firmware_files = if state_firmware == firmware {
+        firmware_files.clone()
+    } else {
+        files(&state_firmware)?
+    };
     let state_spec = fixture
         .state_spec
         .as_ref()
@@ -401,10 +549,10 @@ pub(crate) fn fixture_options(
             let spec = l6nor::StateSpec::load(path)?;
             let resolved =
                 crate::hashing::digest(&serde_json::to_value(&spec).map_err(|e| e.to_string())?);
-            let key = json!({"spec": resolved, "firmware": firmware_files}).to_string();
+            let key = json!({"spec": resolved, "firmware": state_firmware_files}).to_string();
             let built = cache.directory("state", &key, |out| {
                 fs::create_dir_all(out.join("state")).map_err(|e| e.to_string())?;
-                let report = l6nor::state::apply(&spec, Some(&firmware), &out.join("state"))?;
+                let report = l6nor::state::apply(&spec, Some(&state_firmware), &out.join("state"))?;
                 fs::write(
                     out.join("applied.json"),
                     serde_json::to_vec_pretty(&json!(report)).unwrap(),
@@ -412,6 +560,18 @@ pub(crate) fn fixture_options(
                 .map_err(|e| e.to_string())
             })?;
             cache::copy_tree(&built.join("state"), &state)?;
+            if state_firmware != firmware {
+                let mut device = l6nor::Device::load(&state, None)?;
+                let (catalog, _) = device.catalog()?;
+                let settings = device.settings(&catalog)?;
+                device.main = l6nor::MainNor::seed(&firmware)?;
+                if catalog.bank.device == l6nor::catalog::Device::MainNor
+                    && let Some(settings) = settings
+                {
+                    device.store_settings(&settings)?;
+                }
+                device.save(&state)?;
+            }
             let report: Value = serde_json::from_slice(
                 &fs::read(built.join("applied.json")).map_err(|e| e.to_string())?,
             )

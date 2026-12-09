@@ -1,0 +1,10 @@
+[[step]]
+action = "press"
+control = "recorder.confirm"
+
+[[step]]
+action = "expect-display-after-press"
+
+[[step]]
+action = "expect-display-image"
+image = "patches/rate-44k1hz/tests/emulator/references/restart-no.png"

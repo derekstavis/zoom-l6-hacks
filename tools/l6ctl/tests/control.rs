@@ -1198,7 +1198,7 @@ fn meter_finish_closes_typed_client_and_cli_session() {
 #[test]
 fn menu_client_and_cli_preserve_path_and_snapshot() {
     let path = socket_path();
-    let snapshot = json!({"menu":"system","path":["Patches"],"items":["Knob","MIDI"],"window":123,"atomic":false,"revision_guard":"L6max 1.10 GUI and menu submenu routine fingerprints"});
+    let snapshot = json!({"menu":"system","path":["Patches"],"items":["Knob","MIDI"],"selected":1,"window":123,"atomic":false,"revision_guard":"L6max 1.10 GUI and menu submenu routine fingerprints"});
     let request = json!({"command":"menu","menu":"system","path":["Patches"]});
     let server = server(
         &path,
@@ -1211,6 +1211,7 @@ fn menu_client_and_cli_preserve_path_and_snapshot() {
         .menu("system", &["Patches".into()])
         .unwrap();
     assert_eq!(actual.items, ["Knob", "MIDI"]);
+    assert_eq!(actual.selected, Some(1));
     let output = Command::new(env!("CARGO_BIN_EXE_l6ctl"))
         .arg("--socket")
         .arg(&path)

@@ -25,13 +25,19 @@ allocates its small state on first use. `din-mixer-control` uses an
 instruction-offset hook and remains static-only. The loader itself is installed
 through the ordinary firmware update.
 
-A module can register up to 1,024 hooks on the catalog's dynamic sites,
+A module can register zero to 1,024 hooks on the catalog's dynamic sites,
 subject to its other format limits and available heap. The loader scans at most
 64 patch files and stages at most 16 valid modules before resolving duplicates.
 Multiple modules can hook the same function; their handlers are linked in
 numeric filename-prefix order. The dynamic knob-dialog emulator case loads two ordered
 modules for the same callee and exercises the recorder guard, dialog rendering,
 timeout, cleanup, and task context.
+
+A hook-free module needs a named identity record. This lets it contribute
+menu entries without installing a placeholder hook. On L6max the registry
+also shares the built-in identity ring anchor, so an SD module can connect
+to the built-in config-loader if installed. These features require an
+updated Patch loader.
 
 **The listed emulator cases pass; physical hardware has not been tested.** QEMU
 does not establish physical SDRAM permissions, cache behavior, stack headroom,

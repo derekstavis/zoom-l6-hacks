@@ -438,9 +438,6 @@ pub fn build(options: BuildRequest) -> Result<(), Box<dyn std::error::Error>> {
         )?;
         let sites = function_hook_sites(&output.join(format!("{link_name}.payload.elf")))?;
         let registrations = hook_registrations(&symbols)?;
-        if registrations.is_empty() {
-            return Err("dynamic bundle has no hook registrations".into());
-        }
         let firmware_base = model.main_base();
         let image = fs::read(source.join("main_firmware.bin"))?;
         let mut handlers = Vec::with_capacity(registrations.len());

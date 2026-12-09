@@ -112,6 +112,16 @@
     "definition": "a849b1094faee483e3118c70968e289b18b2602581c810e163a41f9821223a42"
   },
   {
+    "case": "config-loader-stock-save",
+    "model": "l6max",
+    "backend": "headless",
+    "suites": [
+      "regression",
+      "full"
+    ],
+    "definition": "ad7bdbce9ec587b5688cbfac656e80d6ea0a8686dcc1790c25d6e9925ae80764"
+  },
+  {
     "case": "control",
     "model": "l6max",
     "backend": "gui",
@@ -3091,6 +3101,17 @@
       "sd-matrix"
     ],
     "definition": "455f7ba8d4e490caf469dcda97c787e538c02cc1e8f30554b2bc0a0d680fb47e"
+  },
+  {
+    "case": "sd-config-example",
+    "model": "l6max",
+    "backend": "headless",
+    "suites": [
+      "sd-matrix",
+      "regression",
+      "full"
+    ],
+    "definition": "0844a9fd3bafd81e19ed16397fdbd4a2c178156c7070e80020dfe9c8aa79c525"
   },
   {
     "case": "sd-din-mixer-control",

@@ -1,0 +1,84 @@
+# Navigate to System > Display Brightness and switch from Bright to Dark.
+[[step]]
+action = "press"
+control = "recorder.menu"
+
+[[step]]
+action = "expect-display-after-press"
+
+[[step]]
+action = "include"
+path = "tests/emulator/fragments/recorder-next.toml"
+
+[[step]]
+action = "include"
+path = "tests/emulator/fragments/recorder-next.toml"
+
+[[step]]
+action = "include"
+path = "tests/emulator/fragments/recorder-next.toml"
+
+[[step]]
+action = "include"
+path = "tests/emulator/fragments/recorder-next.toml"
+
+[[step]]
+action = "include"
+path = "tests/emulator/fragments/recorder-next.toml"
+
+[[step]]
+action = "include"
+path = "tests/emulator/fragments/recorder-next.toml"
+
+[[step]]
+action = "include"
+path = "tests/emulator/fragments/recorder-next.toml"
+
+[[step]]
+action = "press"
+control = "recorder.confirm"
+
+[[step]]
+action = "expect-display-after-press"
+
+[[step]]
+action = "include"
+path = "tests/emulator/fragments/recorder-next.toml"
+
+[[step]]
+action = "include"
+path = "tests/emulator/fragments/recorder-next.toml"
+
+[[step]]
+action = "include"
+path = "tests/emulator/fragments/recorder-next.toml"
+
+[[step]]
+action = "press"
+control = "recorder.confirm"
+
+[[step]]
+action = "expect-display-after-press"
+
+[[step]]
+action = "press"
+control = "recorder.up"
+
+[[step]]
+action = "expect-display-after-press"
+
+[[step]]
+action = "press"
+control = "recorder.up"
+
+[[step]]
+action = "expect-display-after-press"
+
+[[step]]
+action = "press"
+control = "recorder.confirm"
+
+[[step]]
+action = "wait-memory"
+symbol = "cfg_display_brightness"
+bytes = [0]

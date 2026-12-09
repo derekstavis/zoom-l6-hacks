@@ -805,9 +805,22 @@ fn identity_source(
         ));
     }
     text.push_str("];\n");
+    let config_provider = matches!(identity, [(name, _)] if name == "config-loader");
+    if config_provider {
+        text.push_str("unsafe extern \"C\" { static __l6_config_service: ConfigService; }\n");
+    }
+    let (record_type, open, close) = if config_provider {
+        (
+            "ConfigProvider",
+            "ConfigProvider { identity: ",
+            ", service: &raw const __l6_config_service }",
+        )
+    } else {
+        ("PatchInfo", "", "")
+    };
     text.push_str(&format!(
         "#[used]\n#[allow(non_upper_case_globals)]\n#[unsafe(no_mangle)]\n#[unsafe(link_section = \".rodata.l6_patch_info\")]\n\
-pub static {PATCH_INFO_SYMBOL}: PatchInfo = PatchInfo {{\n    magic: super::PATCH_INFO_MAGIC,\n    layout: super::PATCH_INFO_LAYOUT,\n    patch_count: {},\n    patches: __L6_PATCH_RECORDS.as_ptr(),\n    menu_group_count: {},\n    menu_groups: {},\n    next: 0,\n}};\n",
+pub static {PATCH_INFO_SYMBOL}: {record_type} = {open}PatchInfo {{\n    magic: super::PATCH_INFO_MAGIC,\n    layout: super::PATCH_INFO_LAYOUT,\n    patch_count: {},\n    patches: __L6_PATCH_RECORDS.as_ptr(),\n    menu_group_count: {},\n    menu_groups: {},\n    next: 0,\n}}{close};\n",
         identity.len(),
         groups.len(),
         if groups.is_empty() { "core::ptr::null()" } else { "__L6_MENU_GROUPS.as_ptr()" },

@@ -1,0 +1,73 @@
+[[step]]
+action = "press"
+control = "recorder.menu"
+
+[[step]]
+action = "expect-display-after-press"
+
+[[step]]
+action = "include"
+path = "tests/emulator/fragments/recorder-next.toml"
+
+[[step]]
+action = "include"
+path = "tests/emulator/fragments/recorder-next.toml"
+
+[[step]]
+action = "include"
+path = "tests/emulator/fragments/recorder-next.toml"
+
+[[step]]
+action = "include"
+path = "tests/emulator/fragments/recorder-next.toml"
+
+[[step]]
+action = "include"
+path = "tests/emulator/fragments/recorder-next.toml"
+
+[[step]]
+action = "include"
+path = "tests/emulator/fragments/recorder-next.toml"
+
+[[step]]
+action = "include"
+path = "tests/emulator/fragments/recorder-next.toml"
+
+[[step]]
+action = "press"
+control = "recorder.confirm"
+
+[[step]]
+action = "expect-display-after-press"
+
+[[step]]
+action = "include"
+path = "tests/emulator/fragments/recorder-next.toml"
+
+[[step]]
+action = "include"
+path = "tests/emulator/fragments/recorder-next.toml"
+
+[[step]]
+action = "include"
+path = "tests/emulator/fragments/recorder-next.toml"
+
+[[step]]
+action = "include"
+path = "tests/emulator/fragments/recorder-next.toml"
+
+[[step]]
+action = "include"
+path = "tests/emulator/fragments/recorder-next.toml"
+
+[[step]]
+action = "include"
+path = "tests/emulator/fragments/recorder-next.toml"
+
+[[step]]
+action = "include"
+path = "tests/emulator/fragments/recorder-next.toml"
+
+[[step]]
+action = "include"
+path = "tests/emulator/fragments/recorder-next.toml"

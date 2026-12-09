@@ -1,0 +1,96 @@
+version = 1
+name = "sd-config-example"
+models = ["l6max"]
+backends = ["headless"]
+patches = ["config-loader", "menu-loader"]
+sd_patches = ["config-example"]
+state = "none"
+
+[case]
+suites = ["sd-matrix", "regression", "full"]
+
+[[step]]
+action = "wait"
+until = "boot-ready"
+guest_timeout_ms = 120000
+wall_timeout_s = 300
+
+[[step]]
+action = "press"
+control = "recorder.confirm"
+
+[[step]]
+action = "expect-display-after-press"
+
+[[step]]
+action = "press"
+control = "recorder.confirm"
+
+[[step]]
+action = "wait"
+until = "sd-patch-loaded"
+
+[[step]]
+action = "wait-memory"
+symbol = "cfg_active_bank"
+bytes = [1, 0, 0, 0, 1, 0, 0, 0]
+
+# First boot reports Done separately from the example.
+[[step]]
+action = "delay"
+guest_ms = 4000
+
+[[step]]
+action = "wait-memory"
+symbol = "notification_active"
+bytes = [0]
+
+[[step]]
+action = "include"
+path = "patches/config-example/tests/emulator/fragments/open-sd-preferences.toml"
+
+[[step]]
+action = "press"
+control = "recorder.confirm"
+
+[[step]]
+action = "wait-memory"
+symbol = "cfg_active_bank"
+bytes = [2, 0, 0, 0, 2, 0, 0, 0]
+
+[[step]]
+action = "checkpoint"
+name = "sd-module-saved-preference"
+
+[[step]]
+action = "restart"
+
+[[step]]
+action = "wait"
+until = "boot-ready"
+guest_timeout_ms = 120000
+wall_timeout_s = 300
+
+[[step]]
+action = "wait"
+until = "sd-patch-loaded"
+
+[[step]]
+action = "include"
+path = "patches/config-example/tests/emulator/fragments/open-sd-preferences.toml"
+
+[[step]]
+action = "include"
+path = "tests/emulator/fragments/recorder-next.toml"
+
+[[step]]
+action = "press"
+control = "recorder.confirm"
+
+[[step]]
+action = "expect-display-image"
+image = "patches/config-example/tests/emulator/references/saved-preference.png"
+
+[[step]]
+action = "checkpoint"
+name = "sd-module-read-persisted-preference"

@@ -2,9 +2,7 @@
 //
 // The main NOR is a 2 MiB single-pad SPI flash on FlexSPI, driven by IP
 // commands: fast read 0x0B, write enable 0x06, 4 KiB erase 0x20, 64 KiB
-// erase 0xD8, page program 0x02 and read status 0x05. Only the read routine
-// is bound here; erase (0x800215a0) and program (0x80021b28) are left out on
-// purpose.
+// erase 0xD8, page program 0x02 and read status 0x05.
 
 /// Size of the main NOR.
 pub const NOR_SIZE: u32 = 0x20_0000;
@@ -17,4 +15,9 @@ firmware_functions! {
     /// and nonzero when `data` is null, the range passes `NOR_SIZE` or the
     /// transfer fails. One call moves at most 65,535 bytes.
     pub unsafe fn nor_read(offset: u32, data: *mut u8, length: u32) -> i32, at 0x8002_1a31;
+    /// Erases a sector-aligned range. Returns zero on success.
+    pub unsafe fn nor_erase(offset: u32, length: u32) -> i32, at 0x8002_15a0;
+    /// Programs bytes in an erased range, splitting writes at page boundaries.
+    /// Returns zero on success.
+    pub unsafe fn nor_program(offset: u32, data: *const u8, length: u32) -> i32, at 0x8002_1b28;
 }

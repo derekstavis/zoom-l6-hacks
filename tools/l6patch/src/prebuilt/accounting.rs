@@ -70,18 +70,21 @@ pub fn assets(root: &Path) -> Result<String, String> {
     }
     for dir in [TEMPLATES, super::modules::DIR] {
         let path = root.join(dir).join("manifest.json");
-        let mut manifest = read_json(&path)?;
-        let fields = manifest
-            .as_object_mut()
-            .ok_or("invalid prebuilt manifest")?;
-        fields.remove("generator_source_sha256");
-        fields.remove(MANIFEST_KEY);
-        feed(
-            &path,
-            &serde_json::to_vec(&manifest).map_err(|error| error.to_string())?,
-        );
+        feed(&path, &manifest_bytes(read_json(&path)?)?);
     }
     Ok(format!("{:x}", hash.finalize()))
+}
+
+fn manifest_bytes(mut manifest: Value) -> Result<Vec<u8>, String> {
+    let fields = manifest
+        .as_object_mut()
+        .ok_or("invalid prebuilt manifest")?;
+    fields.remove("generator_source_sha256");
+    fields.remove(MANIFEST_KEY);
+    // Workspace builds can enable serde_json's preserve_order feature.
+    // Hash the same bytes regardless of map order or feature configuration.
+    manifest.sort_all_objects();
+    serde_json::to_vec(&manifest).map_err(|error| error.to_string())
 }
 
 pub(crate) fn stamp_manifest(root: &Path) -> Result<(), String> {
@@ -148,6 +151,21 @@ fn validate(data: &Value, digest: &str) -> Result<(), String> {
 mod tests {
     use super::*;
     use serde_json::json;
+
+    #[test]
+    fn manifest_bytes_ignore_key_order_and_generated_fingerprints() {
+        let first = serde_json::from_str(
+            r#"{"units":[{"payload":"p","metadata":"m"}],"generator_source_sha256":"g","schema":1}"#,
+        )
+        .unwrap();
+        let second = serde_json::from_str(
+            r#"{"accounting_assets_sha256":"a","schema":1,"units":[{"metadata":"m","payload":"p"}]}"#,
+        )
+        .unwrap();
+        let expected = br#"{"schema":1,"units":[{"metadata":"m","payload":"p"}]}"#;
+        assert_eq!(manifest_bytes(first).unwrap(), expected);
+        assert_eq!(manifest_bytes(second).unwrap(), expected);
+    }
 
     #[test]
     fn rejects_stale_failed_and_empty_accounting() {

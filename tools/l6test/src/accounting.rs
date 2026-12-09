@@ -120,6 +120,142 @@ mod tests {
     use super::*;
     use smoke_core::Backend;
 
+    use crate::{catalog, hashing, report::Phase};
+    use std::collections::BTreeSet;
+
+    const PUBLISHED_REPORT: &str = "web/public/loadable-patches/accounting.json";
+    type Workloads = BTreeMap<(String, Model), String>;
+
+    #[derive(Deserialize)]
+    struct PublishedReport {
+        outcome: Outcome,
+        cases: Vec<PublishedCase>,
+    }
+
+    #[derive(Clone, Deserialize)]
+    struct PublishedCase {
+        case: String,
+        model: Model,
+        backend: Backend,
+        outcome: Outcome,
+        phase: Phase,
+        resources: Option<Resources>,
+    }
+
+    fn read_published(root: &Path) -> PublishedReport {
+        let path = root.join(PUBLISHED_REPORT);
+        let bytes = fs::read(&path).unwrap_or_else(|error| panic!("{}: {error}", path.display()));
+        serde_json::from_slice(&bytes).unwrap_or_else(|error| panic!("{}: {error}", path.display()))
+    }
+
+    fn check_workloads(expected: &Workloads, cases: &[PublishedCase]) -> Result<(), String> {
+        let mut missing: BTreeSet<_> = expected.keys().cloned().collect();
+        for case in cases {
+            let key = (case.case.clone(), case.model);
+            let label = format!("{}/{}", case.case, case.model);
+            let workload = expected
+                .get(&key)
+                .ok_or_else(|| format!("unexpected prebuilt measurement for {label}"))?;
+            if !missing.remove(&key) {
+                return Err(format!("duplicate prebuilt measurement for {label}"));
+            }
+            if case.backend != Backend::Headless
+                || case.outcome != Outcome::Pass
+                || case.phase != Phase::Execute
+            {
+                return Err(format!("{label} did not pass a headless execution"));
+            }
+            let resources = case
+                .resources
+                .as_ref()
+                .ok_or_else(|| format!("{label} has no resource measurements"))?;
+            if resources.workload_sha256.as_deref() != Some(workload.as_str()) {
+                return Err(format!("stale workload for {label}"));
+            }
+            if resources.boots.is_empty()
+                || resources
+                    .boots
+                    .iter()
+                    .any(|boot| boot.heap.is_none() || boot.main_fixture_bytes.is_none())
+            {
+                return Err(format!("{label} has incomplete RAM or MAIN measurements"));
+            }
+        }
+        if let Some((case, model)) = missing.first() {
+            return Err(format!(
+                "{} prebuilt measurements missing, starting with {case}/{model}",
+                missing.len()
+            ));
+        }
+        Ok(())
+    }
+
+    #[test]
+    fn published_prebuilt_accounting_matches_matrix() {
+        let root = l6max_host::paths::repository_root();
+        let catalog = catalog::load(&root).unwrap();
+        let expected: Workloads = catalog
+            .generated
+            .iter()
+            .filter(|case| case.id.ends_with(".prebuilt"))
+            .map(|case| {
+                let model = case.model.parse().unwrap();
+                let scenario = &catalog.scenarios[&case.id];
+                let workload = catalog::resolved_scenario(scenario, model).unwrap();
+                ((case.id.clone(), model), hashing::digest(&workload))
+            })
+            .collect();
+        assert!(!expected.is_empty(), "no prebuilt workloads in the matrix");
+        let report = read_published(&root);
+        assert_eq!(report.outcome, Outcome::Pass);
+        if let Err(error) = check_workloads(&expected, &report.cases) {
+            panic!(
+                "{PUBLISHED_REPORT}: {error}. Refresh it with cargo l6test run \
+                 --case 'patches-*.prebuilt' --model all --backend headless \
+                 --resource-accounting web/public/loadable-patches"
+            );
+        }
+    }
+
+    #[test]
+    fn published_prebuilt_accounting_rejects_incomplete_or_stale_evidence() {
+        let report = read_published(&l6max_host::paths::repository_root());
+        let sample = report.cases.first().unwrap().clone();
+        let hash = sample
+            .resources
+            .as_ref()
+            .unwrap()
+            .workload_sha256
+            .clone()
+            .unwrap();
+        let expected = Workloads::from([((sample.case.clone(), sample.model), hash)]);
+        assert!(check_workloads(&expected, std::slice::from_ref(&sample)).is_ok());
+        assert!(
+            check_workloads(&expected, &[])
+                .unwrap_err()
+                .contains("missing")
+        );
+        assert!(
+            check_workloads(&expected, &[sample.clone(), sample.clone()])
+                .unwrap_err()
+                .contains("duplicate")
+        );
+        let mut stale = sample.clone();
+        stale.resources.as_mut().unwrap().workload_sha256 = Some("stale".into());
+        assert!(
+            check_workloads(&expected, &[stale])
+                .unwrap_err()
+                .contains("stale workload")
+        );
+        let mut incomplete = sample;
+        incomplete.resources.as_mut().unwrap().boots.clear();
+        assert!(
+            check_workloads(&expected, &[incomplete])
+                .unwrap_err()
+                .contains("incomplete")
+        );
+    }
+
     #[test]
     fn only_passing_runs_replace_the_external_copy() {
         let base = std::env::temp_dir().join(format!("l6-accounting-test-{}", std::process::id()));

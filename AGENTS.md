@@ -45,6 +45,9 @@ PR tip from the bottom of the stack up. Do not hand-edit generated files or copy
 the final tip's artifacts into a lower PR. See
 [Regenerating after a rebase](docs/development/testing.md#regenerating-after-a-rebase)
 for commands and when to use them.
+Before pushing changes to shipped patch assets or measured workloads, run the
+local accounting checks in [Generated patch matrix](docs/development/testing.md#generated-patch-matrix).
+Refresh stale measurements by rerunning the prebuilt cases, not by editing the report.
 
 Read `report.json`, not the exit code alone: BLOCKED cases did not run, and
 FLAKY is a timing flake to report, never a pass. Quote identities from

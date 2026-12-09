@@ -488,6 +488,13 @@ fn execute() -> Result<i32, String> {
     if jobs.is_empty() {
         return Err("no model/case combinations selected".into());
     }
+    let accounting_assets = if args.accounting_output.is_some()
+        && jobs.iter().any(|job| job.case.id.ends_with(".prebuilt"))
+    {
+        Some(l6patch::prebuilt::accounting::assets(root)?)
+    } else {
+        None
+    };
     let progress = progress::Journal::new(&output, jobs.len());
     let mut packages = BTreeSet::new();
     let mut needs_patch_macros = false;
@@ -730,11 +737,20 @@ fn execute() -> Result<i32, String> {
     )
     .map_err(|e| e.to_string())?;
     if args.resource_accounting {
+        let assets = accounting_assets.as_deref();
+        if outcome == Outcome::Pass && assets.is_some() {
+            let current = l6patch::prebuilt::accounting::assets(root);
+            if current.as_deref().ok() != assets {
+                accounting::write_run(&output, None, outcome, &results, assets)?;
+                return Err("prebuilt assets changed or became unreadable during the run; external accounting left unchanged".into());
+            }
+        }
         accounting::write_run(
             &output,
             args.accounting_output.as_deref(),
             outcome,
             &results,
+            assets,
         )?;
     }
     report::write_summary(

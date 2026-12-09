@@ -69,18 +69,21 @@ fn case_row(case: &CaseResult) -> Value {
     })
 }
 
-fn encode(outcome: &str, cases: &[CaseResult]) -> Result<Vec<u8>, String> {
-    serde_json::to_vec_pretty(&json!({
+fn encode(outcome: &str, cases: &[CaseResult], assets: Option<&str>) -> Result<Vec<u8>, String> {
+    let mut data = json!({
         "schema": 1,
         "method": "guarded-heap-low-water",
         "outcome": outcome,
         "cases": cases.iter().map(case_row).collect::<Vec<_>>(),
-    }))
-    .map_err(|e| e.to_string())
+    });
+    if let Some(assets) = assets {
+        data["sources"] = json!({"assets": assets});
+    }
+    serde_json::to_vec_pretty(&data).map_err(|e| e.to_string())
 }
 
 pub fn write(directory: &Path, outcome: &str, cases: &[CaseResult]) -> Result<(), String> {
-    write_json(directory, &encode(outcome, cases)?)
+    write_json(directory, &encode(outcome, cases, None)?)
 }
 
 fn write_json(directory: &Path, data: &[u8]) -> Result<(), String> {
@@ -98,8 +101,9 @@ pub fn write_run(
     copy_to: Option<&Path>,
     outcome: Outcome,
     cases: &[CaseResult],
+    assets: Option<&str>,
 ) -> Result<(), String> {
-    let data = encode(&outcome.to_string(), cases)?;
+    let data = encode(&outcome.to_string(), cases, assets)?;
     write_json(directory, &data)?;
     if let Some(target) = copy_to {
         if outcome == Outcome::Pass {
@@ -126,14 +130,14 @@ mod tests {
         let file = "accounting.json";
         fs::write(target.join(file), "previous").unwrap();
 
-        write_run(&run, Some(&target), Outcome::Fail, &[]).unwrap();
+        write_run(&run, Some(&target), Outcome::Fail, &[], None).unwrap();
         assert_eq!(fs::read(target.join(file)).unwrap(), b"previous");
         assert_eq!(
             serde_json::from_slice::<Value>(&fs::read(run.join(file)).unwrap()).unwrap()["outcome"],
             "FAIL"
         );
 
-        write_run(&run, Some(&target), Outcome::Pass, &[]).unwrap();
+        write_run(&run, Some(&target), Outcome::Pass, &[], Some("measured")).unwrap();
         assert_eq!(
             fs::read(target.join(file)).unwrap(),
             fs::read(run.join(file)).unwrap()

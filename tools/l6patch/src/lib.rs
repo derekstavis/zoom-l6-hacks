@@ -22,7 +22,7 @@ Usage:
   l6patch firmware STOCK_DIR OUTPUT_DIR [--patch NAME]... [--version DIGITS] [--loader]
   l6patch module STOCK_DIR OUTPUT_DIR [--patch NAME]... [--effect SLOT=ID]...
   l6patch catalog [--model l6|l6max] [--format text|json]
-  l6patch prebuilt [--config PATH | --l6max DIR --l6 DIR] [--check]
+  l6patch prebuilt [--config PATH | --l6max DIR --l6 DIR] [--check | --skip-accounting]
 
 STOCK_DIR is an unpacked stock update package (`l6fw unpack`). Patch names come
 from patches/<name>/package.toml; dependencies are included automatically.
@@ -329,6 +329,7 @@ fn prebuilt(mut args: impl Iterator<Item = String>) -> Result<(), Box<dyn std::e
     let mut config = None;
     let (mut l6max, mut l6) = (None, None);
     let mut check = false;
+    let mut skip_accounting = false;
     while let Some(flag) = args.next() {
         let mut value = || {
             args.next()
@@ -340,10 +341,17 @@ fn prebuilt(mut args: impl Iterator<Item = String>) -> Result<(), Box<dyn std::e
             "--l6max" => l6max = Some(value()?),
             "--l6" => l6 = Some(value()?),
             "--check" => check = true,
+            "--skip-accounting" => skip_accounting = true,
             _ => return Err(format!("unknown prebuilt option {flag}\n\n{USAGE}").into()),
         }
     }
     if check {
+        if skip_accounting {
+            return Err(
+                "--check always validates accounting; --skip-accounting is for local generation"
+                    .into(),
+            );
+        }
         prebuilt::check()?;
         println!("The prebuilt files match the current sources.");
         return Ok(());
@@ -355,7 +363,7 @@ fn prebuilt(mut args: impl Iterator<Item = String>) -> Result<(), Box<dyn std::e
         ),
         _ => return Err("pass --config, or both --l6max and --l6".into()),
     };
-    prebuilt::generate(stock)
+    prebuilt::generate(stock, skip_accounting)
 }
 
 /// Build firmware or SD patch artifacts directly, without spawning the CLI.

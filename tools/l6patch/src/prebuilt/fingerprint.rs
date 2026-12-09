@@ -189,12 +189,6 @@ fn collect_sources(directory: &Path, files: &mut Vec<PathBuf>) -> Result<(), Str
 mod tests {
     #[test]
     fn committed_prebuilt_files_match_current_sources() {
-        let root = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
-            .join("../..")
-            .canonicalize()
-            .unwrap();
-        if let Err(error) = super::check(&root) {
-            panic!("{error}");
-        }
+        super::super::check().unwrap();
     }
 }

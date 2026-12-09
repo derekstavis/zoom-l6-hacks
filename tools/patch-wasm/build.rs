@@ -12,8 +12,11 @@ fn main() {
     )
     .expect("parse templates/manifest.json");
 
-    let mut generated =
-        String::from("pub(crate) static EMBEDDED_UNITS: &[(&str, &[u8], &str)] = &[\n");
+    let fingerprint = manifest["generator_source_sha256"]
+        .as_str()
+        .expect("template generator fingerprint");
+    let mut generated = format!("const TEMPLATE_FINGERPRINT: &str = {fingerprint:?};\n");
+    generated.push_str("pub(crate) static EMBEDDED_UNITS: &[(&str, &[u8], &str)] = &[\n");
     for unit in manifest["units"].as_array().expect("units array") {
         let metadata_file = unit["metadata_file"].as_str().expect("metadata_file");
         let metadata_path = templates_dir

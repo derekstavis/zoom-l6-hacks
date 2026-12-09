@@ -2,6 +2,7 @@
 //! firmware. These are the browser patcher's templates and the SD modules the
 //! website and the emulator serve. Each manifest records a source
 //! fingerprint, and a test fails while they are stale.
+pub mod accounting;
 mod fingerprint;
 mod modules;
 mod templates;
@@ -25,7 +26,7 @@ pub fn repository() -> PathBuf {
 }
 
 /// Regenerate every prebuilt file.
-pub fn generate(stock: Stock) -> Result<(), Box<dyn std::error::Error>> {
+pub fn generate(stock: Stock, skip_accounting: bool) -> Result<(), Box<dyn std::error::Error>> {
     let root = repository().canonicalize()?;
     let scratch = std::env::temp_dir().join(format!("l6patch-prebuilt-{}", std::process::id()));
     if scratch.exists() {
@@ -50,13 +51,19 @@ pub fn generate(stock: Stock) -> Result<(), Box<dyn std::error::Error>> {
     templates::generate(&l6max, &l6, &fingerprint)?;
     modules::generate(&root, &l6max, &l6, &scratch.join("modules"), &fingerprint)?;
     fs::remove_dir_all(&scratch)?;
+    accounting::stamp_manifest(&root)?;
+    if !skip_accounting {
+        accounting::check(&root)?;
+    }
     Ok(())
 }
 
 /// Check the committed prebuilt files against the current sources, without
 /// firmware.
 pub fn check() -> Result<(), String> {
-    fingerprint::check(&repository().canonicalize().map_err(|e| e.to_string())?)
+    let root = repository().canonicalize().map_err(|e| e.to_string())?;
+    fingerprint::check(&root)?;
+    accounting::check(&root)
 }
 
 /// The L6max and L6 package paths from a `config.toml` `[firmware]` table.

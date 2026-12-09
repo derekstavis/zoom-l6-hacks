@@ -160,6 +160,8 @@ jobs:
         uses: ./.github/actions/rust-cache/restore
       - name: Fetch locked Rust dependencies
         run: cargo fetch --locked
+      - name: Verify prebuilt patches and measurements
+        run: cargo l6patch prebuilt --check
       - name: Check Rust formatting
         run: |
           cargo fmt --all --check

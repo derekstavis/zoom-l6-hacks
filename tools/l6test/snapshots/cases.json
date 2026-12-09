@@ -109,7 +109,7 @@
       "devices",
       "full"
     ],
-    "definition": "eb718593b28bdb8e1f7ffc249d00cf6f75b9af236699ea8a26b2ba40db70a94d"
+    "definition": "a849b1094faee483e3118c70968e289b18b2602581c810e163a41f9821223a42"
   },
   {
     "case": "control",
@@ -767,6 +767,16 @@
       "full"
     ],
     "definition": "4c596de533957a75481138bb05fa052b3253dd6aebcdacbf9dce4b328e547106"
+  },
+  {
+    "case": "l6max-record-after-midi",
+    "model": "l6max",
+    "backend": "headless",
+    "suites": [
+      "devices",
+      "full"
+    ],
+    "definition": "25946afe42137c94b4c12fb93821d13ef206526be05fd2aa4db134b46e985500"
   },
   {
     "case": "l6max-recorder-playback",

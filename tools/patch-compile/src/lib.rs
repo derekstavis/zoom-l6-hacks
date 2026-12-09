@@ -696,6 +696,20 @@ fn compile_inner(
     validate_guards: bool,
     extra_cfgs: &[&str],
 ) -> Result<(Vec<u8>, String), Box<dyn std::error::Error>> {
+    let package_name = package_name_for_root(root).unwrap_or_else(|| name.to_owned());
+    let feature_cfgs = if let Some(package) = patch_core::patch_package(&package_name) {
+        patch_core::catalog::selection_features(package, name)?
+            .iter()
+            .map(|feature| format!("patch_feature={:?}", feature.id))
+            .collect::<Vec<_>>()
+    } else {
+        Vec::new()
+    };
+    let extra_cfgs = extra_cfgs
+        .iter()
+        .copied()
+        .chain(feature_cfgs.iter().map(String::as_str))
+        .collect::<Vec<_>>();
     compile_inner_with_payload(
         source,
         root,
@@ -706,11 +720,9 @@ fn compile_inner(
         emit_relocations,
         generate_dynamic_sites,
         validate_guards,
-        extra_cfgs,
+        &extra_cfgs,
         &root.join("src/payload.rs"),
-        &[patch_identity(
-            &package_name_for_root(root).unwrap_or_else(|| name.to_owned()),
-        )],
+        &[patch_identity(&package_name)],
     )
 }
 

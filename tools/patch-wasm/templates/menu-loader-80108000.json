@@ -1,0 +1,27 @@
+{
+  "base": "0x80108000",
+  "hooks": [
+    {
+      "address": "0x8003cfb0",
+      "continuation_handler": "menu_window_enter_hook",
+      "continuation_site": "menu_window_enter",
+      "continuation_slot_offset": 36,
+      "length": 6,
+      "symbol": "menu_window_enter_hook",
+      "target": "0x8010835c"
+    }
+  ],
+  "model": "L6max",
+  "name": "menu-loader",
+  "patch_info_offset": 1448,
+  "payload_file": "menu-loader-80108000.bin",
+  "payload_length": 1472,
+  "window_byte_total": 6,
+  "windows": [
+    {
+      "firmware_address": "0x8003cfb0",
+      "length": 6,
+      "payload_offset": 12
+    }
+  ]
+}

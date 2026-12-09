@@ -1,0 +1,233 @@
+version = 1
+name = "rate-select-restart"
+models = ["l6max"]
+backends = ["headless"]
+patches = ["rate-44k1hz+selectable-native"]
+state = "none"
+card = "none"
+
+[case]
+suites = ["regression", "full"]
+wall_timeout_s = 500
+
+[[step]]
+action = "wait"
+until = "boot-ready"
+guest_timeout_ms = 120000
+wall_timeout_s = 300
+
+[[step]]
+action = "press"
+control = "recorder.confirm"
+
+[[step]]
+action = "expect-display-after-press"
+
+[[step]]
+action = "press"
+control = "recorder.confirm"
+
+[[step]]
+action = "wait-memory"
+symbol = "cfg_active_bank"
+bytes = [1, 0, 0, 0, 1, 0, 0, 0]
+
+# First-boot save can queue Done after the initial recorder window is drawn.
+[[step]]
+action = "delay"
+guest_ms = 4000
+
+[[step]]
+action = "wait-memory"
+symbol = "notification_active"
+bytes = [0]
+
+[[step]]
+action = "wait-memory"
+symbol = "usb_audio_clock_current_hz"
+bytes = [128, 187, 0, 0]
+
+[[step]]
+action = "checkpoint"
+name = "defaults-to-stock-rate"
+
+[[step]]
+action = "include"
+path = "patches/rate-44k1hz/tests/emulator/fragments/open-rate-choices.toml"
+
+[[step]]
+action = "expect-display-image"
+image = "patches/rate-44k1hz/tests/emulator/references/choose-44k1.png"
+
+[[step]]
+action = "press"
+control = "recorder.confirm"
+
+[[step]]
+action = "expect-display-after-press"
+
+[[step]]
+action = "expect-display-image"
+image = "patches/rate-44k1hz/tests/emulator/references/restart-no.png"
+
+[[step]]
+action = "press"
+control = "recorder.menu"
+
+[[step]]
+action = "expect-display-after-press"
+
+[[step]]
+action = "wait-memory"
+symbol = "cfg_active_bank"
+bytes = [1, 0, 0, 0, 1, 0, 0, 0]
+
+[[step]]
+action = "checkpoint"
+name = "back-leaves-preference-untouched"
+
+[[step]]
+action = "press"
+control = "recorder.confirm"
+
+[[step]]
+action = "expect-display-image"
+image = "patches/rate-44k1hz/tests/emulator/references/restart-no.png"
+
+[[step]]
+action = "press"
+control = "recorder.confirm"
+
+[[step]]
+action = "wait-memory"
+symbol = "cfg_active_bank"
+bytes = [2, 0, 0, 0, 2, 0, 0, 0]
+
+# The rate list stays visible across the next UI autosave period.
+[[step]]
+action = "expect-display-image"
+image = "patches/rate-44k1hz/tests/emulator/references/choose-44k1.png"
+settle_ms = 11000
+guest_timeout_ms = 12000
+wall_timeout_s = 60
+
+[[step]]
+action = "wait-memory"
+symbol = "usb_audio_clock_current_hz"
+bytes = [128, 187, 0, 0]
+
+[[step]]
+action = "checkpoint"
+name = "saved-44k1-does-not-change-live-rate"
+
+[[step]]
+action = "restart"
+
+[[step]]
+action = "wait"
+until = "boot-ready"
+guest_timeout_ms = 120000
+wall_timeout_s = 300
+
+[[step]]
+action = "wait-memory"
+symbol = "usb_audio_clock_current_hz"
+bytes = [68, 172, 0, 0]
+
+[[step]]
+action = "checkpoint"
+name = "cold-boot-activates-44k1"
+
+[[step]]
+action = "include"
+path = "patches/config-loader/tests/emulator/fragments/set-dark-brightness.toml"
+
+[[step]]
+action = "wait-memory"
+symbol = "cfg_active_bank"
+bytes = [1, 0, 0, 0, 3, 0, 0, 0]
+
+[[step]]
+action = "restart"
+
+[[step]]
+action = "wait"
+until = "boot-ready"
+guest_timeout_ms = 120000
+wall_timeout_s = 300
+
+[[step]]
+action = "expect-memory"
+symbol = "cfg_display_brightness"
+bytes = [0]
+
+[[step]]
+action = "wait-memory"
+symbol = "usb_audio_clock_current_hz"
+bytes = [68, 172, 0, 0]
+
+[[step]]
+action = "checkpoint"
+name = "stock-autosave-preserves-44k1"
+
+
+[[step]]
+action = "include"
+path = "patches/rate-44k1hz/tests/emulator/fragments/open-rate-choices.toml"
+
+[[step]]
+action = "include"
+path = "tests/emulator/fragments/recorder-next.toml"
+
+[[step]]
+action = "expect-display-image"
+image = "patches/rate-44k1hz/tests/emulator/references/choose-48k.png"
+
+[[step]]
+action = "press"
+control = "recorder.confirm"
+
+[[step]]
+action = "expect-display-image"
+image = "patches/rate-44k1hz/tests/emulator/references/restart-no.png"
+
+[[step]]
+action = "press"
+control = "recorder.up"
+
+[[step]]
+action = "expect-display-image"
+image = "patches/rate-44k1hz/tests/emulator/references/restart-yes.png"
+settle_ms = 300
+
+[[step]]
+action = "press"
+control = "recorder.confirm"
+
+[[step]]
+action = "expect-powered"
+powered = false
+guest_timeout_ms = 20000
+wall_timeout_s = 60
+
+[[step]]
+action = "checkpoint"
+name = "yes-powers-off-after-saving"
+
+[[step]]
+action = "restart"
+
+[[step]]
+action = "wait"
+until = "boot-ready"
+guest_timeout_ms = 120000
+wall_timeout_s = 300
+
+[[step]]
+action = "wait-memory"
+symbol = "usb_audio_clock_current_hz"
+bytes = [128, 187, 0, 0]
+
+[[step]]
+action = "checkpoint"
+name = "cold-boot-restores-stock-rate"

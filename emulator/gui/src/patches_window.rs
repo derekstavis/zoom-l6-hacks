@@ -47,11 +47,18 @@ fn required_patches(
     effects: &BTreeSet<String>,
 ) -> BTreeMap<String, Delivery> {
     fn include(name: &str, delivery: Delivery, required: &mut BTreeMap<String, Delivery>) {
-        if let Some(package) = patch_core::patch_package(name) {
-            for dependency in &package.requires {
-                if required.insert(dependency.name.clone(), delivery).is_none() {
-                    include(&dependency.name, delivery, required);
-                }
+        let Ok(root) = patch_core::catalog::normalized_selection(patch_catalog(), name) else {
+            return;
+        };
+        if let Ok(packages) = patch_core::resolve_patch_dependencies(std::slice::from_ref(&root)) {
+            for dependency in packages
+                .into_iter()
+                .filter(|dependency| dependency != &root)
+            {
+                required.insert(
+                    patch_core::catalog::package_name(&dependency).to_owned(),
+                    delivery,
+                );
             }
         }
     }
@@ -125,25 +132,59 @@ impl Selection {
     }
 
     pub fn delivery(&self, patch: &str) -> Option<Delivery> {
-        if self.sd_card.iter().any(|name| name == patch) {
+        use patch_core::catalog::package_name;
+        if self.sd_card.iter().any(|name| package_name(name) == patch) {
             Some(Delivery::SdCard)
-        } else if self.firmware.iter().any(|name| name == patch) {
+        } else if self.firmware.iter().any(|name| package_name(name) == patch) {
             Some(Delivery::Firmware)
         } else {
             None
         }
     }
 
-    /// Select `patch` from `delivery`, or deselect it.
-    pub fn set(&mut self, patch: &str, delivery: Option<Delivery>) {
-        self.firmware.retain(|name| name != patch);
-        self.sd_card.retain(|name| name != patch);
+    fn firmware_choice<'a>(&'a self, patch: &'a str) -> &'a str {
+        self.firmware
+            .iter()
+            .find(|choice| patch_core::catalog::package_name(choice) == patch)
+            .map_or(patch, String::as_str)
+    }
+
+    /// Select a package or feature selection, preserving its mode when
+    /// changing delivery through a base-name control.
+    pub fn set(&mut self, selection: &str, delivery: Option<Delivery>) {
+        use patch_core::catalog::{normalized_selection, package_name};
+        let Ok(mut selection) = normalized_selection(patch_catalog(), selection) else {
+            return;
+        };
+        let requested_explicitly = selection.contains('+');
+        let package = package_name(&selection).to_owned();
+        if !requested_explicitly && delivery == Some(Delivery::Firmware) {
+            selection = self.firmware_choice(&selection).to_owned();
+        }
+        self.set_choice(&package, selection, delivery);
+    }
+
+    fn set_choice(&mut self, package: &str, selection: String, delivery: Option<Delivery>) {
+        use patch_core::catalog::package_name;
+        self.firmware.retain(|name| package_name(name) != package);
+        self.sd_card.retain(|name| package_name(name) != package);
         match delivery {
-            Some(Delivery::Firmware) => self.firmware.push(patch.to_owned()),
-            Some(Delivery::SdCard) => self.sd_card.push(patch.to_owned()),
+            Some(Delivery::Firmware) => self.firmware.push(selection),
+            Some(Delivery::SdCard) => self.sd_card.push(selection),
             None => {}
         }
         *self = std::mem::take(self).ordered();
+    }
+
+    fn choose_feature(&mut self, package: &PatchPackage, id: &str, enabled: bool) {
+        if let Ok(selection) = patch_core::catalog::choose_feature(
+            package,
+            self.firmware_choice(&package.name),
+            id,
+            enabled,
+        ) {
+            self.set_choice(&package.name, selection, Some(Delivery::Firmware));
+        }
     }
 
     /// Turn `patch` off, or on using its available installation method.
@@ -155,10 +196,16 @@ impl Selection {
     /// Catalog order, so that the same selection always reads and saves the same.
     fn ordered(self) -> Self {
         let order = |list: Vec<String>| -> Vec<String> {
+            let normalized: BTreeMap<_, _> = list
+                .iter()
+                .filter_map(|name| {
+                    patch_core::catalog::normalized_selection(patch_catalog(), name).ok()
+                })
+                .map(|name| (patch_core::catalog::package_name(&name).to_owned(), name))
+                .collect();
             PATCHES
                 .iter()
-                .filter(|patch| list.iter().any(|name| name == *patch))
-                .map(|patch| (*patch).to_owned())
+                .filter_map(|patch| normalized.get(*patch).cloned())
                 .collect()
         };
         Self {
@@ -657,9 +704,111 @@ fn patch_installation(
         .into_any_element()
 }
 
+fn feature_controls(
+    package: &'static PatchPackage,
+    selection: &Selection,
+    model: l6fw::Model,
+    cx: &mut Context<PatchesWindow>,
+) -> gpui::AnyElement {
+    use patch_core::catalog::{choose_feature, selection_features};
+    let choice = selection.firmware_choice(&package.name);
+    let active = selection_features(package, choice).unwrap_or_default();
+    let disabled = |feature: &patch_core::catalog::PatchFeature| {
+        (!feature.models.is_empty() && !feature.models.contains(&model))
+            || choose_feature(package, choice, &feature.id, true).is_err()
+    };
+    let mut controls = div().flex().flex_col().gap_2();
+    for group in &package.feature_groups {
+        let mut features: Vec<_> = package
+            .features
+            .iter()
+            .filter(|feature| feature.group.as_ref() == Some(&group.id))
+            .collect();
+        // Show choices shared by all models before model-specific options.
+        features.sort_by_key(|feature| !feature.models.is_empty());
+        let mut toggles = ToggleGroup::new(format!("{}-{}", package.name, group.id))
+            .single()
+            .segmented()
+            .outline();
+        for feature in &features {
+            let unavailable = disabled(feature);
+            toggles = toggles.child(
+                Toggle::new(format!("{}-{}", package.name, feature.id))
+                    .label(feature.label.as_str())
+                    .checked(active.contains(feature))
+                    .disabled(unavailable)
+                    .when(unavailable, |toggle| {
+                        toggle.text_color(cx.theme().muted_foreground)
+                    }),
+            );
+        }
+        controls = controls
+            .child(div().text_xs().child(group.label.as_str()))
+            .child(
+                toggles.on_click(cx.listener(move |window, values: &Vec<bool>, _, cx| {
+                    if let Some(feature) = values
+                        .iter()
+                        .position(|&on| on)
+                        .and_then(|index| features.get(index))
+                    {
+                        window.selection.choose_feature(package, &feature.id, true);
+                        cx.notify();
+                    }
+                })),
+            );
+    }
+    for feature in package
+        .features
+        .iter()
+        .filter(|feature| feature.group.is_none())
+    {
+        controls = controls.child(
+            Switch::new(format!("{}-{}", package.name, feature.id))
+                .label(feature.label.as_str())
+                .checked(active.contains(&feature))
+                .disabled(!active.contains(&feature) && disabled(feature))
+                .on_change(cx.listener(move |window, enabled, _, cx| {
+                    window
+                        .selection
+                        .choose_feature(package, &feature.id, *enabled);
+                    cx.notify();
+                })),
+        );
+    }
+    for description in active
+        .iter()
+        .filter_map(|feature| feature.description.as_deref())
+    {
+        controls = controls.child(
+            div()
+                .text_sm()
+                .text_color(cx.theme().muted_foreground)
+                .child(description),
+        );
+    }
+    let dependencies = active
+        .iter()
+        .flat_map(|feature| feature.requires.iter())
+        .map(|dependency| dependency.name.as_str())
+        .collect::<BTreeSet<_>>();
+    if !dependencies.is_empty() {
+        controls = controls.child(div().text_xs().child(format!(
+            "Includes {}",
+            dependencies.into_iter().collect::<Vec<_>>().join(", ")
+        )));
+    }
+    if let Ok(bytes) = l6max_host::firmware_patches::payload_size(model, choice) {
+        controls = controls.child(div().text_xs().child(format!(
+            "{bytes} B of firmware payload including dependencies"
+        )));
+    }
+    controls.into_any_element()
+}
+
 fn patch_card(
     package: &'static PatchPackage,
     selection: &Selection,
+    model: l6fw::Model,
     available: &[&str],
     loadable: &[&str],
     has_card: bool,
@@ -697,6 +846,9 @@ fn patch_card(
     }
     if !package.requires.is_empty() {
         children.push(dependency_label(package, cx));
+    }
+    if delivery == Some(Delivery::Firmware) && !package.features.is_empty() {
+        children.push(feature_controls(package, selection, model, cx));
     }
     if from_card {
         children.push(patch_installation(
@@ -754,6 +906,7 @@ impl PatchesWindow {
                 patch_card(
                     package,
                     &self.selection,
+                    model,
                     &available,
                     &loadable,
                     has_card,
@@ -892,6 +1045,24 @@ mod tests {
         );
         assert!(package.emulator_sd_models.is_empty());
         assert!(package.sd_card_models.is_empty());
+    }
+
+    #[test]
+    fn choosing_audio_mode_preserves_one_package_and_its_dependencies() {
+        let package = patch_core::patch_package("rate-44k1hz").unwrap();
+        let mut selection = Selection::new(names(&["rate-select"]), vec![]);
+        assert_eq!(
+            selection.firmware,
+            names(&["rate-44k1hz+selectable-native"])
+        );
+        assert_eq!(selection.delivery("rate-44k1hz"), Some(Delivery::Firmware));
+        let required = required_patches(&selection, &BTreeSet::new());
+        assert_eq!(required.get("config-loader"), Some(&Delivery::Firmware));
+        assert_eq!(required.get("menu-loader"), Some(&Delivery::Firmware));
+
+        selection.choose_feature(package, "fixed-native", true);
+        assert_eq!(selection.firmware, names(&["rate-44k1hz"]));
+        assert!(required_patches(&selection, &BTreeSet::new()).is_empty());
     }
 
     #[test]

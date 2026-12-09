@@ -3,6 +3,10 @@
 firmware_functions! {
     /// Initializes the USB device stack before it accepts requests.
     pub unsafe fn usb_start_initializer() -> i32, at 0x8005_6e28;
+    /// Pushes one mixer block into the USB capture ring.
+    pub unsafe fn usb_capture_from_mixer(input: *const f32, frames: usize) at 0x8005_0538;
+    /// Pulls from the USB playback ring into four mixer lanes per frame.
+    pub unsafe fn usb_playback_to_mixer(output: *mut f32, frames: usize) at 0x8005_0420;
 }
 
 firmware_variables! {

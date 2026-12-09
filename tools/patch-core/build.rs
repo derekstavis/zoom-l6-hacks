@@ -59,7 +59,7 @@ fn main() {
         ),
         (
             "WASM_PATCHES",
-            names(|package| !package.wasm_models.is_empty()),
+            names(|package| !package.wasm_models.is_empty() && !package.wasm_dependency_only),
         ),
     ] {
         generated.push_str(&format!(

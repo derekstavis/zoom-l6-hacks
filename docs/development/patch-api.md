@@ -336,6 +336,24 @@ up to 23 characters, checked at compile time. An action is an
 nonzero redraws the menu. `info` adds a read-only row. `requires` takes the
 stock requirement bits. The record layout is `PATCH_INFO_LAYOUT` 1.
 
+## Build-time patch features
+
+`[package].requires` applies to all builds. A `[[package.features]]` entry
+has an ID and label, and can specify additional `requires`, supported
+`models`, conflicting feature IDs, and legacy selector aliases. A feature
+with no group is optional and off by default. A `[[package.feature_groups]]`
+entry with `selection = "one"` specifies an exclusive group and its default
+feature. Members select the group by ID. The default must work on all models.
+
+Users select a package by name or by appending feature IDs, for example
+`--patch rate-44k1hz+selectable-native`. The planner validates features and
+resolves their dependency edges before linking. Payloads use
+`#[cfg(patch_feature = "selectable-native")]` so disabled code and hook
+registrations are not compiled. Website and emulator firmware patching use
+prebuilt units for the same plan. A browser dependency can be made
+non-selectable with `wasm_dependency_only = true`. Feature selections are
+currently for firmware patches, not SD bundles.
+
 ## Patch configuration
 
 The experimental [config-loader](../../patches/config-loader/README.md)
@@ -360,7 +378,7 @@ enum SampleRate {
 }
 
 config_keys! {
-    namespace "example-audio";
+    namespace "rate-select";
     RATE: SampleRate = { id: 1, schema: 1, default: SampleRate::Hz48000 };
 }
 ```

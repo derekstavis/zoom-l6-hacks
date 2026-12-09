@@ -31,6 +31,7 @@ pub fn installation_patches(
     )?);
     let mut required = BTreeSet::new();
     for root in roots {
+        let root = patch_core::catalog::normalized_selection(patch_core::patch_catalog(), &root)?;
         for name in patch_core::resolve_patch_dependencies(std::slice::from_ref(&root))? {
             if name != root {
                 required.insert(name);
@@ -40,12 +41,12 @@ pub fn installation_patches(
     Ok((
         selected
             .iter()
-            .filter(|name| !required.contains(*name))
+            .filter(|name| name.contains('+') || !required.contains(*name))
             .cloned()
             .collect(),
         sd_selected
             .iter()
-            .filter(|name| !required.contains(*name))
+            .filter(|name| name.contains('+') || !required.contains(*name))
             .cloned()
             .collect(),
     ))
@@ -87,6 +88,11 @@ fn stock_package(options: &Options, stock: &Path, model: l6fw::Model) -> Result<
 pub fn available(options: &Options, model: l6fw::Model) -> Result<Vec<&'static str>, String> {
     let package = stock_package(options, &options.firmware_dir, model)?;
     patch_wasm::available_patches(&package)
+}
+
+/// The size shown for a selected firmware patch and its dependencies.
+pub fn payload_size(model: l6fw::Model, selection: &str) -> Result<usize, String> {
+    patch_wasm::firmware_payload_size(model, &[selection.to_owned()], false)
 }
 
 /// Check that a selection can apply, before stopping a running guest for it.

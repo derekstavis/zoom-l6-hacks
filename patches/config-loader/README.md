@@ -71,8 +71,9 @@ the menu. Keys needed before SD mount still require a built-in client.
 
 Build it with `cargo l6patch firmware STOCK_DIR OUTPUT_DIR --patch config-loader`.
 The `config-loader-stock-save` emulator case edits a stock preference and
-checks it after a cold restart. The SD configuration example exercises the
-same typed API and persistence from a hook-free SD module.
+checks it after a cold restart. The rate-select case also checks that a stock
+save carries the patch preference into the next bank. The SD configuration
+example exercises the same typed API from a hook-free SD module.
 Host tests fault the same
 bank commit routine at the marker and old-bank erase boundaries. These are
 simulated NOR failures, not physical power cuts. The stock-save case uses

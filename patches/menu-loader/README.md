@@ -27,6 +27,8 @@ A patch declares its items once, at the root of its payload, with
 ```rust
 menu_items! {
     SYSTEM => "Send MIDI State" => action(send_state_from_menu);
+    SYSTEM => "Example submenu" => submenu;
+    SUBMENU => "Read-only entry" => info;
 }
 
 unsafe extern "C" fn send_state_from_menu() -> u32 {
@@ -49,14 +51,23 @@ notification when entered.
 | `SOUND_PAD` | Sound Pad |
 | `MIXER` | Mixer |
 | `SYSTEM` | System, after Patches |
+| `SUBMENU` | A child of the preceding `submenu` in this group |
+| `TEXT` | A text resource with no visible menu item |
+
+A `submenu` can be added to any of the stock parents. Place its children
+directly after it, before the next stock parent or `TEXT` declaration.
+Submenus do not nest further. A hidden `TEXT => "…" => info;` entry
+registers a title for another screen. On the L6max UI task, look up its
+resource ID with `menu_text_id` after the loader populates the main menu.
 
 An action is an `unsafe extern "C" fn() -> u32`. The stock menu calls it on
 the UI task when the item is entered; return nonzero to redraw the menu. It
 must not block, because the UI task also handles the panel and recorder keys.
 
-The patch needs no hooks of its own and does not depend on menu-loader. The
-builder records the declared items in the patch's identity record (below);
-when menu-loader is not installed, nothing reads them. The
+An ordinary injected row needs no hooks of its own. The builder records the
+declared items in the patch's identity record (below). When menu-loader is
+not installed, nothing reads them, so patches with optional menus need not
+declare a dependency. The
 [midi-sync](../midi-sync/README.md) L6max profile declares
 **System > Send MIDI State** this way.
 

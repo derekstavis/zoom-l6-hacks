@@ -3520,21 +3520,18 @@ fn validate_patch_parity(scenario: &Scenario) -> Result<(), String> {
             })
             .collect::<Result<Vec<_>, _>>()?;
         let mut expected = vec![("prepare", Vec::new())];
-        let (supported, unsupported): (Vec<_>, Vec<_>) = patch_core::WASM_PATCHES
+        let unsupported = patch_core::WASM_PATCHES
             .into_iter()
-            .partition(|patch| patch_core::supports_wasm_patch(patch, model));
-        for (action, first_mask) in [("firmware", 1), ("loader", 0)] {
-            for mask in first_mask..(1usize << supported.len()) {
-                expected.push((
-                    action,
-                    supported
-                        .iter()
-                        .enumerate()
-                        .filter(|(i, _)| mask & (1 << i) != 0)
-                        .map(|(_, patch)| patch.to_string())
-                        .collect(),
-                ));
-            }
+            .filter(|patch| !patch_core::supports_wasm_patch(patch, model));
+        let profiles = patch_core::plan::browser_profiles(model)?;
+        for (action, start) in [("firmware", 1), ("loader", 0)] {
+            expected.extend(
+                profiles
+                    .iter()
+                    .skip(start)
+                    .cloned()
+                    .map(|profile| (action, profile)),
+            );
         }
         expected.extend(
             unsupported

@@ -13,50 +13,35 @@ mod firmware_bindings;
 #[path = "../../api/l6max/mod.rs"]
 mod firmware_bindings;
 
-use firmware_bindings::*;
-use patch_api::{function_entry_hook, function_offset_hook};
+#[cfg(patch_feature = "usb-host")]
+mod usb_host;
 
+#[cfg(not(patch_feature = "usb-host"))]
+mod clock;
+#[cfg(not(patch_feature = "usb-host"))]
 mod media;
 
-const NATIVE_HZ: u32 = 44_100;
-static RATES: [u32; 1] = [NATIVE_HZ];
+#[cfg(all(not(sd_l6), not(patch_feature = "usb-host")))]
+#[macro_use]
+mod l6max_hooks;
 
-#[function_entry_hook(native_audio_clock_select)]
-unsafe fn select_native_audio_clock(hz: u32, mode: u32) {
-    // Keep the stock initialization sequence, its PLL lock wait, and clock
-    // routing. The stock 44.1 preset scales the root by exactly 147/160,
-    // leaving the integer SAI divider ratios unchanged.
-    let _ = hz;
-    hook_continue(NATIVE_HZ, mode)
+#[cfg(patch_feature = "selectable-native")]
+include!("selectable.rs");
+
+#[cfg(not(patch_feature = "usb-host"))]
+const NATIVE_HZ: u32 = 44_100;
+
+#[cfg(not(any(patch_feature = "selectable-native", patch_feature = "usb-host")))]
+const fn select_rate(_: u32) -> u32 {
+    NATIVE_HZ
 }
 
-#[cfg_attr(
-    sd_l6,
-    function_offset_hook(
-        usb_start_initializer,
-        at = 6,
-        displaced_len = 4,
-        guard_sha256 = "a89ed90db0c23f45d06864d4c8ea2ae9e9371126ff31894029007c87c409f59f"
-    )
-)]
-#[cfg_attr(
-    not(sd_l6),
-    function_offset_hook(
-        usb_start_initializer,
-        at = 6,
-        displaced_len = 4,
-        guard_sha256 = "c391ae5541cd5095c33e5c181a27bfea8c3d1bb17b111d7bc611f3117fd3acb4"
-    )
-)]
-unsafe fn initialize_native_usb_clock() {
-    // Replace the same registry as the host-selectable patch. Do not
-    // overwrite an already modified registry or advertise both rates.
-    unsafe {
-        if usb_audio_clock_rates.read() == [1, usb_audio_stock_rates.address() as u32] {
-            usb_audio_clock_rates.write([1, RATES.as_ptr() as u32]);
-        }
-        usb_audio_clock_current_hz.write(NATIVE_HZ);
-        usb_audio_rate_hz.write(NATIVE_HZ);
-    }
-    hook_continue()
+#[cfg(not(any(patch_feature = "selectable-native", patch_feature = "usb-host")))]
+const fn uses_native_44k1() -> bool {
+    true
+}
+
+#[cfg(all(not(sd_l6), not(any(patch_feature = "selectable-native", patch_feature = "usb-host"))))]
+mod l6max_hook_catalog {
+    l6max_native_rate_hooks! {}
 }

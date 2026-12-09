@@ -775,7 +775,7 @@ fn delivery_cases(model: Model, all: &Checks) -> Result<Vec<GeneratedCase>, Stri
             sd: Vec::new(),
             effects: Vec::new(),
         };
-        if package.wasm_models.contains(&model) {
+        if !package.wasm_dependency_only && package.wasm_models.contains(&model) {
             // Installed by the engine on a device running the stock firmware.
             let id = format!("{PREFIX}{name}_installed_{patch}");
             let mut text = String::new();

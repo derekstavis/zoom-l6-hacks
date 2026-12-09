@@ -179,12 +179,12 @@ impl Parity {
         Ok(())
     }
     fn loader(&mut self, patches: &[String]) -> Result<(), String> {
-        let mask = patch_core::WASM_PATCHES
-            .iter()
-            .enumerate()
-            .filter(|(_, p)| patches.iter().any(|s| s == **p))
-            .fold(0usize, |mask, (i, _)| mask | (1 << i));
-        let out = self.root.join(format!("native-loader-{mask:03}"));
+        let key = if patches.is_empty() {
+            "stock".to_owned()
+        } else {
+            patches.join("_")
+        };
+        let out = self.root.join(format!("native-loader-{key}"));
         let native = native(
             &self.firmware,
             &out,
@@ -207,11 +207,8 @@ impl Parity {
         let (browser, report) =
             browser.map_err(|e| format!("WASM patch-loader build failed for {patches:?}: {e}"))?;
         if browser != native {
-            fs::write(
-                self.root.join(format!("wasm-loader-{mask:03}.bin")),
-                &browser,
-            )
-            .map_err(|e| e.to_string())?;
+            fs::write(self.root.join(format!("wasm-loader-{key}.bin")), &browser)
+                .map_err(|e| e.to_string())?;
             let differences = browser
                 .iter()
                 .zip(&native)

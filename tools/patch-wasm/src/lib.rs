@@ -276,6 +276,51 @@ fn find_loader(model: Model, base: u32, selected: &[&str]) -> Result<LoaderUnit,
     ))
 }
 
+fn stock_payload_base(model: Model) -> Result<u32, String> {
+    let (_, _, metadata) = EMBEDDED_LOADERS
+        .iter()
+        .find(|(label, _, _)| *label == model.label())
+        .ok_or_else(|| format!("missing firmware templates for {}", model.label()))?;
+    let meta: Value = serde_json::from_str(metadata).map_err(|e| e.to_string())?;
+    parse_hex(&meta["base"])
+}
+
+/// Firmware payload bytes for this selection, without applying it to an image.
+/// Uses the same plan and embedded units as the browser and emulator patchers.
+pub fn firmware_payload_size(
+    model: Model,
+    selected: &[String],
+    with_loader: bool,
+) -> Result<usize, String> {
+    let plan = Plan::new(model, Delivery::Browser, selected, &[])?;
+    let mut base = stock_payload_base(model)?;
+    let mut size = 0;
+    if with_loader {
+        let selected: Vec<_> = plan.patches.iter().map(String::as_str).collect();
+        let loader = find_loader(model, base, &selected)?;
+        size += loader.template.len();
+        base = (base + loader.template.len() as u32 + 15) & !15;
+    }
+    for name in &plan.patches {
+        let unit = find_unit(name, model, base)?;
+        size += unit.template.len();
+        base = (base + unit.template.len() as u32 + 15) & !15;
+    }
+    Ok(size)
+}
+
+#[wasm_bindgen(js_name = featureSelection)]
+pub fn feature_selection_wasm(
+    selection: &str,
+    feature: &str,
+    enabled: bool,
+) -> Result<String, JsError> {
+    let name = patch_core::catalog::package_name(selection);
+    let package = patch_core::patch_package(name).ok_or_else(|| JsError::new("unknown patch"))?;
+    patch_core::catalog::choose_feature(package, selection, feature, enabled)
+        .map_err(|e| JsError::new(&e))
+}
+
 /// The patches that apply to `package`, or why none do.
 pub fn available_patches(package: &[u8]) -> Result<Vec<&'static str>, String> {
     let model = l6fw::model_from_package(package)?;
@@ -520,8 +565,8 @@ impl PatchResult {
     }
 }
 
-/// JS entry point: `selected` is any non-empty subset of `"knob-dialog"`,
-/// `"midi-sync"`, `"din-mixer-control"`, in any order.
+/// JS entry point for browser-supported patch selections. Non-default
+/// features are appended to a package name, as in `rate-44k1hz+selectable-native`.
 #[wasm_bindgen(js_name = applyPatches)]
 pub fn apply_patches_wasm(
     package: &[u8],
@@ -540,8 +585,65 @@ pub fn apply_patches_wasm(
 
 #[cfg(test)]
 mod tests {
-    use super::{find_unit, parse_unit};
+    use super::{find_unit, firmware_payload_size, parse_unit, stock_payload_base};
     use l6fw::Model;
+
+    #[test]
+    fn audio_payload_preview_includes_only_the_selected_mode_and_dependencies() {
+        let fixed = ["rate-44k1hz".to_owned()];
+        let selectable = ["rate-44k1hz+selectable-native".to_owned()];
+        for model in Model::ALL {
+            assert_eq!(
+                firmware_payload_size(model, &fixed, false).unwrap(),
+                find_unit(&fixed[0], model, stock_payload_base(model).unwrap())
+                    .unwrap()
+                    .template
+                    .len()
+            );
+        }
+        assert!(firmware_payload_size(Model::L6, &selectable, false).is_err());
+        let mut base = stock_payload_base(Model::L6max).unwrap();
+        let mut expected = 0;
+        for unit in ["menu-loader", "config-loader", selectable[0].as_str()] {
+            let bytes = find_unit(unit, Model::L6max, base).unwrap().template.len();
+            expected += bytes;
+            base = (base + bytes as u32 + 15) & !15;
+        }
+        assert_eq!(
+            firmware_payload_size(Model::L6max, &selectable, false).unwrap(),
+            expected
+        );
+    }
+
+    #[test]
+    fn usb_host_is_exclusive_and_uses_only_its_own_payload_on_both_models() {
+        let usb = "rate-44k1hz+usb-host";
+        for model in Model::ALL {
+            let base = stock_payload_base(model).unwrap();
+            let unit = find_unit(usb, model, base).unwrap();
+            let mut hooks = unit.hook_symbols.clone();
+            hooks.sort();
+            assert_eq!(
+                hooks,
+                [
+                    "__l6_offset_veneer_usb_prepare_converter",
+                    "usb_capture_convert",
+                    "usb_playback_convert"
+                ]
+            );
+            assert_eq!(
+                firmware_payload_size(model, &[usb.into()], false).unwrap(),
+                unit.template.len()
+            );
+            assert_eq!(
+                firmware_payload_size(model, &["usb-audio-sample-rate".into()], false).unwrap(),
+                unit.template.len()
+            );
+            for other in ["fixed-native", "selectable-native"] {
+                assert!(firmware_payload_size(model, &[format!("{usb}+{other}")], false).is_err());
+            }
+        }
+    }
 
     #[test]
     fn embedded_template_metadata_requires_an_explicit_model() {

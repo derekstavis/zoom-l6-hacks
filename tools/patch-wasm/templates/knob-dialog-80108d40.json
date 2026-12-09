@@ -1,0 +1,28 @@
+{
+  "base": "0x80108d40",
+  "hooks": [
+    {
+      "address": "0x80053b28",
+      "continuation_handler": null,
+      "continuation_site": "mixer_apply_channel_parameter",
+      "continuation_slot_offset": 176,
+      "length": 4,
+      "symbol": "__l6_call_dispatch_mixer_apply_channel_parameter",
+      "target": "0x80108e00"
+    }
+  ],
+  "knob_callback_offset": 1456,
+  "model": "L6max",
+  "name": "knob-dialog",
+  "patch_info_offset": 2792,
+  "payload_file": "knob-dialog-80108d40.bin",
+  "payload_length": 2816,
+  "window_byte_total": 4,
+  "windows": [
+    {
+      "firmware_address": "0x80053b28",
+      "length": 4,
+      "payload_offset": 180
+    }
+  ]
+}

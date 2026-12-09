@@ -47,3 +47,44 @@ pub const MENU_NODE_SYSTEM: u32 = 0x8020_17f0;
 
 /// Language 0 text resources: IDs 0..316 (ID 0 is "no text").
 pub const GUI_TEXT_RESOURCE_COUNT: usize = 316;
+
+/// menu-loader's language-0 heap block: header, pointers, then lengths.
+pub const MENU_TEXT_MAGIC: u32 = 0x4d4c_4452;
+pub const MENU_TEXT_CAPACITY: usize = GUI_TEXT_RESOURCE_COUNT + 128;
+pub const MENU_TEXT_POINTERS_OFFSET: usize = 16;
+pub const MENU_TEXT_LENGTHS_OFFSET: usize = MENU_TEXT_POINTERS_OFFSET + MENU_TEXT_CAPACITY * 4;
+
+/// Look up a custom text resource registered by menu-loader, or return 0.
+/// Call on the UI task after the loader has populated the menu.
+#[cfg(all(target_arch = "arm", target_os = "none"))]
+pub unsafe fn menu_text_id(ascii: &[u8]) -> u32 {
+    use core::ptr::read_volatile as read;
+    unsafe {
+        let pointers = gui_text_pointers_by_language.read() as *const *const u16;
+        let lengths = gui_text_lengths_by_language.read() as *const u16;
+        if pointers.is_null()
+            || (pointers as usize).checked_add(MENU_TEXT_CAPACITY * 4) != Some(lengths as usize)
+        {
+            return 0;
+        }
+        let header = pointers.cast::<u32>().sub(MENU_TEXT_POINTERS_OFFSET / 4);
+        if read(header) != MENU_TEXT_MAGIC {
+            return 0;
+        }
+        let end = (read(header.add(1)) as usize).min(MENU_TEXT_CAPACITY);
+        for id in GUI_TEXT_RESOURCE_COUNT..end {
+            if read(lengths.add(id)) as usize == ascii.len() {
+                let text = read(pointers.add(id));
+                if !text.is_null()
+                    && ascii
+                        .iter()
+                        .enumerate()
+                        .all(|(i, &c)| read(text.add(i)) == c as u16)
+                {
+                    return id as u32;
+                }
+            }
+        }
+        0
+    }
+}

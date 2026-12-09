@@ -141,32 +141,9 @@ control = "recorder.menu"
 action = "expect-display-after-press"
 
 [[step]]
-action = "include"
-path = "tests/emulator/fragments/recorder-next.toml"
-
-[[step]]
-action = "include"
-path = "tests/emulator/fragments/recorder-next.toml"
-
-[[step]]
-action = "include"
-path = "tests/emulator/fragments/recorder-next.toml"
-
-[[step]]
-action = "include"
-path = "tests/emulator/fragments/recorder-next.toml"
-
-[[step]]
-action = "include"
-path = "tests/emulator/fragments/recorder-next.toml"
-
-[[step]]
-action = "include"
-path = "tests/emulator/fragments/recorder-next.toml"
-
-[[step]]
-action = "include"
-path = "tests/emulator/fragments/recorder-next.toml"
+action = "select-menu-item"
+menu = "main"
+title = "System"
 
 [[step]]
 action = "press"
@@ -176,24 +153,9 @@ control = "recorder.confirm"
 action = "expect-display-after-press"
 
 [[step]]
-action = "include"
-path = "tests/emulator/fragments/recorder-next.toml"
-
-[[step]]
-action = "include"
-path = "tests/emulator/fragments/recorder-next.toml"
-
-[[step]]
-action = "include"
-path = "tests/emulator/fragments/recorder-next.toml"
-
-[[step]]
-action = "include"
-path = "tests/emulator/fragments/recorder-next.toml"
-
-[[step]]
-action = "include"
-path = "tests/emulator/fragments/recorder-next.toml"
+action = "select-menu-item"
+menu = "system"
+title = "Firmware"
 
 [[step]]
 action = "press"

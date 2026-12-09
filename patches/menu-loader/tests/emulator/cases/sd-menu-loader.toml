@@ -40,7 +40,7 @@ name = "home"
 action = "include"
 path = "tests/emulator/fragments/sd-module-loaded.toml"
 
-# Menu > System (main menu index 7).
+# Menu > System.
 
 [[step]]
 action = "press"
@@ -51,32 +51,9 @@ action = "expect-display-image"
 image = "tests/smoke/images/l6max-sound-assign/menu-project.png"
 
 [[step]]
-action = "press"
-control = "recorder-function-3"
-
-[[step]]
-action = "press"
-control = "recorder-function-3"
-
-[[step]]
-action = "press"
-control = "recorder-function-3"
-
-[[step]]
-action = "press"
-control = "recorder-function-3"
-
-[[step]]
-action = "press"
-control = "recorder-function-3"
-
-[[step]]
-action = "press"
-control = "recorder-function-3"
-
-[[step]]
-action = "press"
-control = "recorder-function-3"
+action = "select-menu-item"
+menu = "main"
+title = "System"
 
 [[step]]
 action = "expect-display-image"
@@ -90,35 +67,12 @@ control = "recorder-function-4"
 action = "expect-display-image"
 image = "tests/smoke/images/l6max-patch-menu/system-first-9.png"
 
-# System index 7 is Patches, after the seven stock items.
+# Select Patches in System.
 
 [[step]]
-action = "press"
-control = "recorder-function-3"
-
-[[step]]
-action = "press"
-control = "recorder-function-3"
-
-[[step]]
-action = "press"
-control = "recorder-function-3"
-
-[[step]]
-action = "press"
-control = "recorder-function-3"
-
-[[step]]
-action = "press"
-control = "recorder-function-3"
-
-[[step]]
-action = "press"
-control = "recorder-function-3"
-
-[[step]]
-action = "press"
-control = "recorder-function-3"
+action = "select-menu-item"
+menu = "system"
+title = "Patches"
 
 [[step]]
 action = "expect-display-image"
@@ -168,7 +122,7 @@ image = "patches/menu-loader/tests/emulator/references/patches-sd-row.png"
 action = "checkpoint"
 name = "patches-sd-row"
 
-# Back to System; midi-sync declares the item after Patches.
+# Back to System, then highlight the MIDI Sync action.
 
 [[step]]
 action = "press"
@@ -179,8 +133,9 @@ action = "expect-display-image"
 image = "patches/menu-loader/tests/emulator/references/system-patches.png"
 
 [[step]]
-action = "press"
-control = "recorder-function-3"
+action = "select-menu-item"
+menu = "system"
+title = "Send MIDI State"
 
 [[step]]
 action = "expect-display-image"

@@ -1044,6 +1044,12 @@ pub enum Action {
     },
     ExpectMenuItems {
         items: Vec<String>,
+        #[serde(default)]
+        ordered_prefix: Option<usize>,
+    },
+    SelectMenuItem {
+        menu: String,
+        title: String,
     },
     PatchParityPrepare,
     PatchParityFirmware {

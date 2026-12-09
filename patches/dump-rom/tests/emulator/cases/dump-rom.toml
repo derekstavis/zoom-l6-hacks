@@ -31,7 +31,7 @@ image = "tests/emulator/references/l6max-recorder-home.png"
 guest_timeout_ms = 30000
 wall_timeout_s = 300
 
-# Menu > System (main menu index 7).
+# Menu > System.
 
 [[step]]
 action = "press"
@@ -42,32 +42,9 @@ action = "expect-display-image"
 image = "tests/smoke/images/l6max-sound-assign/menu-project.png"
 
 [[step]]
-action = "press"
-control = "recorder-function-3"
-
-[[step]]
-action = "press"
-control = "recorder-function-3"
-
-[[step]]
-action = "press"
-control = "recorder-function-3"
-
-[[step]]
-action = "press"
-control = "recorder-function-3"
-
-[[step]]
-action = "press"
-control = "recorder-function-3"
-
-[[step]]
-action = "press"
-control = "recorder-function-3"
-
-[[step]]
-action = "press"
-control = "recorder-function-3"
+action = "select-menu-item"
+menu = "main"
+title = "System"
 
 [[step]]
 action = "expect-display-image"
@@ -81,39 +58,12 @@ control = "recorder-function-4"
 action = "expect-display-image"
 image = "tests/smoke/images/l6max-patch-menu/system-first-9.png"
 
-# System index 8 is Dump ROM, after the seven stock items and Patches.
+# Select Dump ROM in System.
 
 [[step]]
-action = "press"
-control = "recorder-function-3"
-
-[[step]]
-action = "press"
-control = "recorder-function-3"
-
-[[step]]
-action = "press"
-control = "recorder-function-3"
-
-[[step]]
-action = "press"
-control = "recorder-function-3"
-
-[[step]]
-action = "press"
-control = "recorder-function-3"
-
-[[step]]
-action = "press"
-control = "recorder-function-3"
-
-[[step]]
-action = "press"
-control = "recorder-function-3"
-
-[[step]]
-action = "press"
-control = "recorder-function-3"
+action = "select-menu-item"
+menu = "system"
+title = "Dump ROM"
 
 [[step]]
 action = "expect-display-image"

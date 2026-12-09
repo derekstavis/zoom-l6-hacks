@@ -669,6 +669,11 @@ pub enum Operation {
     },
     ExpectMenuItems {
         items: Vec<String>,
+        ordered_prefix: Option<usize>,
+    },
+    SelectMenuItem {
+        menu: String,
+        title: String,
     },
     PatchParityHostOnly,
     WarmReset,

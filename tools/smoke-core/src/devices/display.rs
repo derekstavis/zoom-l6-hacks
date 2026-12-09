@@ -166,6 +166,169 @@ pub(crate) fn display_difference_count(
         .sum()
 }
 
+/// Compare a fixed prefix in order and the dynamic suffix as a multiset.
+pub(super) fn menu_items_match(
+    actual: &[String],
+    expected: &[String],
+    prefix: Option<usize>,
+) -> bool {
+    let Some(prefix) = prefix else {
+        return actual == expected;
+    };
+    if actual.len() != expected.len()
+        || prefix > expected.len()
+        || actual[..prefix] != expected[..prefix]
+    {
+        return false;
+    }
+    let mut actual: Vec<_> = actual[prefix..].iter().collect();
+    let mut expected: Vec<_> = expected[prefix..].iter().collect();
+    actual.sort_unstable();
+    expected.sort_unstable();
+    actual == expected && expected.windows(2).all(|pair| pair[0] != pair[1])
+}
+
+fn unique_title(items: &[String], title: &str) -> Result<usize, String> {
+    let mut found = items
+        .iter()
+        .enumerate()
+        .filter(|(_, item)| item.as_str() == title);
+    let (index, _) = found
+        .next()
+        .ok_or_else(|| format!("menu title {title:?} is missing in {items:?}"))?;
+    if found.next().is_some() {
+        return Err(format!("menu title {title:?} is ambiguous in {items:?}"));
+    }
+    Ok(index)
+}
+
+/// Move the stock menu cursor using acknowledged panel presses, never writes
+/// to the menu tree. The caller opens the expected parent and confirms
+/// separately so it can check the real display and action result.
+pub(super) fn select_menu_item(
+    session: &Session,
+    menu: &str,
+    title: &str,
+    guest_timeout_ms: u32,
+    wall_timeout_s: u64,
+) -> Result<Value, String> {
+    let control = session.control();
+    let panel = l6ctl::InputSource::Panel;
+    let start = control.input_status(panel).map_err(|e| e.to_string())?;
+    let deadline = Instant::now() + Duration::from_secs(wall_timeout_s);
+    let expired = || {
+        Instant::now() >= deadline
+            || control
+                .input_status(panel)
+                .map(|s| s.guest_ms.wrapping_sub(start.guest_ms) >= guest_timeout_ms)
+                .unwrap_or(true)
+    };
+    let snapshot = || {
+        control
+            .menu_before(menu, &[], deadline, expired)
+            .map_err(|e| e.to_string())
+    };
+    let initial = snapshot()?;
+    let destination = unique_title(&initial.items, title)?;
+    let from = initial
+        .selected
+        .ok_or_else(|| format!("{menu} menu has no valid selected row"))?;
+    let mut current = from;
+    while current != destination {
+        if expired() {
+            return Err(format!(
+                "timed out navigating to {title:?} at {menu} row {current}"
+            ));
+        }
+        let (button, next) = if current < destination {
+            ("recorder.down", current + 1)
+        } else {
+            ("recorder.up", current - 1)
+        };
+        let target = crate::control_target(session.model(), button)?;
+        let down = control
+            .down(target, 100)
+            .map_err(|e| e.to_string())?
+            .sequence;
+        let up = control.up(target).map_err(|e| e.to_string())?.sequence;
+        let mut pending = [Some(down), Some(up)];
+        loop {
+            if expired() {
+                return Err(format!(
+                    "{menu} cursor did not move from row {current} to row {next} toward {title:?} (pending input: {pending:?})"
+                ));
+            }
+            session.poll()?;
+            for entry in &mut pending {
+                let Some(sequence) = *entry else { continue };
+                match control
+                    .input_ack(panel, sequence)
+                    .map_err(|e| e.to_string())?
+                    .state
+                {
+                    l6ctl::InputAckState::Rejected | l6ctl::InputAckState::Unknown => {
+                        return Err(format!(
+                            "menu {button} input {sequence} was not acknowledged"
+                        ));
+                    }
+                    l6ctl::InputAckState::Applied => *entry = None,
+                    l6ctl::InputAckState::Pending => (),
+                }
+            }
+            if pending.iter().all(Option::is_none) {
+                let live = snapshot()?;
+                if live.items != initial.items || live.window != initial.window {
+                    return Err(format!("{menu} changed while navigating to {title:?}"));
+                }
+                if live.selected == Some(next) {
+                    current = next;
+                    break;
+                }
+                if live.selected != Some(current) {
+                    return Err(format!(
+                        "{menu} cursor jumped from row {current} to {:?}",
+                        live.selected
+                    ));
+                }
+            }
+            std::thread::sleep(Duration::from_millis(10));
+        }
+    }
+    Ok(
+        json!({"menu":menu, "title":title, "from":from, "index":destination, "presses":from.abs_diff(destination)}),
+    )
+}
+
+#[cfg(test)]
+mod menu_tests {
+    use super::*;
+
+    fn titles(xs: &[&str]) -> Vec<String> {
+        xs.iter().map(|s| s.to_string()).collect()
+    }
+
+    #[test]
+    fn patch_rows_may_reorder_but_stock_rows_and_multiplicity_must_match() {
+        let expected = titles(&["Firmware", "Patches", "Send MIDI State", "Sample Rate"]);
+        let shuffled = titles(&["Firmware", "Patches", "Sample Rate", "Send MIDI State"]);
+        assert!(menu_items_match(&shuffled, &expected, Some(2)));
+        assert!(!menu_items_match(&shuffled, &expected, None));
+        assert!(!menu_items_match(
+            &titles(&["Patches", "Firmware", "Sample Rate", "Send MIDI State"]),
+            &expected,
+            Some(2)
+        ));
+        assert!(!menu_items_match(
+            &titles(&["Firmware", "Patches", "Sample Rate", "Sample Rate"]),
+            &expected,
+            Some(2)
+        ));
+        assert_eq!(unique_title(&shuffled, "Sample Rate").unwrap(), 2);
+        assert!(unique_title(&titles(&["Sample Rate", "Sample Rate"]), "Sample Rate").is_err());
+        assert!(unique_title(&shuffled, "Missing").is_err());
+    }
+}
+
 /// Capture one bounded host menu observation for later assertions.
 pub(super) fn capture_menu(
     session: &Session,

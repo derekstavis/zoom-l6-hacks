@@ -1913,9 +1913,19 @@ impl Runner {
                         path,
                     }));
                 }
-                Action::ExpectMenuItems { items } => {
+                Action::ExpectMenuItems {
+                    items,
+                    ordered_prefix,
+                } => {
                     return Ok(Progress::Device(devices::Operation::ExpectMenuItems {
                         items,
+                        ordered_prefix,
+                    }));
+                }
+                Action::SelectMenuItem { menu, title } => {
+                    return Ok(Progress::Device(devices::Operation::SelectMenuItem {
+                        menu,
+                        title,
                     }));
                 }
                 Action::LifecycleStart { profile } => {

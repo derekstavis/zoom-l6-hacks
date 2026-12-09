@@ -27,6 +27,17 @@ pub const MENU_NODE_REFRESH: usize = 0x1c;
 pub const MENU_NODE_RESERVED: usize = 0x20;
 pub const MENU_NODE_ACTION: usize = 0x24;
 
+/// Active menu controller in L6max MAIN 1.10. Up/Down changes the visible
+/// row in the controller and the scroll offset in its active node, not the
+/// node's saved selection. See the handlers at MAIN offsets 0x397bc/0x397f8.
+pub const MENU_CONTROLLER: u32 = 0x805d_b5b0;
+pub const MENU_CONTROLLER_CONTEXT: usize = 0x08;
+pub const MENU_CONTROLLER_DEPTHS: usize = 0x09;
+pub const MENU_CONTROLLER_VISIBLE_ROW: usize = 0x10;
+pub const MENU_CONTROLLER_STACKS: usize = 0x14;
+pub const MENU_CONTROLLER_CONTEXT_COUNT: usize = 7;
+pub const MENU_CONTROLLER_STACK_LEN: usize = 7;
+
 /// Context 0 nodes that patches can extend.
 pub const MENU_NODE_MAIN: u32 = 0x8020_256c;
 pub const MENU_NODE_PROJECT: u32 = 0x8020_1750;

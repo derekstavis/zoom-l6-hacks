@@ -722,23 +722,45 @@ impl Scenario {
                     Action::CaptureMenu { .. } if !pending_menu && *model == Model::L6max => {
                         pending_menu = true
                     }
-                    Action::ExpectMenuItems { .. } if pending_menu => pending_menu = false,
+                    Action::ExpectMenuItems {
+                        items,
+                        ordered_prefix,
+                    } if pending_menu => {
+                        if ordered_prefix.is_some_and(|count| count > items.len()) {
+                            return Err(
+                                "menu ordered_prefix exceeds the expected item count".into()
+                            );
+                        }
+                        pending_menu = false;
+                    }
+                    Action::SelectMenuItem { menu, title }
+                        if !pending_menu
+                            && *model == Model::L6max
+                            && matches!(
+                                menu.as_str(),
+                                "main" | "system" | "project" | "mixer" | "sound-pad"
+                            )
+                            && !title.is_empty()
+                            && title.len() <= 384 =>
+                    {
+                        ()
+                    }
+                    Action::SelectMenuItem { .. } => {
+                        return Err("menu navigation requires L6max, a known menu and a nonempty title outside capture scope".into());
+                    }
                     Action::CaptureMenu { .. } | Action::ExpectMenuItems { .. } => {
                         return Err(
-                            "menu capture requires L6max and one following ordered-items assertion"
-                                .into(),
+                            "menu capture requires L6max and one following items assertion".into(),
                         );
                     }
                     _ if pending_menu => {
-                        return Err(
-                            "menu capture must be followed by ordered-items assertion".into()
-                        );
+                        return Err("menu capture must be followed by items assertion".into());
                     }
                     _ => (),
                 }
             }
             if pending_menu {
-                return Err("menu capture missing ordered-items assertion".into());
+                return Err("menu capture missing items assertion".into());
             }
         }
         // Assertions consume one immutable sample and share its deadline.

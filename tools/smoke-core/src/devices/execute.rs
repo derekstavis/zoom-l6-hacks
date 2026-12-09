@@ -4667,9 +4667,12 @@ impl State {
                 self.menu_snapshot = Some(snapshot.clone());
                 Ok(serde_json::to_value(snapshot)?)
             }
-            Operation::ExpectMenuItems { items } => {
+            Operation::ExpectMenuItems {
+                items,
+                ordered_prefix,
+            } => {
                 let snapshot = self.menu_snapshot.take().ok_or("missing menu snapshot")?;
-                if snapshot.items != items {
+                if !super::display::menu_items_match(&snapshot.items, &items, ordered_prefix) {
                     return Err(format!(
                         "menu {} {:?} lists {:?}, expected {items:?}",
                         snapshot.menu, snapshot.path, snapshot.items
@@ -4678,6 +4681,13 @@ impl State {
                 }
                 Ok(json!({"menu":snapshot.menu,"path":snapshot.path,"items":snapshot.items}))
             }
+            Operation::SelectMenuItem { menu, title } => Ok(super::display::select_menu_item(
+                session,
+                &menu,
+                &title,
+                guest_timeout_ms,
+                wall_timeout_s,
+            )?),
             Operation::PatchParityHostOnly => {
                 Err("patch parity must run in the host-only test runner".into())
             }

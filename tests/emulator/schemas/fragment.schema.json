@@ -13922,6 +13922,15 @@
               },
               "type": "array"
             },
+            "ordered_prefix": {
+              "default": null,
+              "format": "uint",
+              "minimum": 0,
+              "type": [
+                "integer",
+                "null"
+              ]
+            },
             "setup_input": {
               "default": false,
               "description": "UI input that only brings the device to the scenario's starting\nstate. Skipped when the case state was built from a state spec.",
@@ -13937,6 +13946,51 @@
           "required": [
             "action",
             "items"
+          ],
+          "type": "object"
+        },
+        {
+          "additionalProperties": false,
+          "properties": {
+            "action": {
+              "const": "select-menu-item",
+              "type": "string"
+            },
+            "guest_timeout_ms": {
+              "default": 10000,
+              "format": "uint32",
+              "minimum": 0,
+              "type": "integer"
+            },
+            "menu": {
+              "type": "string"
+            },
+            "models": {
+              "default": [],
+              "items": {
+                "$ref": "#/definitions/Model"
+              },
+              "type": "array"
+            },
+            "setup_input": {
+              "default": false,
+              "description": "UI input that only brings the device to the scenario's starting\nstate. Skipped when the case state was built from a state spec.",
+              "type": "boolean"
+            },
+            "title": {
+              "type": "string"
+            },
+            "wall_timeout_s": {
+              "default": 180,
+              "format": "uint64",
+              "minimum": 0,
+              "type": "integer"
+            }
+          },
+          "required": [
+            "action",
+            "menu",
+            "title"
           ],
           "type": "object"
         },
@@ -20684,6 +20738,7 @@
             "knob-popup-expect-value",
             "capture-menu",
             "expect-menu-items",
+            "select-menu-item",
             "patch-parity-prepare",
             "patch-parity-firmware",
             "patch-parity-loader",

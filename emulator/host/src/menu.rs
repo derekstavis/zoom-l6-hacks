@@ -11,9 +11,42 @@ pub struct Snapshot {
     pub menu: String,
     pub path: Vec<String>,
     pub items: Vec<String>,
+    pub selected: Option<usize>,
     pub window: u32,
     pub atomic: bool,
     pub revision_guard: String,
+}
+
+fn active_cursor(
+    node: u32,
+    count: usize,
+    read: &mut impl FnMut(u32, usize) -> Result<Vec<u8>, String>,
+) -> Result<Option<usize>, String> {
+    const STACK_BYTES: usize = l6max::MENU_CONTROLLER_STACK_LEN * 4;
+    const CONTROLLER_BYTES: usize =
+        l6max::MENU_CONTROLLER_STACKS + l6max::MENU_CONTROLLER_CONTEXT_COUNT * STACK_BYTES;
+    let bytes = read(l6max::MENU_CONTROLLER, CONTROLLER_BYTES)?;
+    let bytes: [u8; CONTROLLER_BYTES] = bytes.try_into().map_err(|_| "short menu controller")?;
+    let context = usize::from(bytes[l6max::MENU_CONTROLLER_CONTEXT]);
+    if context >= l6max::MENU_CONTROLLER_CONTEXT_COUNT {
+        return Ok(None);
+    }
+    let depth = usize::from(bytes[l6max::MENU_CONTROLLER_DEPTHS + context]);
+    if depth >= l6max::MENU_CONTROLLER_STACK_LEN {
+        return Ok(None);
+    }
+    let entry = l6max::MENU_CONTROLLER_STACKS + context * STACK_BYTES + depth * 4;
+    if u32::from_le_bytes(bytes[entry..entry + 4].try_into().unwrap()) != node {
+        return Ok(None);
+    }
+    let row = l6max::MENU_CONTROLLER_VISIBLE_ROW;
+    let visible = usize::from(u16::from_le_bytes(bytes[row..row + 2].try_into().unwrap()));
+    let scroll = read(node + l6max::MENU_NODE_SCROLL as u32, 2)?;
+    let scroll = usize::from(u16::from_le_bytes(
+        scroll.try_into().map_err(|_| "short menu scroll offset")?,
+    ));
+    let selected = visible + scroll;
+    Ok((selected < count).then_some(selected))
 }
 
 fn snapshot_with(
@@ -101,13 +134,13 @@ fn snapshot_with(
             .map(|(node, _)| node)
             .ok_or_else(|| format!("menu {menu} has no child {title:?} on path {path:?}"))?;
     }
+    let items = children(&mut read, node)?;
+    let selected = active_cursor(node, items.len(), &mut read)?;
     Ok(Snapshot {
         menu: menu.into(),
         path: path.into(),
-        items: children(&mut read, node)?
-            .into_iter()
-            .map(|(_, title)| title)
-            .collect(),
+        selected,
+        items: items.into_iter().map(|(_, title)| title).collect(),
         window,
         atomic: false,
         revision_guard: "L6max 1.10 GUI and menu submenu routine fingerprints".into(),
@@ -165,6 +198,12 @@ mod tests {
                 memory.insert(address + i as u32, *b);
             }
         };
+        let mut controller = [0; l6max::MENU_CONTROLLER_STACKS
+            + l6max::MENU_CONTROLLER_CONTEXT_COUNT * l6max::MENU_CONTROLLER_STACK_LEN * 4];
+        controller[l6max::MENU_CONTROLLER_STACKS..l6max::MENU_CONTROLLER_STACKS + 4]
+            .copy_from_slice(&0x8020_0300u32.to_le_bytes());
+        put(l6max::MENU_CONTROLLER, &controller);
+        put(0x8020_0318, &[0, 0]);
         put(l6max::current_window, &1u32.to_le_bytes());
         put(
             l6max::gui_text_pointers_by_language,
@@ -205,7 +244,9 @@ mod tests {
         };
         let snapshot = snapshot_with("system", &["Patches".into()], read).unwrap();
         assert_eq!(snapshot.items, ["Knob"]);
+        assert_eq!(snapshot.selected, Some(0));
         assert!(!snapshot.atomic);
+        assert_eq!(snapshot_with("system", &[], read).unwrap().selected, None);
         assert!(
             snapshot_with("system", &["Missing".into()], read)
                 .unwrap_err()

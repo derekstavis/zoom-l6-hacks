@@ -1679,7 +1679,7 @@
       "patches",
       "patches-single"
     ],
-    "definition": "6f90dde9ec3e84006944a3d674aa2def4e36ef5ccd45e0d20603ea4644033375"
+    "definition": "17a49cbb722857e5d91d064b7b6c5f9aed0c22a14866acb17560c873574a944a"
   },
   {
     "case": "patches-l6max_menu-loader.fw_din-mixer-control.fw",
@@ -1688,7 +1688,7 @@
     "suites": [
       "patches"
     ],
-    "definition": "33cd6dc6862812ad5297b60ce2acc8004f30bee329d488bc9356daeab4cd4bcc"
+    "definition": "210d8ac8f8b25886fea73add446ba7a07f0d451d3f0d80eebc994df9be717704"
   },
   {
     "case": "patches-l6max_menu-loader.fw_dump-rom.fw",
@@ -1699,7 +1699,7 @@
       "patches-pairwise",
       "patches-single"
     ],
-    "definition": "4c0f72187e59826c265b2ffb4a08cbdb926572d18d8695d1229e633d1d5725e6"
+    "definition": "0dd12add02642e252754cf31c40e1cc74dad3f20882b1134e8a14e73453e9a44"
   },
   {
     "case": "patches-l6max_menu-loader.fw_dump-rom.fw_din-mixer-control.fw",
@@ -1708,7 +1708,7 @@
     "suites": [
       "patches"
     ],
-    "definition": "aa1d298306ceaecb300cc3b62db2de2287f92d6055b92096be436c4a1cde5aef"
+    "definition": "b5eb1c201ef4e33138511efcca9b539bddca07332a16e3aad6f574ca94c940f4"
   },
   {
     "case": "patches-l6max_menu-loader.fw_dump-rom.fw_knob-dialog.fw",
@@ -1717,7 +1717,7 @@
     "suites": [
       "patches"
     ],
-    "definition": "088a6060145fe7b4238cf857de8f82695002fd5c4a16b9c2b7aa1df1a0603942"
+    "definition": "f9ed494e2d6dc96c911ab947792749da52d97f8ba89b013649dc4334b376083b"
   },
   {
     "case": "patches-l6max_menu-loader.fw_dump-rom.fw_knob-dialog.fw_din-mixer-control.fw",
@@ -1726,7 +1726,7 @@
     "suites": [
       "patches"
     ],
-    "definition": "914f7b1c9993e1a8267515ba5c441cbfd07de8d4c1d03586f3bbf576e466e7ab"
+    "definition": "4bfd8e9dc19b923f220fe61d65f511edfb3f13989c0989db3f54a092947a13a2"
   },
   {
     "case": "patches-l6max_menu-loader.fw_dump-rom.fw_knob-dialog.fw_midi-sync.fw",
@@ -1735,7 +1735,7 @@
     "suites": [
       "patches"
     ],
-    "definition": "01d0f751fd351c3caa78cd7769e85b0ab8e6d3074cb63283385a274af482cd6c"
+    "definition": "65627504a67df9e3737156c3cf56beba6b4ed25453fd88e1875345c3d98e9d80"
   },
   {
     "case": "patches-l6max_menu-loader.fw_dump-rom.fw_knob-dialog.fw_midi-sync.fw_din-mixer-control.fw",
@@ -1744,7 +1744,7 @@
     "suites": [
       "patches"
     ],
-    "definition": "1e136ed328d21290f2281d3dc3bc4030ec167167e85e4bb27e62f48cc9ef2483"
+    "definition": "2b37be6f0dd644a9a57344ef95eecefe3591138b536716a8b407f300f4909f2a"
   },
   {
     "case": "patches-l6max_menu-loader.fw_dump-rom.fw_knob-dialog.fw_midi-sync.sd",
@@ -1753,7 +1753,7 @@
     "suites": [
       "patches"
     ],
-    "definition": "3d563c428bd751c0997e15e4c55056b74148064a470513decce1018c32f992fd"
+    "definition": "ad29dd65cf45d2b8eebce0b660e97bdd14492c4cffa1f76233454c62130f1c8a"
   },
   {
     "case": "patches-l6max_menu-loader.fw_dump-rom.fw_knob-dialog.fw_midi-sync.sd_din-mixer-control.fw",
@@ -1763,7 +1763,7 @@
       "patches",
       "patches-pairwise"
     ],
-    "definition": "374afe7704b7aaccd8c16277ff922331ca65e20ede7b66d7e81fc1a2ab39f624"
+    "definition": "1d2cc30aae8f405a89f3f12fa0df53bd8cd901593bee307e4cf9bf5b94a868f7"
   },
   {
     "case": "patches-l6max_menu-loader.fw_dump-rom.fw_knob-dialog.sd",
@@ -1772,7 +1772,7 @@
     "suites": [
       "patches"
     ],
-    "definition": "5005548c5c8be6af804be3df2993ac834f6e63e89997c6ddf11830f2c8080878"
+    "definition": "047b70a93f086e4b58902580fbd8976ad6ac4ac84ea80ecef0ff97c8a66bbf58"
   },
   {
     "case": "patches-l6max_menu-loader.fw_dump-rom.fw_knob-dialog.sd_din-mixer-control.fw",
@@ -1781,7 +1781,7 @@
     "suites": [
       "patches"
     ],
-    "definition": "37dc3175b1b8ad3e5590683cf27d60c17a6e30211cb176f8fd945117d06ef623"
+    "definition": "283ed73a960add0c9607f4592c7599e20bf62e17fa00ab47dd65f9e903e3256e"
   },
   {
     "case": "patches-l6max_menu-loader.fw_dump-rom.fw_knob-dialog.sd_din-mixer-control.fw_room.plateau",
@@ -1790,7 +1790,7 @@
     "suites": [
       "patches"
     ],
-    "definition": "5e522ff73c8ee4bde2fc3316c773227d3a1b935b7e6698dab0a89c788cab03a7"
+    "definition": "7b6d19133be49ff6aa556602a97e620d39283ae04a8cc659f5a59b0c66655457"
   },
   {
     "case": "patches-l6max_menu-loader.fw_dump-rom.fw_knob-dialog.sd_din-mixer-control.fw_room.plateau_spring.plateau",
@@ -1800,7 +1800,7 @@
       "patches",
       "patches-pairwise"
     ],
-    "definition": "b3c1c5b9ec4a7f713410ac9a48d48b6614ee4215f6c448f8d67751953d47b9fe"
+    "definition": "b182f6f6df5a0d3b977e09f510095e704b0b11c7d284aba2b97958bf873bca11"
   },
   {
     "case": "patches-l6max_menu-loader.fw_dump-rom.fw_knob-dialog.sd_din-mixer-control.fw_room.plateau_spring.velvet",
@@ -1809,7 +1809,7 @@
     "suites": [
       "patches"
     ],
-    "definition": "a28f51423cfd8a8f54093fb7bb29a8a0a7de8bc1f7c0a325a554502f0ce9eeff"
+    "definition": "60ccebccd943d30b73006d9c3799421428f87931677ec94833d20bd02d1f2654"
   },
   {
     "case": "patches-l6max_menu-loader.fw_dump-rom.fw_knob-dialog.sd_din-mixer-control.fw_room.velvet",
@@ -1818,7 +1818,7 @@
     "suites": [
       "patches"
     ],
-    "definition": "925cb688dfab15dd27dc8777b3da1408bd0aaf4e5ed1cde8858dfe83dc5382da"
+    "definition": "0110dd84af3973eabeb3103cca79c32724542625241e837a90536bc527ab951d"
   },
   {
     "case": "patches-l6max_menu-loader.fw_dump-rom.fw_knob-dialog.sd_din-mixer-control.fw_room.velvet_spring.plateau",
@@ -1827,7 +1827,7 @@
     "suites": [
       "patches"
     ],
-    "definition": "10eb63b8c082510cfbfa32623d7a0acb6127c22fb4e2665f67a167b84fe78210"
+    "definition": "aa41b0f36110b6f7a3c09057993e35262b83e1435045245ee0ca97aec25a16ba"
   },
   {
     "case": "patches-l6max_menu-loader.fw_dump-rom.fw_knob-dialog.sd_din-mixer-control.fw_room.velvet_spring.velvet",
@@ -1836,7 +1836,7 @@
     "suites": [
       "patches"
     ],
-    "definition": "619f51617a64d7dd5a7340e4fdcaebf3bce5176e435c0cdb4a4d9d4247772f83"
+    "definition": "d2c8870747239ada4dde0277552b19c0dadf5982e7de4923b9523c42381a60f2"
   },
   {
     "case": "patches-l6max_menu-loader.fw_dump-rom.fw_knob-dialog.sd_din-mixer-control.fw_spring.plateau",
@@ -1845,7 +1845,7 @@
     "suites": [
       "patches"
     ],
-    "definition": "8f54b4592b593cce9905506738c786ac49b66087a37741aa3c8a6b610886b73a"
+    "definition": "1c1ac82d679c7715ea6e01a6f9a90c0819735422aaee9966cadff59dc9b9b393"
   },
   {
     "case": "patches-l6max_menu-loader.fw_dump-rom.fw_knob-dialog.sd_din-mixer-control.fw_spring.velvet",
@@ -1854,7 +1854,7 @@
     "suites": [
       "patches"
     ],
-    "definition": "82fe43963d4fd5f48c2b6de6fdd50b0365818a320a53cf08d533e532d8e5bd1c"
+    "definition": "bdf4c9212326fb573b18a9ecceb8d7987ccad887ef03171359f339034e0005bf"
   },
   {
     "case": "patches-l6max_menu-loader.fw_dump-rom.fw_knob-dialog.sd_midi-sync.fw",
@@ -1863,7 +1863,7 @@
     "suites": [
       "patches"
     ],
-    "definition": "4e886ed1118e8dfdda63b1f903b87dfb4f106ce3effbae51063ccaaa8f4eefab"
+    "definition": "9deb5239bbb4f1da86bccdbb8c6cfc47f9a1ee1f6136c8e85ab7a8aca497e9ff"
   },
   {
     "case": "patches-l6max_menu-loader.fw_dump-rom.fw_knob-dialog.sd_midi-sync.fw_din-mixer-control.fw",
@@ -1872,7 +1872,7 @@
     "suites": [
       "patches"
     ],
-    "definition": "257b8893c2aac631943daa541cc4c5aa2f8866ad73318602699b70daad62b6b8"
+    "definition": "33d6217450823f7461d1beba5afef459096acf20246a55a4b41dbbce7637bcd2"
   },
   {
     "case": "patches-l6max_menu-loader.fw_dump-rom.fw_knob-dialog.sd_midi-sync.fw_din-mixer-control.fw_room.plateau",
@@ -1881,7 +1881,7 @@
     "suites": [
       "patches"
     ],
-    "definition": "181a2f14d2d783034be38548df3344259cb5f44fe5a5f19b081e21426fc237b8"
+    "definition": "568feb9daab58f7f59bc7770fa90cd3a0975f48747c76aa9da0320dced90b562"
   },
   {
     "case": "patches-l6max_menu-loader.fw_dump-rom.fw_knob-dialog.sd_midi-sync.fw_din-mixer-control.fw_room.plateau_spring.plateau",
@@ -1890,7 +1890,7 @@
     "suites": [
       "patches"
     ],
-    "definition": "1fcc736f21ab3eeba7d1cd1184d6fb5587c4b0acad5fa5edbec0807ed712799f"
+    "definition": "0da40bfe06931e9f9eec7cecac388cc485964ed2da1f5f1ed38a749ce4c1c937"
   },
   {
     "case": "patches-l6max_menu-loader.fw_dump-rom.fw_knob-dialog.sd_midi-sync.fw_din-mixer-control.fw_room.plateau_spring.velvet",
@@ -1899,7 +1899,7 @@
     "suites": [
       "patches"
     ],
-    "definition": "c44bee79f610a449d1326173c94fa47514803b701dafd7d8d51f9de34afd659b"
+    "definition": "dba8a2250bba75775a825acc940c5f9afc72616f55196689ce39ee40f59fa789"
   },
   {
     "case": "patches-l6max_menu-loader.fw_dump-rom.fw_knob-dialog.sd_midi-sync.fw_din-mixer-control.fw_room.velvet",
@@ -1908,7 +1908,7 @@
     "suites": [
       "patches"
     ],
-    "definition": "37d99a3dd0c71d326c3995ba69c58a0be7d89c74cf584b8ca5f09e946f518374"
+    "definition": "ec33657e46ce7cb527cd71ea307f42f759b90643bf568aa351b243606c9d46fa"
   },
   {
     "case": "patches-l6max_menu-loader.fw_dump-rom.fw_knob-dialog.sd_midi-sync.fw_din-mixer-control.fw_room.velvet_spring.plateau",
@@ -1917,7 +1917,7 @@
     "suites": [
       "patches"
     ],
-    "definition": "5741cb8d94968f2b51a7f711368bf42c319c00049b646f16209aa54a4aba5896"
+    "definition": "ccd74114af0ca97acae43f2beb9e29379f4d49648aae84c1ceb799a33e197507"
   },
   {
     "case": "patches-l6max_menu-loader.fw_dump-rom.fw_knob-dialog.sd_midi-sync.fw_din-mixer-control.fw_room.velvet_spring.velvet",
@@ -1926,7 +1926,7 @@
     "suites": [
       "patches"
     ],
-    "definition": "3f5ff477629d99d344283714a99effbe25675af55b87c9dad1cdf3854af4425c"
+    "definition": "746bbda31836fdcfaaa0dee8cfb4757c51698911c1bfcadf545d351281ab917c"
   },
   {
     "case": "patches-l6max_menu-loader.fw_dump-rom.fw_knob-dialog.sd_midi-sync.fw_din-mixer-control.fw_spring.plateau",
@@ -1935,7 +1935,7 @@
     "suites": [
       "patches"
     ],
-    "definition": "3dc274834ddaaf1fb3b3162a3a6a0330f8e704c523cc998501c20f4ad626078c"
+    "definition": "35851a24442237eb5a751d9b5d6b1c4f391e19f56be0b645fbf4f58c395ee475"
   },
   {
     "case": "patches-l6max_menu-loader.fw_dump-rom.fw_knob-dialog.sd_midi-sync.fw_din-mixer-control.fw_spring.velvet",
@@ -1944,7 +1944,7 @@
     "suites": [
       "patches"
     ],
-    "definition": "f69cc1ae07a8d8e669872dd38ec3e991123928526046b6b4201a2c370d805b06"
+    "definition": "fc5302c2862011babfef4cb5880316deee9a69cf687fd576dbdd3251a0be28cf"
   },
   {
     "case": "patches-l6max_menu-loader.fw_dump-rom.fw_knob-dialog.sd_midi-sync.fw_room.plateau",
@@ -1953,7 +1953,7 @@
     "suites": [
       "patches"
     ],
-    "definition": "98bbd8e1979f024de8a3dc85c03e0f9c678bbec073c18481a904c00d621d5119"
+    "definition": "5879ac5a0b7277f02b0320c4e2c417b943b2efb22a1c8c2bd7fcdeab8a6e5ad3"
   },
   {
     "case": "patches-l6max_menu-loader.fw_dump-rom.fw_knob-dialog.sd_midi-sync.fw_room.plateau_spring.plateau",
@@ -1962,7 +1962,7 @@
     "suites": [
       "patches"
     ],
-    "definition": "ad219db4d8ca62381f259ca66211aa7be3327f25135310556acc191cb2107511"
+    "definition": "5b1013c2f787c32c8be605ed49b270478d88bbccee7e1cb402cd5e128fef10bb"
   },
   {
     "case": "patches-l6max_menu-loader.fw_dump-rom.fw_knob-dialog.sd_midi-sync.fw_room.plateau_spring.velvet",
@@ -1971,7 +1971,7 @@
     "suites": [
       "patches"
     ],
-    "definition": "528a9690993898e5cdcf4b54f38cd600dd0fac9a59def69c7f0a60838a303e10"
+    "definition": "6957257310ae1c225118b8755c123f8176c34af8e067e3dbdf57e96e0304c7e9"
   },
   {
     "case": "patches-l6max_menu-loader.fw_dump-rom.fw_knob-dialog.sd_midi-sync.fw_room.velvet",
@@ -1980,7 +1980,7 @@
     "suites": [
       "patches"
     ],
-    "definition": "3f8fbad3f7c33fcdb97bedb7657eb3798067936b90b3effec5c77b9ce3c695d4"
+    "definition": "2577eda8a99dd55e2cac1d6694bb2248f0b14a030a2497a356e7cd418ae1199b"
   },
   {
     "case": "patches-l6max_menu-loader.fw_dump-rom.fw_knob-dialog.sd_midi-sync.fw_room.velvet_spring.plateau",
@@ -1989,7 +1989,7 @@
     "suites": [
       "patches"
     ],
-    "definition": "d2022f2205921b721f06907fb026c7a66b940421cc4275e4b8e88d28e3302754"
+    "definition": "e38267e59bbf5d8ce62c5c87079ab0dedb99f3c4a46b8222011987984d209ea5"
   },
   {
     "case": "patches-l6max_menu-loader.fw_dump-rom.fw_knob-dialog.sd_midi-sync.fw_room.velvet_spring.velvet",
@@ -1999,7 +1999,7 @@
       "patches",
       "patches-pairwise"
     ],
-    "definition": "2e48b457abdae43cfa9e8441457c0c09e181fd2e889bf1bc72a04cb80de5a627"
+    "definition": "bc237be2528358ec63a0bd393d54faffffd3593a9cbedcf61d3bb5317c4bda2a"
   },
   {
     "case": "patches-l6max_menu-loader.fw_dump-rom.fw_knob-dialog.sd_midi-sync.fw_spring.plateau",
@@ -2008,7 +2008,7 @@
     "suites": [
       "patches"
     ],
-    "definition": "d8e15090d8744df95e24f01aa7b4ebb3c7ff678c7c7f25e68e757a65887f7b97"
+    "definition": "2bdcf8455f337b2722c519b10343f1122f048de06e7b34b2d8fff93e1320b5d8"
   },
   {
     "case": "patches-l6max_menu-loader.fw_dump-rom.fw_knob-dialog.sd_midi-sync.fw_spring.velvet",
@@ -2017,7 +2017,7 @@
     "suites": [
       "patches"
     ],
-    "definition": "b232986626b3b226ca28f9ceeab61577e805b6f1ebcd278068dfa455b9434b39"
+    "definition": "dfd55fcc1a56ded12573062010ee6165ff5e62e7062dc687892309823584abd0"
   },
   {
     "case": "patches-l6max_menu-loader.fw_dump-rom.fw_knob-dialog.sd_midi-sync.sd",
@@ -2026,7 +2026,7 @@
     "suites": [
       "patches"
     ],
-    "definition": "ca6107a327d34710b9dad09959fad3faad2b242d9101d369f2a14eaa2ea818ca"
+    "definition": "24fcdd36439a789b30d03fea5a155b8feb15213d143319348e26e3a7709ccf90"
   },
   {
     "case": "patches-l6max_menu-loader.fw_dump-rom.fw_knob-dialog.sd_midi-sync.sd_din-mixer-control.fw",
@@ -2035,7 +2035,7 @@
     "suites": [
       "patches"
     ],
-    "definition": "2d1c4bb550149b24879ea46820cff5d57af6200d64a07eaa05899033abc4871a"
+    "definition": "dfdb94717c48f769596027b4c85dd3b1fb87e8c66903880cd5df47651b4bdcd4"
   },
   {
     "case": "patches-l6max_menu-loader.fw_dump-rom.fw_knob-dialog.sd_midi-sync.sd_din-mixer-control.fw_room.plateau",
@@ -2044,7 +2044,7 @@
     "suites": [
       "patches"
     ],
-    "definition": "da46e5a54cad97ce5ce5856d75010d53c160a92b3bd552efe2223909e25bd5be"
+    "definition": "72ca9127eb235ff34d3972ebd2947078eba22b2e6dcf07a3a1f619fccc785971"
   },
   {
     "case": "patches-l6max_menu-loader.fw_dump-rom.fw_knob-dialog.sd_midi-sync.sd_din-mixer-control.fw_room.plateau_spring.plateau",
@@ -2053,7 +2053,7 @@
     "suites": [
       "patches"
     ],
-    "definition": "d88be8cacb7ea4815489e98f314b863bdf865454f749f28c213b5e176c58b8ed"
+    "definition": "8bddffbc902d0a3464837a72e08fc2040bc2257b906bb9532352bbac85cf1a96"
   },
   {
     "case": "patches-l6max_menu-loader.fw_dump-rom.fw_knob-dialog.sd_midi-sync.sd_din-mixer-control.fw_room.plateau_spring.velvet",
@@ -2062,7 +2062,7 @@
     "suites": [
       "patches"
     ],
-    "definition": "424da6eeacbff9fc6dd04d5db07153b9cff77097aa15430945f279f20af39bbe"
+    "definition": "b7054283d538cf45781e76f60668cb6b297e0c2be639ab16966a65b78a002e6c"
   },
   {
     "case": "patches-l6max_menu-loader.fw_dump-rom.fw_knob-dialog.sd_midi-sync.sd_din-mixer-control.fw_room.velvet",
@@ -2071,7 +2071,7 @@
     "suites": [
       "patches"
     ],
-    "definition": "7a0c257108d736ab16478ebeec68c3bc806b386b4ccdfc57e95c65935e225633"
+    "definition": "382776bf97f40f44233a9c148b4af65dbbbc54a48a37bc8c13ba1bb310f15b60"
   },
   {
     "case": "patches-l6max_menu-loader.fw_dump-rom.fw_knob-dialog.sd_midi-sync.sd_din-mixer-control.fw_room.velvet_spring.plateau",
@@ -2080,7 +2080,7 @@
     "suites": [
       "patches"
     ],
-    "definition": "c0c53dffee83718d25e173ff26bb8d2fff4b2b9363f8d8ae73b1de836ea30b0f"
+    "definition": "a2dcee5d2cf3dc378e120b7de403b68b418786073bbe1bd0d12c4ed29236269a"
   },
   {
     "case": "patches-l6max_menu-loader.fw_dump-rom.fw_knob-dialog.sd_midi-sync.sd_din-mixer-control.fw_room.velvet_spring.velvet",
@@ -2089,7 +2089,7 @@
     "suites": [
       "patches"
     ],
-    "definition": "70fd27b0fdf6c7bb13bbfa56534b39695c6adcbd5a5d2e24832c86de1af2e193"
+    "definition": "bf1e3b2dd22d7fee17c1db2fd9554a8a99118d7b8b1b56d3ad330b49a15c9f9f"
   },
   {
     "case": "patches-l6max_menu-loader.fw_dump-rom.fw_knob-dialog.sd_midi-sync.sd_din-mixer-control.fw_spring.plateau",
@@ -2098,7 +2098,7 @@
     "suites": [
       "patches"
     ],
-    "definition": "3556937ea2c89b76547649e7c3ff8b7fb7e3db316aaf79c7d13324e40a23b389"
+    "definition": "e9a3c3612c8d84ca8025a7696046519a4074ef0a2cd790c967a7463a28b54889"
   },
   {
     "case": "patches-l6max_menu-loader.fw_dump-rom.fw_knob-dialog.sd_midi-sync.sd_din-mixer-control.fw_spring.velvet",
@@ -2107,7 +2107,7 @@
     "suites": [
       "patches"
     ],
-    "definition": "6212890b37e65ed72c8ff211881eaa967e719cd2a4af6c7a47a166c16a8d7003"
+    "definition": "3d8c2835f0f7c7c71a7c3b9b34de1e0f4bdffff7756e47566172d17991642745"
   },
   {
     "case": "patches-l6max_menu-loader.fw_dump-rom.fw_knob-dialog.sd_midi-sync.sd_room.plateau",
@@ -2116,7 +2116,7 @@
     "suites": [
       "patches"
     ],
-    "definition": "96bda0b061371a3186d9a7155fc5c4ce3ad18495bc27a2c555831308781a32e3"
+    "definition": "28dd34657f9688013831ce2a6a61d2763bdabbb7a751511373d6fd04b1145934"
   },
   {
     "case": "patches-l6max_menu-loader.fw_dump-rom.fw_knob-dialog.sd_midi-sync.sd_room.plateau_spring.plateau",
@@ -2125,7 +2125,7 @@
     "suites": [
       "patches"
     ],
-    "definition": "0461623abc25c99f0c844743a39e2a66a5bf4c958eb73f6b7617b129bdf4a9f6"
+    "definition": "76307f5dac955d064b1d3a78e364585b60ce51aa523f4c0bc873a6513a586b24"
   },
   {
     "case": "patches-l6max_menu-loader.fw_dump-rom.fw_knob-dialog.sd_midi-sync.sd_room.plateau_spring.velvet",
@@ -2134,7 +2134,7 @@
     "suites": [
       "patches"
     ],
-    "definition": "4f6265651ed3a0fa42e5caece61ebe0b3e2cdb45295dc1afe815ad7dde588fe6"
+    "definition": "80c272d4b8370a5d46975d0229ccf3f5b40a1eb322a1192d4a2f13aa91a8d5f5"
   },
   {
     "case": "patches-l6max_menu-loader.fw_dump-rom.fw_knob-dialog.sd_midi-sync.sd_room.velvet",
@@ -2143,7 +2143,7 @@
     "suites": [
       "patches"
     ],
-    "definition": "c92377180966be3eccb7694798917d203abfd30910f7f7c6c9c9c7ca4f2b2d3e"
+    "definition": "23925dee42361eacb32d7df0f0a98c702d4a00e4f87e6cab0688fce4f77f95ad"
   },
   {
     "case": "patches-l6max_menu-loader.fw_dump-rom.fw_knob-dialog.sd_midi-sync.sd_room.velvet_spring.plateau",
@@ -2152,7 +2152,7 @@
     "suites": [
       "patches"
     ],
-    "definition": "84ba9eee66b32919459d2cd4b65cd04220b3d4d3e3a278bbddba5891b168470c"
+    "definition": "487b0514d9f468609b4b179532de5f5d0cf78efdea34c24d42b545eb2c512dcc"
   },
   {
     "case": "patches-l6max_menu-loader.fw_dump-rom.fw_knob-dialog.sd_midi-sync.sd_room.velvet_spring.velvet",
@@ -2161,7 +2161,7 @@
     "suites": [
       "patches"
     ],
-    "definition": "eebbe2960a023a4a4b295ab19fb694862ce781d9f32e5d217e70a88861a1efc2"
+    "definition": "e58d214a9b84386cf3f60e49600aca919a52d12d0c79b4f5db996d7d9e45ccb4"
   },
   {
     "case": "patches-l6max_menu-loader.fw_dump-rom.fw_knob-dialog.sd_midi-sync.sd_spring.plateau",
@@ -2170,7 +2170,7 @@
     "suites": [
       "patches"
     ],
-    "definition": "f422507336db65d71aab35f6817ca8f156761932ffb5c968937a68196a4d5eed"
+    "definition": "9ba88e2303168eded90bcf2e9d85a53ab0788513c583d59e7b505c5de6408a75"
   },
   {
     "case": "patches-l6max_menu-loader.fw_dump-rom.fw_knob-dialog.sd_midi-sync.sd_spring.velvet",
@@ -2179,7 +2179,7 @@
     "suites": [
       "patches"
     ],
-    "definition": "94ad95b83d4f24faafda7fa568a97ae7a5084425781108d5ca96e2ffc69e5095"
+    "definition": "e89e30ff5031a02538130c5436c6ef9746bf329135ef9c60c83f51654101ba34"
   },
   {
     "case": "patches-l6max_menu-loader.fw_dump-rom.fw_knob-dialog.sd_room.plateau",
@@ -2188,7 +2188,7 @@
     "suites": [
       "patches"
     ],
-    "definition": "3188e165bfdddcf4536a7c436f8efa68f483fdd6cf30778340e27fcc84d71bae"
+    "definition": "ece639faf2dfac060fb71637fd5d866068a71a60ff71b20bc61c02bc48216919"
   },
   {
     "case": "patches-l6max_menu-loader.fw_dump-rom.fw_knob-dialog.sd_room.plateau_spring.plateau",
@@ -2197,7 +2197,7 @@
     "suites": [
       "patches"
     ],
-    "definition": "7446c23751906b15da1633a061fd0f028f4862755d248fa4d25cbf9763669c1f"
+    "definition": "e387a5def470d1cd308ad79b97146fb9758b78dd936a2905a64981a209b319d7"
   },
   {
     "case": "patches-l6max_menu-loader.fw_dump-rom.fw_knob-dialog.sd_room.plateau_spring.velvet",
@@ -2206,7 +2206,7 @@
     "suites": [
       "patches"
     ],
-    "definition": "a2628dece0a083ba0cba69f927dc071c68c69689880335ad2a0cbd6e061b5ae0"
+    "definition": "4625e29b3400b5b185fa1f5caad3fc0f90a84df5a71ed39591383810ea17bfd1"
   },
   {
     "case": "patches-l6max_menu-loader.fw_dump-rom.fw_knob-dialog.sd_room.velvet",
@@ -2215,7 +2215,7 @@
     "suites": [
       "patches"
     ],
-    "definition": "7043a09cbbdd432dc0079b6a2a4b3f85c775950745cafe7dde5b68dad34b6a46"
+    "definition": "e12616d3048f2f69a8e10dec13b4913ea073afbcefdb54f22eb9421f19169e5b"
   },
   {
     "case": "patches-l6max_menu-loader.fw_dump-rom.fw_knob-dialog.sd_room.velvet_spring.plateau",
@@ -2224,7 +2224,7 @@
     "suites": [
       "patches"
     ],
-    "definition": "8a512e03e539c4fed6ee6080eb4c27432f155003d4fefdf192e55ba82efeedba"
+    "definition": "9b51de1586d3b67f737f46eab9ee9a238d4d4b61ed8fac442f2d1d56da2e1ab1"
   },
   {
     "case": "patches-l6max_menu-loader.fw_dump-rom.fw_knob-dialog.sd_room.velvet_spring.velvet",
@@ -2233,7 +2233,7 @@
     "suites": [
       "patches"
     ],
-    "definition": "734009b81a7476a372c05a9abd0423610c6eb5335b4f425a2b53c79fd847672b"
+    "definition": "ea252b5e7a3532611aa8a22a270d0b23362fceaedce8e8de372b86ab763f8f07"
   },
   {
     "case": "patches-l6max_menu-loader.fw_dump-rom.fw_knob-dialog.sd_spring.plateau",
@@ -2242,7 +2242,7 @@
     "suites": [
       "patches"
     ],
-    "definition": "bace2fa54dd94be8ab93325b076b8974dac5a8092a5da3900f0ec229c7cf6972"
+    "definition": "90ff8b6d04fe6287bb63ae04f073de76daa932a053976e3560ad99184019a68c"
   },
   {
     "case": "patches-l6max_menu-loader.fw_dump-rom.fw_knob-dialog.sd_spring.velvet",
@@ -2251,7 +2251,7 @@
     "suites": [
       "patches"
     ],
-    "definition": "8fb4fbf8e3045ce8d270e2a132b89d7ae051d4434154083948b46da4ae932f88"
+    "definition": "3aa169a3646977bb8d60704c1572facc7ffdc54f5c218ea1fcb5cbe38accbce7"
   },
   {
     "case": "patches-l6max_menu-loader.fw_dump-rom.fw_midi-sync.fw",
@@ -2260,7 +2260,7 @@
     "suites": [
       "patches"
     ],
-    "definition": "3fcb309f92c05e60a684b4d6a52b490cae9447273adc445f8f00033b5918cc31"
+    "definition": "abf336ef22fa74777ef7417eebde28d3b1239e1959c40095ce149f3fdd72a9ac"
   },
   {
     "case": "patches-l6max_menu-loader.fw_dump-rom.fw_midi-sync.fw_din-mixer-control.fw",
@@ -2269,7 +2269,7 @@
     "suites": [
       "patches"
     ],
-    "definition": "a94f902521ac95bb446efe7c83eadfb5c96484ec7675639376eb57370ec77810"
+    "definition": "dc1acdb957857e335aafa6e5abf5d56a652de7e650896676d6983b3c695220ca"
   },
   {
     "case": "patches-l6max_menu-loader.fw_dump-rom.fw_midi-sync.sd",
@@ -2278,7 +2278,7 @@
     "suites": [
       "patches"
     ],
-    "definition": "894efe50b3804c440a815e85e680e2e5392d2f28b0eee3b134811db84e12302f"
+    "definition": "96fccdd49b4a556f16310f6d99d9a91d6bc363e715af4df6ee1a8f5720613751"
   },
   {
     "case": "patches-l6max_menu-loader.fw_dump-rom.fw_midi-sync.sd_din-mixer-control.fw",
@@ -2287,7 +2287,7 @@
     "suites": [
       "patches"
     ],
-    "definition": "546d47986a544b5329a863447ef5dde97ef731d7311205779fe6acf8c5abf8fd"
+    "definition": "2d8efbd4ef7edd13baf865d674fb6ae6d8a7a2c2ca774be20abb176151bec3b2"
   },
   {
     "case": "patches-l6max_menu-loader.fw_knob-dialog.fw",
@@ -2296,7 +2296,7 @@
     "suites": [
       "patches"
     ],
-    "definition": "70f8346efd1a79d408061a696d866c1a445fa01e653f0dacd85c536f3019ebac"
+    "definition": "eded51eda3f4c04f893ee71a06e3b452adb29cc3cbd45204ebd173c287ea75bd"
   },
   {
     "case": "patches-l6max_menu-loader.fw_knob-dialog.fw_din-mixer-control.fw",
@@ -2305,7 +2305,7 @@
     "suites": [
       "patches"
     ],
-    "definition": "e3bac410c6d0d29a8defe1b45eb39952d18bbf72f818588d1bcfb6d1d331fae4"
+    "definition": "536225350211a0e187c585c55c8a9078006e3abf02ad5ad316e59ad097adf542"
   },
   {
     "case": "patches-l6max_menu-loader.fw_knob-dialog.fw_midi-sync.fw",
@@ -2314,7 +2314,7 @@
     "suites": [
       "patches"
     ],
-    "definition": "77661fe1fa9f61d06c2a2c335fa0f38fef72f6f015ff95be9fc80633faee6f72"
+    "definition": "1b82074e9a874810748d1b4788bf6f78489754b19b8acd5d0e5dbc32e3e78f7a"
   },
   {
     "case": "patches-l6max_menu-loader.fw_knob-dialog.fw_midi-sync.fw_din-mixer-control.fw",
@@ -2323,7 +2323,7 @@
     "suites": [
       "patches"
     ],
-    "definition": "de7034adf77be07c570970924b61b7e3a4b9a6164b9c7a1a2429a4ac2ae44215"
+    "definition": "593bea3552d1b8d522d86f06d7495af6906b649cad4d566e35a4e41ae444932a"
   },
   {
     "case": "patches-l6max_menu-loader.fw_knob-dialog.fw_midi-sync.sd",
@@ -2332,7 +2332,7 @@
     "suites": [
       "patches"
     ],
-    "definition": "7fda9a018e5edcd3a52c7915a5dd5af46637a9b16cbfe7408be13633094b3615"
+    "definition": "9f67614e6c5538429965d3990530bac82c11419b3935e4ef6d5b5f9d45f61346"
   },
   {
     "case": "patches-l6max_menu-loader.fw_knob-dialog.fw_midi-sync.sd_din-mixer-control.fw",
@@ -2341,7 +2341,7 @@
     "suites": [
       "patches"
     ],
-    "definition": "e737f327d2618471e12ef1b193b8fe2bc6952c9b290453e273d148e5d7029999"
+    "definition": "f18003b5499dceac08ed0ac9900aaa7ab3d474cc093038dae8839877703338da"
   },
   {
     "case": "patches-l6max_menu-loader.fw_knob-dialog.sd",
@@ -2350,7 +2350,7 @@
     "suites": [
       "patches"
     ],
-    "definition": "16507ecf18998215f7915f0114ba977661b55d637d56bc3ce9d5400960da9de0"
+    "definition": "eac9b099839eebed17325371e59afc0f1c5a8ac35f3a40d49530fd3cfef0837f"
   },
   {
     "case": "patches-l6max_menu-loader.fw_knob-dialog.sd_din-mixer-control.fw",
@@ -2359,7 +2359,7 @@
     "suites": [
       "patches"
     ],
-    "definition": "27d2fa7777705b1a66b525ad895c79e78c65c63fa4f64fb2ce5a04503fea9872"
+    "definition": "24be2c816ea20d2a25ca892f11fefbac44aa1dde71dcd9b5c2f8bb878b0fbba3"
   },
   {
     "case": "patches-l6max_menu-loader.fw_knob-dialog.sd_din-mixer-control.fw_room.plateau",
@@ -2368,7 +2368,7 @@
     "suites": [
       "patches"
     ],
-    "definition": "14c179b43e36799d439318144fa03dfae0c7c40afe30aa8e1aea7191890cf0f9"
+    "definition": "6439acc2c7b910159823745cf9ac2a229147c8d0f0263b59a1e004c7886ebb80"
   },
   {
     "case": "patches-l6max_menu-loader.fw_knob-dialog.sd_din-mixer-control.fw_room.plateau_spring.plateau",
@@ -2377,7 +2377,7 @@
     "suites": [
       "patches"
     ],
-    "definition": "8b315ae03dbd5b0c133d40a5dbec862a0072942539862cb406ba8cf891bacfbb"
+    "definition": "f572d17ec1d625d10ff18dbbba4c7e82ef417cc284ae50f33557b7c844621db2"
   },
   {
     "case": "patches-l6max_menu-loader.fw_knob-dialog.sd_din-mixer-control.fw_room.plateau_spring.velvet",
@@ -2386,7 +2386,7 @@
     "suites": [
       "patches"
     ],
-    "definition": "afde66cfbac1624dd750b72b697064843157ca07819fc56b3a7954c4912068fc"
+    "definition": "88955086b205fbb1b59686256a5389800f517dcc13afafa2b6fd51051b606fcf"
   },
   {
     "case": "patches-l6max_menu-loader.fw_knob-dialog.sd_din-mixer-control.fw_room.velvet",
@@ -2395,7 +2395,7 @@
     "suites": [
       "patches"
     ],
-    "definition": "a9948986bf0843c19c295a058f7b639b31dea5e55164769672fdd531d1e42bcb"
+    "definition": "7e2813987465800e0f8bbdd99be0d3359a93e59dc36258900902cdab717e9159"
   },
   {
     "case": "patches-l6max_menu-loader.fw_knob-dialog.sd_din-mixer-control.fw_room.velvet_spring.plateau",
@@ -2404,7 +2404,7 @@
     "suites": [
       "patches"
     ],
-    "definition": "e3b8f2c6cf83a29a275c4106d07a3c5a9314c5f6f81fddc8f81d3aaa2e711001"
+    "definition": "0ba5a316049c215638b42f59d96608627e965bfe4e20b9ccddbc8c199a6c0050"
   },
   {
     "case": "patches-l6max_menu-loader.fw_knob-dialog.sd_din-mixer-control.fw_room.velvet_spring.velvet",
@@ -2413,7 +2413,7 @@
     "suites": [
       "patches"
     ],
-    "definition": "bb33e3bd69110d10f34bb81bd0a7b69d7678800faf67dee491694a5e90bf13dc"
+    "definition": "2d35cac1c80f6e1117fa70e9bcb3e67b34fac5652a01c9482708397db7f6cb81"
   },
   {
     "case": "patches-l6max_menu-loader.fw_knob-dialog.sd_din-mixer-control.fw_spring.plateau",
@@ -2422,7 +2422,7 @@
     "suites": [
       "patches"
     ],
-    "definition": "1740608a5e1874600d2056a2efb6e56c188d0b01c94147c498645ce8767371d6"
+    "definition": "ff3e28259d9854f6d59b296b453c6dfe918a1e54e345b808f85ee98d0c7de402"
   },
   {
     "case": "patches-l6max_menu-loader.fw_knob-dialog.sd_din-mixer-control.fw_spring.velvet",
@@ -2431,7 +2431,7 @@
     "suites": [
       "patches"
     ],
-    "definition": "e6787828e5ad180813b839c2b19ec2f5870b978e88e7e6e6111d89e1e85a0097"
+    "definition": "458adef5cf979ee9500499cb8873dacb08f7febd41f1b357a451ae2315225efc"
   },
   {
     "case": "patches-l6max_menu-loader.fw_knob-dialog.sd_midi-sync.fw",
@@ -2440,7 +2440,7 @@
     "suites": [
       "patches"
     ],
-    "definition": "7dca2fa69f2e8370f3772337e45480d61e62b9c127a8d17d45277680c62e415b"
+    "definition": "a7b3ac52d082d6a2a2006a043b10f3ed7a380c4e3b098f19638112d7a94eef47"
   },
   {
     "case": "patches-l6max_menu-loader.fw_knob-dialog.sd_midi-sync.fw_din-mixer-control.fw",
@@ -2449,7 +2449,7 @@
     "suites": [
       "patches"
     ],
-    "definition": "f90c7c34bc8201f613b7280cea87f2628e41dec1f8ab9f5fe60097eb264f7356"
+    "definition": "d7537cf3f2c3340eabf144202810af4ee0dfd139ba4fd2e14ae08827c6e691ba"
   },
   {
     "case": "patches-l6max_menu-loader.fw_knob-dialog.sd_midi-sync.fw_din-mixer-control.fw_room.plateau",
@@ -2458,7 +2458,7 @@
     "suites": [
       "patches"
     ],
-    "definition": "e894ca5470f75705c72e5881e8ef2c224e7cdd692a4a11ab7399dda03fe567a0"
+    "definition": "d91b377b147c5eb00e38943ddd820311c23b1f625d05a22113434282223960ea"
   },
   {
     "case": "patches-l6max_menu-loader.fw_knob-dialog.sd_midi-sync.fw_din-mixer-control.fw_room.plateau_spring.plateau",
@@ -2467,7 +2467,7 @@
     "suites": [
       "patches"
     ],
-    "definition": "5a207d68c5dc38a04eec78b5569eb6c9a3b8b2b771dc79f52aa70e5ad1c429eb"
+    "definition": "a1cc888be190c1966d9fe63120b67f6c435c1dfa5a276bc6087a63fe436c92a0"
   },
   {
     "case": "patches-l6max_menu-loader.fw_knob-dialog.sd_midi-sync.fw_din-mixer-control.fw_room.plateau_spring.velvet",
@@ -2476,7 +2476,7 @@
     "suites": [
       "patches"
     ],
-    "definition": "5036fa7a5dcfb060b49d847dcadc575e343f54bc37d5e42c8a9de68ea68e9a8b"
+    "definition": "0a48fd0a64cea27e26e3265a0b75888481a57f1fab8dde5c923126d0500d09de"
   },
   {
     "case": "patches-l6max_menu-loader.fw_knob-dialog.sd_midi-sync.fw_din-mixer-control.fw_room.velvet",
@@ -2485,7 +2485,7 @@
     "suites": [
       "patches"
     ],
-    "definition": "4b1a1e94e00f27ad5e56aeaa12602f1dbe44f925737b584afc517c9357241c32"
+    "definition": "ae3f26fb3fc27b0f51ef780b94c5bc33d72a6a19d88fe4fd604ee9258cfaf08a"
   },
   {
     "case": "patches-l6max_menu-loader.fw_knob-dialog.sd_midi-sync.fw_din-mixer-control.fw_room.velvet_spring.plateau",
@@ -2494,7 +2494,7 @@
     "suites": [
       "patches"
     ],
-    "definition": "721945ec45f2f6aa5d4b3ac3864343059e9cdb85baac4a60b546b08ee7db484b"
+    "definition": "299b46bdaedb773b9f864be2b7351d355f89209d38737fa7bd6a8e11cf54204b"
   },
   {
     "case": "patches-l6max_menu-loader.fw_knob-dialog.sd_midi-sync.fw_din-mixer-control.fw_room.velvet_spring.velvet",
@@ -2503,7 +2503,7 @@
     "suites": [
       "patches"
     ],
-    "definition": "e9c837ab908b6627b6aceeae4f9546a2846181865c05a105ce97e39b0411c30b"
+    "definition": "74594938585b207f7fadf62dd56ecbb0d5d3c061fc699c23dda63ea71e652129"
   },
   {
     "case": "patches-l6max_menu-loader.fw_knob-dialog.sd_midi-sync.fw_din-mixer-control.fw_spring.plateau",
@@ -2513,7 +2513,7 @@
       "patches",
       "patches-pairwise"
     ],
-    "definition": "f41918526a56c639fd913cbc5dce219781bf839ad496e03f0815ecfa77b7115f"
+    "definition": "8e58e5e9edd570653cec796d2f2afca59c7a5df13b566362f3303cce1b875197"
   },
   {
     "case": "patches-l6max_menu-loader.fw_knob-dialog.sd_midi-sync.fw_din-mixer-control.fw_spring.velvet",
@@ -2522,7 +2522,7 @@
     "suites": [
       "patches"
     ],
-    "definition": "54a8454ed21b7dc672a624f55d0128b9cb7815adb7e66a1fc28a011c354e0870"
+    "definition": "4856c5be3fa41a8c19969d3110f8afb90c6a57f0f0a4de8baddce2f229fbf454"
   },
   {
     "case": "patches-l6max_menu-loader.fw_knob-dialog.sd_midi-sync.fw_room.plateau",
@@ -2531,7 +2531,7 @@
     "suites": [
       "patches"
     ],
-    "definition": "a29ade179a4eeffa65e597020d6817ce81606d3dcb77351a3a2b2cde5687acac"
+    "definition": "f59745adc600d4ca9317c024e547145555d3173d1c60a3d8e7fc47589756ecce"
   },
   {
     "case": "patches-l6max_menu-loader.fw_knob-dialog.sd_midi-sync.fw_room.plateau_spring.plateau",
@@ -2540,7 +2540,7 @@
     "suites": [
       "patches"
     ],
-    "definition": "b1177b6d9e3b4ac64db500527bad0694c68ce2d006f8b80450083cf42cbb9f03"
+    "definition": "9f9cac6b2cde6ca63931804fc44337daff9eaec778dcd14dc2f0714fcf3f20b3"
   },
   {
     "case": "patches-l6max_menu-loader.fw_knob-dialog.sd_midi-sync.fw_room.plateau_spring.velvet",
@@ -2549,7 +2549,7 @@
     "suites": [
       "patches"
     ],
-    "definition": "ea32f45eb5395c6b730759299367e72ff40e4179619d066246f9c8e99078e038"
+    "definition": "ac74e5e8bf1fcbdd977c94cf6fd8c7f2a87d036e0480689d56b3ea5a7aa20310"
   },
   {
     "case": "patches-l6max_menu-loader.fw_knob-dialog.sd_midi-sync.fw_room.velvet",
@@ -2558,7 +2558,7 @@
     "suites": [
       "patches"
     ],
-    "definition": "1d0cd0ba03db4bf2577136439b7c00e0e0ae58cc6d2eb7ebd2ec14e0f7909fc1"
+    "definition": "bf4f87f4edde2e02cc7cc8e6c44efafe6b8ad5285c7394ffcf054102e96a96fa"
   },
   {
     "case": "patches-l6max_menu-loader.fw_knob-dialog.sd_midi-sync.fw_room.velvet_spring.plateau",
@@ -2567,7 +2567,7 @@
     "suites": [
       "patches"
     ],
-    "definition": "8e56ccc7ce74ed3e1348fa3ff47fa25f36afc06fb3c57913b4c152413f213698"
+    "definition": "a453b05e9f2e61ba82846ec3e04dd61140c9dc309a52f8f95dd9441454d0da58"
   },
   {
     "case": "patches-l6max_menu-loader.fw_knob-dialog.sd_midi-sync.fw_room.velvet_spring.velvet",
@@ -2576,7 +2576,7 @@
     "suites": [
       "patches"
     ],
-    "definition": "524296ef9364847b7d4976e7aed087e890738c896f1279642837e8469e74da13"
+    "definition": "af577ebc650f165bc799c61817901713520bea554224fef1a6c2e2b1c6553e77"
   },
   {
     "case": "patches-l6max_menu-loader.fw_knob-dialog.sd_midi-sync.fw_spring.plateau",
@@ -2585,7 +2585,7 @@
     "suites": [
       "patches"
     ],
-    "definition": "3a3f60e2aded3b2c27aad81c25c5bc24cee652005703b6b8b6a4360a9e3d9bf0"
+    "definition": "7c48660d1efd0c872837dc693fc78f28623735beae18b2f4774a99dd6a2c94e3"
   },
   {
     "case": "patches-l6max_menu-loader.fw_knob-dialog.sd_midi-sync.fw_spring.velvet",
@@ -2594,7 +2594,7 @@
     "suites": [
       "patches"
     ],
-    "definition": "de05ed6cfcc2bf111b6a4101661256f60acdb17d6d27cec47bc0ea5ad763c93d"
+    "definition": "2a5a7f0fc9b4f85a127d53debbf8825a2f0d6bd550d492b0712d461c96d6aa26"
   },
   {
     "case": "patches-l6max_menu-loader.fw_knob-dialog.sd_midi-sync.sd",
@@ -2603,7 +2603,7 @@
     "suites": [
       "patches"
     ],
-    "definition": "bfaba76a809500f7c9b1ef4fdbe56504410f46a620a60a27f1252cd4a4e39e39"
+    "definition": "ec5a2e8562b0e0ab78bd6b8e2ba1cc407fa15c219ee47ff6216250b22793b140"
   },
   {
     "case": "patches-l6max_menu-loader.fw_knob-dialog.sd_midi-sync.sd_din-mixer-control.fw",
@@ -2612,7 +2612,7 @@
     "suites": [
       "patches"
     ],
-    "definition": "ab03cea040da682c35a730c05e728e831722e52f7a9e7b809b7310c648ccd7f1"
+    "definition": "bf83e1cedc1d63d64a85747b9b572d630c28394dc4017fe550b1323929821af5"
   },
   {
     "case": "patches-l6max_menu-loader.fw_knob-dialog.sd_midi-sync.sd_din-mixer-control.fw_room.plateau",
@@ -2621,7 +2621,7 @@
     "suites": [
       "patches"
     ],
-    "definition": "2df0d9cb0f65a7960e33122c90c30bc2a3bc35daa680bf59302edcb9c7030886"
+    "definition": "56946c0a1acfe6d584d757c25d7ea8e655462d8c990dbed2de7f1d85d6078d7b"
   },
   {
     "case": "patches-l6max_menu-loader.fw_knob-dialog.sd_midi-sync.sd_din-mixer-control.fw_room.plateau_spring.plateau",
@@ -2630,7 +2630,7 @@
     "suites": [
       "patches"
     ],
-    "definition": "021ccaea81044b8c979e15f81dd5090d8cf4fccdfb28d87d49ab13b928510edb"
+    "definition": "45c78f0345ec9988925527676293d96d5dd05a79e1fe3c6362850f92172a59ec"
   },
   {
     "case": "patches-l6max_menu-loader.fw_knob-dialog.sd_midi-sync.sd_din-mixer-control.fw_room.plateau_spring.velvet",
@@ -2639,7 +2639,7 @@
     "suites": [
       "patches"
     ],
-    "definition": "8b601f7c1dffd3b34de34883d8b9095a9f05cb680ef20db949a3ed574595b44c"
+    "definition": "36efdb16888037871ed7a18314e0b3eef7ebd59373ce9f3c98995e858dbf497a"
   },
   {
     "case": "patches-l6max_menu-loader.fw_knob-dialog.sd_midi-sync.sd_din-mixer-control.fw_room.velvet",
@@ -2648,7 +2648,7 @@
     "suites": [
       "patches"
     ],
-    "definition": "7f2b1384edc1e61fe9c1cb5b7d1069801046d8e7bd0f6ce05a51675f3d6fb839"
+    "definition": "2713ef6c4d1d2f29d2074e5831c658645171447bb51d6cd5b593aac1c4a43861"
   },
   {
     "case": "patches-l6max_menu-loader.fw_knob-dialog.sd_midi-sync.sd_din-mixer-control.fw_room.velvet_spring.plateau",
@@ -2657,7 +2657,7 @@
     "suites": [
       "patches"
     ],
-    "definition": "1e6e5629338d364a570001c2b8c457649e57d021f44bf49b0da54a6934515c1b"
+    "definition": "5590bee0d60b4b4253d9ddb854186c1025bfeae3a4914df813ad17b69e0223e5"
   },
   {
     "case": "patches-l6max_menu-loader.fw_knob-dialog.sd_midi-sync.sd_din-mixer-control.fw_room.velvet_spring.velvet",
@@ -2666,7 +2666,7 @@
     "suites": [
       "patches"
     ],
-    "definition": "d241a78b0c2faa032b3df517dc8b8c66c532ffb3dfebc2e5458dade0b1d6cc83"
+    "definition": "eae2dcebab6776ec2c6ce915b66dabe63c78c712b339c58aa762eea11eacfe25"
   },
   {
     "case": "patches-l6max_menu-loader.fw_knob-dialog.sd_midi-sync.sd_din-mixer-control.fw_spring.plateau",
@@ -2675,7 +2675,7 @@
     "suites": [
       "patches"
     ],
-    "definition": "e87d5e495e7dee983fb0932c28c393f45dd6d409516d22c25b95c7a973e0f626"
+    "definition": "f5d3ea46c69af8c0b114c6109f917ace9d1415fadaf5d716b01a9cecfdcaaf3e"
   },
   {
     "case": "patches-l6max_menu-loader.fw_knob-dialog.sd_midi-sync.sd_din-mixer-control.fw_spring.velvet",
@@ -2684,7 +2684,7 @@
     "suites": [
       "patches"
     ],
-    "definition": "b3b86f7ff966f0c38413223ed416b0d0e0cddf1b175a44de80c9d16c9398e5c9"
+    "definition": "ab84a22282891a97f52107058a2a493b21dee00f398bea20c501872b261180e4"
   },
   {
     "case": "patches-l6max_menu-loader.fw_knob-dialog.sd_midi-sync.sd_room.plateau",
@@ -2693,7 +2693,7 @@
     "suites": [
       "patches"
     ],
-    "definition": "61e6adc114b01ab7a408411cc66c8eb4e38d35d09d92f21126634a4f65f83afc"
+    "definition": "04d90b34ea6258e793817e3dd28173ff4cf1df00c4e47d77c00ffb3d10a17695"
   },
   {
     "case": "patches-l6max_menu-loader.fw_knob-dialog.sd_midi-sync.sd_room.plateau_spring.plateau",
@@ -2702,7 +2702,7 @@
     "suites": [
       "patches"
     ],
-    "definition": "95c9926e3bf6467456619490f6ed78e2f11e2d938fe8ca9f8c06b8c14cdf17be"
+    "definition": "f98e705ebe7c36dcb5abc3ded6df90b45738ee9cd0f649286b79a14c4e38d3c7"
   },
   {
     "case": "patches-l6max_menu-loader.fw_knob-dialog.sd_midi-sync.sd_room.plateau_spring.velvet",
@@ -2711,7 +2711,7 @@
     "suites": [
       "patches"
     ],
-    "definition": "968ec0d4b0772ed72f1cd3efde9d1239fc26bb1384a632a9479b5c1d0f83791e"
+    "definition": "484e840e6c90ad5b2e8a8cacc95a5b52eff7ab1c95cf1d85ccc7702f84926f14"
   },
   {
     "case": "patches-l6max_menu-loader.fw_knob-dialog.sd_midi-sync.sd_room.velvet",
@@ -2720,7 +2720,7 @@
     "suites": [
       "patches"
     ],
-    "definition": "d83e699a791ff16f38140aa12e866586884d68ef9950fb6f81e6904efd59dfe9"
+    "definition": "6f4123697a06347e84a047adb8a86c6b8cb90dd6241d28e94f485dab3af06f7d"
   },
   {
     "case": "patches-l6max_menu-loader.fw_knob-dialog.sd_midi-sync.sd_room.velvet_spring.plateau",
@@ -2729,7 +2729,7 @@
     "suites": [
       "patches"
     ],
-    "definition": "62d3f1f7c36398261d3ad7ff21751bae609d9f4f5f6ce84107cb8110435927f5"
+    "definition": "27147d1c39155a991fb9c87b63eff709bbdbfc4fbf0ce03d45e664794db8e947"
   },
   {
     "case": "patches-l6max_menu-loader.fw_knob-dialog.sd_midi-sync.sd_room.velvet_spring.velvet",
@@ -2738,7 +2738,7 @@
     "suites": [
       "patches"
     ],
-    "definition": "7082ad7ae17a8d3f5ccadceaeb4334bc25c8f7aef79d77273cd35b3d3c72f0e4"
+    "definition": "48edd41d47b8eba3cc03c6a0f823809de22ffc756e8a5dc1c752e33353fbe5af"
   },
   {
     "case": "patches-l6max_menu-loader.fw_knob-dialog.sd_midi-sync.sd_spring.plateau",
@@ -2747,7 +2747,7 @@
     "suites": [
       "patches"
     ],
-    "definition": "95810b0f8690bb0b9afecfb535a61264340dc39e24ea067e871a995bed84e100"
+    "definition": "a7fb5416eb221f573a0ae3893f94e2172fc535d5c607c24b0d92c51be1d2c36e"
   },
   {
     "case": "patches-l6max_menu-loader.fw_knob-dialog.sd_midi-sync.sd_spring.velvet",
@@ -2756,7 +2756,7 @@
     "suites": [
       "patches"
     ],
-    "definition": "28ecba07a8a278c8a8e898cd56644b4f574e9f4b524b7e6963fdba1255c39a8d"
+    "definition": "e766ddfcb5623a9c7209d56edbbd2b99441740412e5ed618d67e1cd8064fe16e"
   },
   {
     "case": "patches-l6max_menu-loader.fw_knob-dialog.sd_room.plateau",
@@ -2765,7 +2765,7 @@
     "suites": [
       "patches"
     ],
-    "definition": "fe795629dffb78b86438f4cf27cd37ed03329f7f491f28b169f66bcc1e8fc629"
+    "definition": "fbd81bc44dfce56b2ce3367c8ce40f285a568f06bd15eb83ee598033fc4da864"
   },
   {
     "case": "patches-l6max_menu-loader.fw_knob-dialog.sd_room.plateau_spring.plateau",
@@ -2774,7 +2774,7 @@
     "suites": [
       "patches"
     ],
-    "definition": "4e84a2a0fae0712b232eb96ec48b85c1b44beb6b78a2f96b4fd8b643b38bda15"
+    "definition": "abcf9d54a5903f64289b58c5f5eb0aac5afe299cd2afd5609fe2996655126f68"
   },
   {
     "case": "patches-l6max_menu-loader.fw_knob-dialog.sd_room.plateau_spring.velvet",
@@ -2783,7 +2783,7 @@
     "suites": [
       "patches"
     ],
-    "definition": "7f1cc57aa500a01c550edaa5cafa43a3415c529a05d36b15569dcf62822898f2"
+    "definition": "c07d088fca620a25336e140e84c99becc872b87164cec8833b5511b70a13c56f"
   },
   {
     "case": "patches-l6max_menu-loader.fw_knob-dialog.sd_room.velvet",
@@ -2792,7 +2792,7 @@
     "suites": [
       "patches"
     ],
-    "definition": "83c7a9808a8e2a898d1eddca2afb83b3f7cbc4001d1fc0ba6d33dca22f14353e"
+    "definition": "a073a98ef84b9ec958305a7d53a6c41fba875af200c64cd305a8e03a06b811ac"
   },
   {
     "case": "patches-l6max_menu-loader.fw_knob-dialog.sd_room.velvet_spring.plateau",
@@ -2801,7 +2801,7 @@
     "suites": [
       "patches"
     ],
-    "definition": "03235c8d90e27bfda3eba95d9fb718a876047fbc109b267f420336d1fa3514f3"
+    "definition": "c4240a4ff001fd445f420455bbbb3eebcef19d721d015c56a5f0abdb5100737c"
   },
   {
     "case": "patches-l6max_menu-loader.fw_knob-dialog.sd_room.velvet_spring.velvet",
@@ -2810,7 +2810,7 @@
     "suites": [
       "patches"
     ],
-    "definition": "2a46b74c1159b1c978f84e082c01a61227efc96b5cf8e26cef0ab0c833d126ee"
+    "definition": "929b3cb9ea1ab9deaaceceea7dc875518241872572e78bd38ccee43c1159807d"
   },
   {
     "case": "patches-l6max_menu-loader.fw_knob-dialog.sd_spring.plateau",
@@ -2819,7 +2819,7 @@
     "suites": [
       "patches"
     ],
-    "definition": "09b0ef40b90eb7fd5d947a14d50bc8a038d3d6742abfea71a8bd8c7348409ef7"
+    "definition": "50c8226139008721f485f81385925c08f223e5d88a7f2c8ab632aa5614d32951"
   },
   {
     "case": "patches-l6max_menu-loader.fw_knob-dialog.sd_spring.velvet",
@@ -2828,7 +2828,7 @@
     "suites": [
       "patches"
     ],
-    "definition": "89885c380337482a5b10d818aa6ce033844e77253c4fdc06491b760e9b806f28"
+    "definition": "f17b6dc475a4ea6a63504e753cf1cbc6f244e4e4b6aa000de96b2d267dbf4895"
   },
   {
     "case": "patches-l6max_menu-loader.fw_midi-sync.fw",
@@ -2837,7 +2837,7 @@
     "suites": [
       "patches"
     ],
-    "definition": "be43f82888cae8fda7aa219b628b9ab75ca047933d33725aa93ec7f34e4466ea"
+    "definition": "126d4321945803a894c8537bc42f58a3dee0f0a693febf61c6a8eb45eccb949c"
   },
   {
     "case": "patches-l6max_menu-loader.fw_midi-sync.fw_din-mixer-control.fw",
@@ -2846,7 +2846,7 @@
     "suites": [
       "patches"
     ],
-    "definition": "48ef04f95364e34393cda1370405a5378b2cfcd7f1ba0fb38c90dbf59c84c33f"
+    "definition": "be5c8716bc5963decd1dfc3a4c184dc13fec1cda3277bf8fa850fa7bef6deda3"
   },
   {
     "case": "patches-l6max_menu-loader.fw_midi-sync.sd",
@@ -2855,7 +2855,7 @@
     "suites": [
       "patches"
     ],
-    "definition": "390a161b9794e257c9e84ef1d21045c0b9d1e5fef754571299bb5229b88cc9d5"
+    "definition": "99fe9a853270894e89aabf2dd8380aa0ebf311e1a3fe4255344ec6fa374d0ca2"
   },
   {
     "case": "patches-l6max_menu-loader.fw_midi-sync.sd_din-mixer-control.fw",
@@ -2864,7 +2864,7 @@
     "suites": [
       "patches"
     ],
-    "definition": "22d8b0f4203a860b5de93567d5b5c765fa4743b3df3a068ece5f8332d49d6929"
+    "definition": "95a081be642c84d9a60933a37964755964d9e8a33f1e4801ef4eedfbf3d3242e"
   },
   {
     "case": "patches-l6max_midi-sync.fw",

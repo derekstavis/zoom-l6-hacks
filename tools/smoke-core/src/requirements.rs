@@ -330,6 +330,7 @@ pub fn of(action: &Action) -> Requirement {
         | Action::KnobPopupExpectValue
         | Action::CaptureMenu { .. }
         | Action::ExpectMenuItems { .. }
+        | Action::SelectMenuItem { .. }
         | Action::WaitEffectMode { .. }
         | Action::CaptureEffectState { .. }
         | Action::ExpectEffectEdits { .. }

@@ -24,7 +24,7 @@ validate the image and hook guards before building. See the
 - [Mixer MIDI](protocols/mixer-midi.md): Control Change numbers and state requests.
 - [Parameter values](gui/parameter-values.md): units and knob-popup formatting.
 - [Notification lifetime](gui/notification-lifecycle.md): knob dialog ownership and expiry.
-- [Patch implementation](../../patches/knob-dialog/README.md): sources, guards, and validation.
+- [Patch implementation](../../patches/knob-dialog/docs/development.md): sources, guards, and validation.
 
 Emulator observations and physical-device observations have different scopes.
 In particular, the emulator uses a replacement installer; successful emulator

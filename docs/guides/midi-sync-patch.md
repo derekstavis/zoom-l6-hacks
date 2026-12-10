@@ -95,7 +95,7 @@ all 94 replies. The driver selects the scenario from the named case and
 validates the fixture's firmware model.
 
 Hook details, resources and limits are in the
-[implementation reference](../../patches/midi-sync/README.md).
+[implementation reference](../../patches/midi-sync/docs/development.md).
 
 ## Limits
 

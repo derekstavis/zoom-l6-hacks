@@ -1,18 +1,23 @@
-# Effect Replacements
+# Custom effects
 
-The common router owns effect-workspace hooks, the stream callback, TAP routing,
-and parameter-ring feedback. The selected effect package supplies its DSP state
-size, initialization, sample processor, and any optional controls declared in
-`package.toml`. The composer includes only the implementations and dependencies
-selected for Room and Spring, so a Velvet-only build does not carry Plateau's
-DSP code or state.
+Replace the stock **Room** or **Spring** effect on the L6max with
+[Plateau Plate](../efx-plateau/README.md) or
+[Velvet Noise](../efx-velvet/README.md). When you assign a replacement effect,
+the SD bundle includes the Custom effects patch.
 
-For parameter editing, the effect formats and submits the parameter label and
-value through the `knob-dialog` API. The shared dialog draws that text; the
-router handles editor visibility, encoder routing, and ring feedback.
+**Works on** L6max with an SD card.
 
-This package is the router implementation, not a standalone user-selected
-effect. Select effects through the website's per-slot controls; each resulting
-composition is a single `.BIN` file for the SD card. See
-[`docs/development/effect-replacements.md`](../../docs/development/effect-replacements.md)
-for the composition contract and validation details.
+## Assign and use an effect
+
+Assign a replacement to **Room**, **Spring**, or both. A slot you leave
+alone keeps its original effect. **AINR** is not replaceable.
+
+On the mixer, select the slot you replaced. Press **TAP** to open that
+effect's editor, turn the encoders to adjust it, and press **TAP** again to
+exit.
+
+To restore one stock effect while keeping the other replacement, download
+a new bundle without an assignment for that slot. To disable all replacements,
+remove the combined effect file from the SD card and restart the mixer.
+
+[Development notes](docs/development.md)

@@ -22,8 +22,8 @@ task at hand.
 - [Rust patch payload API](development/patch-api.md): choose and use firmware binding, variable, entry-hook, offset-hook, and continuation macros.
 - [Contributing](../CONTRIBUTING.md): conventions, review, and evidence standards.
 - [Patch conventions](../patches/README.md): layout, hook guards, and adding patches.
-- [MIDI sync implementation](../patches/midi-sync/README.md): hook, getters, combining, validation.
-- [Knob patch implementation](../patches/knob-dialog/README.md): payload design, synchronization, placement, and validation.
+- [MIDI sync implementation](../patches/midi-sync/docs/development.md): hook, getters, combining, validation.
+- [Knob patch implementation](../patches/knob-dialog/docs/development.md): payload design, synchronization, placement, and validation.
 
 ## Emulator and firmware references
 

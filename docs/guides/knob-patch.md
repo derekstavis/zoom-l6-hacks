@@ -62,7 +62,7 @@ bootloader. See the [update model and limits](../firmware/updates.md#replacement
 
 See [patch testing](../development/testing.md#firmware-patch) for unit,
 concurrency, SD-install, and restart checks. The
-[implementation reference](../../patches/knob-dialog/README.md) retains hook,
+[implementation reference](../../patches/knob-dialog/docs/development.md) retains hook,
 heap, synchronization, and placement details.
 
 Useful background:

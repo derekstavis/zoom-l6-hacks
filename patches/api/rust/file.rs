@@ -38,7 +38,11 @@ impl File {
     unsafe fn open(path: *const u16, flags: u32, mode: u32) -> Result<Self, i32> {
         let mut handle = 0;
         let status = unsafe { fs_open(&mut handle, path, flags, mode) };
-        if status == 0 { Ok(Self(handle)) } else { Err(status) }
+        if status == 0 {
+            Ok(Self(handle))
+        } else {
+            Err(status)
+        }
     }
 
     /// Read once and return the actual byte count on success.

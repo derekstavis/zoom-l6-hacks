@@ -18,12 +18,21 @@ firmware_functions! {
 
     /// Firmware wrapper around xQueueCreateCountingSemaphore(max_count = 1).
     pub unsafe fn fw_semaphore_create(slot: u32, initial: u32) at 0x8005_f600;
+    /// Unregisters the queue if present, then frees its heap allocation.
+    pub unsafe fn vQueueDelete(queue: *mut u8) at 0x8008_e6f8;
+    /// Stack depth is in 32-bit words. Returns 1 on success and -1 when
+    /// either task allocation fails.
+    pub unsafe fn xTaskCreate(
+        entry: unsafe extern "C" fn(*mut u8),
+        name: *const u8,
+        stack_words: u16,
+        parameter: *mut u8,
+        priority: u32,
+        handle: *mut *mut u8,
+    ) -> i32, at 0x8009_1360;
 }
 
 firmware_symbols! {
-    /// Creates a task and its stack from the heap. Its stack-depth argument
-    /// type is unverified, so it is not declared as a function.
-    pub xTaskCreate at 0x8009_1360;
     /// Moves the current task to a delayed or suspended list.
     pub prvAddCurrentTaskToDelayedList at 0x8008_4e90;
     /// The heap_4 arena's first block header.

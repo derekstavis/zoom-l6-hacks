@@ -5,12 +5,30 @@ firmware_functions! {
     pub unsafe fn pvPortMalloc(size: usize) -> *mut u8, at 0x8006_de78;
     pub unsafe fn vPortFree(pointer: *mut u8) at 0x8007_3f48;
     pub unsafe fn xTaskIncrementTick() -> i32, at 0x8007_7140;
+    /// Unregisters the queue if present, then frees its heap allocation.
+    pub unsafe fn vQueueDelete(queue: *mut u8) at 0x8007_40b8;
+    /// Stack depth is in 32-bit words. Returns 1 on success and -1 when
+    /// either task allocation fails.
+    pub unsafe fn xTaskCreate(
+        entry: unsafe extern "C" fn(*mut u8),
+        name: *const u8,
+        stack_words: u16,
+        parameter: *mut u8,
+        priority: u32,
+        handle: *mut *mut u8,
+    ) -> i32, at 0x8007_6c60;
+    pub unsafe fn xQueueSemaphoreTake(queue: *mut u8, ticks_to_wait: u32) -> i32, at 0x8007_6951;
+    pub unsafe fn xQueueGenericSend(
+        queue: *mut u8,
+        item: *const u8,
+        ticks_to_wait: u32,
+        copy_position: i32,
+    ) -> i32, at 0x8007_63d9;
+    pub unsafe fn vPortEnterCritical() at 0x8007_3ec9;
+    pub unsafe fn vPortExitCritical() at 0x8007_3f19;
 }
 
 firmware_symbols! {
-    /// Creates a task and its stack from the heap. Its stack-depth argument
-    /// type is unverified, so it is not declared as a function.
-    pub xTaskCreate at 0x8007_6c60;
     /// Moves the current task to a delayed or suspended list.
     pub prvAddCurrentTaskToDelayedList at 0x8006_d338;
     /// The heap_4 arena's first block header.

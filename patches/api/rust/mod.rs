@@ -32,6 +32,7 @@ pub mod __identity {
 pub mod config;
 pub mod file;
 pub mod prelude;
+pub mod sync;
 
 /// "L6PI": marks a payload's identity record.
 pub const PATCH_INFO_MAGIC: u32 = 0x4950_364c;

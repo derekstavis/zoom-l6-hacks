@@ -609,10 +609,28 @@ For each checkout, use these inputs and output a new directory for each build.
   Match browser groups by configuration and placement rather than by
   address, since unused loader bytes affect subsequent placement.
 
-## Qualification still to do
+## Qualification evidence
 
-The catalog boundary, the ownership and rollback rules, the supported stock
-file and task call paths, and the loader size policy have been exercised in
-the checkpoints above. Final work is to regenerate release assets and
-accounting, run the workspace and web checks, and qualify the shipped
-catalog and combinations on both models with the suite driver.
+After regenerating the templates, rebuild `l6test` even if the subsequent
+run uses `--no-build`. The driver contains the templates, not just their
+paths. An earlier runner still embedded baseline bytes, so its accounting
+and interrupted stack run are not evidence for this layout. Preflight now
+rejects a mismatch and records the embedded source fingerprint in the
+run manifest.
+
+The rebuilt driver passed host-only browser/native byte parity on both
+models (74 successful firmware and loader comparisons). It then passed
+all 273 headless prebuilt accounting cases with executed result identities.
+The checked-in accounting comes from that run and matches the exact asset
+fingerprint. The prebuilt verification, accounting matrix check and web
+capacity tests passed.
+
+| Corrected accounting identity | SHA-256 |
+| --- | --- |
+| Run manifest | `828ec60a8c2330608ce0a46487b3dc5a226b9d5c4a1b8fd780297e43e83d5af5` |
+| Run report | `6b36c87bacb12e25bb31f4a2011d1736f176c21d07d26296254436e26535631d` |
+| Driver | `d7973e55515ba8d48859b896da69aeeb2824d62ae746714f25ce275508ceacf7` |
+| QEMU (external executable, source unattested) | `9a27d2cf885e7d2183d56506be0a933951e875c84236f1d34d145d23ee5c789e` |
+| Accounting assets | `f310df9742e25dc93e46fd920245eb35b158474efef7c526ef49ae611f79b2fa` |
+
+The final stack qualification is a separate run on both models and backends.

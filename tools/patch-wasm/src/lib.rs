@@ -544,6 +544,11 @@ pub fn detect_firmware_model(package: &[u8]) -> Result<String, JsError> {
     Ok(model.label().into())
 }
 
+/// Generator source fingerprint of the templates compiled into this binary.
+pub fn template_source_sha256() -> &'static str {
+    TEMPLATE_FINGERPRINT
+}
+
 /// Identify a supported MAIN and its actual stock size for capacity display.
 #[wasm_bindgen(js_name = stockFirmwareCapacity)]
 pub fn stock_firmware_capacity_wasm(package: &[u8]) -> Result<String, JsError> {

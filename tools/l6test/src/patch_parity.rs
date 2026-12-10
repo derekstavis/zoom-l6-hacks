@@ -30,6 +30,25 @@ struct Parity {
     loader_profiles: Vec<ProfileEvidence>,
 }
 
+/// Bind the driver to the generated inputs it actually exercises. A direct
+/// invocation may reuse a runner compiled before `l6patch prebuilt`.
+pub(crate) fn verify_embedded_templates(root: &Path) -> Result<&'static str, String> {
+    let path = root.join("tools/patch-wasm/templates/manifest.json");
+    let manifest: Value =
+        serde_json::from_slice(&fs::read(&path).map_err(|e| format!("{}: {e}", path.display()))?)
+            .map_err(|e| format!("{}: {e}", path.display()))?;
+    let expected = manifest["generator_source_sha256"]
+        .as_str()
+        .ok_or_else(|| format!("{} lacks generator_source_sha256", path.display()))?;
+    let embedded = patch_wasm::template_source_sha256();
+    if embedded != expected {
+        return Err(format!(
+            "l6test embeds stale browser templates ({embedded}, expected {expected}); rebuild the driver with cargo l6test"
+        ));
+    }
+    Ok(embedded)
+}
+
 fn digest(bytes: &[u8]) -> String {
     format!("{:x}", Sha256::digest(bytes))
 }
@@ -345,6 +364,35 @@ pub(crate) fn run(scenario: Scenario, options: Options) -> Result<(), String> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn rejects_a_driver_built_before_template_regeneration() {
+        let root =
+            std::env::temp_dir().join(format!("l6test-template-preflight-{}", std::process::id()));
+        let templates = root.join("tools/patch-wasm/templates");
+        fs::create_dir_all(&templates).unwrap();
+        let manifest = templates.join("manifest.json");
+        let embedded = patch_wasm::template_source_sha256();
+        fs::write(
+            &manifest,
+            json!({"generator_source_sha256": embedded}).to_string(),
+        )
+        .unwrap();
+        let current = verify_embedded_templates(&root);
+        fs::write(
+            &manifest,
+            json!({"generator_source_sha256": "different checkout"}).to_string(),
+        )
+        .unwrap();
+        let stale = verify_embedded_templates(&root);
+        fs::remove_dir_all(root).unwrap();
+        assert_eq!(current.unwrap(), embedded);
+        assert!(
+            stale
+                .unwrap_err()
+                .contains("embeds stale browser templates")
+        );
+    }
 
     #[test]
     fn knob_metadata_requires_one_export_only_when_knob_is_present() {

@@ -1,0 +1,37 @@
+# Only the overdub source is live now. Tones from tracks 1 and 2 can
+# reach the resulting mix only through the earlier bounce.
+[[step]]
+action = "audio-input-load"
+channel = 1
+loaded = false
+
+[[step]]
+action = "audio-input-load"
+channel = 2
+loaded = false
+
+[[step]]
+action = "audio-input-load"
+channel = 3
+loaded = true
+
+[[step]]
+action = "audio-input-transport"
+command = "play"
+
+[[step]]
+action = "wait-audio-input"
+playing = true
+min_ms = 250
+max_ms = 999
+
+[[step]]
+action = "press"
+control = "rec-record"
+
+[[step]]
+action = "observe-duration"
+activity = "recording"
+guest_ms = 2400
+guest_timeout_ms = 20000
+wall_timeout_s = 120

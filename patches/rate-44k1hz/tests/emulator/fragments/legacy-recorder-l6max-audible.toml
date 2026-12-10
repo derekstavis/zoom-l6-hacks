@@ -1,0 +1,8 @@
+# The recorder-project fixture has tracks at 440 Hz and 48 kHz.
+[[step]]
+action = "expect-output-tone"
+sample_rate = 48000
+hz = 440.0
+left_db = -28.4
+right_db = -28.4
+tolerance_db = 5.0

@@ -567,6 +567,32 @@ impl Runner {
                 Action::UsbEnumerate => {
                     return Ok(Progress::Device(devices::Operation::UsbEnumerate));
                 }
+                Action::UsbAudioRoundtrip {
+                    sample_rate,
+                    float,
+                    multitrack,
+                    expect_silence,
+                } => {
+                    return Ok(Progress::Device(devices::Operation::UsbAudioRoundtrip {
+                        sample_rate,
+                        float,
+                        multitrack,
+                        expect_silence,
+                    }));
+                }
+                Action::UsbControl {
+                    label,
+                    setup,
+                    output,
+                    expect,
+                } => {
+                    return Ok(Progress::Device(devices::Operation::UsbControl {
+                        label,
+                        setup,
+                        output,
+                        expect,
+                    }));
+                }
                 Action::UsbMidiOpen => {
                     return Ok(Progress::Device(devices::Operation::UsbMidiOpen));
                 }
@@ -2169,6 +2195,7 @@ impl Runner {
                 } => {
                     return Ok(Progress::Device(devices::Operation::ExpectTone {
                         file: None,
+                        match_frames: None,
                         sample_rate,
                         hz,
                         levels: [left_db, right_db],
@@ -2177,6 +2204,7 @@ impl Runner {
                 }
                 Action::ExpectRecordedTone {
                     file,
+                    match_frames,
                     sample_rate,
                     hz,
                     left_db,
@@ -2185,6 +2213,7 @@ impl Runner {
                 } => {
                     return Ok(Progress::Device(devices::Operation::ExpectTone {
                         file: Some(file.clone()),
+                        match_frames,
                         sample_rate,
                         hz,
                         levels: [left_db, right_db],

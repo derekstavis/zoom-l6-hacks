@@ -1,0 +1,77 @@
+[[step]]
+action = "wait"
+until = "boot-ready"
+guest_timeout_ms = 120000
+wall_timeout_s = 300
+
+[[step]]
+action = "wait"
+until = "mixer-ready"
+guest_timeout_ms = 60000
+wall_timeout_s = 300
+
+[[step]]
+action = "include"
+path = "tests/emulator/fragments/l6max-recorder-notification-clear.toml"
+
+[[step]]
+action = "select-mode"
+mode = "level"
+
+[[step]]
+action = "encoder"
+channel = 1
+steps = 32
+
+[[step]]
+action = "encoder"
+channel = 2
+steps = 32
+
+[[step]]
+action = "encoder"
+channel = 3
+steps = 32
+
+# Keep the overdub source physically disconnected from the first pass.
+[[step]]
+action = "audio-input-load"
+channel = 3
+loaded = false
+
+[[step]]
+action = "audio-input-transport"
+command = "play"
+
+[[step]]
+action = "wait-audio-input"
+playing = true
+min_ms = 250
+max_ms = 999
+
+[[step]]
+action = "press"
+control = "rec-record"
+
+[[step]]
+action = "observe-duration"
+activity = "recording"
+guest_ms = 3000
+guest_timeout_ms = 20000
+wall_timeout_s = 120
+
+[[step]]
+action = "press"
+control = "rec-play-stop"
+
+[[step]]
+action = "audio-input-transport"
+command = "pause"
+
+[[step]]
+action = "wait-recorded-files"
+files = ["TRACK01_01.wav", "TRACK02_01.wav", "MASTER_01.wav"]
+
+[[step]]
+action = "include"
+path = "tests/emulator/fragments/l6max-recorder-notification-clear.toml"

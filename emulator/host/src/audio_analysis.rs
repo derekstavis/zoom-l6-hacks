@@ -152,6 +152,47 @@ pub fn compare(source: &[[f64; 2]], capture: &[[f64; 2]]) -> Result<Comparison, 
     })
 }
 
+/// Compare rate-converted capture while allowing a constant sub-sample delay.
+/// A fixed fractional delay is inherent to a rational FIR. Interpolating
+/// neighboring frames does not align individual blocks or mask dropouts.
+pub fn compare_with_fractional_delay(
+    source: &[[f64; 2]],
+    capture: &[[f64; 2]],
+) -> Result<(Comparison, f64), String> {
+    let mut best = compare(source, capture)?;
+    let base = best.offset_frames;
+    let mut best_fraction = 0.;
+    let mut shifted = Vec::with_capacity(source.len());
+    for delay in -8..=8 {
+        if delay == 0 {
+            continue;
+        }
+        let fraction = f64::from(delay) / 16.;
+        let neighbor = if delay < 0 {
+            base.checked_sub(1)
+        } else {
+            base.checked_add(1)
+        };
+        let Some(other) = neighbor.and_then(|n| capture.get(n..n + source.len())) else {
+            continue;
+        };
+        shifted.clear();
+        shifted.extend(
+            capture[base..base + source.len()]
+                .iter()
+                .zip(other)
+                .map(|(a, b)| std::array::from_fn(|ch| a[ch] + (b[ch] - a[ch]) * fraction.abs())),
+        );
+        let (gains, residual) = fit(source, &shifted);
+        if residual < best.residual_db {
+            best.residual_db = residual;
+            best.gains = gains;
+            best_fraction = fraction;
+        }
+    }
+    Ok((best, best_fraction))
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -197,6 +238,24 @@ mod tests {
         let report = compare(&source, &captured(&source, -0.35)).unwrap();
         assert_eq!(report.offset_frames, 100);
         assert!(report.residual_db < -120.);
+    }
+
+    #[test]
+    fn fractional_alignment_improves_delay_fit_without_hiding_stale_samples() {
+        let source = source()[..1000].to_vec();
+        let mut capture = captured(&source, 0.5);
+        for i in 1..capture.len() {
+            capture[i - 1] =
+                std::array::from_fn(|ch| 0.75 * capture[i - 1][ch] + 0.25 * capture[i][ch]);
+        }
+        let (aligned, fraction) = compare_with_fractional_delay(&source, &capture).unwrap();
+        assert_eq!(fraction, -0.25);
+        assert!(aligned.residual_db < -40.);
+        for i in (228..capture.len() - 100).step_by(64) {
+            capture[i] = capture[i - 128];
+        }
+        let (corrupt, _) = compare_with_fractional_delay(&source, &capture).unwrap();
+        assert!(corrupt.residual_db > -30.);
     }
 
     #[test]

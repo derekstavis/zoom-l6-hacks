@@ -872,6 +872,33 @@ impl<'a> OwnedControl<'a> {
             .map_err(ControlError::Rejected)?;
         Ok((result.device, result.configuration, result.parsed))
     }
+    /// Transfer isochronous packets at guest microframe cadence.
+    pub fn usb_iso_before(
+        &self,
+        frames: u16,
+        input: Option<(u8, u16)>,
+        output: Option<(u8, &[Vec<u8>])>,
+        budget: &l6max_host::usb::Budget,
+    ) -> Result<Vec<l6max_host::usb::IsoFrame>, ControlError> {
+        self.engine
+            .usb_controller()
+            .ok_or(ControlError::Unavailable("USB controller unavailable"))?
+            .iso_before(frames, input, output, budget)
+            .map_err(ControlError::Io)
+    }
+
+    pub fn usb_control_before(
+        &self,
+        setup: [u8; 8],
+        output: &[u8],
+        budget: &l6max_host::usb::Budget,
+    ) -> Result<Vec<u8>, ControlError> {
+        self.engine
+            .usb_controller()
+            .ok_or(ControlError::Unavailable("USB controller unavailable"))?
+            .control_before(setup, output, budget)
+            .map_err(ControlError::Io)
+    }
     pub fn usb_attach_before(&self, budget: &l6max_host::usb::Budget) -> Result<(), ControlError> {
         self.engine
             .usb_controller()

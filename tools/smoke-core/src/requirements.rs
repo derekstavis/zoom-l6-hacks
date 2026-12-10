@@ -382,6 +382,8 @@ pub fn of(action: &Action) -> Requirement {
         Action::SdCard { .. }
         | Action::UsbControllerReady
         | Action::UsbEnumerate
+        | Action::UsbAudioRoundtrip { .. }
+        | Action::UsbControl { .. }
         | Action::UsbStorageBegin
         | Action::UsbStorageInquiry
         | Action::UsbStorageReady

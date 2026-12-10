@@ -1,0 +1,50 @@
+version = 1
+name = "rate-44k1hz-usb-host-recorder"
+models = ["l6", "l6max"]
+backends = ["headless"]
+patches = ["rate-44k1hz+usb-host"]
+card = "recorder-project"
+
+[case]
+suites = ["regression", "full"]
+wall_timeout_s = 600
+environment = { L6_AUDIO_RAW_CAPTURE = "{logs}/sai-output.s32" }
+
+[[step]]
+action = "include"
+path = "patches/rate-44k1hz/tests/emulator/fragments/legacy-recorder-ready.toml"
+
+[[step]]
+action = "wait-memory"
+symbol = "usb_audio_clock_current_hz"
+bytes = [128, 187, 0, 0]
+guest_timeout_ms = 60000
+wall_timeout_s = 300
+
+[[step]]
+models = ["l6"]
+action = "include"
+path = "patches/rate-44k1hz/tests/emulator/fragments/legacy-recorder-l6-start.toml"
+
+[[step]]
+models = ["l6max"]
+action = "include"
+path = "patches/rate-44k1hz/tests/emulator/fragments/legacy-recorder-l6max-start.toml"
+
+[[step]]
+action = "include"
+path = "patches/rate-44k1hz/tests/emulator/fragments/legacy-recorder-play.toml"
+
+[[step]]
+models = ["l6"]
+action = "include"
+path = "patches/rate-44k1hz/tests/emulator/fragments/legacy-recorder-l6-audible.toml"
+
+[[step]]
+models = ["l6max"]
+action = "include"
+path = "patches/rate-44k1hz/tests/emulator/fragments/legacy-recorder-l6max-audible.toml"
+
+[[step]]
+action = "checkpoint"
+name = "usb-host-mode-retains-stock-recorder-playback"

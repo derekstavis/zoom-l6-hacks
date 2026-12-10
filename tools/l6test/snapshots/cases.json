@@ -779,6 +779,24 @@
     "definition": "4c596de533957a75481138bb05fa052b3253dd6aebcdacbf9dce4b328e547106"
   },
   {
+    "case": "l6max-quick-bounce",
+    "model": "l6max",
+    "backend": "headless",
+    "suites": [
+      "full"
+    ],
+    "definition": "1a795e6722a9c993130752448319f966079fe4dfc94f1ae28605b22a7189769f"
+  },
+  {
+    "case": "l6max-real-time-bounce",
+    "model": "l6max",
+    "backend": "headless",
+    "suites": [
+      "full"
+    ],
+    "definition": "80255851b00b41639ba643c505263edb35c659f6731c1d30a1d5e1c1e3f81058"
+  },
+  {
     "case": "l6max-record-after-midi",
     "model": "l6max",
     "backend": "headless",
@@ -1048,6 +1066,17 @@
     "definition": "5bf4e1894c42724db13b09b09249b625642a16f03b05e461201b5ed36c291fb8"
   },
   {
+    "case": "patches-l6_installed_rate-44k1hz",
+    "model": "l6",
+    "backend": "headless",
+    "suites": [
+      "patches",
+      "patches-pairwise",
+      "patches-single"
+    ],
+    "definition": "5f39e0048bd23ffbb33df96a447bf84b729a7e248a95996582952bd73ddb5dfe"
+  },
+  {
     "case": "patches-l6_midi-sync.fw",
     "model": "l6",
     "backend": "headless",
@@ -1225,6 +1254,17 @@
       "patches-single"
     ],
     "definition": "6e419e2cedb6a22d3d2a541804c442d6a7724122d69ea49d0fad0e22ac86ab89"
+  },
+  {
+    "case": "patches-l6_update_rate-44k1hz",
+    "model": "l6",
+    "backend": "headless",
+    "suites": [
+      "patches",
+      "patches-pairwise",
+      "patches-single"
+    ],
+    "definition": "07a814baea061b8c651e242d2ffc572e11a143bd98093de193d85226eab64f98"
   },
   {
     "case": "patches-l6max.prebuilt",
@@ -3427,6 +3467,17 @@
       "patches-single"
     ],
     "definition": "4df9a4e2b5d77af1e669e050d7fe7e509734890b9ea692964503eaf206773607"
+  },
+  {
+    "case": "patches-l6max_installed_rate-44k1hz",
+    "model": "l6max",
+    "backend": "headless",
+    "suites": [
+      "patches",
+      "patches-pairwise",
+      "patches-single"
+    ],
+    "definition": "699a2ff571c7cf7f6e2f0cbf80cde1c0cee9363d110ef7e316ff87f8a983478c"
   },
   {
     "case": "patches-l6max_knob-dialog.fw",
@@ -20383,6 +20434,17 @@
     "definition": "6aa06bd34b903cd20e568a2a759518edf851e14ac20706f55624cf9339e13856"
   },
   {
+    "case": "patches-l6max_update_rate-44k1hz",
+    "model": "l6max",
+    "backend": "headless",
+    "suites": [
+      "patches",
+      "patches-pairwise",
+      "patches-single"
+    ],
+    "definition": "1a5514e74086b146b6bcf13f704c07986decc02b136a71a9520a9fbe9e601907"
+  },
+  {
     "case": "persistence",
     "model": "l6max",
     "backend": "headless",
@@ -20420,7 +20482,7 @@
       "regression",
       "full"
     ],
-    "definition": "981eaf1c2f85d411ed70d82b53fcd40d50ab95d80a3e694294363754d632ca9b"
+    "definition": "9c307151d55ecc0d133ca939f87d99ea921fb4c0833db0c7026df55e08468bb0"
   },
   {
     "case": "rate-44k1hz-audio",
@@ -20430,7 +20492,47 @@
       "regression",
       "full"
     ],
-    "definition": "90eaf46bc4dbdeac0465ed0fab1f6f93c4457da2350bd5c514237870a879cfec"
+    "definition": "496c7a9f9323d5ac3722f0bcbc11f862c05663f766faa885f2f89efa51d8714b"
+  },
+  {
+    "case": "rate-44k1hz-legacy-pads",
+    "model": "l6",
+    "backend": "headless",
+    "suites": [
+      "regression",
+      "full"
+    ],
+    "definition": "1ffa9d9033e60829c08e3d2609807b3056b312a3572e35686e9f5b06cc9f496a"
+  },
+  {
+    "case": "rate-44k1hz-legacy-pads",
+    "model": "l6max",
+    "backend": "headless",
+    "suites": [
+      "regression",
+      "full"
+    ],
+    "definition": "c3ceb5f8e129aec36604d26c0e620eb71b3cb586fd5a1aff57a0bab2afdf4f33"
+  },
+  {
+    "case": "rate-44k1hz-legacy-recorder",
+    "model": "l6",
+    "backend": "headless",
+    "suites": [
+      "regression",
+      "full"
+    ],
+    "definition": "c4e4d2c848c21270be3870d8b6f0f039c45ff6ad80c373db797f820e69b5a873"
+  },
+  {
+    "case": "rate-44k1hz-legacy-recorder",
+    "model": "l6max",
+    "backend": "headless",
+    "suites": [
+      "regression",
+      "full"
+    ],
+    "definition": "71dc8e9966104d983462b649958276071dfb770822f7645a6c4f6213474b2153"
   },
   {
     "case": "rate-44k1hz-pads",
@@ -20453,6 +20555,26 @@
     "definition": "5a87695b8e8fb6a5a83f2f8230cebbf64fde1333c41f34cca401ac65ddb05713"
   },
   {
+    "case": "rate-44k1hz-quick-bounce",
+    "model": "l6max",
+    "backend": "headless",
+    "suites": [
+      "regression",
+      "full"
+    ],
+    "definition": "65bf4534cd4c0bc102e1f04b1ff62eb219fb6c828279a1bfeee11704ad4ab64d"
+  },
+  {
+    "case": "rate-44k1hz-real-time-bounce",
+    "model": "l6max",
+    "backend": "headless",
+    "suites": [
+      "regression",
+      "full"
+    ],
+    "definition": "e034b5db4e215893d20d57b1462591e98ea021a40e50bc0b8560c57829c3c88c"
+  },
+  {
     "case": "rate-44k1hz-record",
     "model": "l6",
     "backend": "headless",
@@ -20473,6 +20595,96 @@
     "definition": "05ba2209246002d8a9a46b82c0d31f9064bf516483ff6bcabfe4dc2eefc35b45"
   },
   {
+    "case": "rate-44k1hz-usb-host-recorder",
+    "model": "l6",
+    "backend": "headless",
+    "suites": [
+      "regression",
+      "full"
+    ],
+    "definition": "03bb670eaac436dcde13e6c5f6233f84815d2fb918ea867ffecac3437771aa59"
+  },
+  {
+    "case": "rate-44k1hz-usb-host-recorder",
+    "model": "l6max",
+    "backend": "headless",
+    "suites": [
+      "regression",
+      "full"
+    ],
+    "definition": "98ee989a81b97c47ffe80e4607514a8f0404d7f4227d4497af713fb960c2a074"
+  },
+  {
+    "case": "rate-44k1hz-usb-host-stream",
+    "model": "l6",
+    "backend": "headless",
+    "suites": [
+      "regression",
+      "full"
+    ],
+    "definition": "3d38466c6d1b5d4d0d178b0eb604862044c54b4bd9ed58f16ba848de5e89db42"
+  },
+  {
+    "case": "rate-44k1hz-usb-host-stream",
+    "model": "l6max",
+    "backend": "headless",
+    "suites": [
+      "regression",
+      "full"
+    ],
+    "definition": "cde4fd08334b2c2ff54142018a3755496be32a625b56e96b7b3a02586d47a1d4"
+  },
+  {
+    "case": "rate-44k1hz-usb-record",
+    "model": "l6",
+    "backend": "headless",
+    "suites": [
+      "regression",
+      "full"
+    ],
+    "definition": "e311607b9211698dc75ba5a77695d5bbce1de2d23241892fa5f0eac92d4b7e92"
+  },
+  {
+    "case": "rate-44k1hz-usb-record",
+    "model": "l6max",
+    "backend": "headless",
+    "suites": [
+      "regression",
+      "full"
+    ],
+    "definition": "49dfceb6341d6093814f130e84f8be265d55930e28bec6e0427911a102066f6a"
+  },
+  {
+    "case": "rate-44k1hz-usb-stream",
+    "model": "l6",
+    "backend": "headless",
+    "suites": [
+      "regression",
+      "full"
+    ],
+    "definition": "1f5ee5e416b6b2b2221594dfcf9d0d62d46157049921c7fdd0bfc15b527ec124"
+  },
+  {
+    "case": "rate-44k1hz-usb-stream",
+    "model": "l6max",
+    "backend": "headless",
+    "suites": [
+      "regression",
+      "full"
+    ],
+    "definition": "77270de17f294a4c7ff82112e19ee676c664bdafe4f290a50ecd22b2dd065e4d"
+  },
+  {
+    "case": "rate-select-legacy-recorder",
+    "model": "l6max",
+    "backend": "headless",
+    "suites": [
+      "regression",
+      "full"
+    ],
+    "definition": "28de6921343d790cf58bfb06a56719ab4aa5619b316db481d23c8df361c7974d"
+  },
+  {
     "case": "rate-select-restart",
     "model": "l6max",
     "backend": "headless",
@@ -20481,6 +20693,16 @@
       "full"
     ],
     "definition": "27c334ccdfec61434e3d548fb53ccd6a26a770b7fd8b140b3579cd07d9feda5f"
+  },
+  {
+    "case": "rate-select-usb-stream",
+    "model": "l6max",
+    "backend": "headless",
+    "suites": [
+      "regression",
+      "full"
+    ],
+    "definition": "918d666dcba0290c2eb22b4a92b0c809490ebd3dfa4c68b19a2329af6221b760"
   },
   {
     "case": "ring-pwm",
@@ -20930,7 +21152,7 @@
       "regression",
       "full"
     ],
-    "definition": "0479b11fb5ef00b05f2065b53712715fa64ad875c4ae5f526119b858aa7409cf"
+    "definition": "a757321129975554b533c73da389f1a25e8e0e6ea81208c3e40394b434040144"
   },
   {
     "case": "usb-audio-sample-rate",
@@ -20940,7 +21162,27 @@
       "regression",
       "full"
     ],
-    "definition": "9ab6705f74f55dadb63e1bb31177028e5265218d613ebc07128072b956d5b52f"
+    "definition": "e82ee9c6dfcbedab14207a180c35289d02781c557b9a93061f51c1f574b4262b"
+  },
+  {
+    "case": "usb-audio-stock",
+    "model": "l6",
+    "backend": "headless",
+    "suites": [
+      "devices",
+      "full"
+    ],
+    "definition": "210eceb72ddf804708f8f8b9d8cee7e840c5de5a441f8b1a9edd5c666cb3ac74"
+  },
+  {
+    "case": "usb-audio-stock",
+    "model": "l6max",
+    "backend": "headless",
+    "suites": [
+      "devices",
+      "full"
+    ],
+    "definition": "bfa4bc61ed1cb5425bd29bea8c4620c441e914739fb2e1d9e4a83fa1341cd2b3"
   },
   {
     "case": "usb-storage",

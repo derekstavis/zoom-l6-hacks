@@ -1,0 +1,13 @@
+[[step]]
+action = "usb-control"
+label = "Close USB playback (24-bit PCM)"
+setup = [1, 11, 0, 0, 1, 0, 0, 0]
+guest_timeout_ms = 10000
+wall_timeout_s = 60
+
+[[step]]
+action = "usb-control"
+label = "Close USB capture (24-bit PCM)"
+setup = [1, 11, 0, 0, 2, 0, 0, 0]
+guest_timeout_ms = 10000
+wall_timeout_s = 60

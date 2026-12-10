@@ -1,0 +1,32 @@
+# Select USB playback in place of the first stereo input assigned to USB.
+[[step]]
+action = "select-mode"
+mode = "level"
+
+[[step]]
+action = "encoder"
+models = ["l6"]
+channel = 5
+steps = 32
+
+[[step]]
+action = "encoder"
+models = ["l6max"]
+channel = 7
+steps = 32
+
+[[step]]
+action = "press"
+models = ["l6"]
+control = "ch5-usb-1-2"
+
+[[step]]
+action = "press"
+models = ["l6max"]
+control = "ch7-mode"
+
+# The encoder events are applied in sequence by the panel. Let the final
+# level settle before testing constant-gain waveform fidelity.
+[[step]]
+action = "delay"
+guest_ms = 1500

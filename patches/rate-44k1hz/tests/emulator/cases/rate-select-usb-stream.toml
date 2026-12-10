@@ -1,0 +1,87 @@
+version = 1
+name = "rate-select-usb-stream"
+patches = ["rate-44k1hz+selectable-native"]
+models = ["l6max"]
+backends = ["headless"]
+state = "none"
+
+[case]
+suites = ["regression", "full"]
+environment = { L6_AUDIO_RAW_CAPTURE = "{logs}/sai-output.s32" }
+
+[[step]]
+action = "include"
+path = "tests/emulator/fragments/l6max-first-boot-prompts.toml"
+
+[[step]]
+action = "include"
+path = "patches/rate-44k1hz/tests/emulator/fragments/legacy-recorder-ready.toml"
+
+[[step]]
+action = "include"
+path = "patches/rate-44k1hz/tests/emulator/fragments/open-rate-choices.toml"
+
+[[step]]
+action = "select-menu-item"
+menu = "system"
+title = "44.1kHz"
+path = ["Sample Rate"]
+
+[[step]]
+action = "expect-display-image"
+image = "patches/rate-44k1hz/tests/emulator/references/choose-44k1.png"
+
+[[step]]
+action = "include"
+path = "patches/rate-44k1hz/tests/emulator/fragments/confirm-rate-restart.toml"
+
+[[step]]
+action = "press"
+control = "recorder.up"
+
+[[step]]
+action = "expect-display-image"
+image = "patches/rate-44k1hz/tests/emulator/references/restart-yes.png"
+settle_ms = 300
+
+[[step]]
+action = "press"
+control = "recorder.confirm"
+
+[[step]]
+action = "expect-powered"
+powered = false
+guest_timeout_ms = 20000
+wall_timeout_s = 60
+
+[[step]]
+action = "restart"
+
+[[step]]
+action = "include"
+path = "patches/rate-44k1hz/tests/emulator/fragments/legacy-recorder-ready.toml"
+
+[[step]]
+action = "wait-memory"
+symbol = "usb_audio_clock_current_hz"
+bytes = [68, 172, 0, 0]
+guest_timeout_ms = 60000
+wall_timeout_s = 300
+
+[[step]]
+action = "include"
+path = "tests/emulator/fragments/usb-audio/prepare.toml"
+
+[[step]]
+action = "include"
+path = "tests/emulator/fragments/usb-audio/connect.toml"
+
+[[step]]
+action = "include"
+path = "tests/emulator/fragments/usb-audio/open-stereo.toml"
+
+[[step]]
+action = "usb-audio-roundtrip"
+sample_rate = 44100
+guest_timeout_ms = 15000
+wall_timeout_s = 90

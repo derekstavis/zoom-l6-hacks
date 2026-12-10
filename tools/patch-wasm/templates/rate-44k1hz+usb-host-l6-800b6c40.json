@@ -17,7 +17,7 @@
       "continuation_slot_offset": 100,
       "length": 4,
       "symbol": "usb_playback_convert",
-      "target": "0x800b7024"
+      "target": "0x800b7010"
     },
     {
       "address": "0x80041196",
@@ -31,9 +31,9 @@
   ],
   "model": "L6",
   "name": "rate-44k1hz+usb-host",
-  "patch_info_offset": 11092,
+  "patch_info_offset": 11072,
   "payload_file": "rate-44k1hz+usb-host-l6-800b6c40.bin",
-  "payload_length": 11116,
+  "payload_length": 11096,
   "window_byte_total": 12,
   "windows": [
     {

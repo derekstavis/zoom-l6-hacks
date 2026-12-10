@@ -17,3 +17,84 @@ wall_timeout_s = 300
 [[step]]
 action = "include"
 path = "patches/rate-44k1hz/tests/emulator/fragments/clock-ready.toml"
+
+[[step]]
+action = "include"
+path = "tests/emulator/fragments/usb-audio/connect.toml"
+
+[[step]]
+action = "usb-control"
+label = "Clock advertises only supported sample rates"
+setup = [161, 2, 0, 1, 0, 40, 26, 0]
+expect = [2, 0, 128, 187, 0, 0, 128, 187, 0, 0, 0, 0, 0, 0, 68, 172, 0, 0, 68, 172, 0, 0, 0, 0, 0, 0]
+guest_timeout_ms = 10000
+wall_timeout_s = 60
+
+[[step]]
+action = "usb-control"
+label = "Clock starts at 48000 Hz"
+setup = [161, 1, 0, 1, 0, 40, 4, 0]
+expect = [128, 187, 0, 0]
+guest_timeout_ms = 10000
+wall_timeout_s = 60
+
+[[step]]
+action = "include"
+path = "patches/rate-44k1hz/tests/emulator/fragments/host-select-44k1.toml"
+
+[[step]]
+action = "usb-control"
+label = "Open the USB playback alternate"
+setup = [1, 11, 1, 0, 1, 0, 0, 0]
+guest_timeout_ms = 10000
+wall_timeout_s = 60
+
+[[step]]
+action = "usb-control"
+label = "Open the USB capture alternate"
+setup = [1, 11, 1, 0, 2, 0, 0, 0]
+guest_timeout_ms = 10000
+wall_timeout_s = 60
+
+[[step]]
+action = "usb-control"
+label = "Clock stays at 44100 Hz with both alternates enabled"
+setup = [161, 1, 0, 1, 0, 40, 4, 0]
+expect = [68, 172, 0, 0]
+guest_timeout_ms = 10000
+wall_timeout_s = 60
+
+[[step]]
+action = "usb-control"
+label = "Close the USB playback alternate"
+setup = [1, 11, 0, 0, 1, 0, 0, 0]
+guest_timeout_ms = 10000
+wall_timeout_s = 60
+
+[[step]]
+action = "usb-control"
+label = "Close the USB capture alternate"
+setup = [1, 11, 0, 0, 2, 0, 0, 0]
+guest_timeout_ms = 10000
+wall_timeout_s = 60
+
+[[step]]
+action = "usb-control"
+label = "Host selects 48000 Hz while idle"
+setup = [33, 1, 0, 1, 0, 40, 4, 0]
+output = [128, 187, 0, 0]
+guest_timeout_ms = 10000
+wall_timeout_s = 60
+
+[[step]]
+action = "usb-control"
+label = "Clock reports 48000 Hz after selection"
+setup = [161, 1, 0, 1, 0, 40, 4, 0]
+expect = [128, 187, 0, 0]
+guest_timeout_ms = 10000
+wall_timeout_s = 60
+
+[[step]]
+action = "expect-memory"
+symbol = "usb_audio_rate_hz"
+bytes = [128, 187, 0, 0]

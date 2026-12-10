@@ -1,0 +1,33 @@
+[[step]]
+action = "include"
+path = "tests/emulator/fragments/audio/l6max-bounce-record.toml"
+
+[[step]]
+action = "press"
+control = "rec-bounce"
+
+[[step]]
+action = "expect-display-after-press"
+
+# Real Time Bounce is the second action in a new recording's Bounce menu.
+[[step]]
+action = "press"
+control = "recorder.down"
+
+[[step]]
+action = "expect-display-after-press"
+
+[[step]]
+action = "press"
+control = "recorder.confirm"
+
+[[step]]
+action = "observe-duration"
+activity = "playback"
+guest_ms = 6500
+guest_timeout_ms = 20000
+wall_timeout_s = 120
+
+[[step]]
+action = "wait-recorded-files"
+files = ["MASTER_02.wav"]

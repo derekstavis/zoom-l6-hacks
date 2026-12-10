@@ -30,6 +30,9 @@ impl Scenario {
                 Model::L6max
             };
             let expected_patches = match fixture {
+                UpdateFixture::L6PatchedRate | UpdateFixture::PatchedRate => {
+                    vec!["rate-44k1hz".to_string()]
+                }
                 UpdateFixture::PatchedKnob => vec!["knob-dialog".to_string()],
                 UpdateFixture::PatchedDin => vec!["din-mixer-control".to_string()],
                 UpdateFixture::PatchedKnobMidi => {
@@ -57,6 +60,7 @@ impl Scenario {
                         | UpdateFixture::PatchedDin
                         | UpdateFixture::PatchedKnob
                         | UpdateFixture::PatchedKnobMidi
+                        | UpdateFixture::PatchedRate
                 ) && value
                     .step
                     .iter()
@@ -74,15 +78,23 @@ impl Scenario {
             match fixture {
                 UpdateFixture::L6Stock
                 | UpdateFixture::L6Matching
-                | UpdateFixture::L6PatchedMidi => {
+                | UpdateFixture::L6PatchedMidi
+                | UpdateFixture::L6PatchedRate => {
                     if value.update_goal != Some(UpdateGoal::Install) {
                         return Err("L6 update requires the full install goal".into());
                     }
-                    let prefix = if fixture == UpdateFixture::L6PatchedMidi {
-                        &actions[..actions.len().saturating_sub(8)]
-                    } else {
-                        actions.as_slice()
+                    let verification_steps = match fixture {
+                        UpdateFixture::L6PatchedMidi => 8,
+                        UpdateFixture::L6PatchedRate => 4,
+                        _ => 0,
                     };
+                    let (prefix, verification) =
+                        actions.split_at(actions.len().saturating_sub(verification_steps));
+                    if fixture == UpdateFixture::L6PatchedRate
+                        && !rate_verify_tail(verification, true)
+                    {
+                        return Err("patched L6 update needs terminal 44.1 kHz verification".into());
+                    }
                     if !matches!(
                         prefix,
                         [
@@ -170,7 +182,8 @@ impl Scenario {
                 UpdateFixture::PatchedMidi
                 | UpdateFixture::PatchedDin
                 | UpdateFixture::PatchedKnob
-                | UpdateFixture::PatchedKnobMidi => {
+                | UpdateFixture::PatchedKnobMidi
+                | UpdateFixture::PatchedRate => {
                     if value.update_goal != Some(UpdateGoal::Install) {
                         return Err("patched update requires the full install goal".into());
                     }
@@ -236,10 +249,12 @@ impl Scenario {
                         && home_image == Path::new("tests/smoke/images/l6max-recorder-no-sd.png")
                         && first_confirm == "recorder-function-4" && second_confirm == first_confirm)
                     {
-                        return Err("patched update needs complete ordered handoff, installer, restart and MIDI verification checks".into());
+                        return Err("patched update needs complete ordered handoff, installer, restart and verify setup".into());
                     }
                     let tail_valid = if fixture == UpdateFixture::PatchedDin {
                         matches!(tail, [Action::LifecycleStop])
+                    } else if fixture == UpdateFixture::PatchedRate {
+                        rate_verify_tail(tail, false)
                     } else if fixture == UpdateFixture::PatchedMidi {
                         matches!(
                             tail,
@@ -476,6 +491,7 @@ impl Scenario {
                         | UpdateFixture::PatchedDin
                         | UpdateFixture::PatchedKnob
                         | UpdateFixture::PatchedKnobMidi
+                        | UpdateFixture::PatchedRate
                 ) {
                     let entering_verify = matches!(
                         step.action,
@@ -516,7 +532,7 @@ impl Scenario {
                                 }
                                 LifecycleBoot::Verify => {
                                     last_profile
-                                        == Some(if fixture == UpdateFixture::L6PatchedMidi {
+                                        == Some(if fixture.is_l6() {
                                             LifecycleBoot::Installer
                                         } else {
                                             LifecycleBoot::Restart
@@ -581,7 +597,9 @@ impl Scenario {
                 | UpdateFixture::PatchedDin
                 | UpdateFixture::PatchedKnob
                 | UpdateFixture::PatchedKnobMidi
-                | UpdateFixture::L6PatchedMidi => matches!(
+                | UpdateFixture::PatchedRate
+                | UpdateFixture::L6PatchedMidi
+                | UpdateFixture::L6PatchedRate => matches!(
                     value.step.last().map(|s| &s.action),
                     Some(Action::LifecycleStop)
                 ),
@@ -694,8 +712,9 @@ impl Scenario {
                 .iter()
                 .filter(|step| step.applies_to(*model))
                 .collect();
+            let mut enumerated = false;
             for (i, step) in steps.iter().enumerate() {
-                match step.action {
+                match &step.action {
                     Action::UsbControllerReady => {
                         let next = steps
                             .get(i + 1)
@@ -711,6 +730,38 @@ impl Scenario {
                         if i == 0 || !matches!(steps[i - 1].action, Action::UsbControllerReady) =>
                     {
                         return Err("USB enumeration needs preceding controller readiness".into());
+                    }
+                    Action::UsbEnumerate => enumerated = true,
+                    Action::Restart
+                    | Action::WarmReset
+                    | Action::LifecycleStart { .. }
+                    | Action::LifecycleStop => enumerated = false,
+                    Action::UsbAudioRoundtrip { sample_rate, .. } => {
+                        if !enumerated || !matches!(sample_rate, 44100 | 48000) {
+                            return Err(
+                                "usb-audio-roundtrip requires enumeration and a 44100 or 48000 Hz rate".into()
+                            );
+                        }
+                    }
+                    Action::UsbControl {
+                        label,
+                        setup,
+                        output,
+                        expect,
+                    } => {
+                        if !enumerated {
+                            return Err(
+                                "usb-control requires enumeration on the current boot".into()
+                            );
+                        }
+                        let length = u16::from_le_bytes([setup[6], setup[7]]) as usize;
+                        let input = setup[0] & 0x80 != 0;
+                        if label.trim().is_empty()
+                            || (input && (!output.is_empty() || expect.len() > length))
+                            || (!input && (output.len() != length || !expect.is_empty()))
+                        {
+                            return Err("usb-control has an invalid label or data stage".into());
+                        }
                     }
                     _ => (),
                 }
@@ -3794,6 +3845,25 @@ mod usb_enumeration_scope_tests {
         ))
     }
     #[test]
+    fn usb_control_requires_current_enumeration_and_matching_data_direction() {
+        let connect = "[[step]]\naction='usb-controller-ready'\n[[step]]\naction='usb-enumerate'\n";
+        let read = "[[step]]\naction='usb-control'\nlabel='Clock readback'\nsetup=[161,1,0,1,0,40,4,0]\nexpect=[68,172,0,0]\n";
+        let write = "[[step]]\naction='usb-control'\nlabel='Select 44.1 kHz'\nsetup=[33,1,0,1,0,40,4,0]\noutput=[68,172,0,0]\n";
+        assert!(parse(&format!("{connect}{read}{write}")).is_ok());
+        assert!(parse(read).is_err());
+        assert!(parse(&format!("{connect}[[step]]\naction='restart'\n{read}")).is_err());
+        assert!(parse(&format!("{connect}{}", write.replace("output", "expect"))).is_err());
+        assert!(parse(&format!("{connect}{}", read.replace("expect", "output"))).is_err());
+        assert!(
+            parse(&format!(
+                "{connect}{}",
+                write.replace("68,172,0,0", "68,172")
+            ))
+            .is_err()
+        );
+    }
+
+    #[test]
     fn readiness_and_enumeration_require_adjacency_and_identical_budgets() {
         let ready =
             "[[step]]\naction='usb-controller-ready'\nguest_timeout_ms=60000\nwall_timeout_s=300\n";
@@ -3810,4 +3880,26 @@ mod usb_enumeration_scope_tests {
             .is_err()
         );
     }
+}
+
+fn rate_verify_tail(actions: &[&Action], l6: bool) -> bool {
+    let checks = if l6 {
+        match actions {
+            [
+                Action::LifecycleStart {
+                    profile: LifecycleBoot::Verify,
+                },
+                tail @ ..,
+            ] => tail,
+            _ => return false,
+        }
+    } else {
+        actions
+    };
+    matches!(checks, [
+        Action::WaitMemory { symbol: current, bytes: rate, .. },
+        Action::ExpectMemory { symbol: rates, bytes: count, .. },
+        Action::LifecycleStop
+    ] if current == "usb_audio_clock_current_hz" && rate == &[68, 172, 0, 0]
+        && rates == "usb_audio_clock_rates" && count == &[1, 0, 0, 0])
 }

@@ -1,0 +1,48 @@
+version = 1
+name = "usb-audio-stock"
+models = ["l6", "l6max"]
+backends = ["headless"]
+state = "volume-meter-ready"
+
+[case]
+suites = ["devices", "full"]
+environment = { L6_AUDIO_RAW_CAPTURE = "{logs}/sai-output.s32" }
+
+[[step]]
+action = "include"
+path = "tests/emulator/fragments/usb-audio/prepare.toml"
+
+[[step]]
+action = "include"
+path = "tests/emulator/fragments/usb-audio/connect.toml"
+
+[[step]]
+action = "include"
+path = "tests/emulator/fragments/usb-audio/open-stereo.toml"
+
+[[step]]
+action = "usb-audio-roundtrip"
+sample_rate = 48000
+guest_timeout_ms = 15000
+wall_timeout_s = 90
+
+[[step]]
+models = ["l6"]
+action = "press"
+control = "ch5-usb-1-2"
+
+[[step]]
+models = ["l6max"]
+action = "press"
+control = "ch7-mute"
+
+[[step]]
+action = "delay"
+guest_ms = 1000
+
+[[step]]
+action = "usb-audio-roundtrip"
+sample_rate = 48000
+expect_silence = true
+guest_timeout_ms = 15000
+wall_timeout_s = 90

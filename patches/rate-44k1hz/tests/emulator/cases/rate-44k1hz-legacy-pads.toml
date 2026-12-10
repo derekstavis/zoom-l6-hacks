@@ -1,0 +1,92 @@
+version = 1
+name = "rate-44k1hz-legacy-pads"
+models = ["l6", "l6max"]
+backends = ["headless"]
+patches = ["rate-44k1hz"]
+card = "mixed-rate-pads"
+
+[case]
+suites = ["regression", "full"]
+wall_timeout_s = 600
+environment = { L6_AUDIO_RAW_CAPTURE = "{logs}/sai-output.s32" }
+
+[[step]]
+action = "wait"
+until = "boot-ready"
+guest_timeout_ms = 120000
+wall_timeout_s = 300
+
+[[step]]
+action = "wait"
+until = "mixer-ready"
+guest_timeout_ms = 60000
+wall_timeout_s = 300
+
+[[step]]
+action = "include"
+path = "tests/emulator/fragments/l6max-recorder-notification-clear.toml"
+
+[[step]]
+action = "include"
+path = "patches/rate-44k1hz/tests/emulator/fragments/native-clock.toml"
+
+[[step]]
+action = "press"
+control = "sound-pad-1"
+
+[[step]]
+action = "observe-duration"
+activity = "playback"
+guest_ms = 1400
+guest_timeout_ms = 20000
+wall_timeout_s = 120
+
+[[step]]
+action = "expect-output-tone"
+sample_rate = 44100
+hz = 220.0
+left_db = -33.0
+right_db = -33.0
+tolerance_db = 9.0
+
+[[step]]
+action = "checkpoint"
+name = "saved-native-pad-still-plays"
+
+[[step]]
+action = "observe-duration"
+activity = "playback"
+guest_ms = 800
+guest_timeout_ms = 20000
+wall_timeout_s = 120
+
+[[step]]
+action = "press"
+control = "sound-pad-2"
+
+[[step]]
+action = "observe-duration"
+activity = "playback"
+guest_ms = 1400
+guest_timeout_ms = 20000
+wall_timeout_s = 120
+
+# Reject native-pitch resampling and simply clocking the 48 kHz WAV at 44.1 kHz.
+[[step]]
+action = "expect-output-tone"
+sample_rate = 44100
+hz = 330.0
+
+[[step]]
+action = "expect-output-tone"
+sample_rate = 44100
+hz = 303.1875
+
+[[step]]
+action = "expect-card-entry"
+path = "SOUND_PAD/PAD2/STOCK.WAV"
+size = 768044
+
+[[step]]
+action = "checkpoint"
+name = "saved-48k-pad-is-not-played-or-resized"

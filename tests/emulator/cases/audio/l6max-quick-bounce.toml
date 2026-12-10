@@ -1,0 +1,90 @@
+version = 1
+name = "l6max-quick-bounce"
+models = ["l6max"]
+backends = ["headless"]
+state = "volume-meter-ready"
+
+[case]
+suites = ["full"]
+wall_timeout_s = 600
+environment = { L6_AUDIO_RAW_CAPTURE = "{logs}/sai-output.s32" }
+
+[[audio_input]]
+channel = 1
+loop-tone = { hz = 611.0, seconds = 1.0, amplitude = 0.004 }
+
+[[audio_input]]
+channel = 2
+loop-tone = { hz = 997.0, seconds = 1.0, amplitude = 0.002 }
+
+[[audio_input]]
+channel = 3
+loop-tone = { hz = 1429.0, seconds = 1.0, amplitude = 0.003 }
+
+[[step]]
+action = "include"
+path = "tests/emulator/fragments/audio/l6max-quick-bounce.toml"
+
+[[step]]
+action = "expect-recorded-tone"
+file = "MASTER_02.wav"
+match_frames = "MASTER_01.wav"
+hz = 611.0
+left_db = -13.01
+right_db = -13.01
+
+[[step]]
+action = "expect-recorded-tone"
+file = "MASTER_02.wav"
+hz = 997.0
+left_db = -19.03
+right_db = -19.03
+
+[[step]]
+action = "checkpoint"
+name = "quick-bounce-preserves-both-sources-and-duration"
+
+[[step]]
+action = "include"
+path = "tests/emulator/fragments/audio/l6max-overdub-record.toml"
+
+[[step]]
+action = "expect-output-tone"
+sample_rate = 48000
+hz = 611
+left_db = -23.4
+right_db = -23.4
+tolerance_db = 2.0
+
+[[step]]
+action = "expect-output-tone"
+sample_rate = 48000
+hz = 997
+left_db = -29.45
+right_db = -29.45
+tolerance_db = 2.0
+
+[[step]]
+action = "expect-output-tone"
+sample_rate = 48000
+hz = 1429
+left_db = -25.9
+right_db = -25.9
+tolerance_db = 2.0
+
+[[step]]
+action = "include"
+path = "tests/emulator/fragments/audio/l6max-overdub-stop.toml"
+
+[[step]]
+action = "expect-recorded-tone"
+file = "TRACK03_02.wav"
+sample_rate = 48000
+hz = 1429
+left_db = -35.5
+right_db = -35.5
+tolerance_db = 2.0
+
+[[step]]
+action = "checkpoint"
+name = "overdub-monitors-the-bounce-and-saves-the-new-track"

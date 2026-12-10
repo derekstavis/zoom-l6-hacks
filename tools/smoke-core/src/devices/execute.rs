@@ -2218,6 +2218,7 @@ impl State {
             }
             Operation::ExpectTone {
                 file,
+                match_frames,
                 sample_rate,
                 hz,
                 levels,
@@ -2254,6 +2255,16 @@ impl State {
                             .into());
                         }
                         let frames = waveform::decode_wav(&bytes)?;
+                        if let Some(reference) = match_frames {
+                            let bytes = volume.read(&format!("RECORDER/{project}/{reference}"))?;
+                            let expected = waveform::decode_wav(&bytes)?.len();
+                            if expected != frames.len() {
+                                return Err(format!(
+                                    "{file} has {} frames, expected {expected} to match {reference}",
+                                    frames.len()
+                                ).into());
+                            }
+                        }
                         (frames[rate.min(frames.len())..].to_vec(), frames.len())
                     }
                 };
@@ -2993,6 +3004,55 @@ impl State {
                 Ok(
                     json!({"vid":u16::from_le_bytes([descriptor[8],descriptor[9]]),"pid":u16::from_le_bytes([descriptor[10],descriptor[11]]),"configuration_bytes":config.len(),"interfaces":config[4]}),
                 )
+            }
+            Operation::UsbAudioRoundtrip {
+                sample_rate,
+                float,
+                multitrack,
+                expect_silence,
+            } => {
+                let control = session.control();
+                let budget = control.usb_panel_budget(
+                    operation_start.0 + Duration::from_secs(wall_timeout_s),
+                    operation_start.1,
+                    guest_timeout_ms,
+                )?;
+                super::usb_audio::roundtrip(
+                    &control,
+                    &budget,
+                    &options.logs,
+                    sample_rate,
+                    float,
+                    if !multitrack {
+                        2
+                    } else if session.model() == l6fw::Model::L6 {
+                        12
+                    } else {
+                        14
+                    },
+                    expect_silence,
+                )
+                .map_err(Into::into)
+            }
+            Operation::UsbControl {
+                label,
+                setup,
+                output,
+                expect,
+            } => {
+                let control = session.control();
+                let budget = control.usb_panel_budget(
+                    operation_start.0 + Duration::from_secs(wall_timeout_s),
+                    operation_start.1,
+                    guest_timeout_ms,
+                )?;
+                let received = control
+                    .usb_control_before(setup, &output, &budget)
+                    .map_err(|error| format!("{label}: {error}"))?;
+                if received != expect {
+                    return Err(format!("{label}: expected {expect:?}, got {received:?}").into());
+                }
+                Ok(json!({ "label": label, "response": received }))
             }
             operation @ (Operation::UsbMidiOpen
             | Operation::UsbMidiBegin

@@ -2302,6 +2302,139 @@
         },
         {
           "additionalProperties": false,
+          "description": "Assert the response to an endpoint-zero transfer on the enumerated device.",
+          "properties": {
+            "action": {
+              "const": "usb-control",
+              "type": "string"
+            },
+            "expect": {
+              "default": [],
+              "items": {
+                "format": "uint8",
+                "maximum": 255,
+                "minimum": 0,
+                "type": "integer"
+              },
+              "type": "array"
+            },
+            "guest_timeout_ms": {
+              "default": 10000,
+              "format": "uint32",
+              "minimum": 0,
+              "type": "integer"
+            },
+            "label": {
+              "type": "string"
+            },
+            "models": {
+              "default": [],
+              "items": {
+                "$ref": "#/definitions/Model"
+              },
+              "type": "array"
+            },
+            "output": {
+              "default": [],
+              "items": {
+                "format": "uint8",
+                "maximum": 255,
+                "minimum": 0,
+                "type": "integer"
+              },
+              "type": "array"
+            },
+            "setup": {
+              "items": {
+                "format": "uint8",
+                "maximum": 255,
+                "minimum": 0,
+                "type": "integer"
+              },
+              "maxItems": 8,
+              "minItems": 8,
+              "type": "array"
+            },
+            "setup_input": {
+              "default": false,
+              "description": "UI input that only brings the device to the scenario's starting\nstate. Skipped when the case state was built from a state spec.",
+              "type": "boolean"
+            },
+            "wall_timeout_s": {
+              "default": 180,
+              "format": "uint64",
+              "minimum": 0,
+              "type": "integer"
+            }
+          },
+          "required": [
+            "action",
+            "label",
+            "setup"
+          ],
+          "type": "object"
+        },
+        {
+          "additionalProperties": false,
+          "description": "Stream an unequal stereo WAV through the guest's open USB audio alternates.",
+          "properties": {
+            "action": {
+              "const": "usb-audio-roundtrip",
+              "type": "string"
+            },
+            "expect_silence": {
+              "default": false,
+              "description": "Expect silence when the USB return is muted or excluded.",
+              "type": "boolean"
+            },
+            "float": {
+              "default": false,
+              "description": "Use IEEE float instead of 24-bit PCM in 32-bit slots.",
+              "type": "boolean"
+            },
+            "guest_timeout_ms": {
+              "default": 10000,
+              "format": "uint32",
+              "minimum": 0,
+              "type": "integer"
+            },
+            "models": {
+              "default": [],
+              "items": {
+                "$ref": "#/definitions/Model"
+              },
+              "type": "array"
+            },
+            "multitrack": {
+              "default": false,
+              "description": "Use the multitrack alternate and compare the stereo master pair.",
+              "type": "boolean"
+            },
+            "sample_rate": {
+              "format": "uint32",
+              "minimum": 0,
+              "type": "integer"
+            },
+            "setup_input": {
+              "default": false,
+              "description": "UI input that only brings the device to the scenario's starting\nstate. Skipped when the case state was built from a state spec.",
+              "type": "boolean"
+            },
+            "wall_timeout_s": {
+              "default": 180,
+              "format": "uint64",
+              "minimum": 0,
+              "type": "integer"
+            }
+          },
+          "required": [
+            "action",
+            "sample_rate"
+          ],
+          "type": "object"
+        },
+        {
+          "additionalProperties": false,
           "properties": {
             "action": {
               "const": "usb-storage-begin",
@@ -17327,6 +17460,13 @@
                 "null"
               ]
             },
+            "match_frames": {
+              "description": "Another file in the same project with the expected frame count.",
+              "type": [
+                "string",
+                "null"
+              ]
+            },
             "models": {
               "default": [],
               "items": {
@@ -20859,6 +20999,8 @@
             "sd-card",
             "usb-controller-ready",
             "usb-enumerate",
+            "usb-control",
+            "usb-audio-roundtrip",
             "usb-storage-begin",
             "usb-storage-inquiry",
             "usb-storage-ready",
@@ -21323,9 +21465,11 @@
         "l6-stock",
         "l6-matching",
         "l6-patched-midi",
+        "l6-patched-rate",
         "synthetic-valid",
         "patched-midi",
         "patched-din",
+        "patched-rate",
         "patched-knob",
         "patched-knob-midi"
       ],

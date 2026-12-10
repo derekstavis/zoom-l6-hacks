@@ -32,7 +32,7 @@ patches/
     l6/                  # Optional L6 profile
     l6max/               # Matching profile when L6 is also supported
       README.md          # Optional model-specific user notes
-      src/               # Payload, firmware bindings and helpers
+      src/               # Payload and helpers
       linker/            # Linker script when injecting compiled code
 ```
 
@@ -45,9 +45,8 @@ Create only the files the patch needs. A change to existing instructions may
 not need a compiled payload or linker script. Keep patch-specific bindings
 with that patch and use the builder-generated continuation when hook metadata
 declares one.
-Payloads include [`api/rust/mod.rs`](api/rust/mod.rs) for shared patch runtime
-support. Model-specific typed firmware declarations and hook catalogs are
-grouped under [`api/`](api/README.md).
+The builder mounts the [shared runtime](api/README.md). Payloads that use
+it import `crate::rust::prelude::*`.
 The [Rust patch payload API guide](../docs/development/patch-api.md) explains
 the function attributes, shared hook catalog, and generated hook metadata.
 The builder generates displaced-code continuations for entry hooks, a

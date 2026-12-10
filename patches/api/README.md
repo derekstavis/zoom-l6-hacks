@@ -1,43 +1,21 @@
 # Shared patch API
 
-Payloads include [`rust/mod.rs`](rust/mod.rs) because `l6patch` compiles each
-payload directly with `rustc` rather than building a Cargo dependency graph.
-Keep this runtime `no_std` and dependency-free.
+The patch compiler generates a crate root for the matching stock MAIN.
+Payloads use `crate::rust::prelude::*` for firmware declarations, hook
+attributes and shared helpers. Keep the target runtime `no_std` and
+dependency-free.
 
-For macro selection, syntax, hook flow, and examples, see the developer
-[Rust patch payload API guide](../../docs/development/patch-api.md). This page
-documents the shared implementation and address modules.
-
-Bindings are grouped by model and subsystem:
+For hook selection, syntax, and examples, see the
+[Rust patch payload API guide](../../docs/development/patch-api.md).
 
 ```text
 api/
-  rust/mod.rs
-  firmware/l6/
-    dsp.rs
-    fs.rs
-    hooks.rs
-    midi.rs
-    mixer.rs
-    panel.rs
-    rec.rs
-    rtos.rs
-    sys.rs
-    usb.rs
-  firmware/l6max/
-    cfg.rs
-    dsp.rs
-    fs.rs
-    gui.rs
-    hooks.rs
-    menu.rs
-    midi.rs
-    mixer.rs
-    nor.rs
-    panel.rs
-    rec.rs
-    rtos.rs
-    sys.rs
+  firmware/
+    l6/               # L6 1.10 declarations and entry catalog
+    l6max/            # L6max 1.10 declarations and entry catalog
+  rust/               # Payload runtime, prelude, File and sync
+    config/key.rs     # Also used by the host catalog builder
+  linker/             # Shared composed SD linker script
 ```
 
 Host tools compile the same declarations through
@@ -48,12 +26,10 @@ so a firmware address is declared once per revision. Entries without a known
 signature use `firmware_symbols!`; keep ARM-only code such as `global_asm!`
 behind `#[cfg(target_arch = "arm")]` so the host build still compiles.
 
-Each model's `mod.rs` includes its subsystem declarations into one module, so
-existing function and variable names remain available to payloads. Add a
-binding there when another patch can use the same firmware API; keep feature
-state and private helpers in the patch itself. Addresses are revision-specific
-and must be checked against the supported image before reuse on another
-firmware version.
+Each model's `mod.rs` re-exports its subsystem modules, so payloads and
+host consumers can still use the same flat names. Keep feature state and
+private helpers in the patch itself. Check a revision-specific address
+against the supported stock image before adding it.
 
 FreeRTOS functions keep their upstream names and live in `rtos.rs`, including
 the heap functions `pvPortMalloc` and `vPortFree`. Firmware-owned semaphore
@@ -63,10 +39,10 @@ Model startup routines live in `sys.rs`; recorder callbacks and state live in
 callback declarations live in `dsp.rs`. File-service functions use the `fs_`
 prefix, matching their `fs.rs` module.
 
-The `hooks.rs` files define hookable function entries and their guard,
-continuation, and dynamic-dispatch metadata. Both the static builder and SD
-loader use these model-specific catalogs. Loader implementation remains in
-`patch-loader`; the hook catalog is shared API metadata.
+Each model's `hooks.rs` is the single catalog of guarded function entries.
+The compiler reads the full catalog from the ELF. The resident Patch loader
+uses only the dynamic entries in catalog order. Call-site addresses and
+guarded offset windows remain on the patch's own registrations.
 
 Every payload, in firmware or on the SD card, is built with the immediate-abort
 panic strategy against a `core` the builder compiles once from the `rust-src`
@@ -132,6 +108,6 @@ holds the [Patch loader](../patch-loader/README.md)'s registry root.
 
 The function-hook attributes are re-exported from `rust/mod.rs` and
 implemented in the `patch-hook-macros` proc-macro crate. `define_function_hooks!`
-uses model-specific `firmware_functions!` declarations for entry addresses and
-types. Entry, offset, and call-site hook behavior is documented in the
+takes entry addresses from `crate::firmware`. For typed entry handlers,
+declare the C ABI with `firmware_functions!`. Entry, offset, and call-site hook behavior is documented in the
 [patch API guide](../../docs/development/patch-api.md).

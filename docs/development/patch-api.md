@@ -1,20 +1,20 @@
 # Rust patch payload API
 
-Patch payloads are small `no_std` Rust programs compiled directly by
-[`l6patch`](tools/l6patch.md), not Cargo crates. They include the shared
-[`rust/mod.rs`](../../patches/api/rust/mod.rs), which provides
-firmware bindings and hook attributes without adding a runtime library:
+Patch payloads are `no_std` Rust modules, not Cargo crates. The
+[`l6patch`](tools/l6patch.md) compiler selects the stock MAIN model and
+generates the crate root for firmware and SD builds. A payload that uses the
+patch API imports its prelude:
 
 ```rust
-#[path = "../../api/rust/mod.rs"]
-#[macro_use]
-pub mod patch_api;
+use crate::rust::prelude::*;
 ```
 
-Use the model-specific declarations in [`patches/api`](../../patches/api/README.md)
-when available. Functions are grouped under each model by subsystem, and its
-`hooks.rs` is the shared hookable-site catalog. Add patch-local firmware
-bindings only for functions or variables that are genuinely patch-specific.
+The root provides model-specific `crate::firmware`, shared `crate::rust`,
+hook metadata, and the selected payload modules. Direct `#[path]` mounts for
+the API and crate-level `no_std` or `no_main` flags do not belong in payload
+files. Keep patch helpers close to their consumers and declare firmware
+addresses once in the matching model and subsystem under
+[`patches/api/firmware`](../../patches/api/README.md).
 
 ## API at a glance
 
@@ -27,6 +27,8 @@ bindings only for functions or variables that are genuinely patch-specific.
 | Inject at a function instruction offset | `#[function_offset_hook(function, at = OFFSET)]` | Generates a register-preserving static veneer; `hook_continue()` replays displaced instructions and `hook_done()` skips them. |
 | Add behavior around a call to a function | `#[function_call_pre_hook(function, at = ADDRESS)]`, `#[function_call_post_hook(...)]` | Adds typed handler calls selected by the caller return address; the original `BL` stays in place. |
 | Call a generated stock continuation | `call_original!(function, args...)` | Calls the guarded stock path without requiring a repeated ABI signature. |
+| Use the stock filesystem | `File` | Owns a handle, preserves firmware status codes, and closes explicitly. |
+| Work with the stock scheduler | `Semaphore`, `critical_section`, `spawn_task` | Uses the model's task-context FreeRTOS calls, including explicit semaphore deletion. |
 | Add L6max menu items | `menu_items! { PARENT => "Title" => action(function); }` | Records items that [menu-loader](../../patches/menu-loader/README.md) adds to a stock menu; needs no hook. |
 
 All addresses and guards are specific to a firmware model and revision. The
@@ -70,6 +72,32 @@ unsafe { status_word.write(1) };
 Both operations are unsafe because the address, alignment, access permission,
 and concurrent firmware activity must be valid.
 
+## Files and task synchronization
+
+`File::open_read` and `File::create` take a NUL-terminated UTF-16 path.
+`read` returns the actual byte count on success. `write_all` makes one
+firmware write and returns `file::SHORT_WRITE` if the firmware reports a
+short success. `seek_from_start` uses the firmware's start origin, not the
+POSIX value. Close explicitly even after an operation fails:
+
+```rust
+let mut output = unsafe { File::create(path) }?;
+let written = unsafe { output.write_all(bytes) };
+written.and(unsafe { output.close() })
+```
+
+The semaphore starts empty and keeps at most one pending wake. Use
+`give` without waiting and `take` with a firmware tick timeout. Use
+`critical_section` only for a short, nonblocking operation that returns to
+its caller. These helpers are for task context, not interrupt handlers.
+
+`spawn_task` takes stack depth in 32-bit words and returns the firmware
+status on failure. The new task may run before the caller gets its handle.
+Initialize the parameter first. When creation fails, the caller still owns
+the parameter and its allocations. Consume the semaphore with `delete`
+only when no task or interrupt can use or wait on it. After a successful
+spawn, publish shared state to other callers only when it is safe to use.
+
 ## Shared hook catalog
 
 The model-specific `hooks.rs` uses `define_function_hooks!` to describe
@@ -79,7 +107,6 @@ adds guarded bytes and continuation behavior:
 
 ```rust
 define_function_hooks! {
-    firmware_bindings;
     midi_in {
         displaced_len: 4,
         guard_sha256: "...64 hex characters...",
@@ -94,17 +121,22 @@ replays ordinary instructions and resumes after them. `Cbz` relocates a
 displaced CBZ/CBNZ; `PushCbz` replays an initial PUSH and relocates the
 following CBZ/CBNZ; `RelocatedBl` re-encodes displaced Thumb BL instructions.
 Use an explicit strategy when the displaced instructions contain PC-relative
-control flow. `dynamic_dispatch`
-marks sites supported by the resident Patch loader. Patch declarations that name
-a function absent from this catalog are rejected by the builder.
+control flow. `dynamic_dispatch` marks sites supported by the resident Patch
+loader. The complete catalog stays in the build ELF; only the ordered
+dynamic-site projection reaches the loader payload. Do not reorder dynamic
+sites without an explicit compatibility change.
+
+A function catalog entry does not identify each instruction inside it.
+Offset hooks retain their own offset, displaced length and guard. Call hooks
+retain the caller's instruction address. The builder uses the model catalog
+for the enclosing function's entry metadata.
 
 ### Design decisions
 
-- `define_function_hooks!` refers to typed functions declared by
-  `firmware_functions!`. The function declaration is the source of truth for
-  the symbol, address, and ABI; the hook catalog adds only metadata needed to
-  safely redirect it. Builders must reject a catalog entry without a matching
-  typed declaration.
+- `define_function_hooks!` takes addresses from firmware declarations. Typed
+  entry and call handlers require an ABI from `firmware_functions!`. A
+  catalog entry used only to locate an offset window can refer to an
+  address-only `firmware_symbols!` declaration.
 - `function_offset_hook` is static-only. Its displaced instructions and live
   register context are specific to the exact firmware image, so it is not a
   dynamic SD registration type.
@@ -368,7 +400,7 @@ identifier at compile time, and the package catalog rejects hash collisions
 among known packages. No hash is computed when the module loads.
 
 ```rust
-use patch_api::config::ConfigValue;
+use crate::rust::config::ConfigValue;
 
 #[derive(Clone, Copy, ConfigValue)]
 #[repr(u32)]
@@ -388,7 +420,7 @@ through the updated Patch loader's registry. The same typed `read`, `stage`
 and `reset` methods work in both profiles. Declaring a key or reading its
 default needs no table slot. Saving is asynchronous and separate from menu
 presentation. Existing built-in clients can still use the raw
-`patch_api::config::find` and `ConfigKey` interface.
+`crate::rust::config::find` and `ConfigKey` interface.
 
 ## Calling an original continuation
 

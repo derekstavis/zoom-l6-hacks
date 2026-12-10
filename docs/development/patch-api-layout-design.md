@@ -547,7 +547,10 @@ its own shipped assets.
   across the same matrix. All 31 checked payloads stayed the same size.
   The later File migration removed four bytes from the L6 loader and did
   not grow the L6max loader or dump-rom. Unused sync helpers did not change
-  either loader binary.
+  either loader binary. All eleven shipped SD modules kept their exact
+  payload and loaded-memory sizes. Ten stayed byte-identical, and L6max
+  MIDI Sync changed bytes without changing its 676-byte payload or its
+  hook address. None of the 128 matched browser placement entries grew.
 - A disposable probe used the patched `midi_in` task path on mixer USB
   cable 1. It checked empty take, give, coalesced give, successful take,
   and then empty take. It allocated a state and semaphore, verified the
@@ -568,6 +571,43 @@ The diagnostic QEMU binary was
 `63aec37d8b608764092e1a6b8652cfc778fe230d00e74e16e4b0944d5d10fdf1`.
 These observations demonstrate the isolated API behavior, not stack
 qualification or physical device behavior.
+
+### Reproducing the no-boot comparison
+
+Use baseline `622f682f0d8ba73635b3dc1fca8952500ef6a52c` and the feature
+tip in separate worktrees with the committed lockfiles and
+`nightly-2026-08-05` (`rustc 1ed2df61a19042f231709eb05d032ae9e2cb2084`).
+Use the same stock 1.10 packages and split directories in both worktrees.
+
+| Model | Stock package SHA-256 | Split MAIN SHA-256 |
+| --- | --- | --- |
+| L6 | `64f1f36b8383176b5d841911fbf3c16205139a313ee88be906f313b1a98a33fb` | `827c7c5cb2a43cc3a011d4556462b8cb9539242f817ebeed7727d66a36c03799` |
+| L6max | `4e20f92c9c5131ed082c0feec2b2d7d0445fb576296f11f6dace56a4fc0c9b47` | `980d92272c1f84bed200b4d2f83575202f6a00082c928d99b9e8b53af8d44461` |
+
+For each checkout, use these inputs and output a new directory for each build.
+
+- Use `l6patch catalog --format json` to enumerate model-supported firmware
+  patches and their profiles. Build each with
+  `l6patch firmware STOCK OUT --patch PATCH[+PROFILE]`, and both loaders
+  with `l6patch firmware STOCK OUT --loader`.
+- Use `l6patch module STOCK OUT --patch PATCH` for each manifest module
+  and also for the combined L6max knob-dialog plus MIDI Sync case (repeat
+  `--patch`). Build each effect pair in the manifest with repeated
+  `--effect SLOT=EFFECT` options, leaving stock slots unspecified. For the
+  separate standalone build, use `patch_compile::compile_sd_relocatable`
+  at placement offset zero for L6 MIDI Sync and L6max knob-dialog. Record
+  the unsupported L6max MIDI Sync standalone link separately.
+- Diff sorted name/address pairs from `firmware_api::l6::symbols()` and
+  `firmware_api::l6max::symbols()`.
+  Compare applied sites from `patch.json` and the dynamic subset of the
+  loader ELF's `.patch_hooks` against the `dynamic-dispatch` site's ordered
+  list. Decode the ELF's `__l6_patch_info` and compare the ordered patches,
+  versions, menu parents, item titles, action presence and requirements.
+- Compare payload bytes with SHA-256 and ELF sections with `llvm-size -A`.
+  Decode the matching manifest modules using `patch_abi::dynamic::Module`
+  and compare the payload, loaded memory and ordered hook addresses.
+  Match browser groups by configuration and placement rather than by
+  address, since unused loader bytes affect subsequent placement.
 
 ## Qualification still to do
 

@@ -28,18 +28,7 @@ const REGISTRY_STOCK: u32 = core_loader::registry::L6MAX_POINTER_STOCK;
 const REGISTRY_STOCK: u32 = core_loader::registry::L6_POINTER_STOCK;
 /// Dynamic dispatch sites in this loader's hook catalog. The registry holds
 /// one record per site, so no set of SD modules can outgrow it.
-const SITES: usize = {
-    let sites = hook_catalog::FUNCTION_HOOK_SITES;
-    let mut count = 0;
-    let mut index = 0;
-    while index < sites.len() {
-        if sites[index].dynamic_dispatch {
-            count += 1;
-        }
-        index += 1;
-    }
-    count
-};
+const SITES: usize = hook_catalog::DYNAMIC_HOOK_SITES.len();
 const _: () = assert!(SITES as u32 <= core_loader::registry::MAX_SITES);
 const REGISTRY_LEN: usize = core_loader::registry::len(SITES as u32) as usize;
 
@@ -71,13 +60,6 @@ fn module_len_word() -> usize {
 fn site_record(index: usize) -> *mut core_loader::dynamic::SiteChain {
     registry_word(core_loader::registry::site_offset(index as u32))
         as *mut core_loader::dynamic::SiteChain
-}
-/// The catalog entry for dispatch site `index`.
-fn dynamic_site(index: usize) -> Option<&'static patch_api::FunctionHookSite> {
-    hook_catalog::FUNCTION_HOOK_SITES
-        .iter()
-        .filter(|site| site.dynamic_dispatch)
-        .nth(index)
 }
 #[cfg(not(sd_l6))]
 const SHA: [u8; 32] = [
@@ -515,9 +497,8 @@ unsafe fn stage<R: core_loader::dynamic::Reader>(reader: &mut R, order: u32) -> 
     // overwritten (see `_HOOK_RECORDS_FIT_IN_LINKS`).
     for index in (0..hook_count).rev() {
         let hook = unsafe { ptr::read((block as *const Hook).add(index)) };
-        let site = hook_catalog::FUNCTION_HOOK_SITES
+        let site = hook_catalog::DYNAMIC_HOOK_SITES
             .iter()
-            .filter(|site| site.dynamic_dispatch)
             .position(|site| site.address == hook.address);
         let Some(site) = site.filter(|_| hook.next_slot_offset != u32::MAX) else {
             unsafe { discard(block, loaded_base, memory_len) };
@@ -585,7 +566,7 @@ unsafe fn publish(module: Staged) -> bool {
         // Initialize each module continuation before exposing any handler.
         for index in 0..hook_count {
             let link = ptr::read(links.add(index));
-            let site = dynamic_site(link.site as usize).unwrap();
+            let site = &hook_catalog::DYNAMIC_HOOK_SITES[link.site as usize];
             let continuation = (crate::patch_api::__continuations::address(site.name) as u32) | 1;
             ptr::write_volatile(link.next_slot as *mut u32, continuation);
         }

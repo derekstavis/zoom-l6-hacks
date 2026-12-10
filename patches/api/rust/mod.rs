@@ -244,25 +244,11 @@ impl_firmware_function_output!(A0, A1, A2, A3, A4, A5);
 impl_firmware_function_output!(A0, A1, A2, A3, A4, A5, A6);
 impl_firmware_function_output!(A0, A1, A2, A3, A4, A5, A6, A7);
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum HookContinuationStrategy {
-    Linear,
-    Cbz,
-    /// Replay an initial Thumb PUSH and relocate the following CBZ/CBNZ.
-    PushCbz,
-    /// Re-encode displaced Thumb BL instructions in the generated
-    /// continuation. Other instruction classes are copied as-is.
-    RelocatedBl,
-}
-
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub struct FunctionHookSite {
+/// The resident loader only needs the address and continuation name.
+#[derive(Clone, Copy)]
+pub struct DynamicHookSite {
     pub name: &'static str,
     pub address: u32,
-    pub displaced_len: u8,
-    pub guard_sha256: &'static str,
-    pub continuation: HookContinuationStrategy,
-    pub dynamic_dispatch: bool,
 }
 
 #[repr(C)]
@@ -390,9 +376,9 @@ macro_rules! firmware_functions {
     };
 }
 
-/// Declare function entries that the Patch loader can dispatch. Function
-/// addresses and signatures come from the model-specific `firmware_functions!`
-/// declarations; this table adds only entry-patching and guard metadata.
+/// Declare guarded firmware entry windows. The compiler reads the full
+/// catalog from the ELF. The loader keeps only the dynamic entries, in the
+/// same order used by the host compiler to assign dispatcher indexes.
 #[macro_export]
 macro_rules! define_function_hooks {
     (
@@ -406,18 +392,22 @@ macro_rules! define_function_hooks {
             }
         );+ $(;)?
     ) => {
-        pub const FUNCTION_HOOK_SITES: &[$crate::patch_api::FunctionHookSite] = &[
+        pub const DYNAMIC_HOOK_SITES: &[$crate::patch_api::DynamicHookSite] = &{
+            const COUNT: usize = 0 $(+ $dynamic_dispatch as usize)+;
+            let mut sites = [$crate::patch_api::DynamicHookSite { name: "", address: 0 }; COUNT];
+            let mut index = 0;
             $(
-                $crate::patch_api::FunctionHookSite {
-                    name: stringify!($function),
-                    address: (super::$bindings::$function::ADDRESS as u32) & !1,
-                    displaced_len: $length,
-                    guard_sha256: $guard,
-                    continuation: $crate::patch_api::HookContinuationStrategy::$continuation,
-                    dynamic_dispatch: $dynamic_dispatch,
-                },
+                if $dynamic_dispatch {
+                    sites[index] = $crate::patch_api::DynamicHookSite {
+                        name: stringify!($function),
+                        address: (super::$bindings::$function::ADDRESS as u32) & !1,
+                    };
+                    index += 1;
+                }
             )+
-        ];
+            assert!(index == COUNT);
+            sites
+        };
 
         #[used]
         #[unsafe(no_mangle)]

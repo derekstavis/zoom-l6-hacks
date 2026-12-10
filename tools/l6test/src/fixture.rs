@@ -417,9 +417,11 @@ fn stage_website_modules(
                 .get(name)
                 .map_or("stock", String::as_str)
         };
-        // The website's archive puts the combined effect bundle after standalone modules.
+        let order = patch_core::patch_package(patch_core::EFFECT_REPLACEMENT_ROUTER_PACKAGE)
+            .ok_or("effect replacement router is not in the catalog")?
+            .order;
         return copy_entry(
-            50,
+            order,
             manifest["effect_replacements"]
                 .as_array()
                 .ok_or("missing effect bundles list")?

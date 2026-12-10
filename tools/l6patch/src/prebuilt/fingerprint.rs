@@ -6,6 +6,7 @@
 //! contribute their sources and registry crates their exact versions, so a
 //! dependency change elsewhere in the workspace leaves the prebuilt files
 //! fresh.
+use super::package_inputs;
 use serde_json::Value;
 use sha2::{Digest, Sha256};
 use std::{
@@ -38,8 +39,18 @@ pub(crate) fn source_fingerprint(root: &Path) -> Result<String, String> {
 
     let mut hash = Sha256::new();
     for path in files {
-        let relative = path.strip_prefix(root).unwrap_or(&path).to_string_lossy();
-        let contents = fs::read(&path).map_err(|e| format!("{}: {e}", path.display()))?;
+        let relative = path.strip_prefix(root).unwrap_or(&path);
+        // The catalog exporter adapts package information for display. The
+        // prebuilt generator does not use it.
+        if relative == Path::new("tools/l6patch/src/catalog_output.rs") {
+            continue;
+        }
+        let contents = if package_inputs::is_manifest(relative) {
+            package_inputs::read(&path, true)?
+        } else {
+            fs::read(&path).map_err(|e| format!("{}: {e}", path.display()))?
+        };
+        let relative = relative.to_string_lossy();
         hash.update(relative.as_bytes());
         hash.update([0]);
         hash.update((contents.len() as u64).to_le_bytes());

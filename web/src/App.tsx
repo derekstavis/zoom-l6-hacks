@@ -1,4 +1,4 @@
-import { useLayoutEffect, useRef, useState, type ReactNode } from 'react'
+import { Fragment, useLayoutEffect, useRef, useState, type ReactNode } from 'react'
 import { zipSync } from 'fflate'
 import { AlertTriangle, Download, ExternalLink, LoaderCircle, Moon, Sun, Upload } from 'lucide-react'
 import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert'
@@ -18,6 +18,9 @@ import {
   PATCH_GUIDES,
   effectReplacementFile,
   effectSlots,
+  effectSlotName,
+  mixerInfo,
+  mixerModels,
   enabledFeatures,
   type EffectSlot,
   type EffectReplacementInfo,
@@ -78,7 +81,7 @@ function triggerDownload(bytes: Uint8Array, name: string) {
 function ModelSupportTags({ models }: { models: readonly FirmwareModel[] }) {
   return (
     <div className="flex flex-wrap items-center gap-1.5 text-sm" aria-label="Supported models">
-      {(['L6', 'L6max'] as const).map((model) => {
+      {mixerModels.map(({ id: model }) => {
         const supported = models.includes(model)
         return (
           <span
@@ -111,16 +114,17 @@ function AuthorByline({ author }: { author: string }) {
 }
 
 const categoryLabels: Record<string, string> = {
-  all: 'All', audio: 'Audio', display: 'Display', midi: 'MIDI', effects: 'Effects', other: 'Other',
+  all: 'All', audio: 'Audio', display: 'Display', midi: 'MIDI', effects: 'Effects', system: 'System', other: 'Other',
 }
 
 function galleryForModel(model: FirmwareModel | null) {
   const compatible = (item: { models: readonly FirmwareModel[] }) => model === null || item.models.includes(model)
-  const patches = PATCHES.filter(compatible)
+  const patches = PATCHES.filter((patch) => compatible(patch) &&
+    (model === null || patch.firmwareModels.includes(model) || patch.sdModels.includes(model)))
   const effects = EFFECT_REPLACEMENTS.filter(compatible)
   const categories = ['all', ...new Set([
     ...patches.map((patch) => patch.category),
-    ...(effects.length > 0 ? ['effects'] : []),
+    ...effects.map((effect) => effect.category),
   ])]
   return { patches, effects, categories }
 }
@@ -212,7 +216,7 @@ function BundleSummary({ selected, effects, requiredSd, requiredFirmware }: {
           {replacements.map((effect) => <li key={effect.id} className="truncate">
             {effect.title}{' '}
             <span className="text-muted-foreground">
-              ({[effects.room === effect.id && 'Room', effects.spring === effect.id && 'Spring'].filter(Boolean).join(', ')})
+              ({effectSlots.filter((slot) => effects[slot] === effect.id).map(effectSlotName).join(', ')})
             </span>
           </li>)}
         </ul>
@@ -226,7 +230,8 @@ function InstallationInstructions({ model, installPatchLoader }: {
   model: FirmwareModel | null
   installPatchLoader: boolean
 }) {
-  if (model === null) {
+  const info = model && mixerInfo(model)
+  if (!info) {
     return <p className="text-muted-foreground">Choose the original firmware file to see the instructions for your mixer.</p>
   }
 
@@ -238,25 +243,12 @@ function InstallationInstructions({ model, installPatchLoader }: {
         Unzip the download to the root of the card, then insert it into the mixer.
       </>,
     },
-    model === 'L6' ? {
-      title: 'Start the update',
-      detail: <>Connect power. Hold <strong>Play/Stop</strong>, then press and hold <strong>Power</strong> until the power light turns on.</>,
-    } : {
-      title: 'Prepare the firmware update',
-      detail: <>Connect power and turn on the mixer. Open <strong>System → Firmware → Firmware Update</strong>.</>,
-    },
-    model === 'L6' ? {
-      title: 'Wait for it to finish',
-      detail: <>The power light blinks rapidly green during the update. Turn the mixer off only after the update finishes.</>,
-    } : {
-      title: 'Restart to apply',
-      detail: <>Turn the mixer off and back on. Wait for the completion screen, then turn the mixer off.</>,
-    },
+    ...info.install_steps.map(({ title, detail }) => ({
+      title,
+      detail: detail.split(/(\*\*[^*]+\*\*)/).map((part, index) =>
+        part.startsWith('**') ? <strong key={index}>{part.slice(2, -2)}</strong> : part),
+    })),
   ]
-  const guideUrl = model === 'L6'
-    ? 'https://zoomcorp.com/documents/3579/L6_Firmware_Update_Guide_EN.pdf'
-    : 'https://zoomcorp.com/media/documents/L6max_Firmware_Update_Guide_EN.pdf'
-
   return (
     <div className="flex flex-col gap-4">
       <ol role="list" aria-label="Installation steps" className="flex flex-col gap-4">
@@ -276,7 +268,7 @@ function InstallationInstructions({ model, installPatchLoader }: {
         <AlertTriangle className="mt-1 size-4 shrink-0" aria-hidden="true" />
         Keep the mixer powered on and the SD card inserted while it updates.
       </p>
-      <a className="text-muted-foreground w-fit underline underline-offset-3 hover:text-foreground" href={guideUrl} target="_blank" rel="noreferrer">
+      <a className="text-muted-foreground w-fit underline underline-offset-3 hover:text-foreground" href={info.update_guide_url} target="_blank" rel="noreferrer">
         View Zoom&apos;s {model} update guide
       </a>
     </div>
@@ -289,10 +281,7 @@ export default function App() {
   const [loadFromSd, setLoadFromSd] = useState<Set<string>>(
     () => new Set(LOADABLE_PATCHES.map((patch) => patch.id)),
   )
-  const [effectReplacements, setEffectReplacements] = useState<Record<EffectSlot, string>>({
-    room: '',
-    spring: '',
-  })
+  const [effectReplacements, setEffectReplacements] = useState<Record<EffectSlot, string>>({})
   const [file, setFile] = useState<File | null>(null)
   const [model, setModel] = useState<FirmwareModel | null>(null)
   const [status, setStatus] = useState<Status>({ kind: 'idle' })
@@ -339,14 +328,14 @@ export default function App() {
   const requestedEffect = EFFECT_REPLACEMENTS.find((effect) => effect.id === patchLink.id || effect.packageId === patchLink.id)
   const linkedPatch = compatiblePatches.find((patch) => patch.id === patchLink.id)
   const linkedEffect = compatibleEffects.find((effect) => effect.id === requestedEffect?.id)
-  const linkedGuide = requestedEffect ? { ...requestedEffect, category: 'effects' }
+  const linkedGuide = requestedEffect ? requestedEffect
     : PATCH_GUIDES.find((guide) => guide.id === patchLink.id)
-  const linkedCategory = linkedPatch?.category ?? (linkedEffect ? 'effects' : null)
+  const linkedCategory = linkedPatch?.category ?? linkedEffect?.category
   const activeCategory = categories.includes(category) && (!linkedCategory || linkedCategory === category) ? category : 'all'
   const followPatch = (id: string) => patchLink.setOpen(id, true)
   const visiblePatches = activeCategory === 'all' ? compatiblePatches
     : compatiblePatches.filter((patch) => patch.category === activeCategory)
-  const visibleEffects = activeCategory === 'all' || activeCategory === 'effects' ? compatibleEffects : []
+  const visibleEffects = activeCategory === 'all' ? compatibleEffects : compatibleEffects.filter((effect) => effect.category === activeCategory)
 
   function returnToDownload(event: Event) {
     if (!restoreDownloadFocus.current) return
@@ -404,7 +393,10 @@ export default function App() {
       const sdIds = new Set(LOADABLE_PATCHES.filter((patch) => patch.models.includes(detected)).map((patch) => patch.id))
       setCategory((previous) => categories.includes(previous) ? previous : 'all')
       setSelected((previous) => new Set([...previous].filter((id) => patchIds.has(id))))
-      setLoadFromSd((previous) => new Set([...previous].filter((id) => !patchIds.has(id) || sdIds.has(id))))
+      setLoadFromSd((previous) => new Set([
+        ...[...previous].filter((id) => !patchIds.has(id) || sdIds.has(id)),
+        ...patches.filter((patch) => !patch.firmwareModels.includes(detected)).map((patch) => patch.id),
+      ]))
       setFeatureSelections((previous) => {
         const compatible: Record<string, string> = {}
         for (const patch of patches) {
@@ -416,10 +408,8 @@ export default function App() {
         }
         return compatible
       })
-      setEffectReplacements((previous) => ({
-        room: effectIds.has(previous.room) ? previous.room : '',
-        spring: effectIds.has(previous.spring) ? previous.spring : '',
-      }))
+      setEffectReplacements((previous) => Object.fromEntries(
+        Object.entries(previous).filter(([, id]) => effectIds.has(id))))
     } catch (error) {
       if (request !== fileRequest.current) return
       setStatus({ kind: 'error', message: error instanceof Error ? error.message : String(error) })
@@ -459,12 +449,13 @@ export default function App() {
           return [`PATCHES/${prefix}-${patch.fileName}`, new Uint8Array(await response.arrayBuffer())] as const
         }),
       )
-      if (hasEffectReplacements && model === 'L6max') {
-        const file = await effectReplacementFile(import.meta.env.BASE_URL, effectReplacements)
+      if (hasEffectReplacements) {
+        const { file, order } = await effectReplacementFile(import.meta.env.BASE_URL, effectReplacements)
         const response = await fetch(`${import.meta.env.BASE_URL}loadable-patches/${file}`)
         if (!response.ok) throw new Error("Couldn't load the selected effect replacements.")
         const fileName = file.split('/').pop()
-        entries.push([`PATCHES/50-${fileName}`, new Uint8Array(await response.arrayBuffer())])
+        const prefix = String(order).padStart(2, '0')
+        entries.push([`PATCHES/${prefix}-${fileName}`, new Uint8Array(await response.arrayBuffer())])
       }
       const files: Record<string, Uint8Array> = Object.fromEntries(entries)
       files[`${model}.BIN`] = outcome.package
@@ -527,9 +518,12 @@ export default function App() {
                 <h2 className="text-lg font-semibold">Original firmware</h2>
                 <p className="text-muted-foreground text-base">Download the stock update from Zoom.</p>
                 <div className="text-muted-foreground flex items-center gap-2 text-sm whitespace-nowrap">
-                  <a className="underline underline-offset-3 hover:text-foreground" href="https://zoomcorp.com/en/us/digital-mixer-multi-track-recorders/digital-mixer-recorder/livetrak-l6-final/l6-support/" target="_blank" rel="noreferrer">L6 support</a>
-                  <span aria-hidden="true">·</span>
-                  <a className="underline underline-offset-3 hover:text-foreground" href="https://zoomcorp.com/en/us/digital-mixer-multi-track-recorders/digital-mixer-recorder/livetrak-l6max/l6max-support/" target="_blank" rel="noreferrer">L6max support</a>
+                  {mixerModels.map(({ id, support_url }, index) => (
+                    <Fragment key={id}>
+                      {index > 0 && <span aria-hidden="true">·</span>}
+                      <a className="underline underline-offset-3 hover:text-foreground" href={support_url} target="_blank" rel="noreferrer">{id} support</a>
+                    </Fragment>
+                  ))}
                 </div>
               </div>
               <input ref={fileInputRef} type="file" accept=".bin" aria-label="Original firmware file" className="hidden"
@@ -612,9 +606,10 @@ export default function App() {
             {visiblePatches.map((patch) => {
               const required = requiredSd.has(patch.id) || requiredFirmware.has(patch.id)
               const added = selected.has(patch.id)
-              const sdAvailable = LOADABLE_PATCHES.some((item) =>
-                item.id === patch.id && (model === null || item.models.includes(model)))
-              const fromSd = requiredSd.has(patch.id) || (!required && sdAvailable && loadFromSd.has(patch.id))
+              const sdAvailable = model ? patch.sdModels.includes(model) : patch.sdModels.length > 0
+              const firmwareAvailable = model ? patch.firmwareModels.includes(model) : patch.firmwareModels.length > 0
+              const fromSd = requiredSd.has(patch.id) ||
+                (!required && sdAvailable && (!firmwareAvailable || loadFromSd.has(patch.id)))
               const current = featureSelections[patch.id] ?? patch.id
               return (
                 <GalleryCard key={patch.id} title={patch.title} author={patch.author} version={patch.version}
@@ -622,7 +617,7 @@ export default function App() {
                   onRemove={added && !required ? () => removePatch(patch.id) : undefined}
                   action={<PatchOptionsDialog
                     key={model ?? 'browse'} patch={patch} model={model} added={added} required={required}
-                    sdAvailable={sdAvailable} initial={{ selection: current, fromSd }}
+                    sdAvailable={sdAvailable} firmwareAvailable={firmwareAvailable} initial={{ selection: current, fromSd }}
                     session={patchLink.id === patch.id ? patchLink.session : null}
                     onOpenChange={(open) => patchLink.setOpen(patch.id, open)}
                     onFollowPatch={followPatch}
@@ -637,7 +632,7 @@ export default function App() {
               const assigned = effectSlots.filter((slot) => effectReplacements[slot] === effect.id)
               return (
                 <GalleryCard key={effect.id} title={effect.title} author={effect.author} version={effect.version}
-                  description={effect.description} models={effect.models} category="effects"
+                  description={effect.description} models={effect.models} category={effect.category}
                   onRemove={assigned.length > 0 ? () => saveEffect(effect.id, []) : undefined}
                   action={<EffectOptionsDialog key={model ?? 'browse'} effect={effect} current={assigned}
                     metadata={<EffectCredits effect={effect} />}

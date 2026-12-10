@@ -2,9 +2,9 @@
 name = "menu-loader"
 version = "1.0.0"
 kind = "patch"
-category = "display"
+category = "system"
 order = 5
-title = "Menu loader"
+title = "Custom menus"
 author = "derekstavis"
 summary = "Add patch menus and a System > Patches list."
 description = "Adds System > Patches, which lists the patches installed in firmware and loaded from the SD card, and lets other patches add their own menu items."
@@ -13,7 +13,7 @@ firmware_models = ["L6max"]
 sd_card_models = []
 wasm_models = ["L6max"]
 wasm_dependency_only = true
-website = false
+visible = false
 website_order = 5
 website_sd_models = []
 emulator_gui = false
@@ -21,3 +21,9 @@ emulator_order = 5
 emulator_sd_models = []
 readme = "README.md"
 requires = []
+
+[[package.peers]]
+package = "patch-loader"
+optional = true
+models = ["L6max"]
+purpose = "Listing SD patches in System → Patches"

@@ -21,8 +21,8 @@
 use l6fw::Model;
 use patch_core::catalog::{model_selections, package_name};
 use patch_core::{
-    EFFECT_REPLACEMENT_ROUTER_PACKAGE, PackageKind, PatchCategory, PatchPackage,
-    STOCK_EFFECT_SLOTS, patch_catalog, patch_package, resolve_patch_dependencies,
+    EFFECT_REPLACEMENT_ROUTER_PACKAGE, PackageKind, PatchPackage, STOCK_EFFECT_SLOTS,
+    patch_catalog, patch_package, resolve_patch_dependencies,
 };
 use serde::Deserialize;
 use std::collections::BTreeSet;
@@ -188,7 +188,7 @@ pub struct GeneratedCase {
 }
 
 fn is_effect_package(package: &PatchPackage) -> bool {
-    package.category == Some(PatchCategory::Effects)
+    !package.effects.is_empty() || package.name == EFFECT_REPLACEMENT_ROUTER_PACKAGE
 }
 
 /// Patches a case can place, in package order, with their placements.
@@ -1161,7 +1161,7 @@ fn prebuilt_cases(model: Model, all: &Checks) -> Result<Vec<GeneratedCase>, Stri
     let mut assignments = vec![(Vec::<String>::new(), Vec::<String>::new())];
     for package in patch_catalog()
         .iter()
-        .filter(|p| (p.website || p.emulator_gui) && p.kind == PackageKind::Patch)
+        .filter(|p| (p.visible_on_website() || p.emulator_gui) && p.kind == PackageKind::Patch)
     {
         let previous = assignments.clone();
         if !package.wasm_dependency_only && package.wasm_models.contains(&model) {

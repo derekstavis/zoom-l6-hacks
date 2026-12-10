@@ -5,7 +5,10 @@
 pub mod accounting;
 mod fingerprint;
 mod modules;
+mod package_inputs;
 mod templates;
+
+pub(crate) const STOCK_EFFECT: &str = "stock";
 
 use std::{
     fs,

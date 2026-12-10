@@ -1269,6 +1269,7 @@ impl Runner {
                 }
                 Action::HoldChord {
                     controls,
+                    stagger_ms,
                     duration_ms,
                     until,
                 } => {
@@ -1278,6 +1279,7 @@ impl Runner {
                         .collect::<Result<Vec<_>, _>>()?;
                     return Ok(Progress::Device(devices::Operation::HoldChord {
                         targets,
+                        stagger_ms,
                         duration_ms,
                         until,
                     }));
@@ -2142,6 +2144,21 @@ impl Runner {
                         path: path.clone(),
                         size,
                         matches_state,
+                    }));
+                }
+                Action::ExpectPadRecording {
+                    pad,
+                    sample_rate,
+                    hz,
+                    duration_ms,
+                    playback_window_ms,
+                } => {
+                    return Ok(Progress::Device(devices::Operation::ExpectPadRecording {
+                        pad,
+                        sample_rate,
+                        hz,
+                        duration_ms,
+                        playback_window_ms,
                     }));
                 }
                 Action::WaitRecordedFiles { files } => {

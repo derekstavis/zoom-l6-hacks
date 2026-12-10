@@ -21,6 +21,7 @@ fn release_held(
 pub(super) fn hold(
     session: &Session,
     targets: Vec<u32>,
+    stagger_ms: Option<u32>,
     duration_ms: Option<u32>,
     until: Option<crate::scenario::ChordCondition>,
     guest_timeout_ms: u32,
@@ -32,25 +33,40 @@ pub(super) fn hold(
     if factory && control.read_main_memory(l6max::system_mode, 4)?.bytes == 7u32.to_le_bytes() {
         return Err("factory mode was already active before the chord".into());
     }
-    let hold = duration_ms.map_or(0, |duration| duration.saturating_add(1000).min(60_000));
+    let stagger = stagger_ms.unwrap_or(0);
+    let hold = duration_ms.map_or(0, |duration| {
+        duration
+            .saturating_add(stagger.saturating_mul(targets.len().saturating_sub(1) as u32))
+            .saturating_add(1000)
+            .min(60_000)
+    });
     let mut held = Vec::new();
-    let mut deadline = Instant::now();
+    let deadline = Instant::now()
+        + Duration::from_secs(if factory {
+            wall_timeout_s.min(180)
+        } else {
+            wall_timeout_s
+        });
+    let guest_limit = if factory {
+        guest_timeout_ms.min(10_000)
+    } else {
+        guest_timeout_ms
+    };
     let result = (|| -> Result<(), Box<dyn std::error::Error>> {
-        for target in &targets {
+        let mut last_down = start;
+        for (i, target) in targets.iter().enumerate() {
+            if stagger != 0 && i != 0 {
+                wait_guest_duration(session, stagger, deadline)?;
+                if guest_now(session).wrapping_sub(start) >= guest_limit {
+                    return Err("held chord stagger exceeded its guest deadline".into());
+                }
+            }
             control.down(*target, hold)?;
             held.push(*target);
+            if stagger != 0 {
+                last_down = guest_now(session);
+            }
         }
-        deadline = Instant::now()
-            + Duration::from_secs(if factory {
-                wall_timeout_s.min(180)
-            } else {
-                wall_timeout_s
-            });
-        let guest_limit = if factory {
-            guest_timeout_ms.min(10_000)
-        } else {
-            guest_timeout_ms
-        };
         let mut next_mode_poll = Instant::now();
         let mut reached = false;
         loop {
@@ -70,7 +86,9 @@ pub(super) fn hold(
             }
             if main.applied >= main.sent
                 && panel.applied >= panel.sent
-                && (reached || duration_ms.is_some_and(|duration| elapsed >= duration))
+                && (reached
+                    || duration_ms
+                        .is_some_and(|duration| panel.guest_ms.wrapping_sub(last_down) >= duration))
             {
                 return Ok(());
             }

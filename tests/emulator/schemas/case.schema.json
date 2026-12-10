@@ -9610,6 +9610,15 @@
               "description": "UI input that only brings the device to the scenario's starting\nstate. Skipped when the case state was built from a state spec.",
               "type": "boolean"
             },
+            "stagger_ms": {
+              "description": "Guest milliseconds between successive key presses.",
+              "format": "uint32",
+              "minimum": 0,
+              "type": [
+                "integer",
+                "null"
+              ]
+            },
             "until": {
               "anyOf": [
                 {
@@ -17115,6 +17124,79 @@
         },
         {
           "additionalProperties": false,
+          "description": "Verify a newly sampled pad WAV and compare it with recent SAI playback.",
+          "properties": {
+            "action": {
+              "const": "expect-pad-recording",
+              "type": "string"
+            },
+            "duration_ms": {
+              "items": {
+                "format": "uint32",
+                "minimum": 0,
+                "type": "integer"
+              },
+              "maxItems": 2,
+              "minItems": 2,
+              "type": "array"
+            },
+            "guest_timeout_ms": {
+              "default": 10000,
+              "format": "uint32",
+              "minimum": 0,
+              "type": "integer"
+            },
+            "hz": {
+              "format": "double",
+              "type": "number"
+            },
+            "models": {
+              "default": [],
+              "items": {
+                "$ref": "#/definitions/Model"
+              },
+              "type": "array"
+            },
+            "pad": {
+              "format": "uint8",
+              "maximum": 255,
+              "minimum": 0,
+              "type": "integer"
+            },
+            "playback_window_ms": {
+              "format": "uint32",
+              "minimum": 0,
+              "type": "integer"
+            },
+            "sample_rate": {
+              "format": "uint32",
+              "minimum": 0,
+              "type": "integer"
+            },
+            "setup_input": {
+              "default": false,
+              "description": "UI input that only brings the device to the scenario's starting\nstate. Skipped when the case state was built from a state spec.",
+              "type": "boolean"
+            },
+            "wall_timeout_s": {
+              "default": 180,
+              "format": "uint64",
+              "minimum": 0,
+              "type": "integer"
+            }
+          },
+          "required": [
+            "action",
+            "pad",
+            "sample_rate",
+            "hz",
+            "duration_ms",
+            "playback_window_ms"
+          ],
+          "type": "object"
+        },
+        {
+          "additionalProperties": false,
           "description": "Wait for the newest recording's WAV files to be finalized.",
           "properties": {
             "action": {
@@ -21347,6 +21429,7 @@
             "l6max-tap-release",
             "l6max-tap-end",
             "expect-card-entry",
+            "expect-pad-recording",
             "wait-recorded-files",
             "audio-input-transport",
             "audio-input-load",

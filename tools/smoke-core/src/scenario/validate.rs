@@ -2459,6 +2459,24 @@ impl Scenario {
                         return Err("editor-pad-playback scenarios must be scoped to L6".into());
                     }
                 }
+                Action::ExpectPadRecording {
+                    pad,
+                    sample_rate,
+                    hz,
+                    duration_ms: [min, max],
+                    playback_window_ms,
+                } if !(1..=4).contains(pad)
+                    || !matches!(sample_rate, 44100 | 48000)
+                    || !hz.is_finite()
+                    || *hz <= 0.
+                    || *hz >= f64::from(*sample_rate) / 2.
+                    || *min < 2000
+                    || min > max
+                    || max >= playback_window_ms
+                    || *playback_window_ms > 15000 =>
+                {
+                    return Err("invalid pad-recording WAV or playback window".into());
+                }
                 Action::SoundPadBegin {
                     pad,
                     target,
@@ -2726,12 +2744,26 @@ impl Scenario {
             }
             if let Action::HoldChord {
                 controls,
+                stagger_ms,
                 duration_ms,
                 until,
             } = &step.action
             {
                 if controls.is_empty() || controls.len() > 16 {
                     return Err("hold-chord requires 1..16 controls".into());
+                }
+                if let Some(stagger) = stagger_ms
+                    && (*stagger == 0
+                        || controls.len() < 2
+                        || duration_ms.is_none_or(|duration| {
+                            duration
+                                .saturating_add(stagger.saturating_mul((controls.len() - 1) as u32))
+                                > step.guest_timeout_ms.min(59_000)
+                        }))
+                {
+                    return Err(
+                        "hold-chord stagger and duration must fit the guest deadline".into(),
+                    );
                 }
                 match (duration_ms, until) {
                     (Some(duration), None) if *duration > 0 && *duration <= step.guest_timeout_ms => {},

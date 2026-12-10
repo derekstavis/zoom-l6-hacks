@@ -66,8 +66,10 @@ declarative `l6test` cases below for waveform-level regression coverage.
   float where supported, and the master pair of the L6 multitrack float
   alternate. The menu-selectable mode streams after an actual restart.
 - **Recorder and pads.** Both models record and play native WAVs, reject
-  existing recordings at the wrong rate, and play native pads. The
-  configurable recorder switches back to 48 kHz and reopens the same
+  existing recordings at the wrong rate, and play native pads. Both models
+  also record directly to an empty sound pad at stock 48 kHz and fixed
+  44.1 kHz. The test checks the saved WAV and compares the complete take
+  with pad playback after silencing the input. The configurable recorder switches back to 48 kHz and reopens the same
   recording. L6max Quick Bounce and Real Time Bounce preserve both source
   tones in the resulting WAV. Quick Bounce also preserves its full frame
   count. A separate overdub checks the bounced mix in the monitor while

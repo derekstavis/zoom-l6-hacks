@@ -20535,6 +20535,26 @@
     "definition": "71dc8e9966104d983462b649958276071dfb770822f7645a6c4f6213474b2153"
   },
   {
+    "case": "rate-44k1hz-pad-record",
+    "model": "l6",
+    "backend": "headless",
+    "suites": [
+      "regression",
+      "full"
+    ],
+    "definition": "f9086662951e0f9bd229645f5fccd3e9d86994a8a28af59b5d69ada7a7a7f324"
+  },
+  {
+    "case": "rate-44k1hz-pad-record",
+    "model": "l6max",
+    "backend": "headless",
+    "suites": [
+      "regression",
+      "full"
+    ],
+    "definition": "b9b9674510d162524606e6090817d950e8191410b28f2e402e63158996e90229"
+  },
+  {
     "case": "rate-44k1hz-pads",
     "model": "l6",
     "backend": "headless",
@@ -21023,6 +21043,26 @@
       "full"
     ],
     "definition": "9e0b9c48fe4e088f4b26f1dba46b405d17841610a15f3166d0eb4627909ddaf4"
+  },
+  {
+    "case": "sound-pad-record",
+    "model": "l6",
+    "backend": "headless",
+    "suites": [
+      "regression",
+      "full"
+    ],
+    "definition": "7b85c2203b4ee16367c95da3fc887632c1b67b68b8df41af20ef90ff00730ccc"
+  },
+  {
+    "case": "sound-pad-record",
+    "model": "l6max",
+    "backend": "headless",
+    "suites": [
+      "regression",
+      "full"
+    ],
+    "definition": "4c1eeddc25dd498c540459b3be1a871e338e759e2daf47b947113aef4a53ca00"
   },
   {
     "case": "state-spec",

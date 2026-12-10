@@ -108,7 +108,20 @@ pub struct Comparison {
 
 /// Locate the complete source in the capture and report how closely it fits.
 pub fn compare(source: &[[f64; 2]], capture: &[[f64; 2]]) -> Result<Comparison, String> {
+    compare_with_onset_threshold(source, capture, 1e-3)
+}
+
+/// Set the relative peak threshold for locating the start of each signal.
+/// This changes alignment only. The fit still compares every sample.
+pub fn compare_with_onset_threshold(
+    source: &[[f64; 2]],
+    capture: &[[f64; 2]],
+    threshold: f64,
+) -> Result<Comparison, String> {
     const SEARCH: isize = 64;
+    if !((0.0..1.0).contains(&threshold)) {
+        return Err("invalid relative waveform onset threshold".into());
+    }
     // Idle output can carry low-level firmware dither, so find the signal
     // relative to each stream's own peak rather than the first nonzero word.
     let span = |frames: &[[f64; 2]]| -> Option<(usize, usize)> {
@@ -116,7 +129,7 @@ pub fn compare(source: &[[f64; 2]], capture: &[[f64; 2]]) -> Result<Comparison, 
             .iter()
             .flatten()
             .fold(0., |peak: f64, v| peak.max(v.abs()));
-        let audible = |frame: &[f64; 2]| frame.iter().any(|v| v.abs() > peak * 1e-3);
+        let audible = |frame: &[f64; 2]| frame.iter().any(|v| v.abs() > peak * threshold);
         Some((
             frames.iter().position(audible)?,
             frames.iter().rposition(audible)? + 1,
@@ -230,6 +243,19 @@ mod tests {
         assert!((left + 6.02).abs() < 0.01, "{left}");
         assert!(right < -150., "{right}");
         assert!(tone_levels_db(&frames, 2000., 48000.)[0] < -100.);
+    }
+
+    #[test]
+    fn onset_threshold_ignores_a_quiet_leading_click_without_masking_the_fit() {
+        let source = source();
+        let mut capture = captured(&source, 0.5);
+        capture[0] = [0.002; 2];
+        let comparison = compare_with_onset_threshold(&source, &capture, 0.1).unwrap();
+        assert_eq!(comparison.offset_frames, 100);
+        assert!(comparison.residual_db < -120.);
+        capture[250] = [0.; 2];
+        let comparison = compare_with_onset_threshold(&source, &capture, 0.1).unwrap();
+        assert!(comparison.residual_db > -90.);
     }
 
     #[test]

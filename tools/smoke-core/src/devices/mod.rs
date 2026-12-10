@@ -475,6 +475,7 @@ pub enum Operation {
     },
     HoldChord {
         targets: Vec<u32>,
+        stagger_ms: Option<u32>,
         duration_ms: Option<u32>,
         until: Option<crate::scenario::ChordCondition>,
     },
@@ -783,6 +784,13 @@ pub enum Operation {
     L6maxTapAssert,
     L6maxTapRelease,
     L6maxTapEnd,
+    ExpectPadRecording {
+        pad: u8,
+        sample_rate: u32,
+        hz: f64,
+        duration_ms: [u32; 2],
+        playback_window_ms: u32,
+    },
     WaitRecordedFiles {
         files: Vec<String>,
     },

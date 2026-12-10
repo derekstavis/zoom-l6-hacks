@@ -1,0 +1,83 @@
+[[step]]
+action = "wait"
+until = "boot-ready"
+guest_timeout_ms = 120000
+wall_timeout_s = 300
+
+[[step]]
+action = "wait"
+until = "mixer-ready"
+guest_timeout_ms = 60000
+wall_timeout_s = 300
+
+[[step]]
+action = "include"
+path = "tests/emulator/fragments/l6max-recorder-notification-clear.toml"
+
+[[step]]
+action = "select-mode"
+mode = "level"
+
+[[step]]
+action = "encoder"
+channel = 1
+steps = 32
+
+[[step]]
+action = "audio-input-transport"
+command = "play"
+
+[[step]]
+action = "wait-audio-input"
+playing = true
+min_ms = 250
+max_ms = 999
+
+[[step]]
+action = "hold-chord"
+controls = ["rec-record", "sound-pad-1"]
+stagger_ms = 150
+duration_ms = 300
+
+[[step]]
+models = ["l6max"]
+action = "wait-memory"
+symbol = "recording_pad"
+bytes = [0]
+
+[[step]]
+action = "observe-duration"
+activity = "recording"
+guest_ms = 3000
+guest_timeout_ms = 20000
+wall_timeout_s = 120
+
+[[step]]
+action = "press"
+control = "sound-pad-1"
+
+[[step]]
+models = ["l6max"]
+action = "wait-memory"
+symbol = "recording_pad"
+bytes = [255]
+
+[[step]]
+action = "audio-input-transport"
+command = "pause"
+
+[[step]]
+action = "delay"
+guest_ms = 4500
+
+# Keep the input silent throughout playback so it cannot satisfy the waveform comparison.
+[[step]]
+action = "press"
+control = "sound-pad-1"
+
+[[step]]
+action = "observe-duration"
+activity = "playback"
+guest_ms = 7000
+guest_timeout_ms = 20000
+wall_timeout_s = 120

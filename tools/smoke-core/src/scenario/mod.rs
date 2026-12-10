@@ -858,6 +858,9 @@ pub enum Action {
     },
     HoldChord {
         controls: Vec<String>,
+        /// Guest milliseconds between successive key presses.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        stagger_ms: Option<u32>,
         #[serde(default, skip_serializing_if = "Option::is_none")]
         duration_ms: Option<u32>,
         #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -1234,6 +1237,14 @@ pub enum Action {
         size: Option<u64>,
         #[serde(default)]
         matches_state: Option<String>,
+    },
+    /// Verify a newly sampled pad WAV and compare it with recent SAI playback.
+    ExpectPadRecording {
+        pad: u8,
+        sample_rate: u32,
+        hz: f64,
+        duration_ms: [u32; 2],
+        playback_window_ms: u32,
     },
     /// Wait for the newest recording's WAV files to be finalized.
     WaitRecordedFiles {

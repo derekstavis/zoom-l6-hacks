@@ -38,9 +38,9 @@ function CapacityBar({ label, available, baseline, tone }: { label: string; avai
   return (
     <div className="flex min-w-0 flex-col gap-1 text-[0.8125rem] sm:text-sm">
       <span className="font-medium">{label}</span>
-      <div className="bg-muted h-2 overflow-hidden rounded-full"
+      <div className="meter-segments bg-muted h-2 overflow-hidden"
         {...(known ? { role: 'progressbar', 'aria-label': label, 'aria-valuenow': Math.round(percent), 'aria-valuetext': `${amount} available` } : { 'aria-hidden': true })}>
-        <div className={`h-full rounded-full transition-[width] motion-reduce:transition-none ${tone === 'ram' ? 'bg-teal-600 dark:bg-teal-400' : 'bg-violet-600 dark:bg-violet-400'}`} style={{ width: `${percent}%` }} />
+        <div className={`h-full transition-[width] motion-reduce:transition-none ${tone === 'ram' ? 'bg-teal-600 dark:bg-teal-400' : 'bg-violet-600 dark:bg-violet-400'}`} style={{ width: `${percent}%` }} />
       </div>
       <span aria-live="polite" className="text-muted-foreground tabular-nums">{amount}</span>
     </div>

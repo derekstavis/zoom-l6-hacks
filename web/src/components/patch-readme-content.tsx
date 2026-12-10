@@ -23,11 +23,11 @@ export default function ReadmeContent({ path, url, onFollowPatch }: { path: stri
     return () => { active = false }
   }, [path])
 
-  if (text === null || !readmes[`../../../${path}`]) return <p className="text-muted-foreground text-sm">README unavailable.</p>
-  if (text === undefined) return <p className="text-muted-foreground text-sm" role="status">Loading README…</p>
+  if (text === null || !readmes[`../../../${path}`]) return <p className="text-muted-foreground">README unavailable.</p>
+  if (text === undefined) return <p className="text-muted-foreground" role="status">Loading README…</p>
 
   return (
-    <div className="patch-readme text-base leading-relaxed">
+    <div className="patch-readme">
       <Markdown remarkPlugins={[remarkGfm]} urlTransform={(value, key) => {
         const allowed = defaultUrlTransform(value)
         if (!allowed) return ''

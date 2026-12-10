@@ -23,7 +23,7 @@ export function PatchDialog({ title, description, titleAdornment, children, guid
       {trigger && <Dialog.Trigger asChild>{trigger}</Dialog.Trigger>}
       <Dialog.Portal>
         <Dialog.Overlay className="fixed inset-0 z-40 bg-black/55" />
-        <Dialog.Content onCloseAutoFocus={onCloseAutoFocus} className={`bg-background text-foreground fixed inset-x-4 top-1/2 z-50 mx-auto flex max-h-[min(85dvh,52rem)] -translate-y-1/2 flex-col overflow-hidden rounded-xl border shadow-xl ${split ? 'h-[min(85dvh,44rem)] max-w-[72rem] min-[800px]:grid min-[800px]:grid-cols-[minmax(0,3fr)_minmax(0,2fr)] min-[800px]:grid-rows-[auto_minmax(0,1fr)_auto]' : 'max-w-2xl'} ${split ? 'max-sm:inset-x-0 max-sm:top-0 max-sm:h-dvh max-sm:max-h-none max-sm:translate-y-0 max-sm:rounded-none max-sm:border-0 max-sm:shadow-none' : ''}`}>
+        <Dialog.Content onCloseAutoFocus={onCloseAutoFocus} className={`bg-background text-foreground fixed inset-x-4 top-1/2 z-50 mx-auto flex max-h-[min(85dvh,52rem)] text-base leading-relaxed -translate-y-1/2 flex-col overflow-hidden rounded-xl border shadow-xl ${split ? 'h-[min(85dvh,44rem)] max-w-[72rem] min-[800px]:grid min-[800px]:grid-cols-[minmax(0,3fr)_minmax(0,2fr)] min-[800px]:grid-rows-[auto_minmax(0,1fr)_auto]' : 'max-w-2xl'} ${split ? 'max-sm:inset-x-0 max-sm:top-0 max-sm:h-dvh max-sm:max-h-none max-sm:translate-y-0 max-sm:rounded-none max-sm:border-0 max-sm:shadow-none' : ''}`}>
           <header className={`col-span-2 flex shrink-0 items-center justify-between gap-2 border-b sm:gap-4 px-4 py-3 sm:px-5 ${split ? 'max-sm:pt-[max(0.75rem,env(safe-area-inset-top))]' : ''}`}>
             <div className="flex min-w-0 items-center gap-2 sm:gap-3">
               {titleAdornment}
@@ -37,7 +37,7 @@ export function PatchDialog({ title, description, titleAdornment, children, guid
                       {description}
                     </Dialog.Description>
                   </div>
-                ) : <Dialog.Description className="text-muted-foreground mt-1 text-base">{description}</Dialog.Description>}
+                ) : <Dialog.Description className="text-muted-foreground mt-1">{description}</Dialog.Description>}
               </div>
             </div>
             <div className="flex shrink-0 items-center gap-1">

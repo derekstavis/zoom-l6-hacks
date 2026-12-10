@@ -226,44 +226,59 @@ function InstallationInstructions({ model, installPatchLoader }: {
   model: FirmwareModel | null
   installPatchLoader: boolean
 }) {
+  if (model === null) {
+    return <p className="text-muted-foreground">Choose the original firmware file to see the instructions for your mixer.</p>
+  }
+
+  const steps = [
+    {
+      title: 'Prepare the SD card',
+      detail: <>
+        {installPatchLoader && <>Remove any old <code>PATCHES</code> folder first to avoid conflicts. </>}
+        Unzip the download to the root of the card, then insert it into the mixer.
+      </>,
+    },
+    model === 'L6' ? {
+      title: 'Start the update',
+      detail: <>Connect power. Hold <strong>Play/Stop</strong>, then press and hold <strong>Power</strong> until the power light turns on.</>,
+    } : {
+      title: 'Prepare the firmware update',
+      detail: <>Connect power and turn on the mixer. Open <strong>System → Firmware → Firmware Update</strong>.</>,
+    },
+    model === 'L6' ? {
+      title: 'Wait for it to finish',
+      detail: <>The power light blinks rapidly green during the update. Turn the mixer off only after the update finishes.</>,
+    } : {
+      title: 'Restart to apply',
+      detail: <>Turn the mixer off and back on. Wait for the completion screen, then turn the mixer off.</>,
+    },
+  ]
+  const guideUrl = model === 'L6'
+    ? 'https://zoomcorp.com/documents/3579/L6_Firmware_Update_Guide_EN.pdf'
+    : 'https://zoomcorp.com/media/documents/L6max_Firmware_Update_Guide_EN.pdf'
+
   return (
-    <div className="flex flex-col gap-3">
-      {model && (
-        <p className="text-sm leading-relaxed">
-          Unzip the downloaded bundle into the main folder of your SD card, then follow the steps below. It contains the firmware update{installPatchLoader && <> and a <code>PATCHES</code> folder with your SD card patches</>}.
-        </p>
-      )}
-      {model && installPatchLoader && (
-        <p className="text-sm leading-relaxed">
-          If the card already has a <code>PATCHES</code> folder, delete it first so the new one replaces it. Patches left over from an earlier download can conflict with the new ones, and the mixer then skips them.
-        </p>
-      )}
-      {model === null ? (
-        <p className="text-muted-foreground text-sm">Choose the original firmware file to see the instructions for your mixer.</p>
-      ) : model === 'L6' ? (
-        <>
-          <ol className="text-sm leading-relaxed list-decimal space-y-2 pl-5">
-            <li>Connect power and insert the card.</li>
-            <li>Hold Play/Stop, then press and hold Power until the power light turns on.</li>
-            <li>Wait for the power light to blink rapidly green. Do not turn off the mixer or remove the card while it updates.</li>
-            <li>When the update is complete, turn the mixer off.</li>
-          </ol>
-          <a className="text-muted-foreground w-fit text-xs underline underline-offset-3 hover:text-foreground" href="https://zoomcorp.com/documents/3579/L6_Firmware_Update_Guide_EN.pdf" target="_blank" rel="noreferrer">
-            View Zoom&apos;s L6 update guide
-          </a>
-        </>
-      ) : (
-        <>
-          <ol className="text-sm leading-relaxed list-decimal space-y-2 pl-5">
-            <li>Connect power, insert the card, and turn on the mixer. When asked, choose Execute to prepare the update. If not asked, open System → Firmware → Firmware Update from the menu.</li>
-            <li>Turn the mixer off, then turn it on again to start the update. Wait for the completion screen. Do not turn it off or remove the card while it updates.</li>
-            <li>Turn the mixer off after the update completes.</li>
-          </ol>
-          <a className="text-muted-foreground w-fit text-xs underline underline-offset-3 hover:text-foreground" href="https://zoomcorp.com/media/documents/L6max_Firmware_Update_Guide_EN.pdf" target="_blank" rel="noreferrer">
-            View Zoom&apos;s L6max update guide
-          </a>
-        </>
-      )}
+    <div className="flex flex-col gap-4">
+      <ol role="list" aria-label="Installation steps" className="flex flex-col gap-4">
+        {steps.map(({ title, detail }, index) => (
+          <li key={title} className="grid grid-cols-[auto_minmax(0,1fr)] items-start gap-3">
+            <span aria-hidden="true" className="inline-grid size-8 place-items-center rounded-lg bg-teal-100 font-semibold text-teal-900 dark:bg-teal-950 dark:text-teal-200">
+              {index + 1}
+            </span>
+            <div>
+              <h3 className="font-semibold">{title}</h3>
+              <p className="text-muted-foreground">{detail}</p>
+            </div>
+          </li>
+        ))}
+      </ol>
+      <p className="flex items-start gap-2.5 rounded-lg border border-amber-500/30 bg-amber-500/10 px-3 py-2 text-amber-950 dark:text-amber-100">
+        <AlertTriangle className="mt-1 size-4 shrink-0" aria-hidden="true" />
+        Keep the mixer powered on and the SD card inserted while it updates.
+      </p>
+      <a className="text-muted-foreground w-fit underline underline-offset-3 hover:text-foreground" href={guideUrl} target="_blank" rel="noreferrer">
+        View Zoom&apos;s {model} update guide
+      </a>
     </div>
   )
 }
@@ -469,16 +484,21 @@ export default function App() {
 
   return (
     <div className="patch-page mx-auto flex min-h-svh max-w-[1440px] flex-col gap-5 px-3 pt-5 sm:px-6 sm:pt-7">
-      <header className="flex flex-wrap items-start justify-between gap-2">
-        <div className="min-w-0 flex-1 basis-48">
-          <h1 className="text-2xl font-semibold tracking-tight sm:text-3xl">
-            Zoom L6 / L6max Firmware Patches
+      <header className="patch-masthead flex items-start gap-2.5 rounded-xl border px-3 py-3 sm:items-center sm:gap-4 sm:px-4">
+        <img className="size-9 shrink-0 sm:size-12" src={`${import.meta.env.BASE_URL}favicon.svg`} alt="" width={48} height={48} />
+        <div className="min-w-0 flex-1">
+          <h1 className="text-xl leading-tight font-semibold tracking-tight sm:text-3xl">
+            Zoom L6 &amp; L6max Firmware Mods
           </h1>
-          <p className="text-muted-foreground text-base leading-relaxed">
-            Add features to your Zoom L6 or L6max through a firmware update.
+          <p className="text-muted-foreground mt-0.5 text-base leading-snug">
+            Community-built mods to improve your mixer.
           </p>
         </div>
-        <ThemeButton />
+        <div className="patch-masthead-meter hidden shrink-0 min-[960px]:grid" aria-hidden="true">
+          <span className="meter-segments" />
+          <span className="meter-segments" />
+        </div>
+        <div className="shrink-0"><ThemeButton /></div>
       </header>
 
       {patchLink.id !== null && !linkedGuide && (
@@ -505,7 +525,7 @@ export default function App() {
             <CardContent className="flex flex-col gap-3">
               <div className="flex flex-col gap-1">
                 <h2 className="text-lg font-semibold">Original firmware</h2>
-                <p className="text-muted-foreground text-sm">Download the stock update from Zoom.</p>
+                <p className="text-muted-foreground text-base">Download the stock update from Zoom.</p>
                 <div className="text-muted-foreground flex items-center gap-2 text-sm whitespace-nowrap">
                   <a className="underline underline-offset-3 hover:text-foreground" href="https://zoomcorp.com/en/us/digital-mixer-multi-track-recorders/digital-mixer-recorder/livetrak-l6-final/l6-support/" target="_blank" rel="noreferrer">L6 support</a>
                   <span aria-hidden="true">·</span>
@@ -564,8 +584,8 @@ export default function App() {
             </CapacityTooltip>}
           />
           <PatchDialog
-            title={model ? `Install the update on your ${model}` : 'Install the update on your mixer'}
-            description="Keep the mixer powered and leave the card in place until the update finishes."
+            title={model ? `Install on your ${model}` : 'Install on your mixer'}
+            description={installPatchLoader ? 'Firmware update and SD card patches' : 'Firmware update'}
             open={installOpen}
             onOpenChange={setInstallOpen}
             onCloseAutoFocus={returnToDownload}
@@ -586,7 +606,7 @@ export default function App() {
 
         <main aria-label="Patch gallery" className="patch-gallery flex min-w-0 flex-col gap-4 min-[960px]:col-start-1 min-[960px]:row-start-2">
           {visiblePatches.length === 0 && visibleEffects.length === 0 && (
-            <p className="text-muted-foreground text-sm" role="status">No patches available.</p>
+            <p className="text-muted-foreground text-base" role="status">No patches available.</p>
           )}
           <div className="patch-gallery-grid">
             {visiblePatches.map((patch) => {

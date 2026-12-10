@@ -328,3 +328,30 @@
     box-shadow: inset 0 0 0 1px var(--patch-category-edge);
     font-weight: 600;
 }
+
+/* Keep the meter's segment spacing fixed as its fill shrinks. */
+.meter-segments {
+    --meter-step: calc(100% / 12);
+    mask-image: repeating-linear-gradient(
+        to right, #000 0 calc(var(--meter-step) - 2px), transparent calc(var(--meter-step) - 2px) var(--meter-step)
+    );
+}
+
+.patch-masthead {
+    background: linear-gradient(110deg, light-dark(#e8f5f0, #132624), var(--card) 60%);
+}
+
+.patch-masthead-meter {
+    width: clamp(10rem, 20vw, 17rem);
+    gap: 4px;
+}
+
+.patch-masthead-meter span {
+    --meter-step: calc(100% / 24);
+    height: 5px;
+    background: linear-gradient(to right, light-dark(#6ea596, #588a7e), transparent);
+}
+
+.patch-masthead-meter span:last-child {
+    background: linear-gradient(to right, light-dark(#8bb9ad, #477469), transparent 78%);
+}

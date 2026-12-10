@@ -139,7 +139,7 @@ function PatchFeatureControls({ patch, model, selection, onChoose, blocked, lock
             {feature.label}
             {feature.models?.length ? <span className="text-muted-foreground text-sm font-normal">{feature.models.join(', ')} only</span> : null}
           </span>
-          {feature.description && <span className="text-muted-foreground pl-6 text-sm leading-relaxed">{feature.description}</span>}
+          {feature.description && <span className="text-muted-foreground pl-6 leading-relaxed">{feature.description}</span>}
         </label>
       </CapacityTooltip>
     )
@@ -174,8 +174,8 @@ function PatchRelationships({ heading, links, onFollowPatch }: {
           <li key={id}>
             <PatchLink patchId={id} onFollowPatch={onFollowPatch}
               className="hover:bg-muted/50 focus-visible:ring-ring block rounded-md px-3 py-2.5 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset">
-              <span className="text-sm font-medium underline underline-offset-3">{title}</span>
-              {details.length > 0 && <span className="text-muted-foreground mt-0.5 block text-xs">{details.join(' · ')}</span>}
+              <span className="font-medium underline underline-offset-3">{title}</span>
+              {details.length > 0 && <span className="text-muted-foreground mt-0.5 block text-sm">{details.join(' · ')}</span>}
             </PatchLink>
           </li>
         ))}
@@ -383,7 +383,7 @@ export function PatchOptionsDialog({ patch, model, added, required, sdAvailable,
         onSave={() => { if (editable && !full && !draft.busy && !draft.error) { onSave(draft); onOpenChange(false) } }}
         onRemove={() => { onRemove(); onOpenChange(false) }} />}
     >
-      {required && <p className="text-muted-foreground mb-3 text-sm">Included automatically by another patch or effect.</p>}
+      {required && <p className="text-muted-foreground mb-3">Included automatically by another patch or effect.</p>}
       {draft && (
         <div className="flex min-w-0 flex-col gap-5">
           <InstallationMethodRow method={sdAvailable ? undefined : 'firmware'}>
@@ -395,8 +395,8 @@ export function PatchOptionsDialog({ patch, model, added, required, sdAvailable,
           {patch.features.length > 0 && <PatchFeatureControls patch={patch} model={model} selection={draft.selection} locked={!!draft.busy || !editable}
             blocked={(selection) => blocked({ ...draft, selection })}
             onChoose={(feature, enabled) => { void chooseFeature(feature, enabled) }} />}
-          {patch.requestCommand && <p className="bg-muted text-muted-foreground rounded-md px-3 py-2 text-sm">{patch.requestCommand}</p>}
-          {draft.error && <p role="alert" className="text-destructive text-sm">{draft.error}</p>}
+          {patch.requestCommand && <p className="bg-muted text-muted-foreground rounded-md px-3 py-2">{patch.requestCommand}</p>}
+          {draft.error && <p role="alert" className="text-destructive">{draft.error}</p>}
         </div>
       )}
     </GalleryOptionsDialog>

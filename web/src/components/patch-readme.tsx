@@ -6,7 +6,7 @@ export function PatchReadme({ path, url, metadata, onFollowPatch }: { path: stri
   return (
     <div className="flex flex-col gap-3">
       {metadata}
-      <Suspense fallback={<p className="text-muted-foreground text-sm" role="status">Loading README…</p>}>
+      <Suspense fallback={<p className="text-muted-foreground" role="status">Loading README…</p>}>
         <ReadmeContent path={path} url={url} onFollowPatch={onFollowPatch} />
       </Suspense>
     </div>

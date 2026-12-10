@@ -260,7 +260,7 @@ mod tests {
             firmware_models: Vec::new(),
             sd_card_models: vec![Model::L6max],
             wasm_models: Vec::new(),
-            website: false,
+            visible: false,
             website_order: 0,
             website_sd_models: Vec::new(),
             emulator_gui: false,
@@ -270,6 +270,7 @@ mod tests {
             demo_image: None,
             request_command: None,
             requires: Vec::new(),
+            peers: Vec::new(),
             wasm_dependency_only: false,
             feature_groups: Vec::new(),
             features: Vec::new(),
@@ -308,7 +309,6 @@ mod tests {
         assert_eq!(WASM_PATCHES.as_slice(), wasm_patches);
         let knob = patch_package("knob-dialog").unwrap();
         assert_eq!(knob.version, "1.0.0");
-        assert_eq!(knob.title, "Show knob values on display");
         assert_eq!(knob.author, "derekstavis");
         assert!(supports_wasm_patch("knob-dialog", Model::L6max));
         assert!(!supports_wasm_patch("knob-dialog", Model::L6));

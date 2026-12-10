@@ -1,0 +1,30 @@
+{
+  "L6": {
+    "support_url": "https://zoomcorp.com/en/us/digital-mixer-multi-track-recorders/digital-mixer-recorder/livetrak-l6-final/l6-support/",
+    "update_guide_url": "https://zoomcorp.com/documents/3579/L6_Firmware_Update_Guide_EN.pdf",
+    "install_steps": [
+      {
+        "title": "Start the update",
+        "detail": "Connect power. Hold **Play/Stop**, then press and hold **Power** until the power light turns on."
+      },
+      {
+        "title": "Wait for it to finish",
+        "detail": "The power light blinks rapidly green during the update. Turn the mixer off only after the update finishes."
+      }
+    ]
+  },
+  "L6max": {
+    "support_url": "https://zoomcorp.com/en/us/digital-mixer-multi-track-recorders/digital-mixer-recorder/livetrak-l6max/l6max-support/",
+    "update_guide_url": "https://zoomcorp.com/media/documents/L6max_Firmware_Update_Guide_EN.pdf",
+    "install_steps": [
+      {
+        "title": "Prepare the firmware update",
+        "detail": "Connect power and turn on the mixer. Open **System → Firmware → Firmware Update**."
+      },
+      {
+        "title": "Restart to apply",
+        "detail": "Turn the mixer off and back on. Wait for the completion screen, then turn the mixer off."
+      }
+    ]
+  }
+}

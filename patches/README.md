@@ -99,6 +99,22 @@ Both read the counters only after checking that the model's `pvPortMalloc` and
 image that leaves the allocator alone. Sound-pad playback and card-reader
 transfers have not been measured.
 
+## Catalog metadata
+
+Set the user-facing `title`, `category`, and `visible` flag in
+`package.toml`. A visible patch still needs a direct browser firmware build or
+a published SD module to get a standalone gallery card. Use the `system`
+category for infrastructure patches that should be linkable but not offered
+on their own. The build-facing `kind` is separate.
+
+Use `requires` to bundle a dependency, either for a package or for one of
+its features. Use `[[package.peers]]` for runtime relationships with already
+installed patches. Each peer names its `package` and explains its `purpose`.
+Omit `optional` for a required peer. Set `optional = true` when it only
+enables extra behavior. A peer can apply to specified `models`. Peers never
+change what the patch builder installs. The generated catalog adds dependency
+links for SD loading and effect replacement automatically.
+
 ## Adding a patch
 
 1. Create `patches/<patch-name>/package.toml` with its identity, version,

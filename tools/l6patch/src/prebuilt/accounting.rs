@@ -1,4 +1,5 @@
 //! Check that published measurements belong to these exact patch artifacts.
+use super::package_inputs;
 use serde_json::Value;
 use sha2::{Digest, Sha256};
 use std::{
@@ -50,6 +51,7 @@ pub fn assets(root: &Path) -> Result<String, String> {
         (super::modules::DIR, &["bin"][..]),
         ("tools/patch-core/src", &["rs"][..]),
         ("tools/patch-wasm/src", &["rs"][..]),
+        ("tools/l6fw/src", &["rs"][..]),
     ] {
         let directory = root.join(dir);
         visit(&directory, &mut files, &|path| {
@@ -67,6 +69,11 @@ pub fn assets(root: &Path) -> Result<String, String> {
             &path,
             &fs::read(&path).map_err(|error| format!("{}: {error}", path.display()))?,
         );
+    }
+    let mut packages = package_inputs::manifests(root).map_err(|error| error.to_string())?;
+    packages.sort();
+    for path in packages {
+        feed(&path, &package_inputs::read(&path, false)?);
     }
     for dir in [TEMPLATES, super::modules::DIR] {
         let path = root.join(dir).join("manifest.json");

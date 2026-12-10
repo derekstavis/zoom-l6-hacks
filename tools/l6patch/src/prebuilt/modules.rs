@@ -64,7 +64,7 @@ pub(crate) fn generate(
             assignments
                 .iter()
                 .find(|(selected, _)| selected == slot)
-                .map_or("stock".to_owned(), |(_, id)| id.clone())
+                .map_or_else(|| super::STOCK_EFFECT.to_owned(), |(_, id)| id.clone())
         };
         let (room, spring) = (effect("room"), effect("spring"));
         let file = build(

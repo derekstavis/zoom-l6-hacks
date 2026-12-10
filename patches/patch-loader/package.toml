@@ -2,6 +2,7 @@
 name = "patch-loader"
 version = "1.0.0"
 kind = "loader"
+category = "system"
 order = 0
 title = "Patch loader"
 author = "derekstavis"
@@ -11,7 +12,7 @@ models = ["L6", "L6max"]
 firmware_models = []
 sd_card_models = []
 wasm_models = []
-website = false
+visible = false
 website_order = 0
 website_sd_models = []
 emulator_gui = false

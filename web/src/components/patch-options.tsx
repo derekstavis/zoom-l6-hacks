@@ -8,7 +8,7 @@ import { PatchLink } from '@/components/patch-link'
 import { PatchCategoryMark } from '@/components/patch-category-icon'
 import { patchUrl, restorePatchLinkFocus } from '@/lib/patch-links'
 import { Button } from '@/components/ui/button'
-import { effectSlots, effectSlotName, enabledFeatures, isLoaderPatch, loaderDependents, patchDependencyLinks, type EffectReplacementInfo, type EffectSlot, type PatchGuide, type PatchInfo, type PatchRelationship } from '@/lib/patches'
+import { effectSlots, effectSlotName, enabledFeatures, isSystemPatch, patchDependents, patchDependencyLinks, type EffectReplacementInfo, type EffectSlot, type PatchGuide, type PatchInfo, type PatchRelationship } from '@/lib/patches'
 import { choosePatchFeature, type FirmwareModel } from '@/lib/wasm'
 
 /** Predict the canonical token for an option before the WASM action validates it. */
@@ -261,8 +261,8 @@ export function PatchGuideDialog({ item, metadata, unavailableFor, session, onOp
   metadata?: ReactNode
   unavailableFor?: FirmwareModel
 }) {
-  const isLoader = isLoaderPatch(item.id)
-  const dependents = isLoader ? loaderDependents(item.id) : []
+  const system = isSystemPatch(item.id)
+  const dependents = system ? patchDependents(item.id) : []
   return (
     <PatchDialog
       title={item.title}
@@ -285,7 +285,7 @@ export function PatchGuideDialog({ item, metadata, unavailableFor, session, onOp
         <div>
           <h3 className="text-lg font-semibold">Availability</h3>
           <p className="text-muted-foreground mt-2 leading-relaxed">
-            {isLoader
+            {system
               ? 'This patch isn’t offered on its own. It’s a system-level patch meant to be used by other patches.'
               : unavailableFor
                 ? `This patch isn’t available for your ${unavailableFor}.`
@@ -335,12 +335,13 @@ function GalleryOptionsDialog({ item, category, summary, metadata, added, sessio
   )
 }
 
-export function PatchOptionsDialog({ patch, model, added, required, sdAvailable, initial, blocked, onSave, onRemove, session, onOpenChange, onFollowPatch }: DialogNavigation & {
+export function PatchOptionsDialog({ patch, model, added, required, sdAvailable, firmwareAvailable, initial, blocked, onSave, onRemove, session, onOpenChange, onFollowPatch }: DialogNavigation & {
   patch: PatchInfo
   model: FirmwareModel | null
   added: boolean
   required: boolean
   sdAvailable: boolean
+  firmwareAvailable: boolean
   initial: PatchOptions
   blocked: (options: PatchOptions) => boolean
   onSave: (options: PatchOptions) => void
@@ -353,7 +354,8 @@ export function PatchOptionsDialog({ patch, model, added, required, sdAvailable,
     if (session !== null) setEdit({ session, value })
   }
   const editable = !required
-  const canSave = !added || sdAvailable || patch.features.length > 0
+  const chooseMethod = firmwareAvailable && sdAvailable && editable
+  const canSave = !added || chooseMethod || patch.features.length > 0
   const full = editable && draft !== null && blocked(draft)
   async function chooseFeature(feature: string, enabled: boolean) {
     if (session === null || !draft || draft.busy) return
@@ -372,7 +374,7 @@ export function PatchOptionsDialog({ patch, model, added, required, sdAvailable,
   return (
     <GalleryOptionsDialog
       item={patch}
-      dependencies={draft ? patchDependencyLinks(patch.id, draft.selection) : []}
+      dependencies={draft ? patchDependencyLinks(patch.id, draft.selection, model) : []}
       category={patch.category}
       summary={patch.summary}
       added={added || required}
@@ -386,8 +388,8 @@ export function PatchOptionsDialog({ patch, model, added, required, sdAvailable,
       {required && <p className="text-muted-foreground mb-3">Included automatically by another patch or effect.</p>}
       {draft && (
         <div className="flex min-w-0 flex-col gap-5">
-          <InstallationMethodRow method={sdAvailable ? undefined : 'firmware'}>
-            {sdAvailable && <InstallationMethodControl title={patch.title} selected={draft.fromSd ? 'sd-card' : 'firmware'}
+          <InstallationMethodRow method={chooseMethod ? undefined : draft.fromSd ? 'sd-card' : 'firmware'}>
+            {chooseMethod && <InstallationMethodControl title={patch.title} selected={draft.fromSd ? 'sd-card' : 'firmware'}
               disabled={!!draft.busy || !editable}
               blocked={(method) => blocked({ ...draft, fromSd: method === 'sd-card' })}
               onChange={(method) => setDraft({ ...draft, fromSd: method === 'sd-card', error: undefined })} />}
@@ -420,7 +422,7 @@ export function EffectOptionsDialog({ effect, current, ownedBy, blocked, onSave,
     <GalleryOptionsDialog
       item={effect}
       dependencies={patchDependencyLinks(effect.id, effect.packageId)}
-      category="effects"
+      category={effect.category}
       added={added}
       metadata={metadata}
       session={session}

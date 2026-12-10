@@ -12,7 +12,7 @@ models = ["L6max"]
 firmware_models = []
 sd_card_models = ["L6max"]
 wasm_models = []
-website = false
+visible = false
 website_order = 83
 website_sd_models = []
 emulator_gui = false
@@ -20,3 +20,15 @@ emulator_order = 83
 emulator_sd_models = []
 readme = "README.md"
 requires = []
+
+[[package.peers]]
+package = "menu-loader"
+optional = false
+models = ["L6max"]
+purpose = "System menu actions"
+
+[[package.peers]]
+package = "config-loader"
+optional = false
+models = ["L6max"]
+purpose = "Saving and reading the preference"

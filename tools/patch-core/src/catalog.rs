@@ -10,6 +10,7 @@ use std::collections::{BTreeMap, BTreeSet};
 /// Stable identifiers for L6max MAIN 1.10 stock effect slots exposed to
 /// build-time replacement. Names are also used in package metadata.
 pub const STOCK_EFFECT_SLOTS: [&str; 2] = ["room", "spring"];
+pub const SD_PATCH_LOADER_PACKAGE: &str = "patch-loader";
 pub const EFFECT_REPLACEMENT_ROUTER_PACKAGE: &str = "efx-loader";
 
 /// A `package.toml` file.
@@ -51,7 +52,8 @@ pub struct PatchPackage {
     /// Models the browser patcher can patch with it.
     #[serde(with = "labels")]
     pub wasm_models: Vec<Model>,
-    pub website: bool,
+    /// May be offered as a standalone card if its delivery is published.
+    pub visible: bool,
     pub website_order: u32,
     /// Models the website offers its SD module for.
     #[serde(with = "labels")]
@@ -67,6 +69,8 @@ pub struct PatchPackage {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub request_command: Option<String>,
     pub requires: Vec<PatchDependency>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub peers: Vec<PatchPeer>,
     #[serde(default, skip_serializing_if = "is_false")]
     pub wasm_dependency_only: bool,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
@@ -93,6 +97,18 @@ pub enum PackageKind {
 pub struct PatchDependency {
     pub name: String,
     pub version: String,
+}
+
+/// A runtime relationship that does not add a package to the build.
+#[derive(Clone, Debug, Serialize, Deserialize, PartialEq, Eq)]
+#[serde(deny_unknown_fields)]
+pub struct PatchPeer {
+    pub package: String,
+    #[serde(default, skip_serializing_if = "is_false")]
+    pub optional: bool,
+    #[serde(default, with = "labels", skip_serializing_if = "Vec::is_empty")]
+    pub models: Vec<Model>,
+    pub purpose: String,
 }
 
 /// A group selects exactly one member, with a default when omitted.
@@ -138,6 +154,7 @@ pub enum PatchCategory {
     Midi,
     Effects,
     Audio,
+    System,
 }
 
 /// Build-time registration metadata for a custom effect implementation.
@@ -217,6 +234,15 @@ mod labels {
     }
 }
 
+impl PatchPackage {
+    pub fn visible_on_website(&self) -> bool {
+        self.visible
+            && self.category != Some(PatchCategory::System)
+            && ((!self.wasm_dependency_only && !self.wasm_models.is_empty())
+                || !self.website_sd_models.is_empty())
+    }
+}
+
 impl PackageFile {
     /// The package with its effects, before [`finish`] names its file.
     pub fn into_package(self) -> PatchPackage {
@@ -259,7 +285,7 @@ pub fn validate(packages: &[PatchPackage]) -> Result<(), String> {
         }
         if package.kind == PackageKind::Patch
             && package.category.is_none()
-            && (!package.experimental || package.website || package.emulator_gui)
+            && (!package.experimental || package.visible || package.emulator_gui)
         {
             return Err(format!("{name}: a patch needs a category"));
         }
@@ -290,6 +316,36 @@ pub fn validate(packages: &[PatchPackage]) -> Result<(), String> {
     let mut aliases = BTreeSet::new();
     for package in packages {
         validate_features(package, &names, &mut aliases)?;
+        let mut peer_names = BTreeSet::new();
+        for peer in &package.peers {
+            let target = packages
+                .iter()
+                .find(|target| target.name == peer.package)
+                .ok_or_else(|| format!("{} has unknown peer {}", package.name, peer.package))?;
+            if target.name == package.name
+                || !peer_names.insert(&peer.package)
+                || peer.purpose.trim().is_empty()
+            {
+                return Err(format!(
+                    "{} has invalid or duplicate peer {}",
+                    package.name, peer.package
+                ));
+            }
+            let models = if peer.models.is_empty() {
+                &package.models
+            } else {
+                &peer.models
+            };
+            if models
+                .iter()
+                .any(|model| !package.models.contains(model) || !target.models.contains(model))
+            {
+                return Err(format!(
+                    "{} and peer {} must both support the peer's models",
+                    package.name, peer.package
+                ));
+            }
+        }
         for dependency in package.requires.iter().chain(
             package
                 .features

@@ -669,6 +669,12 @@ are regenerated from the stock packages in `config.toml`:
 cargo l6patch prebuilt
 ```
 
+Prebuilt freshness hashes the build and publication fields of patch manifests,
+not their raw text. A catalog-only title, description, or peer edit does not
+invalidate the prebuilt files or their measurements. Changes to a dependency
+or to an effect title compiled into the router still affect the artifact
+identity.
+
 The prebuilt check also validates any published `accounting.json` against the
 asset fingerprint. It does not run emulator tests or require stock firmware.
 Repository CI requires the report for the shipped prebuilt matrix.

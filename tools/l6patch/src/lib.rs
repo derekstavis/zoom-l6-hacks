@@ -1,6 +1,7 @@
 //! The patch tool: builds patched firmware and SD modules from stock
 //! firmware, lists the patch catalog, and regenerates the prebuilt files.
 //! Never edits its input.
+mod catalog_output;
 pub mod hook_report;
 pub mod prebuilt;
 use patch_compile::{
@@ -283,16 +284,10 @@ fn catalog(mut args: impl Iterator<Item = String>) -> Result<(), Box<dyn std::er
         .iter()
         .filter(|package| model.is_none_or(|model| package.models.contains(&model)));
     if json {
-        match model {
-            // The website build reads the unfiltered catalog as generated.
-            None => print!("{}", patch_core::PATCH_CATALOG_JSON),
-            Some(_) => println!(
-                "{}",
-                serde_json::to_string_pretty(
-                    &serde_json::json!({"packages": packages.collect::<Vec<_>>()})
-                )?
-            ),
-        }
+        println!(
+            "{}",
+            serde_json::to_string_pretty(&catalog_output::catalog(model))?
+        );
         return Ok(());
     }
     let labels = |models: &[l6fw::Model]| {

@@ -7528,7 +7528,7 @@
               "type": "boolean"
             },
             "symbol": {
-              "description": "A name declared in `patches/api` for the model the step runs on.",
+              "description": "A name declared in `patches/api/firmware` for the model the step runs on.",
               "enum": [
                 "apply_mixer_cc",
                 "audio_input_block_semaphore_callback",
@@ -7566,6 +7566,7 @@
                 "fs_open",
                 "fs_read",
                 "fs_ready",
+                "fs_seek",
                 "fs_write",
                 "fw_queue_receive",
                 "fw_queue_send",
@@ -7803,6 +7804,7 @@
                 "vPortEnterCritical",
                 "vPortExitCritical",
                 "vPortFree",
+                "vQueueDelete",
                 "vTaskPrioritySet",
                 "vTaskStartScheduler",
                 "xDelayedTaskList1",
@@ -7915,6 +7917,7 @@
                 "fs_open",
                 "fs_read",
                 "fs_ready",
+                "fs_seek",
                 "fs_write",
                 "fw_queue_receive",
                 "fw_queue_send",
@@ -8152,6 +8155,7 @@
                 "vPortEnterCritical",
                 "vPortExitCritical",
                 "vPortFree",
+                "vQueueDelete",
                 "vTaskPrioritySet",
                 "vTaskStartScheduler",
                 "xDelayedTaskList1",

@@ -1,5 +1,5 @@
 {
-  "accounting_assets_sha256": "1987d18741621667caa336bb9ce282f16d73559e1371fbe5a7675d428d2c4838",
+  "accounting_assets_sha256": "e0254874b99651c6207c2c599a335de89c41d6aed26bd97dd7840ff9fee035ad",
   "effect_replacements": [
     {
       "file": "L6max/efx-loader-1.0.1-knob-dialog-1.0.0-efx-plateau-1.0.1-room-stock-spring-plateau.bin",
@@ -66,7 +66,7 @@
       "spring": "velvet"
     }
   ],
-  "generator_source_sha256": "4d3994e7a714eae33a9b9223ac4944998c0607d80698a6af1d887fe6650b8708",
+  "generator_source_sha256": "73fcd25f6ffb6c7588afe8e66fd912972ea5580bf2dd1b478ca9b7583dd16365",
   "l6_source_firmware_sha256": "827c7c5cb2a43cc3a011d4556462b8cb9539242f817ebeed7727d66a36c03799",
   "modules": [
     {
@@ -91,7 +91,7 @@
       "id": "midi-sync",
       "loader_abi": 1,
       "model": "L6max",
-      "sha256": "4763d95c11a680b70c92830ec8e85d92cff7e34bb54c92d658c14fbf67d3d710"
+      "sha256": "7ff348342de64b3fa45c6894f6afa8c7bfed4af3c392183d1cc532f316384aff"
     }
   ],
   "source_firmware_sha256": "980d92272c1f84bed200b4d2f83575202f6a00082c928d99b9e8b53af8d44461"

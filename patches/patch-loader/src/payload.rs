@@ -146,9 +146,6 @@ unsafe fn mount(drive: u32) -> i32 {
 unsafe fn ready() -> u32 {
     unsafe { fs_ready() }
 }
-unsafe fn open(handle: *mut u32, path: *const u16) -> i32 {
-    unsafe { fs_open(handle, path, 0, 0x100) }
-}
 unsafe fn find_first(path: *const u16, attributes: u32, info: *mut u8) -> i32 {
     unsafe { fs_find_first(path, attributes, info) }
 }
@@ -157,14 +154,6 @@ unsafe fn find_next(info: *mut u8) -> i32 {
 }
 unsafe fn find_close(info: *mut u8) -> i32 {
     unsafe { fs_find_close(info) }
-}
-unsafe fn read(handle: u32, dest: *mut u8, count: u32, actual: *mut u32) -> i32 {
-    unsafe { fs_read(handle, dest, count, actual) }
-}
-unsafe fn close(handle: u32) {
-    unsafe {
-        let _ = fs_close(handle);
-    }
 }
 unsafe fn alloc(size: usize) -> *mut u8 {
     unsafe { pvPortMalloc(size) }
@@ -327,29 +316,15 @@ unsafe fn find_next_patch(
     Ok((selected_len != 0).then_some(selected_len))
 }
 
-struct FirmwareReader(u32);
+struct FirmwareReader(File);
 impl core_loader::dynamic::Reader for FirmwareReader {
     type Error = ();
     fn read(&mut self, destination: &mut [u8]) -> Result<usize, ()> {
-        let mut actual = 0;
-        if unsafe {
-            read(
-                self.0,
-                destination.as_mut_ptr(),
-                destination.len() as u32,
-                &mut actual,
-            )
-        } != 0
-        {
-            return Err(());
-        }
-        Ok(actual as usize)
+        unsafe { self.0.read(destination) }.map_err(|_| ())
     }
 
     fn finish(&mut self) -> Result<(), core_loader::dynamic::ReadError> {
-        let mut byte = 0;
-        let mut actual = 0;
-        let _status = unsafe { read(self.0, &mut byte, 1, &mut actual) };
+        let (_, actual) = unsafe { self.0.read_status_and_count(&mut [0]) };
         if actual != 0 {
             Err(core_loader::dynamic::ReadError::Invalid)
         } else {
@@ -608,15 +583,15 @@ unsafe fn load_patch_files() -> bool {
             Ok(None) => break,
             Err(()) => break,
         };
-        if make_patch_path(&selected[..selected_len], &mut path).is_some() {
-            let mut handle = 0;
-            if unsafe { open(&mut handle, path.as_ptr()) } == 0 {
-                let module = unsafe { stage(&mut FirmwareReader(handle), order as u32) };
-                unsafe { close(handle) };
-                if let Some(module) = module {
-                    staged[staged_count] = Some(module);
-                    staged_count += 1;
-                }
+        if make_patch_path(&selected[..selected_len], &mut path).is_some()
+            && let Ok(file) = unsafe { File::open_read(path.as_ptr()) }
+        {
+            let mut reader = FirmwareReader(file);
+            let module = unsafe { stage(&mut reader, order as u32) };
+            let _ = unsafe { reader.0.close() };
+            if let Some(module) = module {
+                staged[staged_count] = Some(module);
+                staged_count += 1;
             }
         }
         for (slot, byte) in last_name.iter_mut().zip(&selected[..selected_len]) {

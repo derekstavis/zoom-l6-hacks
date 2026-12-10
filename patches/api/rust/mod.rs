@@ -30,6 +30,7 @@ pub mod __identity {
 }
 
 pub mod config;
+pub mod file;
 pub mod prelude;
 
 /// "L6PI": marks a payload's identity record.

@@ -8,7 +8,7 @@
 //! Unreadable 4 KiB pages are written as zeros and listed in the manifest, so
 //! every file has its full size and offsets match addresses.
 
-use crate::rust::prelude::*;
+use crate::rust::{file::SHORT_WRITE, prelude::*};
 use core::arch::asm;
 use core::ptr::{read_volatile as read, write_volatile as write};
 
@@ -33,9 +33,6 @@ const MESSAGE_NO_SD_CARD: u32 = 9;
 const MESSAGE_SD_WRITE_ERROR: u32 = 12;
 const MESSAGE_DONE: u32 = 15;
 const BUSY_SD_CARD: u32 = 1;
-/// Our result for a write that stored fewer bytes than requested: the card
-/// is full. Stock file routines return their own negative codes.
-const SHORT_WRITE: i32 = i32::MIN;
 
 const SCB_CPUID: usize = 0xe000_ed00;
 const SCB_CCR: usize = 0xe000_ed14;
@@ -334,36 +331,16 @@ unsafe fn write_file<'a>(
     path: &[u16; 32],
     mut next: impl FnMut() -> Option<&'a [u8]>,
 ) -> Result<(), i32> {
-    let mut handle = 0u32;
-    let status = unsafe {
-        fs_open(
-            &mut handle,
-            path.as_ptr(),
-            FS_OPEN_CREATE_READ_WRITE,
-            FS_MODE_READ_WRITE,
-        )
-    };
-    if status != 0 {
-        return Err(status);
-    }
+    let mut file = unsafe { File::create(path.as_ptr()) }?;
     let mut result = Ok(());
     while let Some(data) = next() {
-        let mut actual = 0u32;
-        let status = unsafe { fs_write(handle, data.as_ptr(), data.len() as u32, &mut actual) };
-        if status != 0 {
+        if let Err(status) = unsafe { file.write_all(data) } {
             result = Err(status);
             break;
         }
-        if actual as usize != data.len() {
-            result = Err(SHORT_WRITE);
-            break;
-        }
     }
-    let status = unsafe { fs_close(handle) };
-    if result.is_ok() && status != 0 {
-        result = Err(status);
-    }
-    result
+    // Close even after a write error, keeping the first failure.
+    result.and(unsafe { file.close() })
 }
 
 /// Copies `words` words from `source` to `destination` with bus faults

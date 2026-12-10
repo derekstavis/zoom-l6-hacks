@@ -8,7 +8,7 @@ mod bank;
 #[path = "../../api/firmware/l6max/mod.rs"]
 mod firmware_bindings;
 mod format;
-#[path = "hooks.rs"]
+#[path = "../../api/firmware/l6max/hooks.rs"]
 mod hook_catalog;
 mod table;
 

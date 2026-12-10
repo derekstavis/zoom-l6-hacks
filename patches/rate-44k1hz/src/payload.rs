@@ -13,6 +13,13 @@ mod firmware_bindings;
 #[path = "../../api/firmware/l6max/mod.rs"]
 mod firmware_bindings;
 
+#[cfg(sd_l6)]
+#[path = "../../api/firmware/l6/hooks.rs"]
+mod hook_catalog;
+#[cfg(not(sd_l6))]
+#[path = "../../api/firmware/l6max/hooks.rs"]
+mod hook_catalog;
+
 #[cfg(patch_feature = "usb-host")]
 mod usb_host;
 
@@ -20,10 +27,6 @@ mod usb_host;
 mod clock;
 #[cfg(not(patch_feature = "usb-host"))]
 mod media;
-
-#[cfg(all(not(sd_l6), not(patch_feature = "usb-host")))]
-#[macro_use]
-mod l6max_hooks;
 
 #[cfg(patch_feature = "selectable-native")]
 include!("selectable.rs");
@@ -39,9 +42,4 @@ const fn select_rate(_: u32) -> u32 {
 #[cfg(not(any(patch_feature = "selectable-native", patch_feature = "usb-host")))]
 const fn uses_native_44k1() -> bool {
     true
-}
-
-#[cfg(all(not(sd_l6), not(any(patch_feature = "selectable-native", patch_feature = "usb-host"))))]
-mod l6max_hook_catalog {
-    l6max_native_rate_hooks! {}
 }

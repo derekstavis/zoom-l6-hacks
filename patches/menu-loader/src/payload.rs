@@ -9,7 +9,7 @@
 //! firmware's language 0 table slots at it. Every text lookup goes through
 //! those slots, so the moved table is also how later entries find the state.
 //! Nodes and their titles are separate allocations that live until reset.
-#[path = "../../api/patchrt.rs"]
+#[path = "../../api/rust/mod.rs"]
 #[macro_use]
 pub mod patch_api;
 use patch_api::{
@@ -18,7 +18,7 @@ use patch_api::{
 };
 mod firmware;
 use firmware as firmware_bindings;
-#[path = "../../api/l6max/hooks.rs"]
+#[path = "../../api/firmware/l6max/hooks.rs"]
 mod hook_catalog;
 use firmware::*;
 

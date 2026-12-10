@@ -9,12 +9,12 @@
 //! sizes beyond what the firmware itself uses are not known to be readable.
 //! Unreadable 4 KiB pages are written as zeros and listed in the manifest, so
 //! every file has its full size and offsets match addresses.
-#[path = "../../api/patchrt.rs"]
+#[path = "../../api/rust/mod.rs"]
 #[macro_use]
 pub mod patch_api;
 mod firmware;
 use firmware as firmware_bindings;
-#[path = "../../api/l6max/hooks.rs"]
+#[path = "../../api/firmware/l6max/hooks.rs"]
 mod hook_catalog;
 use firmware::*;
 

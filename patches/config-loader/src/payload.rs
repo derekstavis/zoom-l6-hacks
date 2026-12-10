@@ -1,11 +1,11 @@
 #![no_std]
 #![no_main]
 
-#[path = "../../api/patchrt.rs"]
+#[path = "../../api/rust/mod.rs"]
 #[macro_use]
 pub mod patch_api;
 mod bank;
-#[path = "../../api/l6max/mod.rs"]
+#[path = "../../api/firmware/l6max/mod.rs"]
 mod firmware_bindings;
 mod format;
 #[path = "hooks.rs"]

@@ -3,13 +3,13 @@
 #![allow(unexpected_cfgs)]
 
 #[cfg(not(sd_composed))]
-#[path = "../../api/patchrt.rs"]
+#[path = "../../api/rust/mod.rs"]
 #[macro_use]
 pub mod patch_api;
 #[cfg(sd_composed)]
 use crate::{firmware_bindings, patch_api};
 #[cfg(not(sd_composed))]
-#[path = "../../api/l6max/mod.rs"]
+#[path = "../../api/firmware/l6max/mod.rs"]
 mod firmware_bindings;
 
 use firmware_bindings::gui_notification_show;

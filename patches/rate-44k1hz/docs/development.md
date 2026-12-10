@@ -142,7 +142,7 @@ declarations for MAIN 1.10.
 | `pad_validate_wave` | Both | Keeps the stock format checks and accepts 44.1 kHz without dispatching file conversion. |
 | `pad_open_wave` | Both | Checks for 44.1 kHz when opening an assigned PCM or float WAV. |
 
-[L6 clock](../../api/l6/mixer.rs) · [L6 USB](../../api/l6/usb.rs) ·
-[L6 recorder/pads](../../api/l6/rec.rs) ·
-[L6max clock](../../api/l6max/mixer.rs) · [L6max USB](../../api/l6max/usb.rs) ·
-[L6max recorder/pads](../../api/l6max/rec.rs)
+[L6 clock](../../api/firmware/l6/mixer.rs) · [L6 USB](../../api/firmware/l6/usb.rs) ·
+[L6 recorder/pads](../../api/firmware/l6/rec.rs) ·
+[L6max clock](../../api/firmware/l6max/mixer.rs) · [L6max USB](../../api/firmware/l6max/usb.rs) ·
+[L6max recorder/pads](../../api/firmware/l6max/rec.rs)

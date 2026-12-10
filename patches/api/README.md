@@ -1,6 +1,6 @@
 # Shared patch API
 
-Payloads include [`patchrt.rs`](patchrt.rs) because `l6patch` compiles each
+Payloads include [`rust/mod.rs`](rust/mod.rs) because `l6patch` compiles each
 payload directly with `rustc` rather than building a Cargo dependency graph.
 Keep this runtime `no_std` and dependency-free.
 
@@ -12,8 +12,8 @@ Bindings are grouped by model and subsystem:
 
 ```text
 api/
-  patchrt.rs
-  l6/
+  rust/mod.rs
+  firmware/l6/
     dsp.rs
     fs.rs
     hooks.rs
@@ -24,7 +24,7 @@ api/
     rtos.rs
     sys.rs
     usb.rs
-  l6max/
+  firmware/l6max/
     cfg.rs
     dsp.rs
     fs.rs
@@ -130,7 +130,7 @@ belong to [menu-loader](../menu-loader/README.md) once it is installed,
 because it moves the tables to add text IDs, and the language 6 pointer entry
 holds the [Patch loader](../patch-loader/README.md)'s registry root.
 
-The function-hook attributes are re-exported from `patchrt.rs` and
+The function-hook attributes are re-exported from `rust/mod.rs` and
 implemented in the `patch-hook-macros` proc-macro crate. `define_function_hooks!`
 uses model-specific `firmware_functions!` declarations for entry addresses and
 types. Entry, offset, and call-site hook behavior is documented in the

@@ -2,7 +2,7 @@
 #![cfg_attr(not(sd_composed), no_main)]
 
 #[cfg(not(sd_composed))]
-#[path = "../../../api/patchrt.rs"]
+#[path = "../../../api/rust/mod.rs"]
 #[macro_use]
 #[cfg(not(sd_composed))]
 pub mod patch_api;
@@ -26,7 +26,7 @@ use firmware_bindings::{
     l6max_panel_select_parameter_mode, l6max_tap_press_handler, DSP_EFFECT_WORKSPACE_BYTES,
 };
 
-#[path = "../../../api/l6max/hooks.rs"]
+#[path = "../../../api/firmware/l6max/hooks.rs"]
 #[cfg(not(sd_composed))]
 mod hook_catalog;
 #[path = "math.rs"]

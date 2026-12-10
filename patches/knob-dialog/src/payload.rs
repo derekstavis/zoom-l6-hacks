@@ -1,7 +1,7 @@
 #![cfg_attr(not(sd_composed), no_std)]
 #![cfg_attr(not(sd_composed), no_main)]
 #[cfg(not(sd_composed))]
-#[path = "../../api/patchrt.rs"]
+#[path = "../../api/rust/mod.rs"]
 #[macro_use]
 #[cfg(not(sd_composed))]
 pub mod patch_api;
@@ -15,7 +15,7 @@ use patch_api::function_call_post_hook;
 mod firmware;
 #[cfg(not(sd_composed))]
 use firmware as firmware_bindings;
-#[path = "../../api/l6max/hooks.rs"]
+#[path = "../../api/firmware/l6max/hooks.rs"]
 #[cfg(not(sd_composed))]
 mod hook_catalog;
 mod values;

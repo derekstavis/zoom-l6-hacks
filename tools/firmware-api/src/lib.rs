@@ -66,7 +66,7 @@ fn declared(module: &'static str) -> impl Iterator<Item = &'static Symbol> {
 
 /// L6 MAIN 1.10.
 pub mod l6 {
-    include!("../../../patches/api/l6/mod.rs");
+    include!("../../../patches/api/firmware/l6/mod.rs");
 
     /// Every symbol this model declares.
     pub fn symbols() -> impl Iterator<Item = &'static crate::Symbol> {
@@ -83,7 +83,7 @@ pub mod l6 {
 
 /// L6max MAIN 1.10.
 pub mod l6max {
-    include!("../../../patches/api/l6max/mod.rs");
+    include!("../../../patches/api/firmware/l6max/mod.rs");
 
     /// Every symbol this model declares.
     pub fn symbols() -> impl Iterator<Item = &'static crate::Symbol> {
@@ -131,7 +131,7 @@ mod tests {
             // Each declaration ends with ` at <address>;`. A linker that
             // dropped registrations would leave fewer symbols than these.
             let dir = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
-                .join("../../patches/api")
+                .join("../../patches/api/firmware")
                 .join(model);
             let declarations: usize = std::fs::read_dir(dir)
                 .unwrap()

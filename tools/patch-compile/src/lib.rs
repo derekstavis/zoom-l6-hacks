@@ -456,12 +456,12 @@ pub fn compile_sd_relocatable_composed(
         "l6max"
     };
     let patchrt = Path::new(env!("CARGO_MANIFEST_DIR"))
-        .join("../../patches/api/patchrt.rs")
+        .join("../../patches/api/rust/mod.rs")
         .canonicalize()?;
     source_text.push_str(&patchrt.display().to_string());
     source_text.push_str("\"]\n#[macro_use]\npub mod patch_api;\n");
-    let api_root =
-        Path::new(env!("CARGO_MANIFEST_DIR")).join(format!("../../patches/api/{model_dir}"));
+    let api_root = Path::new(env!("CARGO_MANIFEST_DIR"))
+        .join(format!("../../patches/api/firmware/{model_dir}"));
     source_text.push_str(&format!(
         "#[path = {:?}]\nmod firmware_bindings;\n#[path = {:?}]\nmod hook_catalog;\n",
         api_root
@@ -603,7 +603,7 @@ pub fn compile_sd_relocatable_composed(
     source_text.push_str("_ => {}, } }\n}\n");
     let composed_root = output.join(format!("{}_composed.rs", name.replace('-', "_")));
     fs::write(&composed_root, source_text)?;
-    let link_root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../patches/api/composed");
+    let link_root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../patches/api");
     let identity = roots
         .iter()
         .map(|(patch_name, _)| patch_identity(patch_name))

@@ -8,13 +8,13 @@ use core::{
 
 #[cfg(all(sd_dynamic_module, not(sd_l6)))]
 #[allow(dead_code, unused_attributes)]
-#[path = "../../tools/patch-abi/src/lib.rs"]
+#[path = "../../../tools/patch-abi/src/lib.rs"]
 mod patch_abi;
 
 pub const SERVICE_ABI: u32 = 2;
 pub const PROVIDER_NAME: [u8; 32] = fixed_text("config-loader");
 
-#[path = "config_key.rs"]
+#[path = "config/key.rs"]
 mod key;
 pub use key::ConfigKey;
 pub use patch_hook_macros::ConfigValue;

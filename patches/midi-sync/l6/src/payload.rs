@@ -2,7 +2,7 @@
 #![cfg_attr(not(sd_composed), no_main)]
 //! Broadcast L6 mixer state through its own configured MIDI map when requested.
 #[cfg(not(sd_composed))]
-#[path = "../../../api/patchrt.rs"]
+#[path = "../../../api/rust/mod.rs"]
 #[macro_use]
 pub mod patch_api;
 #[cfg(sd_composed)]
@@ -14,7 +14,7 @@ mod firmware;
 use firmware as firmware_bindings;
 #[cfg(sd_composed)]
 use crate::firmware_bindings;
-#[path = "../../../api/l6/hooks.rs"]
+#[path = "../../../api/firmware/l6/hooks.rs"]
 #[cfg(not(sd_composed))]
 mod hook_catalog;
 #[path = "../../common/sync_request.rs"]

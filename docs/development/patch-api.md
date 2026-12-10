@@ -2,11 +2,11 @@
 
 Patch payloads are small `no_std` Rust programs compiled directly by
 [`l6patch`](tools/l6patch.md), not Cargo crates. They include the shared
-[`patchrt.rs`](../../patches/api/patchrt.rs), which provides
+[`rust/mod.rs`](../../patches/api/rust/mod.rs), which provides
 firmware bindings and hook attributes without adding a runtime library:
 
 ```rust
-#[path = "../../api/patchrt.rs"]
+#[path = "../../api/rust/mod.rs"]
 #[macro_use]
 pub mod patch_api;
 ```

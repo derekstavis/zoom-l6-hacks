@@ -1,7 +1,7 @@
 #![no_std]
 #![no_main]
 //! Experimental Patch loader for L6 and L6max 1.10.
-#[path = "../../api/patchrt.rs"]
+#[path = "../../api/rust/mod.rs"]
 #[macro_use]
 pub mod patch_api;
 use core::{arch::asm, ptr, slice};
@@ -90,17 +90,17 @@ const SHA: [u8; 32] = [
     0x95, 0x39, 0x24, 0x2f, 0x81, 0x7e, 0xbe, 0xed, 0x77, 0x27, 0xd6, 0x6a, 0x36, 0xc0, 0x37, 0x99,
 ];
 #[cfg(not(sd_l6))]
-#[path = "../../api/l6max/mod.rs"]
+#[path = "../../api/firmware/l6max/mod.rs"]
 mod firmware_bindings;
 #[cfg(sd_l6)]
-#[path = "../../api/l6/mod.rs"]
+#[path = "../../api/firmware/l6/mod.rs"]
 mod firmware_bindings;
 use firmware_bindings::*;
 #[cfg(not(sd_l6))]
-#[path = "../../api/l6max/hooks.rs"]
+#[path = "../../api/firmware/l6max/hooks.rs"]
 mod hook_catalog;
 #[cfg(sd_l6)]
-#[path = "../../api/l6/hooks.rs"]
+#[path = "../../api/firmware/l6/hooks.rs"]
 mod hook_catalog;
 const PATCH_PATTERN: [u16; 17] = [
     65, 58, 92, 80, 65, 84, 67, 72, 69, 83, 92, 42, 46, 66, 73, 78, 0,

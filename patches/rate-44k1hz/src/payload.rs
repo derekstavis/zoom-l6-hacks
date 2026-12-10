@@ -2,15 +2,15 @@
 #![no_main]
 #![allow(unexpected_cfgs)]
 
-#[path = "../../api/patchrt.rs"]
+#[path = "../../api/rust/mod.rs"]
 #[macro_use]
 pub mod patch_api;
 
 #[cfg(sd_l6)]
-#[path = "../../api/l6/mod.rs"]
+#[path = "../../api/firmware/l6/mod.rs"]
 mod firmware_bindings;
 #[cfg(not(sd_l6))]
-#[path = "../../api/l6max/mod.rs"]
+#[path = "../../api/firmware/l6max/mod.rs"]
 mod firmware_bindings;
 
 #[cfg(patch_feature = "usb-host")]

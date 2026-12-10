@@ -100,7 +100,7 @@ mod tests {
     }
 }
 
-/// The address `name` is declared at in `patches/api` for `model`.
+/// The address `name` is declared at in `patches/api/firmware` for `model`.
 pub fn symbol(model: l6fw::Model, name: &str) -> Option<u32> {
     match model {
         l6fw::Model::L6 => firmware_api::l6::symbol(name),

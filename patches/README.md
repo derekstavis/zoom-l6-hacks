@@ -21,9 +21,9 @@ and resolve dependencies. See [getting started](../docs/getting-started.md).
 patches/
   README.md
   api/
-    patchrt.rs         # Shared no_std patch runtime and macros
-    l6/                # L6 1.10 declarations, grouped by subsystem
-    l6max/             # L6max 1.10 declarations, grouped by subsystem
+    rust/              # Shared no_std patch runtime and macros
+    firmware/          # L6 and L6max 1.10 declarations by subsystem
+    linker/            # Shared SD module linker script
   <patch-name>/
     package.toml        # Identity, version, author, support and display metadata
     README.md            # User guide for website-listed patches
@@ -38,14 +38,14 @@ patches/
 
 `midi-sync/l6/` and `midi-sync/l6max/` contain the separate firmware profiles,
 including their payload and linker scripts. Shared firmware bindings and
-hookable-site catalogs live under `api/<model>/` and are selected for the
+hookable-site catalogs live under `api/firmware/<model>/` and are selected for the
 matching MAIN image.
 
 Create only the files the patch needs. A change to existing instructions may
 not need a compiled payload or linker script. Keep patch-specific bindings
 with that patch and use the builder-generated continuation when hook metadata
 declares one.
-Payloads include [`api/patchrt.rs`](api/patchrt.rs) for shared patch runtime
+Payloads include [`api/rust/mod.rs`](api/rust/mod.rs) for shared patch runtime
 support. Model-specific typed firmware declarations and hook catalogs are
 grouped under [`api/`](api/README.md).
 The [Rust patch payload API guide](../docs/development/patch-api.md) explains

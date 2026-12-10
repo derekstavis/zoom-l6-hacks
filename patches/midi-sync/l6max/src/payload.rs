@@ -3,7 +3,7 @@
 //! Broadcasts the whole channel mixer state as Control Change messages when a
 //! controller asks for it. Live changes keep using the stock notifier.
 #[cfg(not(sd_composed))]
-#[path = "../../../api/patchrt.rs"]
+#[path = "../../../api/rust/mod.rs"]
 #[macro_use]
 pub mod patch_api;
 #[cfg(sd_composed)]
@@ -15,7 +15,7 @@ mod firmware;
 use firmware as firmware_bindings;
 #[cfg(sd_composed)]
 use crate::firmware_bindings;
-#[path = "../../../api/l6max/hooks.rs"]
+#[path = "../../../api/firmware/l6max/hooks.rs"]
 #[cfg(not(sd_composed))]
 mod hook_catalog;
 #[path = "../../common/sync_request.rs"]

@@ -691,7 +691,7 @@ mod tests {
         )
         .unwrap_err();
         assert!(
-            undeclared.contains("system_mode is not declared in patches/api/l6"),
+            undeclared.contains("system_mode is not declared in patches/api/firmware/l6"),
             "{undeclared}"
         );
     }

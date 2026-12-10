@@ -11,7 +11,7 @@
 //! veneer preserves every register across the call into this logic, then
 //! replays the displaced instruction and resumes the original function.
 #[cfg(not(sd_composed))]
-#[path = "../../api/patchrt.rs"]
+#[path = "../../api/rust/mod.rs"]
 #[macro_use]
 pub mod patch_api;
 #[cfg(sd_composed)]
@@ -23,7 +23,7 @@ mod firmware;
 use firmware as firmware_bindings;
 #[cfg(sd_composed)]
 use crate::firmware_bindings;
-#[path = "../../api/l6max/hooks.rs"]
+#[path = "../../api/firmware/l6max/hooks.rs"]
 #[cfg(not(sd_composed))]
 mod hook_catalog;
 #[cfg(not(sd_composed))]

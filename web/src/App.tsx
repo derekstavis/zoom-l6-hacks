@@ -203,7 +203,7 @@ function BundleSummary({ selected, effects, requiredSd, requiredFirmware }: {
   const dependencies = [...new Set([...requiredSd, ...requiredFirmware])].filter((id) => !selected.has(id))
   return (
     <>
-      <h2 className="text-lg font-semibold">Your bundle</h2>
+      <h2 className="text-lg font-semibold">Your firmware</h2>
       {patches.length + replacements.length === 0 ? (
         <p className="text-muted-foreground mt-1 text-sm">No patches selected.</p>
       ) : (

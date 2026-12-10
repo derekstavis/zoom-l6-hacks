@@ -639,6 +639,7 @@ impl Scenario {
                 "corrupt-first",
                 "ordered-chain",
                 "composed-module",
+                "website",
                 "duplicate-module",
                 "older-module",
                 "duplicate-bundle",
@@ -733,7 +734,7 @@ impl Scenario {
                         }
                         pending_menu = false;
                     }
-                    Action::SelectMenuItem { menu, title }
+                    Action::SelectMenuItem { menu, path, title }
                         if !pending_menu
                             && *model == Model::L6max
                             && matches!(
@@ -741,12 +742,16 @@ impl Scenario {
                                 "main" | "system" | "project" | "mixer" | "sound-pad"
                             )
                             && !title.is_empty()
-                            && title.len() <= 384 =>
+                            && title.len() <= 384
+                            && path.len() <= 32
+                            && path
+                                .iter()
+                                .all(|part| !part.is_empty() && part.len() <= 384) =>
                     {
                         ()
                     }
                     Action::SelectMenuItem { .. } => {
-                        return Err("menu navigation requires L6max, a known menu and a nonempty title outside capture scope".into());
+                        return Err("menu navigation requires L6max, a known menu, a bounded path and a nonempty title outside capture scope".into());
                     }
                     Action::CaptureMenu { .. } | Action::ExpectMenuItems { .. } => {
                         return Err(

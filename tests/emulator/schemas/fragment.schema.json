@@ -13996,6 +13996,12 @@
               },
               "type": "array"
             },
+            "path": {
+              "items": {
+                "type": "string"
+              },
+              "type": "array"
+            },
             "setup_input": {
               "default": false,
               "description": "UI input that only brings the device to the scenario's starting\nstate. Skipped when the case state was built from a state spec.",

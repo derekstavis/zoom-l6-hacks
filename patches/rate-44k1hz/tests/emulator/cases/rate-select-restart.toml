@@ -60,15 +60,8 @@ action = "expect-display-image"
 image = "patches/rate-44k1hz/tests/emulator/references/choose-44k1.png"
 
 [[step]]
-action = "press"
-control = "recorder.confirm"
-
-[[step]]
-action = "expect-display-after-press"
-
-[[step]]
-action = "expect-display-image"
-image = "patches/rate-44k1hz/tests/emulator/references/restart-no.png"
+action = "include"
+path = "patches/rate-44k1hz/tests/emulator/fragments/confirm-rate-restart.toml"
 
 [[step]]
 action = "press"
@@ -176,8 +169,10 @@ action = "include"
 path = "patches/rate-44k1hz/tests/emulator/fragments/open-rate-choices.toml"
 
 [[step]]
-action = "include"
-path = "tests/emulator/fragments/recorder-next.toml"
+action = "select-menu-item"
+menu = "system"
+title = "48kHz"
+path = ["Sample Rate"]
 
 [[step]]
 action = "expect-display-image"

@@ -50,6 +50,11 @@ action = "include"
 path = "patches/config-example/tests/emulator/fragments/open-sd-preferences.toml"
 
 [[step]]
+action = "select-menu-item"
+menu = "system"
+title = "Set SD preference"
+
+[[step]]
 action = "press"
 control = "recorder.confirm"
 
@@ -80,8 +85,9 @@ action = "include"
 path = "patches/config-example/tests/emulator/fragments/open-sd-preferences.toml"
 
 [[step]]
-action = "include"
-path = "tests/emulator/fragments/recorder-next.toml"
+action = "select-menu-item"
+menu = "system"
+title = "Read SD preference"
 
 [[step]]
 action = "press"

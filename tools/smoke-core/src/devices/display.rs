@@ -208,6 +208,7 @@ fn unique_title(items: &[String], title: &str) -> Result<usize, String> {
 pub(super) fn select_menu_item(
     session: &Session,
     menu: &str,
+    path: &[String],
     title: &str,
     guest_timeout_ms: u32,
     wall_timeout_s: u64,
@@ -225,7 +226,7 @@ pub(super) fn select_menu_item(
     };
     let snapshot = || {
         control
-            .menu_before(menu, &[], deadline, expired)
+            .menu_before(menu, path, deadline, expired)
             .map_err(|e| e.to_string())
     };
     let initial = snapshot()?;
@@ -295,7 +296,7 @@ pub(super) fn select_menu_item(
         }
     }
     Ok(
-        json!({"menu":menu, "title":title, "from":from, "index":destination, "presses":from.abs_diff(destination)}),
+        json!({"menu":menu, "path":path, "title":title, "from":from, "index":destination, "presses":from.abs_diff(destination)}),
     )
 }
 

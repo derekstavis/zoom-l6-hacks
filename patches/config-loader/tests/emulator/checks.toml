@@ -1,0 +1,2 @@
+version = 1
+check = "patches/config-loader/tests/emulator/fragments/stock-settings-loaded.toml"

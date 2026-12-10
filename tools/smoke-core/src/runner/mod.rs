@@ -1926,9 +1926,10 @@ impl Runner {
                         ordered_prefix,
                     }));
                 }
-                Action::SelectMenuItem { menu, title } => {
+                Action::SelectMenuItem { menu, path, title } => {
                     return Ok(Progress::Device(devices::Operation::SelectMenuItem {
                         menu,
+                        path,
                         title,
                     }));
                 }

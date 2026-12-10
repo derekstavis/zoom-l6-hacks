@@ -28,7 +28,7 @@ description = "Patch loader and SD module cases: loading, hook chains, MIDI sync
 description = "Effect slot replacement cases from SD modules."
 
 [suite.patches]
-description = "Generated: every valid patch combination and effect assignment, and each patch through each delivery method."
+description = "Generated: every valid patch and feature combination, experimental patches included, with effect assignments and shipped prebuilt bundles."
 
 [suite.patches-pairwise]
 description = "Generated: a subset of patches in which every pair of placements and effect assignments appears, plus every delivery case."

@@ -608,6 +608,47 @@ stack branch. A branch already checked out in another worktree can block the
 sync. After pushing a rebase, verify that each PR points at the expected head
 and base.
 
+## Generated patch matrix
+
+The `patches` suite exercises experimental combinations, patch features,
+effect assignments and the prebuilt bundles shipped to users. Generated cases
+compose the checks from each patch's test fragments. Hosted SD fixtures use the
+shipped binary. Effect assertions use a symbol report only after verifying byte
+identity with that binary.
+
+Run focused cases while editing the matrix. Before pushing a change to prebuilt
+assets or workloads, reproduce both CI checks locally without booting a guest:
+
+```sh
+cargo l6patch prebuilt --check
+cargo test --offline --locked -p l6test published_prebuilt_accounting_matches_matrix
+```
+
+The first check verifies the asset fingerprint. The second requires exactly
+one passing, measured result per prebuilt case and compares each workload hash
+with the current scenario, including expanded steps and reference images.
+Changing the workload without rebuilding the assets can still require new
+measurements.
+
+If the assets are stale, first regenerate them with
+`cargo l6patch prebuilt --skip-accounting`. If either check then reports stale
+measurements, or if you changed a card or persistent-state fixture used by the
+prebuilt workloads, regenerate the report from the complete prebuilt selection:
+
+```sh
+cargo l6test run --case 'patches-*.prebuilt' --model all --backend headless \
+  --resource-accounting web/public/loadable-patches
+cargo l6patch prebuilt --check
+cargo test --offline --locked -p l6test published_prebuilt_accounting_matches_matrix
+```
+
+Review and commit the generated accounting report with the matching changes.
+Never hand-edit its hashes or measurements. Keep raw reports, firmware and
+card images out of Git.
+
+That measures the boot and the exercised workloads. It is not an upper bound
+for workflows the scenarios do not run.
+
 ## Firmware patch
 
 Patch, factory, and update cases need explicit local configuration and matching
@@ -630,7 +671,7 @@ cargo l6patch prebuilt
 
 The prebuilt check also validates any published `accounting.json` against the
 asset fingerprint. It does not run emulator tests or require stock firmware.
-The report is not required before the matching prebuilt matrix first ships it.
+Repository CI requires the report for the shipped prebuilt matrix.
 
 Review the generated changes under `tools/patch-wasm/templates/` and
 `web/public/loadable-patches/` and commit them with the source change. Do not edit the generated `.bin` or `.json`

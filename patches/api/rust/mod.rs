@@ -2,7 +2,7 @@
 //! variables.
 //!
 //! Patch payloads are compiled directly by `rustc` rather than Cargo, so keep
-//! this file dependency-free and include it as a module from each payload.
+//! this file dependency-free. The generated crate root supplies `crate::firmware`.
 
 use core::marker::PhantomData;
 
@@ -29,8 +29,8 @@ pub mod __identity {
     include!(concat!(env!("OUT_DIR"), "/patch_identity.rs"));
 }
 
-#[path = "config.rs"]
 pub mod config;
+pub mod prelude;
 
 /// "L6PI": marks a payload's identity record.
 pub const PATCH_INFO_MAGIC: u32 = 0x4950_364c;
@@ -142,9 +142,9 @@ macro_rules! config_keys {
         $vis:vis $key:ident : $ty:ty = { id: $id:literal, schema: $schema:literal, default: $default:expr };
     )+) => {
         $(
-            $vis const $key: $crate::patch_api::config::Preference<$ty> =
-                $crate::patch_api::config::Preference::new(
-                    $crate::patch_api::config::ConfigKey::new($namespace, $id, $schema),
+            $vis const $key: $crate::rust::config::Preference<$ty> =
+                $crate::rust::config::Preference::new(
+                    $crate::rust::config::ConfigKey::new($namespace, $id, $schema),
                     $default,
                 );
         )+
@@ -171,10 +171,10 @@ macro_rules! menu_items {
         #[used]
         #[unsafe(export_name = concat!("__l6_menu_items_", module_path!()))]
         #[unsafe(link_section = ".rodata.l6_menu_items")]
-        static __L6_MENU_ITEMS: [$crate::patch_api::MenuItem; $crate::menu_items!(@count $($title)+)] = [
+        static __L6_MENU_ITEMS: [$crate::rust::MenuItem; $crate::menu_items!(@count $($title)+)] = [
             $(
-                $crate::patch_api::MenuItem::new(
-                    $crate::patch_api::menu_parent::$parent | $crate::menu_items!(@flags $kind),
+                $crate::rust::MenuItem::new(
+                    $crate::rust::menu_parent::$parent | $crate::menu_items!(@flags $kind),
                     $title,
                     $crate::menu_items!(@action $kind $(($action))?),
                     0 $(| $requires)?,
@@ -187,7 +187,7 @@ macro_rules! menu_items {
     (@action action($action:path)) => { Some($action) };
     (@action info) => { None };
     (@action submenu) => { None };
-    (@flags submenu) => { $crate::patch_api::MENU_ITEM_SUBMENU };
+    (@flags submenu) => { $crate::rust::MENU_ITEM_SUBMENU };
     (@flags $kind:ident) => { 0 };
 }
 
@@ -382,7 +382,6 @@ macro_rules! firmware_functions {
 #[macro_export]
 macro_rules! define_function_hooks {
     (
-        $bindings:ident;
         $(
             $function:ident {
                 displaced_len: $length:expr,
@@ -392,15 +391,15 @@ macro_rules! define_function_hooks {
             }
         );+ $(;)?
     ) => {
-        pub const DYNAMIC_HOOK_SITES: &[$crate::patch_api::DynamicHookSite] = &{
+        pub const DYNAMIC_HOOK_SITES: &[$crate::rust::DynamicHookSite] = &{
             const COUNT: usize = 0 $(+ $dynamic_dispatch as usize)+;
-            let mut sites = [$crate::patch_api::DynamicHookSite { name: "", address: 0 }; COUNT];
+            let mut sites = [$crate::rust::DynamicHookSite { name: "", address: 0 }; COUNT];
             let mut index = 0;
             $(
                 if $dynamic_dispatch {
-                    sites[index] = $crate::patch_api::DynamicHookSite {
+                    sites[index] = $crate::rust::DynamicHookSite {
                         name: stringify!($function),
-                        address: (super::$bindings::$function::ADDRESS as u32) & !1,
+                        address: ($crate::firmware::$function::ADDRESS as u32) & !1,
                     };
                     index += 1;
                 }
@@ -413,18 +412,18 @@ macro_rules! define_function_hooks {
         #[unsafe(no_mangle)]
         #[unsafe(link_section = ".patch_hooks")]
         pub static __L6_FUNCTION_HOOK_SITE_METADATA: [
-            $crate::patch_api::FunctionHookSiteMetadata;
+            $crate::rust::FunctionHookSiteMetadata;
             $crate::define_function_hooks!(@count $($function),+)
         ] = [
             $(
-                $crate::patch_api::FunctionHookSiteMetadata {
+                $crate::rust::FunctionHookSiteMetadata {
                     magic: 0x484f_4f4b,
-                    address: (super::$bindings::$function::ADDRESS as u32) & !1,
+                    address: ($crate::firmware::$function::ADDRESS as u32) & !1,
                     displaced_len: $length,
                     continuation: $crate::define_function_hooks!(@strategy $continuation),
                     dynamic_dispatch: $dynamic_dispatch as u8,
-                    name: $crate::patch_api::hook_name_bytes(stringify!($function)),
-                    guard_sha256: $crate::patch_api::hook_guard_bytes($guard),
+                    name: $crate::rust::hook_name_bytes(stringify!($function)),
+                    guard_sha256: $crate::rust::hook_guard_bytes($guard),
                 },
             )+
         ];
@@ -443,15 +442,15 @@ macro_rules! firmware_variables {
     (@parse $(#[$meta:meta])* $vis:vis mut $name:ident : $ty:ty, at $address:expr; $($rest:tt)*) => {
         #[allow(non_upper_case_globals)]
         $(#[$meta])*
-        $vis const $name: $crate::patch_api::FirmwareVariable<$ty, $crate::patch_api::ReadWrite> =
-            unsafe { $crate::patch_api::FirmwareVariable::new($address) };
+        $vis const $name: $crate::rust::FirmwareVariable<$ty, $crate::rust::ReadWrite> =
+            unsafe { $crate::rust::FirmwareVariable::new($address) };
         $crate::firmware_variables!(@parse $($rest)*);
     };
     (@parse $(#[$meta:meta])* $vis:vis $name:ident : $ty:ty, at $address:expr; $($rest:tt)*) => {
         #[allow(non_upper_case_globals)]
         $(#[$meta])*
-        $vis const $name: $crate::patch_api::FirmwareVariable<$ty, $crate::patch_api::ReadOnly> =
-            unsafe { $crate::patch_api::FirmwareVariable::new($address) };
+        $vis const $name: $crate::rust::FirmwareVariable<$ty, $crate::rust::ReadOnly> =
+            unsafe { $crate::rust::FirmwareVariable::new($address) };
         $crate::firmware_variables!(@parse $($rest)*);
     };
     ($($declarations:tt)*) => {
@@ -469,8 +468,8 @@ macro_rules! firmware_symbols {
             }
 
             $(#[$meta])*
-            $vis const $name: $crate::patch_api::FirmwareSymbol =
-                unsafe { $crate::patch_api::FirmwareSymbol::new($address) };
+            $vis const $name: $crate::rust::FirmwareSymbol =
+                unsafe { $crate::rust::FirmwareSymbol::new($address) };
         )+
     };
 }
@@ -482,7 +481,7 @@ macro_rules! firmware_symbols {
 #[macro_export]
 macro_rules! call_original {
     ($symbol:ident $(, $argument:expr)* $(,)?) => {{
-        let address: usize = $crate::patch_api::__continuations::address(stringify!($symbol));
+        let address: usize = $crate::rust::__continuations::address(stringify!($symbol));
         let continuation: $symbol::Abi = unsafe { core::mem::transmute(address | 1usize) };
         unsafe { continuation($($argument),*) }
     }};

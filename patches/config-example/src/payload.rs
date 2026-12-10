@@ -1,19 +1,7 @@
-#![cfg_attr(not(sd_composed), no_std)]
-#![cfg_attr(not(sd_composed), no_main)]
 #![allow(unexpected_cfgs)]
 
-#[cfg(not(sd_composed))]
-#[path = "../../api/rust/mod.rs"]
-#[macro_use]
-pub mod patch_api;
-#[cfg(sd_composed)]
-use crate::{firmware_bindings, patch_api};
-#[cfg(not(sd_composed))]
-#[path = "../../api/firmware/l6max/mod.rs"]
-mod firmware_bindings;
-
-use firmware_bindings::gui_notification_show;
-use patch_api::config::Config;
+use crate::rust::prelude::*;
+use crate::rust::config::Config;
 
 config_keys! {
     namespace "config-example";

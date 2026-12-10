@@ -1,11 +1,7 @@
-#![no_std]
-#![no_main]
 //! Experimental Patch loader for L6 and L6max 1.10.
-#[path = "../../api/rust/mod.rs"]
-#[macro_use]
-pub mod patch_api;
+use crate::rust::prelude::*;
+use crate::hook_catalog;
 use core::{arch::asm, ptr, slice};
-use patch_api::{function_call_post_hook, function_offset_hook};
 #[allow(dead_code, unused_attributes)]
 #[path = "../../../tools/patch-abi/src/lib.rs"]
 mod core_loader;
@@ -71,19 +67,6 @@ const SHA: [u8; 32] = [
     0x82, 0x7c, 0x7c, 0x5c, 0xb2, 0xa4, 0x3c, 0xc3, 0xa0, 0x11, 0xd4, 0x55, 0x64, 0x62, 0xb8, 0xcb,
     0x95, 0x39, 0x24, 0x2f, 0x81, 0x7e, 0xbe, 0xed, 0x77, 0x27, 0xd6, 0x6a, 0x36, 0xc0, 0x37, 0x99,
 ];
-#[cfg(not(sd_l6))]
-#[path = "../../api/firmware/l6max/mod.rs"]
-mod firmware_bindings;
-#[cfg(sd_l6)]
-#[path = "../../api/firmware/l6/mod.rs"]
-mod firmware_bindings;
-use firmware_bindings::*;
-#[cfg(not(sd_l6))]
-#[path = "../../api/firmware/l6max/hooks.rs"]
-mod hook_catalog;
-#[cfg(sd_l6)]
-#[path = "../../api/firmware/l6/hooks.rs"]
-mod hook_catalog;
 const PATCH_PATTERN: [u16; 17] = [
     65, 58, 92, 80, 65, 84, 67, 72, 69, 83, 92, 42, 46, 66, 73, 78, 0,
 ];
@@ -127,7 +110,7 @@ unsafe fn ensure_registry() -> bool {
         #[cfg(not(sd_l6))]
         ptr::write_volatile(
             (base + core_loader::registry::FIRMWARE_IDENTITY_OFFSET as usize) as *mut u32,
-            (&raw const patch_api::__identity::__l6_patch_info) as u32,
+            (&raw const crate::rust::__identity::__l6_patch_info) as u32,
         );
         ptr::write_volatile(base as *mut u32, core_loader::registry::MAGIC);
         let primask: u32;
@@ -428,8 +411,8 @@ impl Staged {
         let base = self.loaded_base;
         let end = base + self.memory_len;
         if self.memory_len < 12
-            || unsafe { ptr::read(base as *const u32) } != patch_api::PATCH_INFO_MAGIC
-            || unsafe { ptr::read((base + 4) as *const u16) } != patch_api::PATCH_INFO_LAYOUT
+            || unsafe { ptr::read(base as *const u32) } != crate::rust::PATCH_INFO_MAGIC
+            || unsafe { ptr::read((base + 4) as *const u16) } != crate::rust::PATCH_INFO_LAYOUT
         {
             return &[];
         }
@@ -567,7 +550,7 @@ unsafe fn publish(module: Staged) -> bool {
         for index in 0..hook_count {
             let link = ptr::read(links.add(index));
             let site = &hook_catalog::DYNAMIC_HOOK_SITES[link.site as usize];
-            let continuation = (crate::patch_api::__continuations::address(site.name) as u32) | 1;
+            let continuation = (crate::rust::__continuations::address(site.name) as u32) | 1;
             ptr::write_volatile(link.next_slot as *mut u32, continuation);
         }
         // Append each link to its site in load order. A first link publishes

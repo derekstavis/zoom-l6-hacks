@@ -1,25 +1,6 @@
-#![no_std]
-#![no_main]
 #![allow(unexpected_cfgs)]
 
-#[path = "../../api/rust/mod.rs"]
-#[macro_use]
-pub mod patch_api;
-
-#[cfg(sd_l6)]
-#[path = "../../api/firmware/l6/mod.rs"]
-mod firmware_bindings;
-#[cfg(not(sd_l6))]
-#[path = "../../api/firmware/l6max/mod.rs"]
-mod firmware_bindings;
-
-#[cfg(sd_l6)]
-#[path = "../../api/firmware/l6/hooks.rs"]
-mod hook_catalog;
-#[cfg(not(sd_l6))]
-#[path = "../../api/firmware/l6max/hooks.rs"]
-mod hook_catalog;
-
+use crate::rust::prelude::*;
 #[cfg(patch_feature = "usb-host")]
 mod usb_host;
 

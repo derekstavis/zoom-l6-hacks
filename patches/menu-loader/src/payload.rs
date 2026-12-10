@@ -1,5 +1,3 @@
-#![no_std]
-#![no_main]
 //! Adds System > Patches to the L6max main menu and builds the menu items
 //! other patches declare with `menu_items!`.
 //!
@@ -9,19 +7,11 @@
 //! firmware's language 0 table slots at it. Every text lookup goes through
 //! those slots, so the moved table is also how later entries find the state.
 //! Nodes and their titles are separate allocations that live until reset.
-#[path = "../../api/rust/mod.rs"]
-#[macro_use]
-pub mod patch_api;
-use patch_api::{
+use crate::rust::prelude::*;
+use crate::rust::{
     MENU_ITEM_SUBMENU, MenuGroup, MenuItem, PATCH_INFO_LAYOUT, PATCH_INFO_MAGIC, PatchInfo,
-    function_entry_hook, menu_parent,
+    menu_parent,
 };
-#[path = "../../api/firmware/l6max/mod.rs"]
-mod firmware;
-use firmware as firmware_bindings;
-#[path = "../../api/firmware/l6max/hooks.rs"]
-mod hook_catalog;
-use firmware::*;
 
 use core::ptr::{addr_of, read_volatile as read, write_volatile as write};
 
@@ -297,7 +287,7 @@ unsafe fn next_static(info: *const PatchInfo) -> *const PatchInfo {
 /// this record is alone.
 unsafe fn add_static_payloads(state: *mut State) {
     unsafe {
-        let own = addr_of!(patch_api::__identity::__l6_patch_info);
+        let own = addr_of!(crate::rust::__identity::__l6_patch_info);
         // Payloads are placed at increasing addresses, so the lowest record is
         // the first one installed.
         let mut first = own;

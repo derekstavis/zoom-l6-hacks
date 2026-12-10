@@ -1,10 +1,5 @@
 use core::sync::atomic::{AtomicPtr, AtomicU8, Ordering};
-use firmware_bindings::*;
-use patch_api::{
-    OffsetHookFrame,
-    config::{Config, ConfigValue, Status},
-    function_entry_hook, function_offset_hook,
-};
+use crate::rust::config::{Config, ConfigValue, Status};
 
 const STOCK_HZ: u32 = 48_000;
 #[derive(Clone, Copy, PartialEq, Eq, ConfigValue)]

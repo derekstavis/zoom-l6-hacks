@@ -6,9 +6,7 @@ use core::{
 mod fir;
 use fir::{Coefficients, History, MIXER_STEP, USB_STEP};
 
-use super::firmware_bindings;
-use crate::patch_api::{function_entry_hook, function_offset_hook};
-use firmware_bindings::*;
+use crate::rust::prelude::*;
 
 #[cfg(sd_l6)]
 const CAPTURE_CHANNELS: usize = 12;

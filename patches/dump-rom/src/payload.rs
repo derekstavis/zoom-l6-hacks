@@ -1,5 +1,3 @@
-#![no_std]
-#![no_main]
 //! Adds System > Dump ROM, which copies the L6max memories to `.BIN` files in
 //! the root of the SD card, plus a text manifest.
 //!
@@ -9,16 +7,8 @@
 //! sizes beyond what the firmware itself uses are not known to be readable.
 //! Unreadable 4 KiB pages are written as zeros and listed in the manifest, so
 //! every file has its full size and offsets match addresses.
-#[path = "../../api/rust/mod.rs"]
-#[macro_use]
-pub mod patch_api;
-#[path = "../../api/firmware/l6max/mod.rs"]
-mod firmware;
-use firmware as firmware_bindings;
-#[path = "../../api/firmware/l6max/hooks.rs"]
-mod hook_catalog;
-use firmware::*;
 
+use crate::rust::prelude::*;
 use core::arch::asm;
 use core::ptr::{read_volatile as read, write_volatile as write};
 

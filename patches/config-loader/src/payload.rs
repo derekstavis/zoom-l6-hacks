@@ -1,15 +1,6 @@
-#![no_std]
-#![no_main]
-
-#[path = "../../api/rust/mod.rs"]
-#[macro_use]
-pub mod patch_api;
+use crate::rust::prelude::*;
 mod bank;
-#[path = "../../api/firmware/l6max/mod.rs"]
-mod firmware_bindings;
 mod format;
-#[path = "../../api/firmware/l6max/hooks.rs"]
-mod hook_catalog;
 mod table;
 
 use bank::{BANK_A, BANK_B, BANK_LEN, BankIo, EXT_OFFSET, MARKER_LEN, STOCK_LEN};
@@ -17,12 +8,9 @@ use core::{
     ptr,
     sync::atomic::{AtomicPtr, Ordering},
 };
-use firmware_bindings::*;
 use format::{PAGE_LEN, Page};
-use patch_api::{
-    OffsetHookFrame,
+use crate::rust::{
     config::{ConfigKey, ConfigService, SERVICE_ABI, Status},
-    function_entry_hook, function_offset_hook,
 };
 use table::Entries;
 

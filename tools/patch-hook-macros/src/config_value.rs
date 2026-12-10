@@ -34,7 +34,7 @@ pub(super) fn expand(input: &DeriveInput) -> syn::Result<TokenStream> {
     let name = &input.ident;
     let variants = data.variants.iter().map(|variant| &variant.ident);
     Ok(quote! {
-        impl crate::patch_api::config::ConfigValue for #name {
+        impl crate::rust::config::ConfigValue for #name {
             fn encode(self) -> u32 {
                 self as u32
             }

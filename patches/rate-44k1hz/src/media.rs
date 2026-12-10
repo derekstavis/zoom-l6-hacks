@@ -1,8 +1,6 @@
 //! Recorder rate and native pad admission for the fixed-rate profile.
-use super::firmware_bindings;
 use super::{NATIVE_HZ, uses_native_44k1};
-use crate::patch_api::{OffsetHookFrame, function_entry_hook, function_offset_hook};
-use firmware_bindings::*;
+use crate::rust::prelude::*;
 
 // Both rate getters are a single MOVW followed by the stock return.
 #[function_offset_hook(

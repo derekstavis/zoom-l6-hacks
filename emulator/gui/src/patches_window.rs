@@ -21,6 +21,15 @@ use std::{
 
 pub const WIDTH: f32 = 520.0;
 pub const HEIGHT: f32 = 700.0;
+
+// System packages are catalog infrastructure, not selectable gallery tabs.
+const CATEGORY_TABS: [(PatchCategory, &str); 4] = [
+    (PatchCategory::Display, "Display"),
+    (PatchCategory::Midi, "MIDI"),
+    (PatchCategory::Effects, "Effects"),
+    (PatchCategory::Audio, "Audio"),
+];
+
 fn offered() -> Vec<&'static PatchPackage> {
     let mut packages = patch_catalog()
         .iter()
@@ -897,7 +906,11 @@ impl PatchesWindow {
         let loadable = l6max_host::sd_patches::available(model);
         let available = self.available.as_deref().unwrap_or(&[]).to_vec();
         let enabled = self.selection != active && can_start;
-        let selected_category = self.category;
+        let category_index = CATEGORY_TABS
+            .iter()
+            .position(|(category, _)| *category == self.category)
+            .unwrap_or(0);
+        let selected_category = CATEGORY_TABS[category_index].0;
         let required = required_patches(&self.selection, &self.enabled_effects);
         let rows = offered()
             .into_iter()
@@ -946,27 +959,19 @@ impl PatchesWindow {
             } else {
                 Vec::new()
             };
-        let category_index = match selected_category {
-            PatchCategory::Display => 0,
-            PatchCategory::Midi => 1,
-            PatchCategory::Effects => 2,
-            PatchCategory::Audio => 3,
-        };
-        let category_tabs = TabBar::new("patch-category")
-            .underline()
-            .selected_index(category_index)
-            .child(KitTab::new().label("Display"))
-            .child(KitTab::new().label("MIDI"))
-            .child(KitTab::new().label("Effects"))
-            .child(KitTab::new().label("Audio"))
+        let category_tabs = CATEGORY_TABS
+            .iter()
+            .fold(
+                TabBar::new("patch-category")
+                    .underline()
+                    .selected_index(category_index),
+                |bar, (_, label)| bar.child(KitTab::new().label(*label)),
+            )
             .on_click(cx.listener(|window, index: &usize, _, cx| {
-                window.category = match index {
-                    0 => PatchCategory::Display,
-                    1 => PatchCategory::Midi,
-                    2 => PatchCategory::Effects,
-                    _ => PatchCategory::Audio,
-                };
-                cx.notify();
+                if let Some((category, _)) = CATEGORY_TABS.get(*index) {
+                    window.category = *category;
+                    cx.notify();
+                }
             }));
         let message = patch_error.or_else(|| self.available.as_ref().err().cloned());
         div()

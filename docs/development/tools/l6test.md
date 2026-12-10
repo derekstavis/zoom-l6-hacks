@@ -175,6 +175,33 @@ after include expansion and any `setup_input` removal, not the displayed count
 after model filtering; revisit it when inserting steps.
 For user-visible behavior, check rendered pixels against reviewed references.
 
+### USB audio and control transfers
+
+On a headless boot, use adjacent `usb-controller-ready` and `usb-enumerate`
+steps with the same budget before `usb-control`. Each control step names
+the assertion with `label` and supplies its eight-byte `setup` packet. For
+an IN request, `expect` is the exact data returned. For an OUT request,
+`output` is the payload, if any, and the status packet must be empty. A
+restarted guest must be enumerated again. For an example, see the
+[USB sample rate case](../../../patches/rate-44k1hz/tests/emulator/cases/usb-audio-sample-rate.toml).
+
+For audio, select the mixer's USB input and open the playback and capture
+alternates before `usb-audio-roundtrip`. The step sends a generated stereo
+WAV with different chirps on the two channels. The host schedules real
+isochronous tokens every 125 microseconds of guest time and records the
+USB return as a WAV. It checks packet cadence and compares the full
+waveform with one fixed delay and independent channel gains. The comparison detects
+silence, swapped channels, bad speed, and repeated samples. Set
+`expect_silence = true` after muting or excluding the USB return to
+check that the signal actually passed through the assigned mixer channel.
+
+The default wire format is 24-bit PCM in 32-bit slots. Specify
+`float = true` for the IEEE float alternate and `multitrack = true` to
+check the master pair in the model's multitrack capture frame.
+The artifacts retain the source and captured WAVs, packet totals, and
+waveform fit. See the [stock case](../../../tests/emulator/cases/usb/usb-audio-stock.toml)
+and [USB-only case](../../../patches/rate-44k1hz/tests/emulator/cases/rate-44k1hz-usb-host-stream.toml).
+
 ### Resource accounting
 
 ```sh

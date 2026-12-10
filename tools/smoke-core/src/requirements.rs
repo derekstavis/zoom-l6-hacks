@@ -382,6 +382,8 @@ pub fn of(action: &Action) -> Requirement {
         Action::SdCard { .. }
         | Action::UsbControllerReady
         | Action::UsbEnumerate
+        | Action::UsbAudioRoundtrip { .. }
+        | Action::UsbControl { .. }
         | Action::UsbStorageBegin
         | Action::UsbStorageInquiry
         | Action::UsbStorageReady
@@ -493,6 +495,7 @@ pub fn of(action: &Action) -> Requirement {
         | Action::WaitAudioInput { .. }
         | Action::ExpectOutputTone { .. }
         | Action::ExpectRecordedTone { .. }
+        | Action::ExpectPadRecording { .. }
         | Action::WaitRecordedFiles { .. } => HEADLESS,
         // Panel input and observation every backend can drive.
         Action::Include { .. }

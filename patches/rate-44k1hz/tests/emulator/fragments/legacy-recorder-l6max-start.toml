@@ -1,0 +1,7 @@
+[[step]]
+action = "expect-card-entry"
+path = "RECORDER/260101_000000/MASTER_01.wav"
+
+[[step]]
+action = "press"
+control = "rec-play-stop"

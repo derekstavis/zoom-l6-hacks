@@ -34,6 +34,7 @@ mod settings;
 mod signal_pwm;
 mod tap_handler;
 mod timing;
+mod usb_audio;
 mod usb_startup;
 mod usb_storage_steps;
 
@@ -138,6 +139,20 @@ pub enum Operation {
     },
     UsbControllerReady,
     UsbEnumerate,
+    UsbControl {
+        label: String,
+        setup: [u8; 8],
+        output: Vec<u8>,
+        expect: Vec<u8>,
+    },
+    /// Stream an unequal stereo WAV through the guest's open USB audio alternates.
+    UsbAudioRoundtrip {
+        sample_rate: u32,
+        float: bool,
+        multitrack: bool,
+        /// Expect silence when Mix Minus excludes the USB return.
+        expect_silence: bool,
+    },
     UsbStorageBegin,
     UsbStorageInquiry,
     UsbStorageReady,
@@ -460,6 +475,7 @@ pub enum Operation {
     },
     HoldChord {
         targets: Vec<u32>,
+        stagger_ms: Option<u32>,
         duration_ms: Option<u32>,
         until: Option<crate::scenario::ChordCondition>,
     },
@@ -768,6 +784,13 @@ pub enum Operation {
     L6maxTapAssert,
     L6maxTapRelease,
     L6maxTapEnd,
+    ExpectPadRecording {
+        pad: u8,
+        sample_rate: u32,
+        hz: f64,
+        duration_ms: [u32; 2],
+        playback_window_ms: u32,
+    },
     WaitRecordedFiles {
         files: Vec<String>,
     },
@@ -791,6 +814,7 @@ pub enum Operation {
     },
     ExpectTone {
         file: Option<String>,
+        match_frames: Option<String>,
         sample_rate: Option<u32>,
         hz: f64,
         levels: [Option<f64>; 2],

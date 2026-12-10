@@ -517,8 +517,10 @@ fn run_with_context(
                         LifecycleBoot::Installer => Some(LifecycleBoot::Initial),
                         LifecycleBoot::Restart => Some(LifecycleBoot::Installer),
                         LifecycleBoot::Verify => Some(
-                            if runner.scenario.update_fixture
-                                == Some(crate::scenario::UpdateFixture::L6PatchedMidi)
+                            if runner
+                                .scenario
+                                .update_fixture
+                                .is_some_and(crate::scenario::UpdateFixture::is_l6)
                             {
                                 LifecycleBoot::Installer
                             } else {
@@ -653,7 +655,11 @@ fn run_with_context(
                         verify_scenario.step.drain(..=start);
                         crate::requirements::check_firmware(
                             &verify_scenario,
-                            if l6_verify {
+                            if runner
+                                .scenario
+                                .update_fixture
+                                .is_some_and(crate::scenario::UpdateFixture::is_l6)
+                            {
                                 l6fw::Model::L6
                             } else {
                                 l6fw::Model::L6max

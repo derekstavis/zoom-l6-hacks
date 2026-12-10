@@ -1,0 +1,24 @@
+version = 1
+name = "l6-update-rate-44k1hz"
+models = ["l6"]
+backends = ["headless"]
+state = "none"
+card = "none"
+update_fixture = "l6-patched-rate"
+update_patches.l6 = ["rate-44k1hz"]
+update_goal = "install"
+
+[[step]]
+action = "include"
+path = "tests/emulator/fragments/l6-update-install.toml"
+
+[[step]]
+action = "lifecycle-start"
+profile = "verify"
+
+[[step]]
+action = "include"
+path = "patches/rate-44k1hz/tests/emulator/fragments/native-clock.toml"
+
+[[step]]
+action = "lifecycle-stop"

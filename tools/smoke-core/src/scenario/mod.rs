@@ -151,16 +151,21 @@ pub enum UpdateFixture {
     L6Stock,
     L6Matching,
     L6PatchedMidi,
+    L6PatchedRate,
     SyntheticValid,
     PatchedMidi,
     PatchedDin,
+    PatchedRate,
     PatchedKnob,
     PatchedKnobMidi,
 }
 
 impl UpdateFixture {
     pub fn is_l6(self) -> bool {
-        matches!(self, Self::L6Stock | Self::L6Matching | Self::L6PatchedMidi)
+        matches!(
+            self,
+            Self::L6Stock | Self::L6Matching | Self::L6PatchedMidi | Self::L6PatchedRate
+        )
     }
 
     pub fn is_patched(self) -> bool {
@@ -169,6 +174,8 @@ impl UpdateFixture {
             Self::PatchedMidi
                 | Self::PatchedDin
                 | Self::L6PatchedMidi
+                | Self::L6PatchedRate
+                | Self::PatchedRate
                 | Self::PatchedKnob
                 | Self::PatchedKnobMidi
         )
@@ -482,6 +489,28 @@ pub enum Action {
     },
     UsbControllerReady,
     UsbEnumerate,
+    /// Assert the response to an endpoint-zero transfer on the enumerated device.
+    UsbControl {
+        label: String,
+        setup: [u8; 8],
+        #[serde(default)]
+        output: Vec<u8>,
+        #[serde(default)]
+        expect: Vec<u8>,
+    },
+    /// Stream an unequal stereo WAV through the guest's open USB audio alternates.
+    UsbAudioRoundtrip {
+        sample_rate: u32,
+        /// Use IEEE float instead of 24-bit PCM in 32-bit slots.
+        #[serde(default)]
+        float: bool,
+        /// Use the multitrack alternate and compare the stereo master pair.
+        #[serde(default)]
+        multitrack: bool,
+        /// Expect silence when the USB return is muted or excluded.
+        #[serde(default)]
+        expect_silence: bool,
+    },
     UsbStorageBegin,
     UsbStorageInquiry,
     UsbStorageReady,
@@ -829,6 +858,9 @@ pub enum Action {
     },
     HoldChord {
         controls: Vec<String>,
+        /// Guest milliseconds between successive key presses.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        stagger_ms: Option<u32>,
         #[serde(default, skip_serializing_if = "Option::is_none")]
         duration_ms: Option<u32>,
         #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -1206,6 +1238,14 @@ pub enum Action {
         #[serde(default)]
         matches_state: Option<String>,
     },
+    /// Verify a newly sampled pad WAV and compare it with recent SAI playback.
+    ExpectPadRecording {
+        pad: u8,
+        sample_rate: u32,
+        hz: f64,
+        duration_ms: [u32; 2],
+        playback_window_ms: u32,
+    },
     /// Wait for the newest recording's WAV files to be finalized.
     WaitRecordedFiles {
         files: Vec<String>,
@@ -1248,6 +1288,9 @@ pub enum Action {
     /// first second. A side without a level must be below -70 dB.
     ExpectRecordedTone {
         file: String,
+        /// Another file in the same project with the expected frame count.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        match_frames: Option<String>,
         /// Expected frames per second. The default is 48,000.
         sample_rate: Option<u32>,
         hz: f64,

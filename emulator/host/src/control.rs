@@ -1007,6 +1007,26 @@ mod tests {
         }
     }
 
+    fn connected_qmp_for_dispatch() -> (QmpClient, UnixStream) {
+        let (stream, mut peer) = UnixStream::pair().unwrap();
+        let server = thread::spawn(move || {
+            peer.write_all(b"{\"QMP\":{\"version\":{\"qemu\":{\"major\":10,\"minor\":0,\"micro\":0},\"package\":\"\"},\"capabilities\":[]}}\r\n").unwrap();
+            let mut line = String::new();
+            BufReader::new(&mut peer).read_line(&mut line).unwrap();
+            assert_eq!(
+                serde_json::from_str::<Value>(&line).unwrap()["execute"],
+                "qmp_capabilities"
+            );
+            peer.write_all(b"{\"return\":{}}\r\n").unwrap();
+            peer
+        });
+        let qmp = QmpClient::connect(stream).unwrap();
+        // Keep the mock peer connected after its reply. On macOS a read
+        // timeout update on a disconnected socket can fail with EINVAL even
+        // when the capabilities reply is still queued.
+        (qmp, server.join().unwrap())
+    }
+
     #[test]
     fn audio_input_dispatch_uses_main_channel_and_validates_requests() {
         use crate::input::EngineInput;
@@ -1014,15 +1034,7 @@ mod tests {
         let (main, mut main_peer) = EngineInput::pair().unwrap();
         let (panel, _panel_peer) = EngineInput::pair().unwrap();
         let inputs = InputHub::new(main, panel, Model::L6max);
-        let (stream, mut peer) = UnixStream::pair().unwrap();
-        let server = thread::spawn(move || {
-            peer.write_all(b"{\"QMP\":{\"version\":{\"qemu\":{\"major\":10,\"minor\":0,\"micro\":0},\"package\":\"\"},\"capabilities\":[]}}\r\n").unwrap();
-            let mut line = String::new();
-            BufReader::new(&mut peer).read_line(&mut line).unwrap();
-            peer.write_all(b"{\"return\":{}}\r\n").unwrap();
-        });
-        let qmp = QmpClient::connect(stream).unwrap();
-        server.join().unwrap();
+        let (qmp, _qmp_peer) = connected_qmp_for_dispatch();
         let status = execute(
             &json!({"command":"audio-input-status"}),
             &inputs,
@@ -1093,19 +1105,7 @@ mod tests {
         let (main, _main_peer) = EngineInput::pair().unwrap();
         let (panel, mut panel_peer) = EngineInput::pair().unwrap();
         let inputs = InputHub::new(main, panel, Model::L6max);
-        let (stream, mut peer) = UnixStream::pair().unwrap();
-        let server = thread::spawn(move || {
-            peer.write_all(b"{\"QMP\":{\"version\":{\"qemu\":{\"major\":10,\"minor\":0,\"micro\":0},\"package\":\"\"},\"capabilities\":[]}}\r\n").unwrap();
-            let mut line = String::new();
-            BufReader::new(&mut peer).read_line(&mut line).unwrap();
-            assert_eq!(
-                serde_json::from_str::<Value>(&line).unwrap()["execute"],
-                "qmp_capabilities"
-            );
-            peer.write_all(b"{\"return\":{}}\r\n").unwrap();
-        });
-        let qmp = QmpClient::connect(stream).unwrap();
-        server.join().unwrap();
+        let (qmp, _qmp_peer) = connected_qmp_for_dispatch();
         for (source, expected) in [("main", InputSource::Main), ("panel", InputSource::Panel)] {
             let result = execute(
                 &json!({"command":"input-status", "source":source}),

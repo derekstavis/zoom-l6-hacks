@@ -238,6 +238,22 @@ impl CaseProgress {
 pub fn step_label(action: &crate::Action) -> String {
     use crate::Action;
     match action {
+        Action::UsbAudioRoundtrip {
+            sample_rate,
+            float,
+            multitrack,
+            expect_silence,
+        } => {
+            let expected = if *expect_silence {
+                "silence with USB return excluded"
+            } else {
+                "stereo fidelity"
+            };
+            let encoding = if *float { "float" } else { "PCM" };
+            let layout = if *multitrack { "multitrack" } else { "stereo" };
+            format!("USB audio round trip at {sample_rate} Hz ({encoding}, {layout}, {expected})")
+        }
+        Action::UsbControl { label, .. } => label.clone(),
         Action::PatchParityPrepare => "Prepare patch parity".into(),
         Action::PatchParityFirmware { patches } => {
             format!("Compare firmware: {}", patches.join(", "))

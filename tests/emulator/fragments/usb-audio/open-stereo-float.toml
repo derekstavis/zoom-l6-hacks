@@ -1,0 +1,31 @@
+[[step]]
+action = "usb-control"
+models = ["l6"]
+label = "Open USB playback (IEEE float)"
+setup = [1, 11, 3, 0, 1, 0, 0, 0]
+guest_timeout_ms = 10000
+wall_timeout_s = 60
+
+[[step]]
+action = "usb-control"
+models = ["l6"]
+label = "Open USB capture (IEEE float)"
+setup = [1, 11, 3, 0, 2, 0, 0, 0]
+guest_timeout_ms = 10000
+wall_timeout_s = 60
+
+[[step]]
+action = "usb-control"
+models = ["l6max"]
+label = "Open USB playback (IEEE float)"
+setup = [1, 11, 2, 0, 1, 0, 0, 0]
+guest_timeout_ms = 10000
+wall_timeout_s = 60
+
+[[step]]
+action = "usb-control"
+models = ["l6max"]
+label = "Open USB capture (IEEE float)"
+setup = [1, 11, 2, 0, 2, 0, 0, 0]
+guest_timeout_ms = 10000
+wall_timeout_s = 60

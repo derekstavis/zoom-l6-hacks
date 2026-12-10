@@ -2,7 +2,7 @@
 
 [User guide](../README.md)
 
-An experimental firmware-compiled patch for L6 and L6max MAIN 1.10.
+A firmware-compiled patch for L6 and L6max MAIN 1.10.
 It cannot load from SD because it changes audio initialization. In **Exclusive 44.1 kHz** mode it selects the stock
 44.1 kHz audio PLL at boot and exposes only 44.1 kHz over USB. The mixer
 and USB use stock handoffs with no added real-time sample-rate converter.
@@ -17,9 +17,9 @@ profile does not migrate existing 48 kHz projects or convert non-native
 pad files. Convert pad samples to 44.1 kHz before assigning them, or
 use the host-selectable patch if you need stock SD media compatibility.
 
-The recorder, pads and USB paths have emulator coverage only. Effects
-timing, recorder editing workflows such as overdub and bounce, physical
-analog I/O, and Akai MPC operation are not qualified.
+The recorder, pads and USB paths have emulator coverage. That does not
+verify physical analog I/O, USB bus behavior on real hosts, or Akai MPC
+compatibility.
 
 ## Configurable 44.1 / 48 kHz
 
@@ -50,10 +50,41 @@ hardware, including MPC hosts. Only this mode compiles in the converter
 and its coefficient data. It neither needs nor includes the menu and
 configuration loaders.
 
-The [duplex probe](../tests/usb-duplex.py) checks clock changes, USB packet
-counts, and pitch in both directions. It requires the timed USB
-diagnostic tooling and QEMU from the original
-`feature/usb-audio-sample-rate` branch.
+The older [duplex probe](../tests/usb-duplex.py) checks clock changes, USB
+packet counts, and pitch in both directions. It requires the diagnostic
+tooling from the original `feature/usb-audio-sample-rate` branch. Use the
+declarative `l6test` cases below for waveform-level regression coverage.
+
+## Audio regression coverage
+
+- **USB negotiation and streaming.** The cases query the guest's UAC2
+  clock, select 44.1 and 48 kHz where available, then send different left
+  and right WAV chirps through the assigned mixer input and back over USB.
+  They compare the actual returned waveform and check packet cadence.
+  The stock control excludes the input from the mix and requires the
+  USB return to go silent. The patch cases exercise stereo PCM, stereo
+  float where supported, and the master pair of the L6 multitrack float
+  alternate. The menu-selectable mode streams after an actual restart.
+- **Recorder and pads.** Both models record and play native WAVs, reject
+  existing recordings at the wrong rate, and play native pads. Both models
+  also record directly to an empty sound pad at stock 48 kHz and fixed
+  44.1 kHz. The test checks the saved WAV and compares the complete take
+  with pad playback after silencing the input. The configurable recorder switches back to 48 kHz and reopens the same
+  recording. L6max Quick Bounce and Real Time Bounce preserve both source
+  tones in the resulting WAV. Quick Bounce also preserves its full frame
+  count. A separate overdub checks the bounced mix in the monitor while
+  the new track is recorded. The USB-only recorder test keeps writing a
+  48 kHz take while USB streams at 44.1 kHz. The case checks that the
+  recorder stays active through the burst, closes the USB alternates,
+  then stops the recorder and validates the finalized take.
+- **Delivery and filter checks.** The managed updater installs the
+  browser-built fixed patch on both models, verifies the installed image,
+  and reboots into the 44.1 kHz clock. CI checks the converter's exact
+  phase banks, independent lanes, and rejection near Nyquist.
+
+Long real-host sessions, USB clock drift on physical devices, complete
+multitrack lane and routing coverage, effects time calibration, and
+physical Akai MPC compatibility are outside this emulator evidence.
 
 ## Build and check
 
@@ -67,7 +98,7 @@ cargo l6patch firmware "$stock" "$output" --patch rate-44k1hz
 cargo l6patch firmware "$stock" "$output" --patch rate-44k1hz+selectable-native
 # Alternatively, on either model (use another empty output path)
 cargo l6patch firmware "$stock" "$output" --patch rate-44k1hz+usb-host
-cargo l6test run --case 'rate-44k1hz-*,rate-select-restart,usb-audio-sample-rate' --model all --backend headless
+cargo l6test run --case 'rate-44k1hz-*,rate-select-*,usb-audio-sample-rate' --model all --backend headless
 ```
 
 QEMU's direct MAIN boot uses the nominal SAI route with a 32× divide

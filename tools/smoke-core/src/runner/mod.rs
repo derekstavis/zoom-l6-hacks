@@ -567,6 +567,32 @@ impl Runner {
                 Action::UsbEnumerate => {
                     return Ok(Progress::Device(devices::Operation::UsbEnumerate));
                 }
+                Action::UsbAudioRoundtrip {
+                    sample_rate,
+                    float,
+                    multitrack,
+                    expect_silence,
+                } => {
+                    return Ok(Progress::Device(devices::Operation::UsbAudioRoundtrip {
+                        sample_rate,
+                        float,
+                        multitrack,
+                        expect_silence,
+                    }));
+                }
+                Action::UsbControl {
+                    label,
+                    setup,
+                    output,
+                    expect,
+                } => {
+                    return Ok(Progress::Device(devices::Operation::UsbControl {
+                        label,
+                        setup,
+                        output,
+                        expect,
+                    }));
+                }
                 Action::UsbMidiOpen => {
                     return Ok(Progress::Device(devices::Operation::UsbMidiOpen));
                 }
@@ -1243,6 +1269,7 @@ impl Runner {
                 }
                 Action::HoldChord {
                     controls,
+                    stagger_ms,
                     duration_ms,
                     until,
                 } => {
@@ -1252,6 +1279,7 @@ impl Runner {
                         .collect::<Result<Vec<_>, _>>()?;
                     return Ok(Progress::Device(devices::Operation::HoldChord {
                         targets,
+                        stagger_ms,
                         duration_ms,
                         until,
                     }));
@@ -2118,6 +2146,21 @@ impl Runner {
                         matches_state,
                     }));
                 }
+                Action::ExpectPadRecording {
+                    pad,
+                    sample_rate,
+                    hz,
+                    duration_ms,
+                    playback_window_ms,
+                } => {
+                    return Ok(Progress::Device(devices::Operation::ExpectPadRecording {
+                        pad,
+                        sample_rate,
+                        hz,
+                        duration_ms,
+                        playback_window_ms,
+                    }));
+                }
                 Action::WaitRecordedFiles { files } => {
                     return Ok(Progress::Device(devices::Operation::WaitRecordedFiles {
                         files,
@@ -2169,6 +2212,7 @@ impl Runner {
                 } => {
                     return Ok(Progress::Device(devices::Operation::ExpectTone {
                         file: None,
+                        match_frames: None,
                         sample_rate,
                         hz,
                         levels: [left_db, right_db],
@@ -2177,6 +2221,7 @@ impl Runner {
                 }
                 Action::ExpectRecordedTone {
                     file,
+                    match_frames,
                     sample_rate,
                     hz,
                     left_db,
@@ -2185,6 +2230,7 @@ impl Runner {
                 } => {
                     return Ok(Progress::Device(devices::Operation::ExpectTone {
                         file: Some(file.clone()),
+                        match_frames,
                         sample_rate,
                         hz,
                         levels: [left_db, right_db],

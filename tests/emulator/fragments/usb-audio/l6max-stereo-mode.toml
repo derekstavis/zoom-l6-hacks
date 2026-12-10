@@ -1,0 +1,65 @@
+# Select Stereo mix in place of the factory Multi Track capture mode.
+[[step]]
+action = "press"
+control = "recorder.menu"
+
+[[step]]
+action = "expect-display-after-press"
+
+[[step]]
+action = "select-menu-item"
+menu = "main"
+title = "USB Audio Interface"
+
+[[step]]
+action = "press"
+control = "recorder.confirm"
+
+[[step]]
+action = "expect-display-after-press"
+
+[[step]]
+action = "select-menu-item"
+menu = "main"
+path = ["USB Audio Interface"]
+title = "Mode"
+
+[[step]]
+action = "press"
+control = "recorder.confirm"
+
+[[step]]
+action = "expect-display-after-press"
+
+[[step]]
+action = "select-menu-item"
+menu = "main"
+path = ["USB Audio Interface", "Mode"]
+title = "Stereo Mix"
+
+[[step]]
+action = "press"
+control = "recorder.confirm"
+
+# Applying the mode does not leave its menu. Return to the recorder home
+# so the Record and Play/Stop controls operate on the project.
+[[step]]
+action = "press"
+control = "recorder.menu"
+
+[[step]]
+action = "expect-display-after-press"
+
+[[step]]
+action = "press"
+control = "recorder.menu"
+
+[[step]]
+action = "expect-display-after-press"
+
+[[step]]
+action = "press"
+control = "recorder.menu"
+
+[[step]]
+action = "expect-display-after-press"

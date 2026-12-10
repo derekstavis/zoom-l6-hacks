@@ -1,0 +1,15 @@
+[[step]]
+action = "usb-control"
+label = "Host selects 44100 Hz while idle"
+setup = [33, 1, 0, 1, 0, 40, 4, 0]
+output = [68, 172, 0, 0]
+guest_timeout_ms = 10000
+wall_timeout_s = 60
+
+[[step]]
+action = "usb-control"
+label = "Clock reports 44100 Hz after selection"
+setup = [161, 1, 0, 1, 0, 40, 4, 0]
+expect = [68, 172, 0, 0]
+guest_timeout_ms = 10000
+wall_timeout_s = 60

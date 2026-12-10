@@ -1,0 +1,11 @@
+# Reject both correctly pitched playback and unconverted 48 kHz
+# samples clocked at 44.1 kHz (440 * 44100 / 48000 = 404.25 Hz).
+[[step]]
+action = "expect-output-tone"
+sample_rate = 44100
+hz = 440.0
+
+[[step]]
+action = "expect-output-tone"
+sample_rate = 44100
+hz = 404.25

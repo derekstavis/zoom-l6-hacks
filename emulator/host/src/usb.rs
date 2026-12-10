@@ -13,6 +13,15 @@ use std::{
 };
 const MAGIC: u32 = 0x4c365553;
 const MAX: usize = 16384;
+const ISO_MAX: usize = 512 * 1024;
+const TIMED_ISO: u32 = 6;
+
+/// One scheduled microframe in a diagnostic isochronous burst.
+pub struct IsoFrame {
+    pub out_status: i32,
+    /// Negative on a failed IN token, otherwise the captured bytes.
+    pub input: Result<Vec<u8>, i32>,
+}
 /// Shared deadline and cancellation for an owned USB transaction.
 #[derive(Clone)]
 pub struct Budget {
@@ -245,6 +254,88 @@ impl Controller {
             }
         }
     }
+
+    /// Schedule USB audio tokens on an enumerated, exclusively owned controller.
+    pub fn iso_before(
+        &self,
+        frames: u16,
+        input: Option<(u8, u16)>,
+        output: Option<(u8, &[Vec<u8>])>,
+        budget: &Budget,
+    ) -> io::Result<Vec<IsoFrame>> {
+        let owner = lock_before(&self.owner, budget, "USB ownership lock poisoned")?;
+        if *owner != UsbOwner::Raw || !self.host.reserved_enumerated.load(Ordering::Acquire) {
+            return Err(io::Error::other(
+                "USB ISO requires an enumerated raw attachment",
+            ));
+        }
+        self.host.iso_burst_before(frames, input, output, budget)
+    }
+
+    /// Exchange one endpoint-zero control transfer under an enumerated raw attachment.
+    pub fn control_before(
+        &self,
+        setup: [u8; 8],
+        output: &[u8],
+        budget: &Budget,
+    ) -> io::Result<Vec<u8>> {
+        let input = setup[0] & 0x80 != 0;
+        let length = u16::from_le_bytes([setup[6], setup[7]]) as usize;
+        if length > MAX || (input && !output.is_empty()) || (!input && output.len() != length) {
+            return Err(io::Error::new(
+                io::ErrorKind::InvalidInput,
+                "invalid USB control data stage",
+            ));
+        }
+        let owner = lock_before(&self.owner, budget, "USB ownership lock poisoned")?;
+        if *owner != UsbOwner::Raw || !self.host.reserved_enumerated.load(Ordering::Acquire) {
+            return Err(io::Error::other(
+                "USB control requires an enumerated raw attachment",
+            ));
+        }
+        let _control = lock_before(&self.host.control_lock, budget, "USB control lock poisoned")?;
+        self.host
+            .control_token_before(2, 0, setup.len(), &setup, budget)?;
+        if input {
+            let data = self.host.control_token_before(3, 0x80, MAX, &[], budget)?;
+            self.host.control_token_before(4, 0, 0, &[], budget)?;
+            if data.len() > length {
+                return Err(io::Error::new(
+                    io::ErrorKind::InvalidData,
+                    "control response exceeds wLength",
+                ));
+            }
+            Ok(data)
+        } else {
+            if !output.is_empty() {
+                self.host
+                    .control_token_before(4, 0, output.len(), output, budget)?;
+            }
+            let status = self.host.control_token_before(3, 0x80, MAX, &[], budget)?;
+            if !status.is_empty() {
+                return Err(io::Error::new(
+                    io::ErrorKind::InvalidData,
+                    "nonempty USB OUT status stage",
+                ));
+            }
+            Ok(status)
+        }
+    }
+}
+
+fn lock_before<'a, T>(
+    mutex: &'a Mutex<T>,
+    budget: &Budget,
+    poisoned: &'static str,
+) -> io::Result<std::sync::MutexGuard<'a, T>> {
+    loop {
+        budget.check()?;
+        match mutex.try_lock() {
+            Ok(guard) => return Ok(guard),
+            Err(std::sync::TryLockError::WouldBlock) => thread::sleep(Duration::from_millis(1)),
+            Err(_) => return Err(io::Error::other(poisoned)),
+        }
+    }
 }
 
 /// Releases a direct MIDI reservation even if enumeration fails.
@@ -397,10 +488,11 @@ impl Wire {
         data: &[u8],
         budget: &Budget,
     ) -> io::Result<Vec<u8>> {
-        if length > MAX {
+        let limit = if kind == TIMED_ISO { ISO_MAX } else { MAX };
+        if length > limit || data.len() > limit {
             return Err(io::Error::new(
                 io::ErrorKind::InvalidInput,
-                "USB transfer exceeds 16 KiB",
+                "USB transfer exceeds the transport limit",
             ));
         }
         let mut socket = loop {
@@ -472,7 +564,7 @@ impl Wire {
             if word(0) != MAGIC
                 || word(1) != 0x80000000
                 || word(2) != *seq
-                || word(4) as usize > MAX
+                || word(4) as usize > limit
             {
                 return Err(io::Error::new(
                     io::ErrorKind::InvalidData,
@@ -550,6 +642,55 @@ impl UsbHost {
         budget: &Budget,
     ) -> io::Result<Vec<u8>> {
         self.token_before(3, endpoint | 0x80, length, &[], budget)
+    }
+
+    /// Perform a bounded diagnostic burst at one token per virtual microframe
+    /// in each requested direction. No token is retried.
+    fn iso_burst_before(
+        &self,
+        frames: u16,
+        input: Option<(u8, u16)>,
+        output: Option<(u8, &[Vec<u8>])>,
+        budget: &Budget,
+    ) -> io::Result<Vec<IsoFrame>> {
+        let (in_ep, max_in) = input.unwrap_or_default();
+        let out_ep = output.map_or(0, |(ep, _)| ep);
+        if frames == 0
+            || input.is_none() && output.is_none()
+            || input.is_some() && (!(0x81..=0x87).contains(&in_ep) || !(1..=1024).contains(&max_in))
+            || output.is_some() && !(1..=7).contains(&out_ep)
+            || usize::from(frames) > ISO_MAX / (8 + usize::from(max_in))
+        {
+            return Err(io::Error::new(
+                io::ErrorKind::InvalidInput,
+                "invalid USB ISO burst",
+            ));
+        }
+        let mut payload = Vec::from(frames.to_le_bytes());
+        payload.extend_from_slice(&max_in.to_le_bytes());
+        if let Some((_, packets)) = output {
+            if packets.len() != usize::from(frames) {
+                return Err(io::Error::new(
+                    io::ErrorKind::InvalidInput,
+                    "USB ISO burst needs one OUT packet per frame",
+                ));
+            }
+            for packet in packets {
+                if packet.len() > 1024 || payload.len() + 2 + packet.len() > ISO_MAX {
+                    return Err(io::Error::new(
+                        io::ErrorKind::InvalidInput,
+                        "USB ISO OUT packet or burst too large",
+                    ));
+                }
+                payload.extend_from_slice(&(packet.len() as u16).to_le_bytes());
+                payload.extend_from_slice(packet);
+            }
+        }
+        let endpoint = u32::from(in_ep) | u32::from(out_ep) << 8;
+        let reply =
+            self.wire
+                .request_before(TIMED_ISO, endpoint, payload.len(), &payload, budget)?;
+        decode_iso_frames(&reply, frames, max_in)
     }
     pub fn send_before(&self, endpoint: u8, data: &[u8], budget: &Budget) -> io::Result<()> {
         self.token_before(4, endpoint & 15, data.len(), data, budget)
@@ -885,6 +1026,35 @@ impl UsbHost {
     }
 }
 
+fn decode_iso_frames(mut bytes: &[u8], frames: u16, max_in: u16) -> io::Result<Vec<IsoFrame>> {
+    let invalid = || io::Error::new(io::ErrorKind::InvalidData, "invalid USB ISO burst reply");
+    let mut result = Vec::with_capacity(frames as usize);
+    for _ in 0..frames {
+        let (header, rest) = bytes.split_at_checked(8).ok_or_else(invalid)?;
+        let out_status = i32::from_le_bytes(header[..4].try_into().unwrap());
+        let in_status = i32::from_le_bytes(header[4..].try_into().unwrap());
+        if out_status > 0 || in_status > i32::from(max_in) {
+            return Err(invalid());
+        }
+        let (data, rest) = rest
+            .split_at_checked(in_status.max(0) as usize)
+            .ok_or_else(invalid)?;
+        result.push(IsoFrame {
+            out_status,
+            input: if in_status < 0 {
+                Err(in_status)
+            } else {
+                Ok(data.to_vec())
+            },
+        });
+        bytes = rest;
+    }
+    if !bytes.is_empty() {
+        return Err(invalid());
+    }
+    Ok(result)
+}
+
 /// Polls one bulk IN endpoint continuously, as a real host does once a
 /// device is configured, and queues every transaction it returns. Firmware
 /// flushes an IN transfer that the host does not collect within about 100 ms.
@@ -1084,6 +1254,52 @@ impl Configuration {
 mod tests {
     use super::*;
     #[test]
+    fn iso_burst_preserves_microframe_boundaries_and_failures() {
+        let (socket, mut peer) = UnixStream::pair().unwrap();
+        let (done, wait) = std::sync::mpsc::channel();
+        let server = thread::spawn(move || {
+            let mut request = [0u8; 30];
+            peer.read_exact(&mut request).unwrap();
+            let word = |i| u32::from_le_bytes(request[i..i + 4].try_into().unwrap());
+            assert_eq!(
+                (word(0), word(4), word(12), word(16)),
+                (MAGIC, 6, 0x0281, 10)
+            );
+            assert_eq!(&request[20..], &[2, 0, 4, 0, 1, 0, 17, 1, 0, 18]);
+            let mut data = Vec::new();
+            for value in [0i32, 3] {
+                data.extend(value.to_le_bytes());
+            }
+            data.extend([1, 2, 3]);
+            for value in [-libc::EAGAIN, -libc::ETIMEDOUT] {
+                data.extend(value.to_le_bytes());
+            }
+            for value in [MAGIC, 0x80000000, word(8), 0, data.len() as u32] {
+                peer.write_all(&value.to_le_bytes()).unwrap();
+            }
+            peer.write_all(&data).unwrap();
+            // Keep the peer open while the host applies its read deadlines.
+            // Darwin can reject setsockopt after the peer has already closed.
+            wait.recv_timeout(Duration::from_secs(2)).unwrap();
+        });
+        let usb = UsbHost::new(socket).unwrap();
+        let budget = Budget::new(Instant::now() + Duration::from_secs(2), || false);
+        let packets = [vec![17], vec![18]];
+        let frames = usb
+            .iso_burst_before(2, Some((0x81, 4)), Some((2, &packets)), &budget)
+            .unwrap();
+        assert_eq!(frames[0].out_status, 0);
+        assert_eq!(frames[0].input, Ok(vec![1, 2, 3]));
+        assert_eq!(frames[1].out_status, -libc::EAGAIN);
+        assert_eq!(frames[1].input, Err(-libc::ETIMEDOUT));
+        assert!(decode_iso_frames(&[0; 7], 1, 4).is_err());
+        assert!(decode_iso_frames(&[0; 9], 1, 4).is_err());
+        assert!(decode_iso_frames(&[0, 0, 0, 0, 5, 0, 0, 0], 1, 4).is_err());
+        done.send(()).unwrap();
+        server.join().unwrap();
+    }
+
+    #[test]
     fn bounded_enumeration_retains_exact_descriptor_bytes_and_configuration() {
         let (socket, mut peer) = UnixStream::pair().unwrap();
         let device = vec![
@@ -1197,6 +1413,61 @@ mod tests {
         host.shutdown();
         server.join().unwrap();
     }
+    #[test]
+    fn reserved_control_sends_out_data_and_reads_both_status_stages() {
+        let (socket, mut peer) = UnixStream::pair().unwrap();
+        let host = Arc::new(UsbHost::new(socket).unwrap());
+        let controller = Controller::new(host.clone());
+        let budget = Budget::new(Instant::now() + Duration::from_secs(5), || false);
+        let set = [0x21, 1, 0, 1, 0, 40, 4, 0];
+        let get = [0xa1, 1, 0, 1, 0, 40, 4, 0];
+        let rate = 44_100u32.to_le_bytes();
+        assert!(controller.control_before(set, &rate, &budget).is_err());
+        *host.ownership.lock().unwrap() = UsbOwner::Raw;
+        assert!(controller.control_before(set, &rate, &budget).is_err());
+        host.reserved_enumerated.store(true, Ordering::Release);
+        assert_eq!(
+            controller
+                .control_before(set, &[], &budget)
+                .unwrap_err()
+                .kind(),
+            io::ErrorKind::InvalidInput
+        );
+        let server = thread::spawn(move || {
+            for (kind, endpoint, sent, response) in [
+                (2, 0, set.as_slice(), &[][..]),
+                (4, 0, rate.as_slice(), &[][..]),
+                (3, 0x80, &[][..], &[][..]),
+                (2, 0, get.as_slice(), &[][..]),
+                (3, 0x80, &[][..], rate.as_slice()),
+                (4, 0, &[][..], &[][..]),
+            ] {
+                let mut request = [0; 20];
+                peer.read_exact(&mut request).unwrap();
+                let word =
+                    |offset| u32::from_le_bytes(request[offset..offset + 4].try_into().unwrap());
+                assert_eq!((word(4), word(12)), (kind, endpoint));
+                let mut data = vec![0; sent.len()];
+                peer.read_exact(&mut data).unwrap();
+                assert_eq!(data, sent);
+                let mut reply = Vec::new();
+                for word in [MAGIC, 0x80000000, word(8), 0, response.len() as u32] {
+                    reply.extend(word.to_le_bytes());
+                }
+                reply.extend(response);
+                peer.write_all(&reply).unwrap();
+            }
+        });
+        assert!(
+            controller
+                .control_before(set, &rate, &budget)
+                .unwrap()
+                .is_empty()
+        );
+        assert_eq!(controller.control_before(get, &[], &budget).unwrap(), rate);
+        server.join().unwrap();
+    }
+
     #[test]
     fn reserved_enumeration_rejects_conflicts_and_poisons_failed_wire() {
         let (socket, peer) = UnixStream::pair().unwrap();

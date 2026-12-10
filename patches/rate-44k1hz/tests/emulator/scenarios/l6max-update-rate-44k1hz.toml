@@ -1,0 +1,20 @@
+version = 1
+name = "l6max-update-rate-44k1hz"
+models = ["l6max"]
+backends = ["headless"]
+state = "none"
+card = "none"
+update_fixture = "patched-rate"
+update_patches.l6max = ["rate-44k1hz"]
+update_goal = "install"
+
+[[step]]
+action = "include"
+path = "tests/emulator/fragments/l6max-update-patched-verify-ready.toml"
+
+[[step]]
+action = "include"
+path = "patches/rate-44k1hz/tests/emulator/fragments/native-clock.toml"
+
+[[step]]
+action = "lifecycle-stop"

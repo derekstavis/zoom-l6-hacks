@@ -2515,6 +2515,12 @@ fn boot_ready_main_frame_quiet_uses_fresh_main_clock_across_wrap() {
 fn patched_din_update_requires_full_install_and_setup_without_din_probe() {
     let source = include_str!("../../../../tests/emulator/scenarios/l6max-update-patched-din.toml");
     assert!(Scenario::from_text(source).is_ok());
+    let install =
+        include_str!("../../../../tests/emulator/fragments/l6max-update-patched-verify-ready.toml");
+    let include = "[[step]]\naction = \"include\"\npath = \"tests/emulator/fragments/l6max-update-patched-verify-ready.toml\"\n";
+    assert!(source.contains(include));
+    let source = source.replacen(include, install, 1);
+    assert!(Scenario::from_text(&source).is_ok());
     for block in [
         "[[step]]\naction = \"expect-installer-outcome\"\nexpected = \"installed\"\n\n",
         "[[step]]\naction = \"expect-update-comparison\"\nfield = \"protected-region\"\n\n",

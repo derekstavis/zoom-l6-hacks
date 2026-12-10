@@ -65,7 +65,6 @@ struct Converter {
 
 struct Capture {
     phase: usize,
-    filled: usize,
     active: bool,
     history: History<CAPTURE_CHANNELS>,
     scratch: [f32; BLOCK * CAPTURE_CHANNELS],
@@ -142,10 +141,10 @@ pub unsafe fn usb_capture_convert(input: *const f32, frames: usize) {
         if !state.active {
             state.history.clear();
             state.phase = 0;
-            state.filled = 0;
             state.active = true;
         }
 
+        let mut produced = 0;
         for i in 0..frames {
             state.history.push(input.add(i * CAPTURE_CHANNELS));
             state.phase += USB_STEP;
@@ -154,18 +153,15 @@ pub unsafe fn usb_capture_convert(input: *const f32, frames: usize) {
                 state.history.capture(
                     &(*raw).coefficients,
                     state.phase,
-                    state
-                        .scratch
-                        .as_mut_ptr()
-                        .add(state.filled * CAPTURE_CHANNELS),
+                    state.scratch.as_mut_ptr().add(produced * CAPTURE_CHANNELS),
                 );
-                state.filled += 1;
-                if state.filled == BLOCK {
-                    call_original!(usb_capture_from_mixer, state.scratch.as_ptr(), BLOCK);
-                    state.filled = 0;
-                }
+                produced += 1;
             }
         }
+        // Publish the 58 or 59 frames produced on this mixer callback.
+        // Rebatching to 64 leaves the stock USB consumer a whole mixer
+        // callback behind on some phases, where it can read stale frames.
+        call_original!(usb_capture_from_mixer, state.scratch.as_ptr(), produced);
     }
     hook_done()
 }

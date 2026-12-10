@@ -1,0 +1,6 @@
+[[step]]
+action = "observe-duration"
+activity = "playback"
+guest_ms = 2500
+guest_timeout_ms = 20000
+wall_timeout_s = 120

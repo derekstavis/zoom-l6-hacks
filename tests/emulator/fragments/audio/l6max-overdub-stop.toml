@@ -1,0 +1,11 @@
+[[step]]
+action = "press"
+control = "rec-play-stop"
+
+[[step]]
+action = "audio-input-transport"
+command = "pause"
+
+[[step]]
+action = "wait-recorded-files"
+files = ["TRACK03_02.wav"]

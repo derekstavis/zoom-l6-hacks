@@ -1,0 +1,186 @@
+version = 1
+name = "rate-select-legacy-recorder"
+models = ["l6max"]
+backends = ["headless"]
+patches = ["rate-44k1hz+selectable-native"]
+state = "none"
+card = "recorder-project"
+
+[case]
+suites = ["regression", "full"]
+wall_timeout_s = 600
+environment = { L6_AUDIO_RAW_CAPTURE = "{logs}/sai-output.s32" }
+
+[[step]]
+action = "include"
+path = "tests/emulator/fragments/l6max-first-boot-prompts.toml"
+
+[[step]]
+action = "include"
+path = "patches/rate-44k1hz/tests/emulator/fragments/legacy-recorder-ready.toml"
+
+[[step]]
+action = "wait-memory"
+symbol = "usb_audio_clock_current_hz"
+bytes = [128, 187, 0, 0]
+guest_timeout_ms = 60000
+wall_timeout_s = 300
+
+[[step]]
+action = "include"
+path = "patches/rate-44k1hz/tests/emulator/fragments/legacy-recorder-l6max-start.toml"
+
+[[step]]
+action = "include"
+path = "patches/rate-44k1hz/tests/emulator/fragments/legacy-recorder-play.toml"
+
+[[step]]
+action = "include"
+path = "patches/rate-44k1hz/tests/emulator/fragments/legacy-recorder-l6max-audible.toml"
+
+[[step]]
+action = "checkpoint"
+name = "legacy-take-plays-at-default-48k"
+
+[[step]]
+action = "press"
+control = "rec-play-stop"
+
+[[step]]
+action = "wait-memory"
+symbol = "rec_mode"
+bytes = [0]
+
+[[step]]
+action = "include"
+path = "patches/rate-44k1hz/tests/emulator/fragments/open-rate-choices.toml"
+
+[[step]]
+action = "select-menu-item"
+menu = "system"
+title = "44.1kHz"
+path = ["Sample Rate"]
+
+[[step]]
+action = "expect-display-image"
+image = "patches/rate-44k1hz/tests/emulator/references/choose-44k1.png"
+
+[[step]]
+action = "include"
+path = "patches/rate-44k1hz/tests/emulator/fragments/confirm-rate-restart.toml"
+
+[[step]]
+action = "press"
+control = "recorder.up"
+
+[[step]]
+action = "expect-display-image"
+image = "patches/rate-44k1hz/tests/emulator/references/restart-yes.png"
+settle_ms = 300
+
+[[step]]
+action = "press"
+control = "recorder.confirm"
+
+[[step]]
+action = "expect-powered"
+powered = false
+guest_timeout_ms = 20000
+wall_timeout_s = 60
+
+[[step]]
+action = "restart"
+
+[[step]]
+action = "include"
+path = "patches/rate-44k1hz/tests/emulator/fragments/legacy-recorder-ready.toml"
+
+[[step]]
+action = "wait-memory"
+symbol = "usb_audio_clock_current_hz"
+bytes = [68, 172, 0, 0]
+guest_timeout_ms = 60000
+wall_timeout_s = 300
+
+[[step]]
+action = "include"
+path = "patches/rate-44k1hz/tests/emulator/fragments/legacy-recorder-l6max-start.toml"
+
+[[step]]
+action = "include"
+path = "patches/rate-44k1hz/tests/emulator/fragments/legacy-recorder-play.toml"
+
+[[step]]
+action = "include"
+path = "patches/rate-44k1hz/tests/emulator/fragments/legacy-recorder-rejected.toml"
+
+[[step]]
+action = "checkpoint"
+name = "legacy-take-is-rejected-at-44k1"
+
+[[step]]
+action = "include"
+path = "patches/rate-44k1hz/tests/emulator/fragments/open-rate-choices.toml"
+
+[[step]]
+action = "select-menu-item"
+menu = "system"
+title = "48kHz"
+path = ["Sample Rate"]
+
+[[step]]
+action = "expect-display-image"
+image = "patches/rate-44k1hz/tests/emulator/references/choose-48k.png"
+
+[[step]]
+action = "include"
+path = "patches/rate-44k1hz/tests/emulator/fragments/confirm-rate-restart.toml"
+
+[[step]]
+action = "press"
+control = "recorder.up"
+
+[[step]]
+action = "expect-display-image"
+image = "patches/rate-44k1hz/tests/emulator/references/restart-yes.png"
+settle_ms = 300
+
+[[step]]
+action = "press"
+control = "recorder.confirm"
+
+[[step]]
+action = "expect-powered"
+powered = false
+guest_timeout_ms = 20000
+wall_timeout_s = 60
+
+[[step]]
+action = "restart"
+
+[[step]]
+action = "include"
+path = "patches/rate-44k1hz/tests/emulator/fragments/legacy-recorder-ready.toml"
+
+[[step]]
+action = "wait-memory"
+symbol = "usb_audio_clock_current_hz"
+bytes = [128, 187, 0, 0]
+guest_timeout_ms = 60000
+wall_timeout_s = 300
+
+[[step]]
+action = "include"
+path = "patches/rate-44k1hz/tests/emulator/fragments/legacy-recorder-l6max-start.toml"
+
+[[step]]
+action = "include"
+path = "patches/rate-44k1hz/tests/emulator/fragments/legacy-recorder-play.toml"
+
+[[step]]
+action = "include"
+path = "patches/rate-44k1hz/tests/emulator/fragments/legacy-recorder-l6max-audible.toml"
+
+[[step]]
+action = "checkpoint"
+name = "same-legacy-take-plays-after-restoring-48k"

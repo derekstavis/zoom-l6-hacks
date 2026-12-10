@@ -1,0 +1,8 @@
+[[step]]
+action = "expect-card-entry"
+path = "RECORDER/260101_000000/MASTER.WAV"
+size = 7680044
+
+[[step]]
+action = "press"
+control = "play"

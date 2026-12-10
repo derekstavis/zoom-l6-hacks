@@ -255,6 +255,93 @@ fn recorded_wav_ready(bytes: &[u8]) -> Result<(), String> {
     Ok(())
 }
 
+fn expect_pad_recording(
+    options: &Options,
+    pad: u8,
+    rate: u32,
+    hz: f64,
+    [min_ms, max_ms]: [u32; 2],
+    window_ms: u32,
+) -> Result<Value, Box<dyn std::error::Error>> {
+    use std::io::{Read, Seek, SeekFrom};
+
+    let card = options
+        .sd_image
+        .as_ref()
+        .ok_or("pad recording requires an SD card")?;
+    let dir = format!("SOUND_PAD/PAD{pad}");
+    let paths: Vec<_> = sd_image::open(card)?
+        .entries(&dir)?
+        .into_iter()
+        .filter(|entry| !entry.directory && entry.name.to_ascii_lowercase().ends_with(".wav"))
+        .collect();
+    let [file] = paths.as_slice() else {
+        return Err(format!("expected one new WAV in {dir}, found {}", paths.len()).into());
+    };
+    let path = format!("{dir}/{}", file.name);
+    let wav = sd_image::read_file(
+        card,
+        &path,
+        8 * u64::from(rate) * u64::from(max_ms) / 1000 + 4096,
+    )?;
+    l6ctl::validate_complete_wav(&wav)?;
+    let actual_rate = recorded_wav_sample_rate(&wav)?;
+    if actual_rate != rate {
+        return Err(format!("{path}: expected {rate} Hz, got {actual_rate} Hz").into());
+    }
+    let source = waveform::decode_wav(&wav)?;
+    let nsamples = source.len();
+    let duration_ms = nsamples as u64 * 1000 / u64::from(rate);
+    if !(u64::from(min_ms)..=u64::from(max_ms)).contains(&duration_ms) {
+        return Err(format!("{path}: {duration_ms} ms outside {min_ms}..={max_ms} ms").into());
+    }
+    let second = rate as usize;
+    let tone = waveform::tone_levels_db(&source[second..2 * second], hz, f64::from(rate));
+    if tone.iter().any(|db| !(-40.0..=-6.0).contains(db)) {
+        return Err(format!("{path}: expected an audible {hz} Hz tone, got {tone:?} dBFS").into());
+    }
+
+    let capture =
+        std::env::var_os("L6_AUDIO_RAW_CAPTURE").ok_or("pad recording requires raw SAI capture")?;
+    let mut capture = fs::File::open(capture)?;
+    let end = capture.metadata()?.len() / 8 * 8;
+    let window_bytes = u64::from(window_ms) * u64::from(rate) / 1000 * 8;
+    let start = end.saturating_sub(window_bytes);
+    capture.seek(SeekFrom::Start(start))?;
+    let mut bytes = Vec::with_capacity((end - start) as usize);
+    capture.take(end - start).read_to_end(&mut bytes)?;
+    // Ignore quieter key/transport transients when finding the take, but
+    // compare the entire WAV once aligned.
+    let playback = l6max_host::audio_analysis::compare_with_onset_threshold(
+        &source,
+        &waveform::decode_capture(&bytes),
+        0.1,
+    )?;
+    let evidence = json!({
+        "file": path,
+        "sample_rate": rate,
+        "duration_ms": duration_ms,
+        "tone_hz": hz,
+        "tone_db": tone,
+        "playback": playback,
+    });
+    fs::write(
+        options.logs.join("pad-recording.json"),
+        serde_json::to_vec_pretty(&evidence)?,
+    )?;
+    // The new assignment can play in loop mode. Compare one complete,
+    // time-varying take instead of treating later repeats as a duration error.
+    if playback.residual_db > -25.
+        || playback
+            .gains
+            .iter()
+            .any(|gain| !(0.005..=4.).contains(&gain.abs()))
+    {
+        return Err(format!("pad playback differs from recording: {evidence}").into());
+    }
+    Ok(evidence)
+}
+
 #[cfg(test)]
 mod recorded_wav_tests {
     use super::recorded_wav_ready;
@@ -2026,11 +2113,13 @@ impl State {
             }
             Operation::HoldChord {
                 targets,
+                stagger_ms,
                 duration_ms,
                 until,
             } => chord::hold(
                 session,
                 targets,
+                stagger_ms,
                 duration_ms,
                 until,
                 guest_timeout_ms,
@@ -2092,6 +2181,20 @@ impl State {
                 self.panel_event = None;
                 Ok(v)
             }
+            Operation::ExpectPadRecording {
+                pad,
+                sample_rate,
+                hz,
+                duration_ms,
+                playback_window_ms,
+            } => expect_pad_recording(
+                options,
+                pad,
+                sample_rate,
+                hz,
+                duration_ms,
+                playback_window_ms,
+            ),
             Operation::WaitRecordedFiles { files } => {
                 const GUEST_TIMEOUT_MS: u32 = 20_000;
                 const WALL_TIMEOUT_S: u64 = 180;
@@ -2218,6 +2321,7 @@ impl State {
             }
             Operation::ExpectTone {
                 file,
+                match_frames,
                 sample_rate,
                 hz,
                 levels,
@@ -2254,6 +2358,16 @@ impl State {
                             .into());
                         }
                         let frames = waveform::decode_wav(&bytes)?;
+                        if let Some(reference) = match_frames {
+                            let bytes = volume.read(&format!("RECORDER/{project}/{reference}"))?;
+                            let expected = waveform::decode_wav(&bytes)?.len();
+                            if expected != frames.len() {
+                                return Err(format!(
+                                    "{file} has {} frames, expected {expected} to match {reference}",
+                                    frames.len()
+                                ).into());
+                            }
+                        }
                         (frames[rate.min(frames.len())..].to_vec(), frames.len())
                     }
                 };
@@ -2993,6 +3107,55 @@ impl State {
                 Ok(
                     json!({"vid":u16::from_le_bytes([descriptor[8],descriptor[9]]),"pid":u16::from_le_bytes([descriptor[10],descriptor[11]]),"configuration_bytes":config.len(),"interfaces":config[4]}),
                 )
+            }
+            Operation::UsbAudioRoundtrip {
+                sample_rate,
+                float,
+                multitrack,
+                expect_silence,
+            } => {
+                let control = session.control();
+                let budget = control.usb_panel_budget(
+                    operation_start.0 + Duration::from_secs(wall_timeout_s),
+                    operation_start.1,
+                    guest_timeout_ms,
+                )?;
+                super::usb_audio::roundtrip(
+                    &control,
+                    &budget,
+                    &options.logs,
+                    sample_rate,
+                    float,
+                    if !multitrack {
+                        2
+                    } else if session.model() == l6fw::Model::L6 {
+                        12
+                    } else {
+                        14
+                    },
+                    expect_silence,
+                )
+                .map_err(Into::into)
+            }
+            Operation::UsbControl {
+                label,
+                setup,
+                output,
+                expect,
+            } => {
+                let control = session.control();
+                let budget = control.usb_panel_budget(
+                    operation_start.0 + Duration::from_secs(wall_timeout_s),
+                    operation_start.1,
+                    guest_timeout_ms,
+                )?;
+                let received = control
+                    .usb_control_before(setup, &output, &budget)
+                    .map_err(|error| format!("{label}: {error}"))?;
+                if received != expect {
+                    return Err(format!("{label}: expected {expect:?}, got {received:?}").into());
+                }
+                Ok(json!({ "label": label, "response": received }))
             }
             operation @ (Operation::UsbMidiOpen
             | Operation::UsbMidiBegin

@@ -1,0 +1,18 @@
+# Two assigned WAVs let the same mixer prove playback and rejection.
+version = 1
+
+[[file]]
+path = "SOUND_PAD/PAD1/NATIVE.WAV"
+tone = { sample_rate = 44100, hz = 220.0, seconds = 2.0, amplitude = 0.5 }
+
+[[sound_pad]]
+pad = 1
+file = "SOUND_PAD/PAD1/NATIVE.WAV"
+
+[[file]]
+path = "SOUND_PAD/PAD2/STOCK.WAV"
+tone = { sample_rate = 48000, hz = 330.0, seconds = 2.0, amplitude = 0.5 }
+
+[[sound_pad]]
+pad = 2
+file = "SOUND_PAD/PAD2/STOCK.WAV"

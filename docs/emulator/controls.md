@@ -128,11 +128,14 @@ the [L6 manual](https://zoomcorp.com/manuals/l6-en/) for the instrument's
 control behavior. The renderer uses the corresponding L6-specific lamp
 outputs.
 
+L6max Quick Bounce and Real Time Bounce can combine a populated project's
+tracks into a new master WAV. The recorder scenarios check the rate and
+both source tones. Quick Bounce also preserves the frame count, and the
+overdub scenario verifies that the earlier mix is audible while recording
+a new take.
+
 ## Unresolved or incomplete
 
-- On L6max, confirming Quick Bounce from the Bounce menu does not start a
-  bounce in the emulator, so the Bounce lamp has not been observed lighting
-  after a bounce.
 - Physical LED brightness and analog knob travel and taper are not calibrated.
 - Live audio input and analog codec behavior are not modeled. See
   [audio emulation](audio.md) and [current status](../development/current-status.md).

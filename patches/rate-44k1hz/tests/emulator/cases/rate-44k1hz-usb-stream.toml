@@ -1,0 +1,53 @@
+version = 1
+name = "rate-44k1hz-usb-stream"
+patches = ["rate-44k1hz"]
+models = ["l6", "l6max"]
+backends = ["headless"]
+state = "volume-meter-ready"
+
+[case]
+suites = ["regression", "full"]
+environment = { L6_AUDIO_RAW_CAPTURE = "{logs}/sai-output.s32" }
+
+[[step]]
+action = "include"
+path = "tests/emulator/fragments/usb-audio/prepare.toml"
+
+[[step]]
+action = "include"
+path = "tests/emulator/fragments/usb-audio/connect.toml"
+
+[[step]]
+action = "include"
+path = "tests/emulator/fragments/usb-audio/open-stereo.toml"
+
+[[step]]
+action = "usb-audio-roundtrip"
+sample_rate = 44100
+guest_timeout_ms = 15000
+wall_timeout_s = 90
+
+[[step]]
+action = "include"
+path = "tests/emulator/fragments/usb-audio/close-stereo.toml"
+
+[[step]]
+action = "include"
+path = "tests/emulator/fragments/usb-audio/open-stereo-float.toml"
+
+[[step]]
+action = "usb-audio-roundtrip"
+models = ["l6"]
+sample_rate = 44100
+float = true
+multitrack = true
+guest_timeout_ms = 15000
+wall_timeout_s = 90
+
+[[step]]
+action = "usb-audio-roundtrip"
+models = ["l6max"]
+sample_rate = 44100
+float = true
+guest_timeout_ms = 15000
+wall_timeout_s = 90

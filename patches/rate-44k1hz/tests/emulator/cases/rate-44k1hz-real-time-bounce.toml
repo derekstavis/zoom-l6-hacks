@@ -1,0 +1,43 @@
+version = 1
+name = "rate-44k1hz-real-time-bounce"
+patches = ["rate-44k1hz"]
+models = ["l6max"]
+backends = ["headless"]
+state = "volume-meter-ready"
+
+[case]
+suites = ["regression", "full"]
+wall_timeout_s = 600
+environment = { L6_AUDIO_RAW_CAPTURE = "{logs}/sai-output.s32" }
+
+[[audio_input]]
+channel = 1
+loop-tone = { hz = 611.0, seconds = 1.0, amplitude = 0.004 }
+
+[[audio_input]]
+channel = 2
+loop-tone = { hz = 997.0, seconds = 1.0, amplitude = 0.002 }
+
+[[audio_input]]
+channel = 3
+loop-tone = { hz = 1429.0, seconds = 1.0, amplitude = 0.003 }
+
+[[step]]
+action = "include"
+path = "tests/emulator/fragments/audio/l6max-real-time-bounce.toml"
+
+[[step]]
+action = "expect-recorded-tone"
+file = "MASTER_02.wav"
+sample_rate = 44100
+hz = 561.35625
+left_db = -13.01
+right_db = -13.01
+
+[[step]]
+action = "expect-recorded-tone"
+file = "MASTER_02.wav"
+sample_rate = 44100
+hz = 915.99375
+left_db = -19.03
+right_db = -19.03

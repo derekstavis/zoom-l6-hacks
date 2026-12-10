@@ -17,7 +17,7 @@
       "continuation_slot_offset": 100,
       "length": 4,
       "symbol": "usb_playback_convert",
-      "target": "0x80108748"
+      "target": "0x80108738"
     },
     {
       "address": "0x80056e2e",
@@ -31,9 +31,9 @@
   ],
   "model": "L6max",
   "name": "rate-44k1hz+usb-host",
-  "patch_info_offset": 11096,
+  "patch_info_offset": 11080,
   "payload_file": "rate-44k1hz+usb-host-80108360.bin",
-  "payload_length": 11120,
+  "payload_length": 11104,
   "window_byte_total": 12,
   "windows": [
     {

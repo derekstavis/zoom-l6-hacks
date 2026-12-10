@@ -275,10 +275,14 @@ struct Combination {
 }
 
 impl Combination {
-    fn experimental(&self) -> bool {
-        self.firmware.iter().chain(&self.sd).any(|name| {
-            patch_package(package_name(name)).is_some_and(|package| package.experimental)
-        })
+    // Rate modes use different clock and heap budgets even after promotion.
+    // Keep the older screenshot/heap assertions scoped to their original
+    // patch combinations, independently of the catalog's release label.
+    fn uses_legacy_checks(&self) -> bool {
+        !self.installs("rate-44k1hz")
+            && !self.firmware.iter().chain(&self.sd).any(|name| {
+                patch_package(package_name(name)).is_some_and(|package| package.experimental)
+            })
     }
 
     fn installs(&self, patch: &str) -> bool {
@@ -498,7 +502,7 @@ fn checks_for(
         // The legacy effect-only headroom assertion is not a product limit:
         // valid feature-heavy combinations can use more of the same heap.
         if let Some(path) = &patch.check
-            && !(patch.checks_effect_slots && (prebuilt || combination.experimental()))
+            && !(patch.checks_effect_slots && (prebuilt || !combination.uses_legacy_checks()))
         {
             include(text, path);
         }
@@ -506,7 +510,7 @@ fn checks_for(
             effect_slot_checks(text, combination);
         }
         if patch.walks_menus {
-            if prebuilt || combination.experimental() {
+            if prebuilt || !combination.uses_legacy_checks() {
                 let plan = menu_plan(combination, all, &patch.stock_system_items)?;
                 include(text, "tests/emulator/fragments/patch-matrix-menu-open.toml");
                 step(text, "action = \"capture-menu\"\nmenu = \"system\"");
@@ -926,7 +930,10 @@ fn delivery_cases(model: Model, all: &Checks) -> Result<Vec<GeneratedCase>, Stri
             );
             let mut campaign = Vec::new();
             if model == Model::L6max
-                && matches!(patch, "midi-sync" | "knob-dialog" | "din-mixer-control")
+                && matches!(
+                    patch,
+                    "midi-sync" | "knob-dialog" | "din-mixer-control" | "rate-44k1hz"
+                )
             {
                 let (scenario, name, path) = match patch {
                     "midi-sync" => (
@@ -950,6 +957,13 @@ fn delivery_cases(model: Model, all: &Checks) -> Result<Vec<GeneratedCase>, Stri
                         "patched-din-install",
                         "tests/emulator/scenarios/l6max-update-patched-din.toml",
                     ),
+                    "rate-44k1hz" => (
+                        include_str!(
+                            "../../../patches/rate-44k1hz/tests/emulator/scenarios/l6max-update-rate-44k1hz.toml"
+                        ),
+                        "patched-rate-install",
+                        "patches/rate-44k1hz/tests/emulator/scenarios/l6max-update-rate-44k1hz.toml",
+                    ),
                     _ => unreachable!(),
                 };
                 text = scenario.to_owned();
@@ -968,6 +982,10 @@ fn delivery_cases(model: Model, all: &Checks) -> Result<Vec<GeneratedCase>, Stri
                         fingerprint: String::new(),
                     },
                 ];
+            } else if model == Model::L6 && patch == "rate-44k1hz" {
+                text = include_str!(
+                    "../../../patches/rate-44k1hz/tests/emulator/scenarios/l6-update-rate-44k1hz.toml"
+                ).into();
             } else if model == Model::L6 && patch == "midi-sync" {
                 text.push_str("update_fixture = \"l6-patched-midi\"\nupdate_goal = \"install\"\n");
                 include(&mut text, "tests/emulator/fragments/l6-update-install.toml");
@@ -1521,6 +1539,10 @@ wall_timeout_s = 120
                 "patches-l6max_update_din-mixer-control",
                 smoke_core::UpdateFixture::PatchedDin,
             ),
+            (
+                "patches-l6max_update_rate-44k1hz",
+                smoke_core::UpdateFixture::PatchedRate,
+            ),
         ] {
             let other = cases.iter().find(|case| case.id == id).unwrap();
             assert_eq!(other.campaign.len(), 2);
@@ -1536,7 +1558,7 @@ wall_timeout_s = 120
                 .iter()
                 .filter(|case| !case.campaign.is_empty())
                 .count(),
-            3
+            4
         );
     }
 
@@ -1553,16 +1575,8 @@ wall_timeout_s = 120
         // Two effect slots each take stock, Plateau or Velvet, and a
         // replacement needs knob-dialog on SD: 8 replacement assignments per
         // such set.
-        let stable = l6max
-            .iter()
-            .filter(|c| {
-                !c.firmware
-                    .iter()
-                    .chain(&c.sd)
-                    .any(|p| patch_package(package_name(p)).unwrap().experimental)
-            })
-            .count();
-        assert_eq!(stable, (18 + 8 * 6) * 3 - 1);
+        let legacy_checks = l6max.iter().filter(|c| c.uses_legacy_checks()).count();
+        assert_eq!(legacy_checks, (18 + 8 * 6) * 3 - 1);
         assert_eq!(combinations(Model::L6).unwrap().len(), 8);
         assert!(l6max.iter().any(|c| c.installs("config-example")));
         for selection in [
@@ -1806,14 +1820,11 @@ wall_timeout_s = 120
         let checks = Checks::load().unwrap();
         let stock = &checks.get("menu-loader").unwrap().stock_system_items;
         let mut count = 0;
-        for combination in combinations(Model::L6max).unwrap().iter().filter(|c| {
-            c.installs("menu-loader")
-                && !c
-                    .firmware
-                    .iter()
-                    .chain(&c.sd)
-                    .any(|p| patch_package(package_name(p)).unwrap().experimental)
-        }) {
+        for combination in combinations(Model::L6max)
+            .unwrap()
+            .iter()
+            .filter(|c| c.installs("menu-loader") && c.uses_legacy_checks())
+        {
             let case = combination_case(Model::L6max, combination, &checks).unwrap();
             let mut current = String::new();
             menu_checks(&mut current, combination, &checks, stock).unwrap();

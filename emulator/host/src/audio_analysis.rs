@@ -108,7 +108,20 @@ pub struct Comparison {
 
 /// Locate the complete source in the capture and report how closely it fits.
 pub fn compare(source: &[[f64; 2]], capture: &[[f64; 2]]) -> Result<Comparison, String> {
+    compare_with_onset_threshold(source, capture, 1e-3)
+}
+
+/// Set the relative peak threshold for locating the start of each signal.
+/// This changes alignment only. The fit still compares every sample.
+pub fn compare_with_onset_threshold(
+    source: &[[f64; 2]],
+    capture: &[[f64; 2]],
+    threshold: f64,
+) -> Result<Comparison, String> {
     const SEARCH: isize = 64;
+    if !((0.0..1.0).contains(&threshold)) {
+        return Err("invalid relative waveform onset threshold".into());
+    }
     // Idle output can carry low-level firmware dither, so find the signal
     // relative to each stream's own peak rather than the first nonzero word.
     let span = |frames: &[[f64; 2]]| -> Option<(usize, usize)> {
@@ -116,7 +129,7 @@ pub fn compare(source: &[[f64; 2]], capture: &[[f64; 2]]) -> Result<Comparison, 
             .iter()
             .flatten()
             .fold(0., |peak: f64, v| peak.max(v.abs()));
-        let audible = |frame: &[f64; 2]| frame.iter().any(|v| v.abs() > peak * 1e-3);
+        let audible = |frame: &[f64; 2]| frame.iter().any(|v| v.abs() > peak * threshold);
         Some((
             frames.iter().position(audible)?,
             frames.iter().rposition(audible)? + 1,
@@ -150,6 +163,47 @@ pub fn compare(source: &[[f64; 2]], capture: &[[f64; 2]]) -> Result<Comparison, 
         gains: best_gains,
         residual_db: best_residual,
     })
+}
+
+/// Compare rate-converted capture while allowing a constant sub-sample delay.
+/// A fixed fractional delay is inherent to a rational FIR. Interpolating
+/// neighboring frames does not align individual blocks or mask dropouts.
+pub fn compare_with_fractional_delay(
+    source: &[[f64; 2]],
+    capture: &[[f64; 2]],
+) -> Result<(Comparison, f64), String> {
+    let mut best = compare(source, capture)?;
+    let base = best.offset_frames;
+    let mut best_fraction = 0.;
+    let mut shifted = Vec::with_capacity(source.len());
+    for delay in -8..=8 {
+        if delay == 0 {
+            continue;
+        }
+        let fraction = f64::from(delay) / 16.;
+        let neighbor = if delay < 0 {
+            base.checked_sub(1)
+        } else {
+            base.checked_add(1)
+        };
+        let Some(other) = neighbor.and_then(|n| capture.get(n..n + source.len())) else {
+            continue;
+        };
+        shifted.clear();
+        shifted.extend(
+            capture[base..base + source.len()]
+                .iter()
+                .zip(other)
+                .map(|(a, b)| std::array::from_fn(|ch| a[ch] + (b[ch] - a[ch]) * fraction.abs())),
+        );
+        let (gains, residual) = fit(source, &shifted);
+        if residual < best.residual_db {
+            best.residual_db = residual;
+            best.gains = gains;
+            best_fraction = fraction;
+        }
+    }
+    Ok((best, best_fraction))
 }
 
 #[cfg(test)]
@@ -192,11 +246,42 @@ mod tests {
     }
 
     #[test]
+    fn onset_threshold_ignores_a_quiet_leading_click_without_masking_the_fit() {
+        let source = source();
+        let mut capture = captured(&source, 0.5);
+        capture[0] = [0.002; 2];
+        let comparison = compare_with_onset_threshold(&source, &capture, 0.1).unwrap();
+        assert_eq!(comparison.offset_frames, 100);
+        assert!(comparison.residual_db < -120.);
+        capture[250] = [0.; 2];
+        let comparison = compare_with_onset_threshold(&source, &capture, 0.1).unwrap();
+        assert!(comparison.residual_db > -90.);
+    }
+
+    #[test]
     fn inverted_scaled_copy_matches() {
         let source = source();
         let report = compare(&source, &captured(&source, -0.35)).unwrap();
         assert_eq!(report.offset_frames, 100);
         assert!(report.residual_db < -120.);
+    }
+
+    #[test]
+    fn fractional_alignment_improves_delay_fit_without_hiding_stale_samples() {
+        let source = source()[..1000].to_vec();
+        let mut capture = captured(&source, 0.5);
+        for i in 1..capture.len() {
+            capture[i - 1] =
+                std::array::from_fn(|ch| 0.75 * capture[i - 1][ch] + 0.25 * capture[i][ch]);
+        }
+        let (aligned, fraction) = compare_with_fractional_delay(&source, &capture).unwrap();
+        assert_eq!(fraction, -0.25);
+        assert!(aligned.residual_db < -40.);
+        for i in (228..capture.len() - 100).step_by(64) {
+            capture[i] = capture[i - 128];
+        }
+        let (corrupt, _) = compare_with_fractional_delay(&source, &capture).unwrap();
+        assert!(corrupt.residual_db > -30.);
     }
 
     #[test]

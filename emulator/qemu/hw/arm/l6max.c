@@ -5117,6 +5117,8 @@ static void l6_chip_init(MachineState *machine, L6ChipState *s, bool panel,
         s->usb.irq = qdev_get_gpio_in(DEVICE(&s->armv7m), 113);
         s->usb.fd = -1;
         s->usb.tx = g_byte_array_new();
+        s->usb.iso_reply = g_byte_array_new();
+        s->usb.iso_timer = timer_new_ns(QEMU_CLOCK_VIRTUAL, l6_usb_iso_tick, &s->usb);
         s->usb.sof_timer = timer_new_ns(QEMU_CLOCK_VIRTUAL, l6_usb_sof, &s->usb);
         timer_mod(s->usb.sof_timer, qemu_clock_get_ns(QEMU_CLOCK_VIRTUAL) + 1000000);
         const char *usb_fd = g_getenv("L6_USB_FD");

@@ -18,6 +18,7 @@ pub mod patch_api;
 use crate::patch_api;
 use patch_api::function_offset_hook;
 #[cfg(not(sd_composed))]
+#[path = "../../api/firmware/l6max/mod.rs"]
 mod firmware;
 #[cfg(not(sd_composed))]
 use firmware as firmware_bindings;

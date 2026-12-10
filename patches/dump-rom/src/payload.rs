@@ -12,6 +12,7 @@
 #[path = "../../api/rust/mod.rs"]
 #[macro_use]
 pub mod patch_api;
+#[path = "../../api/firmware/l6max/mod.rs"]
 mod firmware;
 use firmware as firmware_bindings;
 #[path = "../../api/firmware/l6max/hooks.rs"]

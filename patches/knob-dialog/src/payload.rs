@@ -12,6 +12,7 @@ use core::sync::atomic::{AtomicBool, AtomicU8, AtomicU32, Ordering};
 use patch_api::function_call_post_hook;
 
 #[cfg(not(sd_composed))]
+#[path = "../../api/firmware/l6max/mod.rs"]
 mod firmware;
 #[cfg(not(sd_composed))]
 use firmware as firmware_bindings;

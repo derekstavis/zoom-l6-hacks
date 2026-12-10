@@ -16,6 +16,7 @@ use patch_api::{
     MENU_ITEM_SUBMENU, MenuGroup, MenuItem, PATCH_INFO_LAYOUT, PATCH_INFO_MAGIC, PatchInfo,
     function_entry_hook, menu_parent,
 };
+#[path = "../../api/firmware/l6max/mod.rs"]
 mod firmware;
 use firmware as firmware_bindings;
 #[path = "../../api/firmware/l6max/hooks.rs"]

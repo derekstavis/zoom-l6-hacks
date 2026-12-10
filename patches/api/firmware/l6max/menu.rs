@@ -59,6 +59,8 @@ pub const MENU_TEXT_LENGTHS_OFFSET: usize = MENU_TEXT_POINTERS_OFFSET + MENU_TEX
 #[cfg(all(target_arch = "arm", target_os = "none"))]
 pub unsafe fn menu_text_id(ascii: &[u8]) -> u32 {
     use core::ptr::read_volatile as read;
+
+    use super::gui::{gui_text_lengths_by_language, gui_text_pointers_by_language};
     unsafe {
         let pointers = gui_text_pointers_by_language.read() as *const *const u16;
         let lengths = gui_text_lengths_by_language.read() as *const u16;

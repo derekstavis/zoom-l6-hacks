@@ -13,6 +13,7 @@ use crate::effect_replacement_config;
 use patch_api::function_entry_hook;
 
 #[cfg(not(sd_composed))]
+#[path = "../../../api/firmware/l6max/mod.rs"]
 mod firmware;
 #[cfg(not(sd_composed))]
 use firmware as firmware_bindings;

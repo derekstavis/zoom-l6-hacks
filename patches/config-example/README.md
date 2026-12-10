@@ -1,11 +1,15 @@
 # SD configuration example
 
-Experimental L6max 1.10 example and emulator fixture. Install the built-in
-patch loader, menu-loader, and config-loader. Put the example on the SD
-card. It registers no firmware hooks.
+An experimental demonstration of a patch saving a setting from an SD card.
+It does not add a mixer or audio feature.
 
-In System, **Set SD preference** stages true and requests a save without
-claiming that the save has finished. **Read SD preference** shows the stock
-Done message when the value is true and Error when it is false or unavailable.
-The default is false. The emulator case changes the value, confirms NOR
-publication, cold boots, and reads true through the loaded SD module.
+**Works on** L6max. The demo runs from the SD card and needs
+[Patch loader](../patch-loader/README.md), [Custom menus](../menu-loader/README.md), and
+[Config loader](../config-loader/README.md) installed in firmware.
+
+Open **System → Set SD preference** to request that the example setting be
+saved. Then use **System → Read SD preference** to check it. **Done** means
+the setting is on. **Error** means it is off or unavailable. The example
+starts with the setting off.
+
+[Development notes](docs/development.md)

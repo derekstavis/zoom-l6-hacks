@@ -34,7 +34,7 @@ tap_action = "toggle-editor"
 ```
 
 `based_on` and `learn_more` are optional HTTPS links. The web patcher displays
-them alongside the package documentation link when an effect provides them.
+them in the patch’s Docs tab when an effect provides them.
 
 An effect without encoder controls can leave `controls` empty and use stock TAP
 behavior, or declare `controls = ["tap-tempo"]` and `tap_action = "tempo"` to

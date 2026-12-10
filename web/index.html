@@ -1,14 +1,19 @@
 <!doctype html>
-<html lang="en">
+<html lang="en" class="dark">
   <head>
     <meta charset="UTF-8" />
+    <script>
+      try {
+        if (localStorage.getItem('l6-color-theme') === 'light') document.documentElement.classList.remove('dark')
+      } catch { /* Dark is the default if storage is unavailable. */ }
+    </script>
     <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <meta
       name="description"
       content="Build a patched Zoom LiveTrak L6max firmware update."
     />
-    <title>Zoom L6max Firmware Patches</title>
+    <title>Zoom L6 &amp; L6max Firmware Mods</title>
   </head>
   <body>
     <div id="root"></div>

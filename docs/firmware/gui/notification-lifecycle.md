@@ -25,7 +25,7 @@ A stock notification can draw over the dialog. Its expiry must leave the
 scene's callback, the resource pointer table and the resource text unchanged.
 The `knob-dialog` emulator case checks this. It also holds the semaphore
 unavailable during first use and refresh, and verifies that both updates still
-render. See the [patch documentation](../../../patches/knob-dialog/README.md)
+render. See the [patch documentation](../../../patches/knob-dialog/docs/development.md)
 for the exact checks.
 
 No stock firmware race is claimed. The scene borrows GUI descriptors, so it

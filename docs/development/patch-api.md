@@ -356,7 +356,7 @@ currently for firmware patches, not SD bundles.
 
 ## Patch configuration
 
-The experimental [config-loader](../../patches/config-loader/README.md)
+The experimental [config-loader](../../patches/config-loader/docs/development.md)
 provides namespaced preferences to built-in L6max patches and loaded SD
 modules. Declare typed keys with `config_keys!` using a package namespace,
 stable ID, schema version and default. Unit enums can derive `ConfigValue`

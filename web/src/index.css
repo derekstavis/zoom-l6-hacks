@@ -49,6 +49,7 @@
 }
 
 :root {
+    color-scheme: light;
     --background: oklch(1 0 0);
     --foreground: oklch(0.145 0 0);
     --card: oklch(1 0 0);
@@ -84,6 +85,7 @@
 }
 
 .dark {
+    color-scheme: dark;
     --background: oklch(0.145 0 0);
     --foreground: oklch(0.985 0 0);
     --card: oklch(0.205 0 0);
@@ -127,4 +129,229 @@
   html {
     @apply font-sans;
     }
+}
+.patch-gallery {
+    container-type: inline-size;
+}
+
+.patch-gallery-grid {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    grid-auto-rows: 1fr;
+    align-items: stretch;
+    gap: 0.75rem;
+}
+
+@container (min-width: 540px) {
+    .patch-gallery-grid {
+        grid-template-columns: repeat(2, minmax(0, 360px));
+        justify-content: start;
+    }
+}
+
+@container (min-width: 850px) {
+    .patch-gallery-grid {
+        grid-template-columns: repeat(3, minmax(0, 360px));
+    }
+}
+
+:root {
+    --page-bottom-clearance: calc(var(--site-footer-height, 0px) + 1rem);
+    scroll-padding-bottom: var(--page-bottom-clearance);
+}
+
+.patch-page {
+    padding-bottom: var(--page-bottom-clearance);
+}
+
+@media (width < 960px) {
+    :root {
+        --page-bottom-clearance: calc(var(--site-footer-height, 0px) + var(--bundle-dock-height, 0px) + 1rem);
+    }
+
+    .patch-capacity-dock {
+        bottom: var(--site-footer-height, 0px);
+        padding-inline: clamp(0.5rem, 2vw, 1.5rem);
+        padding-bottom: 0.5rem;
+    }
+}
+
+.patch-readme {
+    color: var(--foreground);
+    overflow-wrap: anywhere;
+}
+
+.patch-readme > * + * {
+    margin-top: 0.875rem;
+}
+
+.patch-readme :is(h1, h2, h3, h4, h5, h6) {
+    font-weight: 600;
+    line-height: 1.3;
+}
+
+.patch-readme h1 { font-size: 1.25rem; }
+.patch-readme h2 { font-size: 1.125rem; }
+
+.patch-readme :is(ul, ol) { padding-inline-start: 1.25rem; }
+.patch-readme ul { list-style: disc; }
+.patch-readme ol { list-style: decimal; }
+.patch-readme li + li { margin-top: 0.25rem; }
+.patch-readme li::marker { color: var(--muted-foreground); }
+
+.patch-readme a {
+    text-decoration: underline;
+    text-decoration-color: var(--muted-foreground);
+    text-underline-offset: 3px;
+}
+
+.patch-readme a:hover { text-decoration-color: currentColor; }
+
+.patch-readme :not(pre) > code {
+    border-radius: 0.25rem;
+    padding: 0.125rem 0.25rem;
+    background: var(--muted);
+}
+
+.patch-readme pre,
+.patch-readme blockquote {
+    border: 1px solid var(--border);
+    border-radius: var(--radius);
+    padding: 0.75rem;
+    background: var(--muted);
+}
+
+.patch-readme pre { overflow-x: auto; }
+
+.patch-readme blockquote {
+    border-inline-start: 3px solid var(--ring);
+    color: var(--muted-foreground);
+}
+
+.patch-readme-table {
+    max-width: 100%;
+    overflow: auto;
+    border: 1px solid var(--border);
+    border-radius: calc(var(--radius) + 0.25rem);
+    background: var(--card);
+    color: var(--card-foreground);
+    overflow-wrap: normal;
+}
+
+.patch-readme-table table {
+    width: 100%;
+    border-collapse: collapse;
+}
+
+.patch-readme-table table:has(thead th:nth-child(3)) {
+    min-width: 26rem;
+}
+
+.patch-readme-table thead {
+    background: var(--muted);
+    color: var(--foreground);
+}
+
+.patch-readme-table tbody tr {
+    border-block-start: 1px solid var(--border);
+}
+
+.patch-readme-table tbody tr:nth-child(even) {
+    background: color-mix(in oklch, var(--muted) 38%, var(--card));
+}
+
+.patch-readme-table :is(th, td) {
+    padding: 0.625rem clamp(0.5rem, 1.2vw, 0.875rem);
+    text-align: start;
+    vertical-align: top;
+}
+
+.patch-readme-table th { font-weight: 600; }
+
+.patch-readme img {
+    max-width: 100%;
+    height: auto;
+    border-radius: var(--radius);
+}
+
+[data-patch-category] {
+    --patch-category-accent: var(--muted-foreground);
+    --patch-category-fill: var(--muted);
+    --patch-category-edge: var(--border);
+}
+
+[data-patch-category="audio"] {
+    --patch-category-accent: light-dark(#55238e, #e3d1ff);
+    --patch-category-fill: light-dark(#eadcff, #42276a);
+    --patch-category-edge: light-dark(#8b62c5, #a788e0);
+}
+
+[data-patch-category="display"] {
+    --patch-category-accent: light-dark(#14516e, #c5efff);
+    --patch-category-fill: light-dark(#d0efff, #114660);
+    --patch-category-edge: light-dark(#3282aa, #6ebbd6);
+}
+
+[data-patch-category="midi"] {
+    --patch-category-accent: light-dark(#643804, #ffebaa);
+    --patch-category-fill: light-dark(#ffe7ad, #634210);
+    --patch-category-edge: light-dark(#a46a12, #d7a649);
+}
+
+[data-patch-category="effects"] {
+    --patch-category-accent: light-dark(#82183f, #ffd1e2);
+    --patch-category-fill: light-dark(#ffd7e5, #66263e);
+    --patch-category-edge: light-dark(#b54a75, #da83a2);
+}
+
+.patch-category-image,
+.patch-category-surface,
+.patch-category-filter {
+    border-color: var(--patch-category-edge);
+}
+
+.patch-category-surface,
+.patch-category-filter {
+    color: var(--patch-category-accent);
+    background: var(--patch-category-fill);
+}
+
+.patch-category-filter:not([aria-pressed="true"]) {
+    background: color-mix(in srgb, var(--patch-category-fill) 75%, var(--card));
+}
+
+.patch-category-filter:hover {
+    background: color-mix(in srgb, var(--patch-category-fill) 88%, var(--foreground));
+}
+
+.patch-category-filter[aria-pressed="true"] {
+    box-shadow: inset 0 0 0 1px var(--patch-category-edge);
+    font-weight: 600;
+}
+
+/* Keep the meter's segment spacing fixed as its fill shrinks. */
+.meter-segments {
+    --meter-step: calc(100% / 12);
+    mask-image: repeating-linear-gradient(
+        to right, #000 0 calc(var(--meter-step) - 2px), transparent calc(var(--meter-step) - 2px) var(--meter-step)
+    );
+}
+
+.patch-masthead {
+    background: linear-gradient(110deg, light-dark(#e8f5f0, #132624), var(--card) 60%);
+}
+
+.patch-masthead-meter {
+    width: clamp(10rem, 20vw, 17rem);
+    gap: 4px;
+}
+
+.patch-masthead-meter span {
+    --meter-step: calc(100% / 24);
+    height: 5px;
+    background: linear-gradient(to right, light-dark(#6ea596, #588a7e), transparent);
+}
+
+.patch-masthead-meter span:last-child {
+    background: linear-gradient(to right, light-dark(#8bb9ad, #477469), transparent 78%);
 }

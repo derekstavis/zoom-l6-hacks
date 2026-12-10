@@ -1,17 +1,14 @@
 # Plateau Plate
 
-This package contains the Plateau Plate Reverb DSP implementation, its
-parameter editor, and its effect metadata. The effect composer links it into an
-SD bundle only when Plateau is assigned to the stock Room or Spring slot. It
-exposes state initialization and sample processing to the shared effect router,
-and owns its encoder map, ranges, display values, and DSP updates. It is a
-build-time component and is not a separately installed SD file. The package
-depends on `knob-dialog` for parameter display.
+A lush plate reverb for adding a dense, spacious tail to your mix.
 
-## DSP tests
+**Works on** L6max. It loads from the **SD card** as part of an effect bundle.
 
-Run the host-side DSP unit tests with:
+Select the assigned **Room** or **Spring** slot on the mixer. Press
+**TAP** to open the editor, turn the encoders to adjust the sound, and
+press **TAP** again to exit.
 
-```sh
-cargo test --manifest-path patches/efx-plateau/tests/Cargo.toml
-```
+See [Custom effects](../efx-loader/README.md) for slot assignments
+and how to restore a stock effect.
+
+[Development notes](docs/development.md)

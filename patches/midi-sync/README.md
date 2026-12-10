@@ -1,23 +1,28 @@
-# MIDI sync patch
+# Read mixer values over MIDI
 
-MIDI sync lets a controller request the mixer's current settings with Control
-Change 127 and a value of 64 or higher on the configured MIDI channel. The
-patch sends the values through the model's existing mapped Control Change
-path, so the configured channel and CC map continue to apply.
+Sync a MIDI controller to the mixer's current settings when it connects.
+A motorized fader or an encoder ring can show where a control already is
+without anyone having to move that control on the mixer first.
 
-This patch has separate, symmetric profiles for the supported 1.10 firmware:
+**Works on** L6 and L6max.
 
-- [L6max](l6max/README.md): eight strips and six global settings.
-- [L6](l6/README.md): six strips and nine mapped groups.
+## Request the current settings
 
-The profile directories contain their own firmware bindings, hook metadata,
-payload, linker script, and CPU simulator. The request predicate and volatile
-message reader are shared in [`common/sync_request.rs`](common/sync_request.rs).
-The builder selects the profile from the firmware image.
+1. Enable **Mixer Control via MIDI** in ZOOM L6 Editor and check the mixer's
+   MIDI channel and Control Change (CC) assignments.
+2. Set the controller to send **CC 127** with a value of **64 or higher**
+   on that channel. You can send it when the controller connects or assign
+   it to a button.
+3. Use the replies to update the controller. The patch uses the mixer's
+   existing CC assignments and does not change ordinary MIDI controls.
 
-## Validation
+On L6max, **System → Send MIDI State** does the same thing when
+the [Custom menus](../menu-loader/README.md) patch is installed. To control an L6max
+through the physical MIDI jack, see
+[Mixer control over MIDI jack](../din-mixer-control/README.md).
 
-Use the profile-specific validation notes for the corresponding firmware and
-CPU simulator. Emulator scenarios are listed in the repository's
-[testing guide](../../docs/development/testing.md); each result is scoped to its
-firmware, fixture, and backend.
+L6 reports up to 54 mapped values. L6max reports up to 94, including global
+switches. If a motorized controller echoes movements back to the mixer,
+enable its feedback suppression to avoid a loop.
+
+[Development notes](docs/development.md)

@@ -12,17 +12,37 @@ on:
       - tools/l6fw/**
       - Cargo.lock
       - .github/workflows/web.yml
+  pull_request:
+    paths:
+      - web/**
+      - .github/workflows/web.yml
   workflow_dispatch:
 
 permissions:
   contents: read
 
 concurrency:
-  group: pages
+  group: ${{ github.event_name == 'pull_request' && github.ref || 'pages' }}
   cancel-in-progress: false
 
 jobs:
+  capacity-tests:
+    name: Website capacity tests
+    runs-on: ubuntu-26.04
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6
+        with:
+          node-version: 22
+      - working-directory: web
+        run: npm run test:capacity
+
   build:
+    if: github.event_name != 'pull_request'
+    needs: capacity-tests
     name: Build site
     runs-on: ubuntu-26.04
     timeout-minutes: 30

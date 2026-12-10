@@ -26,11 +26,12 @@ patches/
     l6max/             # L6max 1.10 declarations, grouped by subsystem
   <patch-name>/
     package.toml        # Identity, version, author, support and display metadata
-    README.md            # Overview when the patch has multiple profiles
+    README.md            # User guide for website-listed patches
+    docs/                # Implementation, build steps, and validation
     common/              # Optional code shared across model profiles
     l6/                  # Optional L6 profile
     l6max/               # Matching profile when L6 is also supported
-      README.md
+      README.md          # Optional model-specific user notes
       src/               # Payload, firmware bindings and helpers
       linker/            # Linker script when injecting compiled code
 ```
@@ -101,9 +102,12 @@ transfers have not been measured.
 ## Adding a patch
 
 1. Create `patches/<patch-name>/package.toml` with its identity, version,
-   GitHub author, supported models and installation methods, then add the patch README with
-   its purpose, supported firmware hash, changed code/data, build command, and
-   validation commands.
+   GitHub author, supported models, and installation methods. Write a
+   user-facing `README.md` explaining what the patch does, which mixers it
+   supports, how to use it, and any limits that affect users. Only document
+   installation requirements that are specific to the patch. Put firmware
+   versions and hashes, implementation details, build steps, and testing
+   (including emulator results) in `docs/development.md`, linked from the README.
 2. Put payload code in `src/` and placement rules in `linker/`. Document space
    limits and any RAM allocation or persistence behavior. Check heap use as
    described in [heap headroom](#heap-headroom).
@@ -136,4 +140,4 @@ payload starts aligned after the exact supported MAIN image and consumes erased
 compatible shared entry and call hooks. Overlapping offset hooks remain errors.
 Before combining another patch, verify shared resources (RAM, heap, locks,
 callbacks) and input hash expectations, and document the combination in each
-patch's README.
+patch's development notes.

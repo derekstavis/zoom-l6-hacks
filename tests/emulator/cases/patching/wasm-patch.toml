@@ -33,22 +33,22 @@ patches = ["knob-dialog", "midi-sync"]
 [[step]]
 action = "patch-parity-firmware"
 models = ["l6max"]
-patches = ["midi-record"]
+patches = ["midi-recorder"]
 
 [[step]]
 action = "patch-parity-firmware"
 models = ["l6max"]
-patches = ["knob-dialog", "midi-record"]
+patches = ["knob-dialog", "midi-recorder"]
 
 [[step]]
 action = "patch-parity-firmware"
 models = ["l6max"]
-patches = ["midi-sync", "midi-record"]
+patches = ["midi-sync", "midi-recorder"]
 
 [[step]]
 action = "patch-parity-firmware"
 models = ["l6max"]
-patches = ["knob-dialog", "midi-sync", "midi-record"]
+patches = ["knob-dialog", "midi-sync", "midi-recorder"]
 
 [[step]]
 action = "patch-parity-firmware"
@@ -73,22 +73,22 @@ patches = ["knob-dialog", "midi-sync", "din-mixer-control"]
 [[step]]
 action = "patch-parity-firmware"
 models = ["l6max"]
-patches = ["midi-record", "din-mixer-control"]
+patches = ["midi-recorder", "din-mixer-control"]
 
 [[step]]
 action = "patch-parity-firmware"
 models = ["l6max"]
-patches = ["knob-dialog", "midi-record", "din-mixer-control"]
+patches = ["knob-dialog", "midi-recorder", "din-mixer-control"]
 
 [[step]]
 action = "patch-parity-firmware"
 models = ["l6max"]
-patches = ["midi-sync", "midi-record", "din-mixer-control"]
+patches = ["midi-sync", "midi-recorder", "din-mixer-control"]
 
 [[step]]
 action = "patch-parity-firmware"
 models = ["l6max"]
-patches = ["knob-dialog", "midi-sync", "midi-record", "din-mixer-control"]
+patches = ["knob-dialog", "midi-sync", "midi-recorder", "din-mixer-control"]
 
 [[step]]
 action = "patch-parity-firmware"
@@ -113,22 +113,22 @@ patches = ["knob-dialog", "midi-sync", "rate-44k1hz"]
 [[step]]
 action = "patch-parity-firmware"
 models = ["l6max"]
-patches = ["midi-record", "rate-44k1hz"]
+patches = ["midi-recorder", "rate-44k1hz"]
 
 [[step]]
 action = "patch-parity-firmware"
 models = ["l6max"]
-patches = ["knob-dialog", "midi-record", "rate-44k1hz"]
+patches = ["knob-dialog", "midi-recorder", "rate-44k1hz"]
 
 [[step]]
 action = "patch-parity-firmware"
 models = ["l6max"]
-patches = ["midi-sync", "midi-record", "rate-44k1hz"]
+patches = ["midi-sync", "midi-recorder", "rate-44k1hz"]
 
 [[step]]
 action = "patch-parity-firmware"
 models = ["l6max"]
-patches = ["knob-dialog", "midi-sync", "midi-record", "rate-44k1hz"]
+patches = ["knob-dialog", "midi-sync", "midi-recorder", "rate-44k1hz"]
 
 [[step]]
 action = "patch-parity-firmware"
@@ -153,22 +153,22 @@ patches = ["knob-dialog", "midi-sync", "din-mixer-control", "rate-44k1hz"]
 [[step]]
 action = "patch-parity-firmware"
 models = ["l6max"]
-patches = ["midi-record", "din-mixer-control", "rate-44k1hz"]
+patches = ["midi-recorder", "din-mixer-control", "rate-44k1hz"]
 
 [[step]]
 action = "patch-parity-firmware"
 models = ["l6max"]
-patches = ["knob-dialog", "midi-record", "din-mixer-control", "rate-44k1hz"]
+patches = ["knob-dialog", "midi-recorder", "din-mixer-control", "rate-44k1hz"]
 
 [[step]]
 action = "patch-parity-firmware"
 models = ["l6max"]
-patches = ["midi-sync", "midi-record", "din-mixer-control", "rate-44k1hz"]
+patches = ["midi-sync", "midi-recorder", "din-mixer-control", "rate-44k1hz"]
 
 [[step]]
 action = "patch-parity-firmware"
 models = ["l6max"]
-patches = ["knob-dialog", "midi-sync", "midi-record", "din-mixer-control", "rate-44k1hz"]
+patches = ["knob-dialog", "midi-sync", "midi-recorder", "din-mixer-control", "rate-44k1hz"]
 
 [[step]]
 action = "patch-parity-firmware"
@@ -193,22 +193,22 @@ patches = ["knob-dialog", "midi-sync", "rate-44k1hz+selectable-native"]
 [[step]]
 action = "patch-parity-firmware"
 models = ["l6max"]
-patches = ["midi-record", "rate-44k1hz+selectable-native"]
+patches = ["midi-recorder", "rate-44k1hz+selectable-native"]
 
 [[step]]
 action = "patch-parity-firmware"
 models = ["l6max"]
-patches = ["knob-dialog", "midi-record", "rate-44k1hz+selectable-native"]
+patches = ["knob-dialog", "midi-recorder", "rate-44k1hz+selectable-native"]
 
 [[step]]
 action = "patch-parity-firmware"
 models = ["l6max"]
-patches = ["midi-sync", "midi-record", "rate-44k1hz+selectable-native"]
+patches = ["midi-sync", "midi-recorder", "rate-44k1hz+selectable-native"]
 
 [[step]]
 action = "patch-parity-firmware"
 models = ["l6max"]
-patches = ["knob-dialog", "midi-sync", "midi-record", "rate-44k1hz+selectable-native"]
+patches = ["knob-dialog", "midi-sync", "midi-recorder", "rate-44k1hz+selectable-native"]
 
 [[step]]
 action = "patch-parity-firmware"
@@ -233,22 +233,22 @@ patches = ["knob-dialog", "midi-sync", "din-mixer-control", "rate-44k1hz+selecta
 [[step]]
 action = "patch-parity-firmware"
 models = ["l6max"]
-patches = ["midi-record", "din-mixer-control", "rate-44k1hz+selectable-native"]
+patches = ["midi-recorder", "din-mixer-control", "rate-44k1hz+selectable-native"]
 
 [[step]]
 action = "patch-parity-firmware"
 models = ["l6max"]
-patches = ["knob-dialog", "midi-record", "din-mixer-control", "rate-44k1hz+selectable-native"]
+patches = ["knob-dialog", "midi-recorder", "din-mixer-control", "rate-44k1hz+selectable-native"]
 
 [[step]]
 action = "patch-parity-firmware"
 models = ["l6max"]
-patches = ["midi-sync", "midi-record", "din-mixer-control", "rate-44k1hz+selectable-native"]
+patches = ["midi-sync", "midi-recorder", "din-mixer-control", "rate-44k1hz+selectable-native"]
 
 [[step]]
 action = "patch-parity-firmware"
 models = ["l6max"]
-patches = ["knob-dialog", "midi-sync", "midi-record", "din-mixer-control", "rate-44k1hz+selectable-native"]
+patches = ["knob-dialog", "midi-sync", "midi-recorder", "din-mixer-control", "rate-44k1hz+selectable-native"]
 
 [[step]]
 action = "patch-parity-firmware"
@@ -273,22 +273,22 @@ patches = ["knob-dialog", "midi-sync", "rate-44k1hz+usb-host"]
 [[step]]
 action = "patch-parity-firmware"
 models = ["l6max"]
-patches = ["midi-record", "rate-44k1hz+usb-host"]
+patches = ["midi-recorder", "rate-44k1hz+usb-host"]
 
 [[step]]
 action = "patch-parity-firmware"
 models = ["l6max"]
-patches = ["knob-dialog", "midi-record", "rate-44k1hz+usb-host"]
+patches = ["knob-dialog", "midi-recorder", "rate-44k1hz+usb-host"]
 
 [[step]]
 action = "patch-parity-firmware"
 models = ["l6max"]
-patches = ["midi-sync", "midi-record", "rate-44k1hz+usb-host"]
+patches = ["midi-sync", "midi-recorder", "rate-44k1hz+usb-host"]
 
 [[step]]
 action = "patch-parity-firmware"
 models = ["l6max"]
-patches = ["knob-dialog", "midi-sync", "midi-record", "rate-44k1hz+usb-host"]
+patches = ["knob-dialog", "midi-sync", "midi-recorder", "rate-44k1hz+usb-host"]
 
 [[step]]
 action = "patch-parity-firmware"
@@ -313,22 +313,22 @@ patches = ["knob-dialog", "midi-sync", "din-mixer-control", "rate-44k1hz+usb-hos
 [[step]]
 action = "patch-parity-firmware"
 models = ["l6max"]
-patches = ["midi-record", "din-mixer-control", "rate-44k1hz+usb-host"]
+patches = ["midi-recorder", "din-mixer-control", "rate-44k1hz+usb-host"]
 
 [[step]]
 action = "patch-parity-firmware"
 models = ["l6max"]
-patches = ["knob-dialog", "midi-record", "din-mixer-control", "rate-44k1hz+usb-host"]
+patches = ["knob-dialog", "midi-recorder", "din-mixer-control", "rate-44k1hz+usb-host"]
 
 [[step]]
 action = "patch-parity-firmware"
 models = ["l6max"]
-patches = ["midi-sync", "midi-record", "din-mixer-control", "rate-44k1hz+usb-host"]
+patches = ["midi-sync", "midi-recorder", "din-mixer-control", "rate-44k1hz+usb-host"]
 
 [[step]]
 action = "patch-parity-firmware"
 models = ["l6max"]
-patches = ["knob-dialog", "midi-sync", "midi-record", "din-mixer-control", "rate-44k1hz+usb-host"]
+patches = ["knob-dialog", "midi-sync", "midi-recorder", "din-mixer-control", "rate-44k1hz+usb-host"]
 
 [[step]]
 action = "patch-parity-loader"
@@ -353,22 +353,22 @@ patches = ["knob-dialog", "midi-sync"]
 [[step]]
 action = "patch-parity-loader"
 models = ["l6max"]
-patches = ["midi-record"]
+patches = ["midi-recorder"]
 
 [[step]]
 action = "patch-parity-loader"
 models = ["l6max"]
-patches = ["knob-dialog", "midi-record"]
+patches = ["knob-dialog", "midi-recorder"]
 
 [[step]]
 action = "patch-parity-loader"
 models = ["l6max"]
-patches = ["midi-sync", "midi-record"]
+patches = ["midi-sync", "midi-recorder"]
 
 [[step]]
 action = "patch-parity-loader"
 models = ["l6max"]
-patches = ["knob-dialog", "midi-sync", "midi-record"]
+patches = ["knob-dialog", "midi-sync", "midi-recorder"]
 
 [[step]]
 action = "patch-parity-loader"
@@ -393,22 +393,22 @@ patches = ["knob-dialog", "midi-sync", "din-mixer-control"]
 [[step]]
 action = "patch-parity-loader"
 models = ["l6max"]
-patches = ["midi-record", "din-mixer-control"]
+patches = ["midi-recorder", "din-mixer-control"]
 
 [[step]]
 action = "patch-parity-loader"
 models = ["l6max"]
-patches = ["knob-dialog", "midi-record", "din-mixer-control"]
+patches = ["knob-dialog", "midi-recorder", "din-mixer-control"]
 
 [[step]]
 action = "patch-parity-loader"
 models = ["l6max"]
-patches = ["midi-sync", "midi-record", "din-mixer-control"]
+patches = ["midi-sync", "midi-recorder", "din-mixer-control"]
 
 [[step]]
 action = "patch-parity-loader"
 models = ["l6max"]
-patches = ["knob-dialog", "midi-sync", "midi-record", "din-mixer-control"]
+patches = ["knob-dialog", "midi-sync", "midi-recorder", "din-mixer-control"]
 
 [[step]]
 action = "patch-parity-loader"
@@ -433,22 +433,22 @@ patches = ["knob-dialog", "midi-sync", "rate-44k1hz"]
 [[step]]
 action = "patch-parity-loader"
 models = ["l6max"]
-patches = ["midi-record", "rate-44k1hz"]
+patches = ["midi-recorder", "rate-44k1hz"]
 
 [[step]]
 action = "patch-parity-loader"
 models = ["l6max"]
-patches = ["knob-dialog", "midi-record", "rate-44k1hz"]
+patches = ["knob-dialog", "midi-recorder", "rate-44k1hz"]
 
 [[step]]
 action = "patch-parity-loader"
 models = ["l6max"]
-patches = ["midi-sync", "midi-record", "rate-44k1hz"]
+patches = ["midi-sync", "midi-recorder", "rate-44k1hz"]
 
 [[step]]
 action = "patch-parity-loader"
 models = ["l6max"]
-patches = ["knob-dialog", "midi-sync", "midi-record", "rate-44k1hz"]
+patches = ["knob-dialog", "midi-sync", "midi-recorder", "rate-44k1hz"]
 
 [[step]]
 action = "patch-parity-loader"
@@ -473,22 +473,22 @@ patches = ["knob-dialog", "midi-sync", "din-mixer-control", "rate-44k1hz"]
 [[step]]
 action = "patch-parity-loader"
 models = ["l6max"]
-patches = ["midi-record", "din-mixer-control", "rate-44k1hz"]
+patches = ["midi-recorder", "din-mixer-control", "rate-44k1hz"]
 
 [[step]]
 action = "patch-parity-loader"
 models = ["l6max"]
-patches = ["knob-dialog", "midi-record", "din-mixer-control", "rate-44k1hz"]
+patches = ["knob-dialog", "midi-recorder", "din-mixer-control", "rate-44k1hz"]
 
 [[step]]
 action = "patch-parity-loader"
 models = ["l6max"]
-patches = ["midi-sync", "midi-record", "din-mixer-control", "rate-44k1hz"]
+patches = ["midi-sync", "midi-recorder", "din-mixer-control", "rate-44k1hz"]
 
 [[step]]
 action = "patch-parity-loader"
 models = ["l6max"]
-patches = ["knob-dialog", "midi-sync", "midi-record", "din-mixer-control", "rate-44k1hz"]
+patches = ["knob-dialog", "midi-sync", "midi-recorder", "din-mixer-control", "rate-44k1hz"]
 
 [[step]]
 action = "patch-parity-loader"
@@ -513,22 +513,22 @@ patches = ["knob-dialog", "midi-sync", "rate-44k1hz+selectable-native"]
 [[step]]
 action = "patch-parity-loader"
 models = ["l6max"]
-patches = ["midi-record", "rate-44k1hz+selectable-native"]
+patches = ["midi-recorder", "rate-44k1hz+selectable-native"]
 
 [[step]]
 action = "patch-parity-loader"
 models = ["l6max"]
-patches = ["knob-dialog", "midi-record", "rate-44k1hz+selectable-native"]
+patches = ["knob-dialog", "midi-recorder", "rate-44k1hz+selectable-native"]
 
 [[step]]
 action = "patch-parity-loader"
 models = ["l6max"]
-patches = ["midi-sync", "midi-record", "rate-44k1hz+selectable-native"]
+patches = ["midi-sync", "midi-recorder", "rate-44k1hz+selectable-native"]
 
 [[step]]
 action = "patch-parity-loader"
 models = ["l6max"]
-patches = ["knob-dialog", "midi-sync", "midi-record", "rate-44k1hz+selectable-native"]
+patches = ["knob-dialog", "midi-sync", "midi-recorder", "rate-44k1hz+selectable-native"]
 
 [[step]]
 action = "patch-parity-loader"
@@ -553,22 +553,22 @@ patches = ["knob-dialog", "midi-sync", "din-mixer-control", "rate-44k1hz+selecta
 [[step]]
 action = "patch-parity-loader"
 models = ["l6max"]
-patches = ["midi-record", "din-mixer-control", "rate-44k1hz+selectable-native"]
+patches = ["midi-recorder", "din-mixer-control", "rate-44k1hz+selectable-native"]
 
 [[step]]
 action = "patch-parity-loader"
 models = ["l6max"]
-patches = ["knob-dialog", "midi-record", "din-mixer-control", "rate-44k1hz+selectable-native"]
+patches = ["knob-dialog", "midi-recorder", "din-mixer-control", "rate-44k1hz+selectable-native"]
 
 [[step]]
 action = "patch-parity-loader"
 models = ["l6max"]
-patches = ["midi-sync", "midi-record", "din-mixer-control", "rate-44k1hz+selectable-native"]
+patches = ["midi-sync", "midi-recorder", "din-mixer-control", "rate-44k1hz+selectable-native"]
 
 [[step]]
 action = "patch-parity-loader"
 models = ["l6max"]
-patches = ["knob-dialog", "midi-sync", "midi-record", "din-mixer-control", "rate-44k1hz+selectable-native"]
+patches = ["knob-dialog", "midi-sync", "midi-recorder", "din-mixer-control", "rate-44k1hz+selectable-native"]
 
 [[step]]
 action = "patch-parity-loader"
@@ -593,22 +593,22 @@ patches = ["knob-dialog", "midi-sync", "rate-44k1hz+usb-host"]
 [[step]]
 action = "patch-parity-loader"
 models = ["l6max"]
-patches = ["midi-record", "rate-44k1hz+usb-host"]
+patches = ["midi-recorder", "rate-44k1hz+usb-host"]
 
 [[step]]
 action = "patch-parity-loader"
 models = ["l6max"]
-patches = ["knob-dialog", "midi-record", "rate-44k1hz+usb-host"]
+patches = ["knob-dialog", "midi-recorder", "rate-44k1hz+usb-host"]
 
 [[step]]
 action = "patch-parity-loader"
 models = ["l6max"]
-patches = ["midi-sync", "midi-record", "rate-44k1hz+usb-host"]
+patches = ["midi-sync", "midi-recorder", "rate-44k1hz+usb-host"]
 
 [[step]]
 action = "patch-parity-loader"
 models = ["l6max"]
-patches = ["knob-dialog", "midi-sync", "midi-record", "rate-44k1hz+usb-host"]
+patches = ["knob-dialog", "midi-sync", "midi-recorder", "rate-44k1hz+usb-host"]
 
 [[step]]
 action = "patch-parity-loader"
@@ -633,22 +633,22 @@ patches = ["knob-dialog", "midi-sync", "din-mixer-control", "rate-44k1hz+usb-hos
 [[step]]
 action = "patch-parity-loader"
 models = ["l6max"]
-patches = ["midi-record", "din-mixer-control", "rate-44k1hz+usb-host"]
+patches = ["midi-recorder", "din-mixer-control", "rate-44k1hz+usb-host"]
 
 [[step]]
 action = "patch-parity-loader"
 models = ["l6max"]
-patches = ["knob-dialog", "midi-record", "din-mixer-control", "rate-44k1hz+usb-host"]
+patches = ["knob-dialog", "midi-recorder", "din-mixer-control", "rate-44k1hz+usb-host"]
 
 [[step]]
 action = "patch-parity-loader"
 models = ["l6max"]
-patches = ["midi-sync", "midi-record", "din-mixer-control", "rate-44k1hz+usb-host"]
+patches = ["midi-sync", "midi-recorder", "din-mixer-control", "rate-44k1hz+usb-host"]
 
 [[step]]
 action = "patch-parity-loader"
 models = ["l6max"]
-patches = ["knob-dialog", "midi-sync", "midi-record", "din-mixer-control", "rate-44k1hz+usb-host"]
+patches = ["knob-dialog", "midi-sync", "midi-recorder", "din-mixer-control", "rate-44k1hz+usb-host"]
 
 [[step]]
 action = "patch-parity-firmware"
@@ -658,12 +658,12 @@ patches = ["midi-sync"]
 [[step]]
 action = "patch-parity-firmware"
 models = ["l6"]
-patches = ["midi-record"]
+patches = ["midi-recorder"]
 
 [[step]]
 action = "patch-parity-firmware"
 models = ["l6"]
-patches = ["midi-sync", "midi-record"]
+patches = ["midi-sync", "midi-recorder"]
 
 [[step]]
 action = "patch-parity-firmware"
@@ -678,12 +678,12 @@ patches = ["midi-sync", "rate-44k1hz"]
 [[step]]
 action = "patch-parity-firmware"
 models = ["l6"]
-patches = ["midi-record", "rate-44k1hz"]
+patches = ["midi-recorder", "rate-44k1hz"]
 
 [[step]]
 action = "patch-parity-firmware"
 models = ["l6"]
-patches = ["midi-sync", "midi-record", "rate-44k1hz"]
+patches = ["midi-sync", "midi-recorder", "rate-44k1hz"]
 
 [[step]]
 action = "patch-parity-firmware"
@@ -698,12 +698,12 @@ patches = ["midi-sync", "rate-44k1hz+usb-host"]
 [[step]]
 action = "patch-parity-firmware"
 models = ["l6"]
-patches = ["midi-record", "rate-44k1hz+usb-host"]
+patches = ["midi-recorder", "rate-44k1hz+usb-host"]
 
 [[step]]
 action = "patch-parity-firmware"
 models = ["l6"]
-patches = ["midi-sync", "midi-record", "rate-44k1hz+usb-host"]
+patches = ["midi-sync", "midi-recorder", "rate-44k1hz+usb-host"]
 
 [[step]]
 action = "patch-parity-loader"
@@ -718,12 +718,12 @@ patches = ["midi-sync"]
 [[step]]
 action = "patch-parity-loader"
 models = ["l6"]
-patches = ["midi-record"]
+patches = ["midi-recorder"]
 
 [[step]]
 action = "patch-parity-loader"
 models = ["l6"]
-patches = ["midi-sync", "midi-record"]
+patches = ["midi-sync", "midi-recorder"]
 
 [[step]]
 action = "patch-parity-loader"
@@ -738,12 +738,12 @@ patches = ["midi-sync", "rate-44k1hz"]
 [[step]]
 action = "patch-parity-loader"
 models = ["l6"]
-patches = ["midi-record", "rate-44k1hz"]
+patches = ["midi-recorder", "rate-44k1hz"]
 
 [[step]]
 action = "patch-parity-loader"
 models = ["l6"]
-patches = ["midi-sync", "midi-record", "rate-44k1hz"]
+patches = ["midi-sync", "midi-recorder", "rate-44k1hz"]
 
 [[step]]
 action = "patch-parity-loader"
@@ -758,12 +758,12 @@ patches = ["midi-sync", "rate-44k1hz+usb-host"]
 [[step]]
 action = "patch-parity-loader"
 models = ["l6"]
-patches = ["midi-record", "rate-44k1hz+usb-host"]
+patches = ["midi-recorder", "rate-44k1hz+usb-host"]
 
 [[step]]
 action = "patch-parity-loader"
 models = ["l6"]
-patches = ["midi-sync", "midi-record", "rate-44k1hz+usb-host"]
+patches = ["midi-sync", "midi-recorder", "rate-44k1hz+usb-host"]
 
 [[step]]
 action = "patch-parity-unsupported"

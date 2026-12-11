@@ -75,9 +75,9 @@ firmware_functions! {
 }
 
 firmware_variables! {
-    /// midi-record's state root in its firmware build: RAM below `.data`
+    /// midi-recorder's state root in its firmware build: RAM below `.data`
     /// (0x801f5400) that the firmware never references, next to the Patch
     /// loader's registry root at 0x801f0000. Reset leaves it as it was, so
     /// the patch clears it as the firmware starts.
-    pub midi_record_root: u32, at 0x801f_0004;
+    pub midi_recorder_root: u32, at 0x801f_0004;
 }

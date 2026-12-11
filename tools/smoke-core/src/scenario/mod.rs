@@ -180,12 +180,12 @@ pub enum UpdateFixture {
     L6Matching,
     L6PatchedMidi,
     L6PatchedRate,
-    L6PatchedMidiRecord,
+    L6PatchedMidiRecorder,
     SyntheticValid,
     PatchedMidi,
     PatchedDin,
     PatchedRate,
-    PatchedMidiRecord,
+    PatchedMidiRecorder,
     PatchedKnob,
     PatchedKnobMidi,
 }
@@ -198,7 +198,7 @@ impl UpdateFixture {
                 | Self::L6Matching
                 | Self::L6PatchedMidi
                 | Self::L6PatchedRate
-                | Self::L6PatchedMidiRecord
+                | Self::L6PatchedMidiRecorder
         )
     }
 
@@ -207,11 +207,11 @@ impl UpdateFixture {
             self,
             Self::PatchedMidi
                 | Self::PatchedDin
-                | Self::PatchedMidiRecord
+                | Self::PatchedMidiRecorder
                 | Self::L6PatchedMidi
                 | Self::L6PatchedRate
                 | Self::PatchedRate
-                | Self::L6PatchedMidiRecord
+                | Self::L6PatchedMidiRecorder
                 | Self::PatchedKnob
                 | Self::PatchedKnobMidi
         )

@@ -1,5 +1,5 @@
 {
-  "generator_source_sha256": "49c15f0b74b7ddbec01230d838d3e3ce578d73c26d5f6bf6287afa26259dd1e9",
+  "generator_source_sha256": "da534bf1c9874519b3cd488e503cd73d3a40aea3ad29ca016fd5b16b300ad66e",
   "l6_source_firmware_sha256": "827c7c5cb2a43cc3a011d4556462b8cb9539242f817ebeed7727d66a36c03799",
   "loaders": [
     {
@@ -627,99 +627,99 @@
     },
     {
       "base": "0x80108000",
-      "metadata_file": "midi-record-80108000.json",
+      "metadata_file": "midi-recorder-80108000.json",
       "model": "L6max",
-      "name": "midi-record"
+      "name": "midi-recorder"
     },
     {
       "base": "0x801082c0",
-      "metadata_file": "midi-record-801082c0.json",
+      "metadata_file": "midi-recorder-801082c0.json",
       "model": "L6max",
-      "name": "midi-record"
+      "name": "midi-recorder"
     },
     {
       "base": "0x80108b00",
-      "metadata_file": "midi-record-80108b00.json",
+      "metadata_file": "midi-recorder-80108b00.json",
       "model": "L6max",
-      "name": "midi-record"
+      "name": "midi-recorder"
     },
     {
       "base": "0x80108d40",
-      "metadata_file": "midi-record-80108d40.json",
+      "metadata_file": "midi-recorder-80108d40.json",
       "model": "L6max",
-      "name": "midi-record"
+      "name": "midi-recorder"
     },
     {
       "base": "0x80108dc0",
-      "metadata_file": "midi-record-80108dc0.json",
+      "metadata_file": "midi-recorder-80108dc0.json",
       "model": "L6max",
-      "name": "midi-record"
+      "name": "midi-recorder"
     },
     {
       "base": "0x80109000",
-      "metadata_file": "midi-record-80109000.json",
+      "metadata_file": "midi-recorder-80109000.json",
       "model": "L6max",
-      "name": "midi-record"
+      "name": "midi-recorder"
     },
     {
       "base": "0x80109840",
-      "metadata_file": "midi-record-80109840.json",
+      "metadata_file": "midi-recorder-80109840.json",
       "model": "L6max",
-      "name": "midi-record"
+      "name": "midi-recorder"
     },
     {
       "base": "0x80109b00",
-      "metadata_file": "midi-record-80109b00.json",
+      "metadata_file": "midi-recorder-80109b00.json",
       "model": "L6max",
-      "name": "midi-record"
+      "name": "midi-recorder"
     },
     {
       "base": "0x8010a460",
-      "metadata_file": "midi-record-8010a460.json",
+      "metadata_file": "midi-recorder-8010a460.json",
       "model": "L6max",
-      "name": "midi-record"
+      "name": "midi-recorder"
     },
     {
       "base": "0x8010a720",
-      "metadata_file": "midi-record-8010a720.json",
+      "metadata_file": "midi-recorder-8010a720.json",
       "model": "L6max",
-      "name": "midi-record"
+      "name": "midi-recorder"
     },
     {
       "base": "0x8010af60",
-      "metadata_file": "midi-record-8010af60.json",
+      "metadata_file": "midi-recorder-8010af60.json",
       "model": "L6max",
-      "name": "midi-record"
+      "name": "midi-recorder"
     },
     {
       "base": "0x8010b1a0",
-      "metadata_file": "midi-record-8010b1a0.json",
+      "metadata_file": "midi-recorder-8010b1a0.json",
       "model": "L6max",
-      "name": "midi-record"
+      "name": "midi-recorder"
     },
     {
       "base": "0x8010b220",
-      "metadata_file": "midi-record-8010b220.json",
+      "metadata_file": "midi-recorder-8010b220.json",
       "model": "L6max",
-      "name": "midi-record"
+      "name": "midi-recorder"
     },
     {
       "base": "0x8010b460",
-      "metadata_file": "midi-record-8010b460.json",
+      "metadata_file": "midi-recorder-8010b460.json",
       "model": "L6max",
-      "name": "midi-record"
+      "name": "midi-recorder"
     },
     {
       "base": "0x8010bca0",
-      "metadata_file": "midi-record-8010bca0.json",
+      "metadata_file": "midi-recorder-8010bca0.json",
       "model": "L6max",
-      "name": "midi-record"
+      "name": "midi-recorder"
     },
     {
       "base": "0x8010bf60",
-      "metadata_file": "midi-record-8010bf60.json",
+      "metadata_file": "midi-recorder-8010bf60.json",
       "model": "L6max",
-      "name": "midi-record"
+      "name": "midi-recorder"
     },
     {
       "base": "0x80108000",
@@ -1347,27 +1347,27 @@
     },
     {
       "base": "0x800b6af0",
-      "metadata_file": "midi-record-l6-800b6af0.json",
+      "metadata_file": "midi-recorder-l6-800b6af0.json",
       "model": "L6",
-      "name": "midi-record"
+      "name": "midi-recorder"
     },
     {
       "base": "0x800b6c40",
-      "metadata_file": "midi-record-l6-800b6c40.json",
+      "metadata_file": "midi-recorder-l6-800b6c40.json",
       "model": "L6",
-      "name": "midi-record"
+      "name": "midi-recorder"
     },
     {
       "base": "0x800b8650",
-      "metadata_file": "midi-record-l6-800b8650.json",
+      "metadata_file": "midi-recorder-l6-800b8650.json",
       "model": "L6",
-      "name": "midi-record"
+      "name": "midi-recorder"
     },
     {
       "base": "0x800b87a0",
-      "metadata_file": "midi-record-l6-800b87a0.json",
+      "metadata_file": "midi-recorder-l6-800b87a0.json",
       "model": "L6",
-      "name": "midi-record"
+      "name": "midi-recorder"
     },
     {
       "base": "0x800b6af0",

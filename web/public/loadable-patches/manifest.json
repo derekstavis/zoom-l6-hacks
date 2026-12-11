@@ -1,5 +1,5 @@
 {
-  "accounting_assets_sha256": "83c428fc0488bfc27e3257d946060a5b66f0958c717e920423f6fc4b89f68c09",
+  "accounting_assets_sha256": "77fc46a9526d2c9d47dacc6a0878842abb7c3382f1d19ebc55e98e918d5a5ea5",
   "effect_replacements": [
     {
       "file": "L6max/efx-loader-1.0.1-knob-dialog-1.0.0-efx-plateau-1.0.1-room-stock-spring-plateau.bin",
@@ -66,7 +66,7 @@
       "spring": "velvet"
     }
   ],
-  "generator_source_sha256": "49c15f0b74b7ddbec01230d838d3e3ce578d73c26d5f6bf6287afa26259dd1e9",
+  "generator_source_sha256": "da534bf1c9874519b3cd488e503cd73d3a40aea3ad29ca016fd5b16b300ad66e",
   "l6_source_firmware_sha256": "827c7c5cb2a43cc3a011d4556462b8cb9539242f817ebeed7727d66a36c03799",
   "modules": [
     {
@@ -94,20 +94,20 @@
       "sha256": "7ff348342de64b3fa45c6894f6afa8c7bfed4af3c392183d1cc532f316384aff"
     },
     {
-      "file": "L6/midi-record-1.0.0.bin",
+      "file": "L6/midi-recorder-1.0.0.bin",
       "format_version": 1,
-      "id": "midi-record",
+      "id": "midi-recorder",
       "loader_abi": 1,
       "model": "L6",
-      "sha256": "27d772b865514677a70ccc20da30be7a5edc89b2124960963289e0df0227bc3f"
+      "sha256": "f848291475bd4151e54c388b86f14d637bd30ec7e1f1fe9ea2baa1dedc76ce90"
     },
     {
-      "file": "L6max/midi-record-1.0.0.bin",
+      "file": "L6max/midi-recorder-1.0.0.bin",
       "format_version": 1,
-      "id": "midi-record",
+      "id": "midi-recorder",
       "loader_abi": 1,
       "model": "L6max",
-      "sha256": "a7c56c462a9f92f0db59b78451872b5f6d9989c559647e06118c8c3f2630645b"
+      "sha256": "8f4eff47fcda26256b6c160bed63758d065b467a449a6a979984625137b5731d"
     }
   ],
   "source_firmware_sha256": "980d92272c1f84bed200b4d2f83575202f6a00082c928d99b9e8b53af8d44461"

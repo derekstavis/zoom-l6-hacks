@@ -158,7 +158,7 @@
   ],
   "static_patches": [
     "midi-sync",
-    "midi-record"
+    "midi-recorder"
   ],
   "windows": [
     {

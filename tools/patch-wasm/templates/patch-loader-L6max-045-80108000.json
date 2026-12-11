@@ -160,7 +160,7 @@
     "menu-loader",
     "config-loader",
     "knob-dialog",
-    "midi-record",
+    "midi-recorder",
     "din-mixer-control",
     "rate-44k1hz+selectable-native"
   ],

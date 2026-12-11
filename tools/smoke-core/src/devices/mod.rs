@@ -25,7 +25,7 @@ mod l6_meter_pwm;
 mod lifecycle;
 mod midi;
 mod midi_probe;
-mod midi_record;
+mod midi_recorder;
 mod mode_primitives;
 mod panel;
 mod panel_event;
@@ -1295,7 +1295,7 @@ pub struct State {
     usb_storage_scope: Option<usb_storage_steps::Scope>,
     native_midi: Option<l6ctl::midi::MidiSession>,
     direct_midi: bool,
-    midi_record: midi_record::Ports,
+    midi_recorder: midi_recorder::Ports,
     midi_probe: Option<MidiProbeContext>,
 }
 

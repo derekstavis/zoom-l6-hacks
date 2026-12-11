@@ -160,7 +160,7 @@
     "menu-loader",
     "config-loader",
     "midi-sync",
-    "midi-record",
+    "midi-recorder",
     "rate-44k1hz+selectable-native"
   ],
   "windows": [

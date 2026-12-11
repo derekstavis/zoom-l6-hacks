@@ -35,8 +35,8 @@ impl Scenario {
                 }
                 UpdateFixture::PatchedKnob => vec!["knob-dialog".to_string()],
                 UpdateFixture::PatchedDin => vec!["din-mixer-control".to_string()],
-                UpdateFixture::PatchedMidiRecord | UpdateFixture::L6PatchedMidiRecord => {
-                    vec!["midi-record".to_string()]
+                UpdateFixture::PatchedMidiRecorder | UpdateFixture::L6PatchedMidiRecorder => {
+                    vec!["midi-recorder".to_string()]
                 }
                 UpdateFixture::PatchedKnobMidi => {
                     vec!["knob-dialog".to_string(), "midi-sync".to_string()]
@@ -61,7 +61,7 @@ impl Scenario {
                     fixture,
                     UpdateFixture::PatchedMidi
                         | UpdateFixture::PatchedDin
-                        | UpdateFixture::PatchedMidiRecord
+                        | UpdateFixture::PatchedMidiRecorder
                         | UpdateFixture::PatchedKnob
                         | UpdateFixture::PatchedKnobMidi
                         | UpdateFixture::PatchedRate
@@ -84,14 +84,14 @@ impl Scenario {
                 | UpdateFixture::L6Matching
                 | UpdateFixture::L6PatchedMidi
                 | UpdateFixture::L6PatchedRate
-                | UpdateFixture::L6PatchedMidiRecord => {
+                | UpdateFixture::L6PatchedMidiRecorder => {
                     if value.update_goal != Some(UpdateGoal::Install) {
                         return Err("L6 update requires the full install goal".into());
                     }
                     let verification_steps = match fixture {
                         UpdateFixture::L6PatchedMidi => 8,
                         UpdateFixture::L6PatchedRate => 4,
-                        UpdateFixture::L6PatchedMidiRecord => 3,
+                        UpdateFixture::L6PatchedMidiRecorder => 3,
                         _ => 0,
                     };
                     let (prefix, verification) =
@@ -171,7 +171,7 @@ impl Scenario {
                             "patched L6 update requires complete terminal MIDI verification".into(),
                         );
                     }
-                    if fixture == UpdateFixture::L6PatchedMidiRecord
+                    if fixture == UpdateFixture::L6PatchedMidiRecorder
                         && !matches!(
                             actions.as_slice(),
                             [
@@ -202,7 +202,7 @@ impl Scenario {
                 }
                 UpdateFixture::PatchedMidi
                 | UpdateFixture::PatchedDin
-                | UpdateFixture::PatchedMidiRecord
+                | UpdateFixture::PatchedMidiRecorder
                 | UpdateFixture::PatchedKnob
                 | UpdateFixture::PatchedKnobMidi
                 | UpdateFixture::PatchedRate => {
@@ -275,7 +275,7 @@ impl Scenario {
                     }
                     let tail_valid = if matches!(
                         fixture,
-                        UpdateFixture::PatchedDin | UpdateFixture::PatchedMidiRecord
+                        UpdateFixture::PatchedDin | UpdateFixture::PatchedMidiRecorder
                     ) {
                         matches!(tail, [Action::LifecycleStop])
                     } else if fixture == UpdateFixture::PatchedRate {
@@ -514,7 +514,7 @@ impl Scenario {
                     fixture,
                     UpdateFixture::PatchedMidi
                         | UpdateFixture::PatchedDin
-                        | UpdateFixture::PatchedMidiRecord
+                        | UpdateFixture::PatchedMidiRecorder
                         | UpdateFixture::PatchedKnob
                         | UpdateFixture::PatchedKnobMidi
                         | UpdateFixture::PatchedRate
@@ -621,13 +621,13 @@ impl Scenario {
             let expected_end = match fixture {
                 UpdateFixture::PatchedMidi
                 | UpdateFixture::PatchedDin
-                | UpdateFixture::PatchedMidiRecord
+                | UpdateFixture::PatchedMidiRecorder
                 | UpdateFixture::PatchedKnob
                 | UpdateFixture::PatchedKnobMidi
                 | UpdateFixture::PatchedRate
                 | UpdateFixture::L6PatchedMidi
                 | UpdateFixture::L6PatchedRate
-                | UpdateFixture::L6PatchedMidiRecord => matches!(
+                | UpdateFixture::L6PatchedMidiRecorder => matches!(
                     value.step.last().map(|s| &s.action),
                     Some(Action::LifecycleStop)
                 ),

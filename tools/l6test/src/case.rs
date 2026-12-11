@@ -57,7 +57,7 @@ fn synthetic_update(
         }
         smoke_core::UpdateFixture::PatchedMidi
         | smoke_core::UpdateFixture::PatchedDin
-        | smoke_core::UpdateFixture::PatchedMidiRecord
+        | smoke_core::UpdateFixture::PatchedMidiRecorder
         | smoke_core::UpdateFixture::PatchedKnob
         | smoke_core::UpdateFixture::PatchedKnobMidi
         | smoke_core::UpdateFixture::PatchedRate
@@ -66,7 +66,7 @@ fn synthetic_update(
         | smoke_core::UpdateFixture::L6Stock
         | smoke_core::UpdateFixture::L6Matching
         | smoke_core::UpdateFixture::L6PatchedMidi
-        | smoke_core::UpdateFixture::L6PatchedMidiRecord => {
+        | smoke_core::UpdateFixture::L6PatchedMidiRecorder => {
             return Err("update is not synthetic".into());
         }
         smoke_core::UpdateFixture::SyntheticValid => {

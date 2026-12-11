@@ -2,7 +2,7 @@
 # then runs the check of every patch it installs, in this order. menu-loader's
 # check walks the System menu and runs each patch's menu action, so it comes
 # after the other checks that start from a blank card's recorder home screen.
-# midi-record's check records takes, which change that screen, so it runs
+# midi-recorder's check records takes, which change that screen, so it runs
 # last. Every patch a case can place needs a tests/emulator/checks.toml.
 version = 1
-check_order = ["config-loader", "config-example", "rate-44k1hz", "knob-dialog", "efx-loader", "midi-sync", "din-mixer-control", "dump-rom", "menu-loader", "midi-record"]
+check_order = ["config-loader", "config-example", "rate-44k1hz", "knob-dialog", "efx-loader", "midi-sync", "din-mixer-control", "dump-rom", "menu-loader", "midi-recorder"]

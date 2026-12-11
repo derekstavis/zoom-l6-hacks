@@ -439,7 +439,7 @@ impl State {
             client.release();
         }
         self.release_retained_host_midi();
-        self.midi_record.release();
+        self.midi_recorder.release();
         self.midi_round_trip = None;
         self.midi_sync = None;
         self.knob_popup = None;
@@ -2208,7 +2208,7 @@ impl State {
             } => self.run_expect_recorded_midi(
                 session,
                 options,
-                midi_record::RecordedMidiRequest {
+                midi_recorder::RecordedMidiRequest {
                     file,
                     present,
                     track_name,

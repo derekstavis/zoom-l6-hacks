@@ -610,7 +610,7 @@ fn run_with_context(
                             runner.scenario.update_fixture,
                             Some(
                                 crate::scenario::UpdateFixture::L6PatchedMidi
-                                    | crate::scenario::UpdateFixture::L6PatchedMidiRecord
+                                    | crate::scenario::UpdateFixture::L6PatchedMidiRecorder
                             )
                         );
                         if l6_verify {

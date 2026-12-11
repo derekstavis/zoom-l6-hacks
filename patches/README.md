@@ -71,12 +71,12 @@ L6 and 511,992 on L6max. Emulator observations, from a setup-complete state:
 | L6 | Stock: idle, recording a take, playing it back | 163,104 | 163,104 | 203 → 205 | 1 → 3 |
 | L6 | midi-sync: idle, recording, playback | 163,104 | 163,104 | 203 → 205 | 1 → 3 |
 | L6 | midi-sync with encoder turns, recording and playback (`l6-patch-heap`) | 163,104 | 163,104 | 205 | 3 |
-| L6 | midi-record: two takes, the first with MIDI on every source (`patches-l6_midi-record.fw.prebuilt`) | 148,736 | 148,736 | 211 | 5 |
+| L6 | midi-recorder: two takes, the first with MIDI on every source (`patches-l6_midi-recorder.fw.prebuilt`) | 148,736 | 148,736 | 211 | 5 |
 | L6max | Stock: idle, recording a take, playing it back | 160,008 | 160,008 | 197 | 0 |
 | L6max | Stock after switching to the USB card reader | 157,568 | 157,568 | — | — |
 | L6max | knob-dialog, midi-sync and din-mixer-control: idle, recording, playback | 159,960 | 159,960 | 198 | 0 |
 | L6max | Those three patches with knob popups, recording and playback (`l6max-patch-heap`) | 159,960 | 158,160 | 199 | 1 |
-| L6max | midi-record: two takes, the first with MIDI on every source (`l6max-midi-record`) | 145,640 | 145,640 | 201 | 0 |
+| L6max | midi-recorder: two takes, the first with MIDI on every source (`l6max-midi-recorder`) | 145,640 | 145,640 | 201 | 0 |
 
 L6 allocates and frees one block each when recording starts and when playback
 starts; L6max allocates only at start-up in these runs. A patch that allocates

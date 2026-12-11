@@ -67,7 +67,7 @@
   ],
   "static_patches": [
     "midi-sync",
-    "midi-record",
+    "midi-recorder",
     "rate-44k1hz+usb-host"
   ],
   "windows": [

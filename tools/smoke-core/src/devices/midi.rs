@@ -567,7 +567,7 @@ impl State {
                 self.direct_midi = false;
             }
             self.release_retained_host_midi();
-            self.midi_record.release();
+            self.midi_recorder.release();
             let started = Instant::now();
             let guest_start = guest_now(session);
             let control = session.control();

@@ -451,6 +451,21 @@
       ],
       "type": "string"
     },
+    "MidiSendPort": {
+      "description": "Where a `midi-send` step delivers its bytes.",
+      "oneOf": [
+        {
+          "const": "din",
+          "description": "The MIDI IN jack.",
+          "type": "string"
+        },
+        {
+          "const": "usb",
+          "description": "USB MIDI cable 0, the MIDI IN/OUT port.",
+          "type": "string"
+        }
+      ]
+    },
     "Model": {
       "enum": [
         "l6",
@@ -527,6 +542,51 @@
         "background-layer"
       ],
       "type": "string"
+    },
+    "RecordedMidiEvent": {
+      "additionalProperties": false,
+      "description": "A channel message `expect-recorded-midi` requires, in file order.",
+      "properties": {
+        "bytes": {
+          "description": "The complete message, status byte first.",
+          "items": {
+            "format": "uint8",
+            "maximum": 255,
+            "minimum": 0,
+            "type": "integer"
+          },
+          "type": "array"
+        },
+        "max_ms": {
+          "default": null,
+          "description": "Latest time into the take, in milliseconds.",
+          "format": "uint32",
+          "minimum": 0,
+          "type": [
+            "integer",
+            "null"
+          ]
+        },
+        "min_ms": {
+          "default": null,
+          "description": "Earliest time into the take, in milliseconds.",
+          "format": "uint32",
+          "minimum": 0,
+          "type": [
+            "integer",
+            "null"
+          ]
+        },
+        "prefix": {
+          "default": false,
+          "description": "Match a message that starts with `bytes`: a status byte and fewer data\nbytes than the message has, for values that depend on earlier state.",
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "bytes"
+      ],
+      "type": "object"
     },
     "RestorationField": {
       "description": "Named fields in the ordered, non-atomic dialog restoration snapshot.",
@@ -7545,6 +7605,7 @@
                 "cfg_write_bank",
                 "current_project",
                 "current_window",
+                "din_midi_queue_send",
                 "dsp_effect_processing_dispatch",
                 "dsp_effect_workspace",
                 "dsp_effect_workspace_clear",
@@ -7658,6 +7719,7 @@
                 "midi_in",
                 "midi_message_buffer",
                 "midi_message_length",
+                "midi_recorder_root",
                 "midi_send",
                 "midi_send_cc",
                 "midi_send_mapped_cc",
@@ -7728,6 +7790,7 @@
                 "pxOverflowDelayedTaskList",
                 "pxReadyTasksLists",
                 "queue_items_in_flight",
+                "rec_bounce_mode",
                 "rec_command_running",
                 "rec_file_rate",
                 "rec_gui_refresh_tick",
@@ -7754,6 +7817,8 @@
                 "rec_stop_callback",
                 "rec_stream_file_open_request",
                 "rec_stream_play_window_update",
+                "rec_stream_position",
+                "rec_stream_position_valid",
                 "rec_stream_read",
                 "recorder_media_refresh",
                 "recording_date_directory",
@@ -7791,7 +7856,12 @@
                 "usb_audio_clock_rates",
                 "usb_audio_rate_hz",
                 "usb_audio_stock_rates",
+                "usb_cable0_receive_task",
+                "usb_cable0_to_din_call",
                 "usb_capture_from_mixer",
+                "usb_midi_endpoint_send",
+                "usb_midi_queue_send",
+                "usb_midi_receive_task",
                 "usb_phy_gate",
                 "usb_playback_to_mixer",
                 "usb_start_initializer",
@@ -7896,6 +7966,7 @@
                 "cfg_write_bank",
                 "current_project",
                 "current_window",
+                "din_midi_queue_send",
                 "dsp_effect_processing_dispatch",
                 "dsp_effect_workspace",
                 "dsp_effect_workspace_clear",
@@ -8009,6 +8080,7 @@
                 "midi_in",
                 "midi_message_buffer",
                 "midi_message_length",
+                "midi_recorder_root",
                 "midi_send",
                 "midi_send_cc",
                 "midi_send_mapped_cc",
@@ -8079,6 +8151,7 @@
                 "pxOverflowDelayedTaskList",
                 "pxReadyTasksLists",
                 "queue_items_in_flight",
+                "rec_bounce_mode",
                 "rec_command_running",
                 "rec_file_rate",
                 "rec_gui_refresh_tick",
@@ -8105,6 +8178,8 @@
                 "rec_stop_callback",
                 "rec_stream_file_open_request",
                 "rec_stream_play_window_update",
+                "rec_stream_position",
+                "rec_stream_position_valid",
                 "rec_stream_read",
                 "recorder_media_refresh",
                 "recording_date_directory",
@@ -8142,7 +8217,12 @@
                 "usb_audio_clock_rates",
                 "usb_audio_rate_hz",
                 "usb_audio_stock_rates",
+                "usb_cable0_receive_task",
+                "usb_cable0_to_din_call",
                 "usb_capture_from_mixer",
+                "usb_midi_endpoint_send",
+                "usb_midi_queue_send",
+                "usb_midi_receive_task",
                 "usb_phy_gate",
                 "usb_playback_to_mixer",
                 "usb_start_initializer",
@@ -16872,6 +16952,127 @@
         },
         {
           "additionalProperties": false,
+          "description": "Send raw MIDI bytes to the MIDI IN jack or USB MIDI cable 0. The port\nopens on first use and stays open for the rest of the case.",
+          "properties": {
+            "action": {
+              "const": "midi-send",
+              "type": "string"
+            },
+            "bytes": {
+              "items": {
+                "format": "uint8",
+                "maximum": 255,
+                "minimum": 0,
+                "type": "integer"
+              },
+              "type": "array"
+            },
+            "guest_timeout_ms": {
+              "default": 10000,
+              "format": "uint32",
+              "minimum": 0,
+              "type": "integer"
+            },
+            "models": {
+              "default": [],
+              "items": {
+                "$ref": "#/definitions/Model"
+              },
+              "type": "array"
+            },
+            "port": {
+              "$ref": "#/definitions/MidiSendPort"
+            },
+            "setup_input": {
+              "default": false,
+              "description": "UI input that only brings the device to the scenario's starting\nstate. Skipped when the case state was built from a state spec.",
+              "type": "boolean"
+            },
+            "wall_timeout_s": {
+              "default": 180,
+              "format": "uint64",
+              "minimum": 0,
+              "type": "integer"
+            }
+          },
+          "required": [
+            "action",
+            "port",
+            "bytes"
+          ],
+          "type": "object"
+        },
+        {
+          "additionalProperties": false,
+          "description": "Wait for a finished Standard MIDI File in the newest recorder project\nand check its channel messages, or that it is absent.",
+          "properties": {
+            "action": {
+              "const": "expect-recorded-midi",
+              "type": "string"
+            },
+            "duration_of": {
+              "default": null,
+              "description": "A WAV in the same project whose length the End of Track must match.",
+              "type": [
+                "string",
+                "null"
+              ]
+            },
+            "events": {
+              "default": [],
+              "description": "Exactly these channel messages, in order.",
+              "items": {
+                "$ref": "#/definitions/RecordedMidiEvent"
+              },
+              "type": "array"
+            },
+            "file": {
+              "type": "string"
+            },
+            "guest_timeout_ms": {
+              "default": 10000,
+              "format": "uint32",
+              "minimum": 0,
+              "type": "integer"
+            },
+            "models": {
+              "default": [],
+              "items": {
+                "$ref": "#/definitions/Model"
+              },
+              "type": "array"
+            },
+            "present": {
+              "default": true,
+              "type": "boolean"
+            },
+            "setup_input": {
+              "default": false,
+              "description": "UI input that only brings the device to the scenario's starting\nstate. Skipped when the case state was built from a state spec.",
+              "type": "boolean"
+            },
+            "track_name": {
+              "default": null,
+              "type": [
+                "string",
+                "null"
+              ]
+            },
+            "wall_timeout_s": {
+              "default": 180,
+              "format": "uint64",
+              "minimum": 0,
+              "type": "integer"
+            }
+          },
+          "required": [
+            "action",
+            "file"
+          ],
+          "type": "object"
+        },
+        {
+          "additionalProperties": false,
           "description": "Control input playback: `play`, `pause`, `stop` or `seek` to `position_ms`.",
           "properties": {
             "action": {
@@ -21061,6 +21262,8 @@
             "expect-card-entry",
             "expect-pad-recording",
             "wait-recorded-files",
+            "midi-send",
+            "expect-recorded-midi",
             "audio-input-transport",
             "audio-input-load",
             "expect-audio-input",

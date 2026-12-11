@@ -606,8 +606,13 @@ fn run_with_context(
                             managed_inputs.as_ref().ok_or("missing managed identity")?,
                         )?;
                         boot.firmware_dir = options.logs.join("verify-firmware");
-                        let l6_verify = runner.scenario.update_fixture
-                            == Some(crate::scenario::UpdateFixture::L6PatchedMidi);
+                        let l6_verify = matches!(
+                            runner.scenario.update_fixture,
+                            Some(
+                                crate::scenario::UpdateFixture::L6PatchedMidi
+                                    | crate::scenario::UpdateFixture::L6PatchedMidiRecorder
+                            )
+                        );
                         if l6_verify {
                             // The legacy L6 probe boots the unpacked patched image in a fresh disposable session.
                             boot.state_dir = None;

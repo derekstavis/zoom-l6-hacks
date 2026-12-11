@@ -1,0 +1,92 @@
+# Sample sound pad 1 while MIDI arrives on both ports. Sampling is not a
+# recorder take: the newest take folder, from a take without MIDI, must still
+# have no MIDI files.
+[[step]]
+action = "hold-chord"
+controls = ["rec-record", "sound-pad-1"]
+stagger_ms = 150
+duration_ms = 300
+
+[[step]]
+models = ["l6max"]
+action = "wait-memory"
+symbol = "recording_pad"
+bytes = [0]
+
+[[step]]
+models = ["l6"]
+action = "wait-memory"
+symbol = "rec_state"
+bytes = [0]
+
+[[step]]
+action = "midi-send"
+port = "din"
+bytes = [0x90, 56, 100]
+
+[[step]]
+action = "midi-send"
+port = "usb"
+bytes = [0x91, 57, 100]
+
+[[step]]
+action = "observe-duration"
+activity = "recording"
+guest_ms = 2000
+guest_timeout_ms = 20000
+wall_timeout_s = 120
+
+[[step]]
+action = "midi-send"
+port = "din"
+bytes = [0x80, 56, 0]
+
+[[step]]
+action = "midi-send"
+port = "usb"
+bytes = [0x81, 57, 0]
+
+[[step]]
+action = "press"
+control = "sound-pad-1"
+
+[[step]]
+models = ["l6max"]
+action = "wait-memory"
+symbol = "recording_pad"
+bytes = [0xff]
+
+[[step]]
+models = ["l6"]
+action = "wait-memory"
+symbol = "rec_state"
+bytes = [0xff]
+
+[[step]]
+action = "delay"
+guest_ms = 2000
+
+[[step]]
+models = ["l6max"]
+action = "expect-recorded-midi"
+file = "MIDI_IN_01.mid"
+present = false
+
+[[step]]
+models = ["l6max"]
+action = "expect-recorded-midi"
+file = "USB_MIDI_01.mid"
+present = false
+
+[[step]]
+models = ["l6"]
+action = "expect-recorded-midi"
+file = "MIDI_IN.MID"
+present = false
+
+[[step]]
+models = ["l6"]
+action = "expect-recorded-midi"
+file = "USB_MIDI.MID"
+present = false
+

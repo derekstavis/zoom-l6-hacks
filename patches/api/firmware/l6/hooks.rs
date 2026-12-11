@@ -7,15 +7,46 @@ define_function_hooks! {
         continuation: Linear,
         dynamic_dispatch: false,
     };
+    // `push {r7, lr}` and the `bl` after it.
     sys_l6_initialize_and_start_scheduler {
-        displaced_len: 4,
-        guard_sha256: "d616a7757d49d949705c5a0888c6c6406e7255dca579d24ab7eee1d0052ef245",
-        continuation: Linear,
+        displaced_len: 6,
+        guard_sha256: "0eb06d0999024853fec160f573514996822f74cd09fe7c7dbc14b79d5f854d5a",
+        continuation: RelocatedBl,
         dynamic_dispatch: false,
     };
     midi_in {
         displaced_len: 4,
         guard_sha256: "25ab4500d49822a9cbf8d068b2823a1f42f7f6b1ad4c6db6025e8b14eaad1b74",
+        continuation: Linear,
+        dynamic_dispatch: true,
+    };
+    rec_start_callback {
+        displaced_len: 6,
+        guard_sha256: "5f4d765ae1c58d40ae9daac97613ce52a3e78848b9d4ba51bbbb4ec8c7276190",
+        continuation: Linear,
+        dynamic_dispatch: true,
+    };
+    rec_stop_callback {
+        displaced_len: 4,
+        guard_sha256: "8171b1abec743fbec469239f56b25000f392712d4b58933e1cea2fff94726b2f",
+        continuation: Linear,
+        dynamic_dispatch: true,
+    };
+    midi_send {
+        displaced_len: 4,
+        guard_sha256: "0bf2f0f22f48d7b3a00d2ac4c72c695aabb41c89885b95b1acef3634c4f4f6db",
+        continuation: Linear,
+        dynamic_dispatch: true,
+    };
+    din_midi_queue_send {
+        displaced_len: 4,
+        guard_sha256: "0bf2f0f22f48d7b3a00d2ac4c72c695aabb41c89885b95b1acef3634c4f4f6db",
+        continuation: Linear,
+        dynamic_dispatch: true,
+    };
+    usb_midi_endpoint_send {
+        displaced_len: 4,
+        guard_sha256: "90d0f4dca8b9cfa14674e9ea1f57cd8990bc17f089a15557bb19199796fb4535",
         continuation: Linear,
         dynamic_dispatch: true,
     };

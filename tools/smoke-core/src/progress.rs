@@ -570,6 +570,11 @@ pub fn step_label(action: &crate::Action) -> String {
         Action::ExpectMute { channel } => format!("Check channel {channel} mute"),
         Action::WaitEffectMode { .. } => "Wait for effect editor state".into(),
         Action::WaitRecordedFiles { .. } => "Wait for recorded files".into(),
+        Action::MidiSend { port, .. } => match port {
+            crate::scenario::MidiSendPort::Din => "Send MIDI to the MIDI IN jack".into(),
+            crate::scenario::MidiSendPort::Usb => "Send MIDI on USB cable 0".into(),
+        },
+        Action::ExpectRecordedMidi { file, .. } => format!("Check recorded {file}"),
         Action::WaitAudioInput {
             playing, min_ms, ..
         } => format!(

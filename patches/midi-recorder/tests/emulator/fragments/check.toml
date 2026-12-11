@@ -1,0 +1,30 @@
+# A take with MIDI on every source, then one without.
+[[step]]
+action = "include"
+models = ["l6max"]
+path = "patches/midi-recorder/tests/emulator/fragments/record-take.toml"
+
+[[step]]
+action = "include"
+models = ["l6max"]
+path = "patches/midi-recorder/tests/emulator/fragments/expect-take.toml"
+
+[[step]]
+action = "include"
+models = ["l6max"]
+path = "patches/midi-recorder/tests/emulator/fragments/record-silent-take.toml"
+
+[[step]]
+action = "include"
+models = ["l6"]
+path = "patches/midi-recorder/tests/emulator/fragments/l6-record-take.toml"
+
+[[step]]
+action = "include"
+models = ["l6"]
+path = "patches/midi-recorder/tests/emulator/fragments/l6-expect-take.toml"
+
+[[step]]
+action = "include"
+models = ["l6"]
+path = "patches/midi-recorder/tests/emulator/fragments/l6-record-silent-take.toml"

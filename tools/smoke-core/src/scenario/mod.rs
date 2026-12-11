@@ -134,6 +134,34 @@ pub enum ObservationActivity {
     AudioOutput,
 }
 
+/// Where a `midi-send` step delivers its bytes.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Deserialize, schemars::JsonSchema, Serialize)]
+#[serde(rename_all = "kebab-case")]
+pub enum MidiSendPort {
+    /// The MIDI IN jack.
+    Din,
+    /// USB MIDI cable 0, the MIDI IN/OUT port.
+    Usb,
+}
+
+/// A channel message `expect-recorded-midi` requires, in file order.
+#[derive(Clone, Debug, PartialEq, Eq, Deserialize, schemars::JsonSchema, Serialize)]
+#[serde(deny_unknown_fields)]
+pub struct RecordedMidiEvent {
+    /// The complete message, status byte first.
+    pub bytes: Vec<u8>,
+    /// Match a message that starts with `bytes`: a status byte and fewer data
+    /// bytes than the message has, for values that depend on earlier state.
+    #[serde(default)]
+    pub prefix: bool,
+    /// Earliest time into the take, in milliseconds.
+    #[serde(default)]
+    pub min_ms: Option<u32>,
+    /// Latest time into the take, in milliseconds.
+    #[serde(default)]
+    pub max_ms: Option<u32>,
+}
+
 /// MIDI transport used by a bounded mixer/DIN observation.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Deserialize, schemars::JsonSchema, Serialize)]
 #[serde(rename_all = "kebab-case")]
@@ -152,10 +180,12 @@ pub enum UpdateFixture {
     L6Matching,
     L6PatchedMidi,
     L6PatchedRate,
+    L6PatchedMidiRecorder,
     SyntheticValid,
     PatchedMidi,
     PatchedDin,
     PatchedRate,
+    PatchedMidiRecorder,
     PatchedKnob,
     PatchedKnobMidi,
 }
@@ -164,7 +194,11 @@ impl UpdateFixture {
     pub fn is_l6(self) -> bool {
         matches!(
             self,
-            Self::L6Stock | Self::L6Matching | Self::L6PatchedMidi | Self::L6PatchedRate
+            Self::L6Stock
+                | Self::L6Matching
+                | Self::L6PatchedMidi
+                | Self::L6PatchedRate
+                | Self::L6PatchedMidiRecorder
         )
     }
 
@@ -173,9 +207,11 @@ impl UpdateFixture {
             self,
             Self::PatchedMidi
                 | Self::PatchedDin
+                | Self::PatchedMidiRecorder
                 | Self::L6PatchedMidi
                 | Self::L6PatchedRate
                 | Self::PatchedRate
+                | Self::L6PatchedMidiRecorder
                 | Self::PatchedKnob
                 | Self::PatchedKnobMidi
         )
@@ -1249,6 +1285,27 @@ pub enum Action {
     /// Wait for the newest recording's WAV files to be finalized.
     WaitRecordedFiles {
         files: Vec<String>,
+    },
+    /// Send raw MIDI bytes to the MIDI IN jack or USB MIDI cable 0. The port
+    /// opens on first use and stays open for the rest of the case.
+    MidiSend {
+        port: MidiSendPort,
+        bytes: Vec<u8>,
+    },
+    /// Wait for a finished Standard MIDI File in the newest recorder project
+    /// and check its channel messages, or that it is absent.
+    ExpectRecordedMidi {
+        file: String,
+        #[serde(default = "default_true")]
+        present: bool,
+        #[serde(default)]
+        track_name: Option<String>,
+        /// Exactly these channel messages, in order.
+        #[serde(default)]
+        events: Vec<RecordedMidiEvent>,
+        /// A WAV in the same project whose length the End of Track must match.
+        #[serde(default)]
+        duration_of: Option<String>,
     },
     /// Control input playback: `play`, `pause`, `stop` or `seek` to `position_ms`.
     AudioInputTransport {

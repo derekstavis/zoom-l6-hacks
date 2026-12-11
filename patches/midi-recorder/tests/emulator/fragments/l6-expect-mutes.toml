@@ -1,0 +1,8 @@
+# From an unmuted channel 1, `l6-record-take.toml` mutes it and then unmutes it.
+[[step]]
+action = "expect-recorded-midi"
+file = "MIXER.MID"
+events = [
+    { bytes = [0xb0, 93, 127], min_ms = 300, max_ms = 2500 },
+    { bytes = [0xb0, 93, 0], min_ms = 1200, max_ms = 4000 },
+]

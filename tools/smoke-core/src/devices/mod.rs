@@ -25,6 +25,7 @@ mod l6_meter_pwm;
 mod lifecycle;
 mod midi;
 mod midi_probe;
+mod midi_recorder;
 mod mode_primitives;
 mod panel;
 mod panel_event;
@@ -794,6 +795,17 @@ pub enum Operation {
     WaitRecordedFiles {
         files: Vec<String>,
     },
+    MidiSend {
+        port: crate::scenario::MidiSendPort,
+        bytes: Vec<u8>,
+    },
+    ExpectRecordedMidi {
+        file: String,
+        present: bool,
+        track_name: Option<String>,
+        events: Vec<crate::scenario::RecordedMidiEvent>,
+        duration_of: Option<String>,
+    },
     AudioInputTransport {
         command: String,
         position_ms: i32,
@@ -1283,6 +1295,7 @@ pub struct State {
     usb_storage_scope: Option<usb_storage_steps::Scope>,
     native_midi: Option<l6ctl::midi::MidiSession>,
     direct_midi: bool,
+    midi_recorder: midi_recorder::Ports,
     midi_probe: Option<MidiProbeContext>,
 }
 

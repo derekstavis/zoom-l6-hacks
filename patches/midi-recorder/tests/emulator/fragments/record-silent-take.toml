@@ -1,0 +1,48 @@
+# Record a second take with no MIDI and no mixer moves. Each take is a new
+# project folder, so its files are numbered 01 again; it gets no MIDI files.
+[[step]]
+action = "press"
+control = "rec-record"
+
+[[step]]
+action = "wait-memory"
+symbol = "rec_mode"
+bytes = [1]
+
+# 4.5 guest seconds: the emulator runs in real time, and with several cases
+# at once heavy effect profiles record as little as half the guest time.
+# `wait-recorded-files` needs two seconds of audio.
+[[step]]
+action = "observe-duration"
+activity = "recording"
+guest_ms = 4500
+guest_timeout_ms = 30000
+wall_timeout_s = 300
+
+[[step]]
+action = "press"
+control = "rec-play-stop"
+
+[[step]]
+action = "wait-memory"
+symbol = "rec_mode"
+bytes = [0]
+
+[[step]]
+action = "wait-recorded-files"
+files = ["MASTER_01.wav"]
+
+[[step]]
+action = "expect-recorded-midi"
+file = "MIDI_IN_01.mid"
+present = false
+
+[[step]]
+action = "expect-recorded-midi"
+file = "USB_MIDI_01.mid"
+present = false
+
+[[step]]
+action = "expect-recorded-midi"
+file = "MIXER_01.mid"
+present = false

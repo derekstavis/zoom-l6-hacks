@@ -163,6 +163,7 @@ mod tests {
                 "knob-dialog",
                 "din-mixer-control",
                 "midi-sync",
+                "midi-recorder",
                 "rate-44k1hz"
             ]
         );

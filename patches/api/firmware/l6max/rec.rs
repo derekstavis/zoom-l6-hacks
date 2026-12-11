@@ -57,20 +57,33 @@ firmware_variables! {
     /// StreamPreLoad's task handle, then its queue.
     pub stream_preload_task: *mut u8, at 0x8020_a934;
     pub stream_preload_queue: *mut u8, at 0x8020_a938;
+    /// Nonzero while the stream position below is valid.
+    pub rec_stream_position_valid: u8, at 0x8020_a28e;
+    /// The stream position the recorder counter shows, in samples at
+    /// `rec_file_rate`. Read the low word for a tearing-free sample.
+    pub rec_stream_position: u32, at 0x2001_4b40;
     /// The stream end position StreamPreLoad computes.
     pub stream_end_position: u64, at 0x805c_7c28;
     /// UTF-16 path of the active recording-date directory.
     pub recording_date_directory: [u16; 256], at 0x805c_7a00;
     /// 1 while SD card reader mode is on; Record and Play refuse then.
     pub sd_card_reader_mode: u32, at 0x8046_2d74;
-    /// The current project number; Record refuses at 99.
+    /// The number the current project folder's newest recording carries, as
+    /// in `TRACK01_02.wav`; Record refuses at 99. A take starts with it equal
+    /// to `next_project`. Emulator-observed through takes and bounces.
     pub current_project: u32, at 0x8046_0b9c;
-    /// The number a new project takes, capped at 99.
+    /// The number the next recording's files take, capped at 99. A
+    /// real-time bounce sets it one past `current_project` while it writes
+    /// `MASTER_NN.wav`, and `current_project` follows when it ends.
     pub next_project: u32, at 0x8046_0ba0;
     /// 1 per pad while its assignment worker is queued.
     pub sound_pad_assignment_pending: [u8; 4], at 0x8046_3001;
     /// The sound pad being recorded, or -1. Play does nothing while set.
     pub recording_pad: i8, at 0x8046_3005;
+    /// 2 while a real-time bounce records, 0 for a take, idle or playback.
+    /// `rec_start_callback` takes its bounce path when it is 2. Static and
+    /// emulator-observed.
+    pub rec_bounce_mode: u8, at 0x8051_e588;
 }
 
 firmware_functions! {

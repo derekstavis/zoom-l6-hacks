@@ -548,6 +548,7 @@ the dynamic checks; placement selection and case composition stay unchanged.
   | menu-loader | `capture-menu` and `expect-menu-items` for System and System > Patches, then System > Patches as drawn against `patches/menu-loader/tests/emulator/references/patches-suite/` (skipped with knob-dialog; see below) |
   | midi-sync with menu-loader | **Send MIDI State**, then the queued MIDI state reply fragment |
   | dump-rom | **Dump ROM**, then every file's size and the NOR file's contents |
+  | midi-recorder | A take with MIDI from the MIDI IN jack, a USB host and the mixer, checked file by file, then a take that leaves no MIDI files |
 
   L6max cases boot from the `patch-matrix` state, which turns on Mixer
   Control via MIDI and selects Room with channel 1 sent to it.
@@ -555,7 +556,8 @@ the dynamic checks; placement selection and case composition stay unchanged.
   the engine on stock firmware (`installed_patches`, with the same checks)
   and through a firmware update (`update_patches`). After an update,
   The managed update campaign checks the installed image and runs knob-dialog's full
-  check or the MIDI state request for the patches the update installs. Each
+  check or the MIDI state request for the patches the update installs; for
+  midi-recorder it checks that the patched image boots. Each
   hosted SD module is loaded as the website delivers it
   (`installed_sd_patches`).
 

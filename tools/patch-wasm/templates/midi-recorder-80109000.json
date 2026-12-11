@@ -1,0 +1,83 @@
+{
+  "base": "0x80109000",
+  "hooks": [
+    {
+      "address": "0x80047268",
+      "continuation_handler": "midi_recorder_start",
+      "continuation_site": "rec_start_callback",
+      "continuation_slot_offset": 156,
+      "length": 6,
+      "symbol": "midi_recorder_start",
+      "target": "0x801099d8"
+    },
+    {
+      "address": "0x80047338",
+      "continuation_handler": "midi_recorder_stop",
+      "continuation_site": "rec_stop_callback",
+      "continuation_slot_offset": 168,
+      "length": 4,
+      "symbol": "midi_recorder_stop",
+      "target": "0x80109b6c"
+    },
+    {
+      "address": "0x80050888",
+      "continuation_handler": "midi_recorder_din",
+      "continuation_site": "usb_midi_endpoint_send",
+      "continuation_slot_offset": 180,
+      "length": 4,
+      "symbol": "midi_recorder_din",
+      "target": "0x80109918"
+    },
+    {
+      "address": "0x80041f78",
+      "continuation_handler": "midi_recorder_mixer",
+      "continuation_site": "usb_midi_queue_send",
+      "continuation_slot_offset": 192,
+      "length": 4,
+      "symbol": "midi_recorder_mixer",
+      "target": "0x80109994"
+    },
+    {
+      "address": "0x80041a58",
+      "continuation_handler": null,
+      "continuation_site": "din_midi_queue_send",
+      "continuation_slot_offset": 28,
+      "length": 4,
+      "symbol": "__l6_call_dispatch_din_midi_queue_send",
+      "target": "0x801090c4"
+    }
+  ],
+  "model": "L6max",
+  "name": "midi-recorder",
+  "patch_info_offset": 3348,
+  "payload_file": "midi-recorder-80109000.bin",
+  "payload_length": 3376,
+  "window_byte_total": 18,
+  "windows": [
+    {
+      "firmware_address": "0x80041a58",
+      "length": 4,
+      "payload_offset": 32
+    },
+    {
+      "firmware_address": "0x80047268",
+      "length": 2,
+      "payload_offset": 56
+    },
+    {
+      "firmware_address": "0x80047338",
+      "length": 4,
+      "payload_offset": 88
+    },
+    {
+      "firmware_address": "0x80050888",
+      "length": 4,
+      "payload_offset": 112
+    },
+    {
+      "firmware_address": "0x80041f78",
+      "length": 4,
+      "payload_offset": 136
+    }
+  ]
+}

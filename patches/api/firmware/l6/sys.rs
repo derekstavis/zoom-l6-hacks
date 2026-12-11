@@ -73,3 +73,11 @@ firmware_functions! {
     pub unsafe fn firmware_memset(destination: *mut u8, byte: i32, length: usize) -> *mut u8, at 0x8000_178e;
     pub unsafe fn firmware_memcmp(left: *const u8, right: *const u8, length: usize) -> i32, at 0x8000_17e2;
 }
+
+firmware_variables! {
+    /// midi-recorder's state root in its firmware build: RAM below `.data`
+    /// (0x801f5400) that the firmware never references, next to the Patch
+    /// loader's registry root at 0x801f0000. Reset leaves it as it was, so
+    /// the patch clears it as the firmware starts.
+    pub midi_recorder_root: u32, at 0x801f_0004;
+}

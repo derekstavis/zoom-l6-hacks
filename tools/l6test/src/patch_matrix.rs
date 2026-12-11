@@ -503,6 +503,9 @@ fn checks_for(
     } else if !combination.sd.is_empty() {
         include(text, "tests/emulator/fragments/sd-module-loaded.toml");
     }
+    // The legacy menu walk ends in the System menu. A check after it starts
+    // from the recorder home screen, so it leaves the menu first.
+    let mut in_system_menu = false;
     for (name, patch) in &all.order {
         let active = if patch.checks_effect_slots {
             !combination.effects.is_empty()
@@ -511,6 +514,17 @@ fn checks_for(
         };
         if !active {
             continue;
+        }
+        if in_system_menu {
+            press(text, "recorder-function-1", 1);
+            step(text, "action = \"expect-display-after-press\"");
+            press(text, "recorder.menu", 1);
+            step(text, "action = \"expect-display-after-press\"");
+            include(
+                text,
+                "tests/emulator/fragments/patch-matrix-l6max-home.toml",
+            );
+            in_system_menu = false;
         }
         // The legacy effect-only headroom assertion is not a product limit:
         // valid feature-heavy combinations can use more of the same heap.
@@ -567,6 +581,7 @@ fn checks_for(
                 step(text, "action = \"expect-display-after-press\"");
             } else {
                 menu_checks(text, combination, all, &patch.stock_system_items)?;
+                in_system_menu = true;
             }
         }
     }

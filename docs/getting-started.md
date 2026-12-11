@@ -49,10 +49,10 @@ and a manifest. It rejects unsupported layouts and never edits the input.
 See the [package guide](guides/firmware-packages.md) for supported hashes and
 repacking.
 
-When moving an emulated L6 from 1.10 to 1.20, use a fresh `--state-dir` to
-seed a separate device from the selected package. An existing state directory
-already contains its installed MAIN image.
-If you pass `--qemu`, use a build with the L6 1.20 RAM mapping.
+Use a fresh `--state-dir` to seed a separate device when changing firmware
+revisions. An existing state directory contains its installed MAIN image.
+L6 1.20 requires a QEMU build with its
+[revision-specific RAM mapping](firmware/changelog.md#120-from-110).
 
 ## 2. The QEMU board
 

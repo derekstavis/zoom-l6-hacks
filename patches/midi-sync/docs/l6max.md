@@ -56,9 +56,9 @@ The builder is [`l6patch`](../../../docs/development/tools/l6patch.md). See the
 
 ## Build
 
-The supported 1.10 MAIN images are L6max
-(`980d92272c1f84bed200b4d2f83575202f6a00082c928d99b9e8b53af8d44461`) and L6
-(`827c7c5cb2a43cc3a011d4556462b8cb9539242f817ebeed7727d66a36c03799`). From
+The supported MAIN images are L6max 1.10
+(`980d92272c1f84bed200b4d2f83575202f6a00082c928d99b9e8b53af8d44461`) and L6 1.20
+(`23a81cc8b0a6bcf4497b50c95c6fcaa9fc9b4d4411b2faf08771029e7aada07d`). From
 the repository root, unpack each local package and build the matching profile:
 
 ```sh
@@ -72,8 +72,8 @@ cargo run -p l6patch -- firmware unpacked-l6 firmware-midi-sync-l6 --patch midi-
 cargo run -p l6patch -- firmware unpacked-l6max firmware-knob-midi --patch knob-dialog --patch midi-sync
 ```
 
-Patched packages carry version `0115`, whatever patches they hold;
-`--version FOUR_DIGITS` overrides it. The output
+Patched packages default to `0115` on L6max and `0125` on L6.
+Use `--version FOUR_DIGITS` to override the default. The output
 directory must be new. Without Homebrew LLVM the builder uses the Rust toolchain's own `rust-lld`,
 `llvm-nm` and `llvm-objcopy` (`llvm-tools` component). `L6_LD_LLD`,
 `L6_LLVM_NM` and `L6_LLVM_OBJCOPY` override each tool.

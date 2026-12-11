@@ -4,7 +4,8 @@
 
 The editor session uses SysEx over the third USB MIDI port,
 `for L6 Editor Port`. This reference describes message layouts and behavior
-for the supported 1.10 firmware. Some fields and physical-device behavior
+for L6 1.20 and L6max 1.10. The detailed setting tables describe L6max
+1.10 unless they identify L6. Some fields and physical-device behavior
 remain unverified; see [verification limits](#verification-limits).
 
 ## Transport
@@ -72,16 +73,18 @@ not answer identity requests.
 
 ```text
 host    F0 7E 00 06 01 F7
-device  F0 7E 00 06 02 52 72 00 0D 00 v0 v1 v2 v3 F7
+device  F0 7E 00 06 02 52 72 00 mm 00 v0 v1 v2 v3 F7
 ```
 
 The application sends device ID `00`. The firmware ignores that byte. `v0`–`v3`
-are four ASCII digits of the system version: `30 31 31 30` for 1.10.
+carry the version field. Stock L6max 1.10 replies with ASCII
+`30 31 31 30`. The L6 1.20 session checks below use the returned model
+byte and the application-version acknowledgement.
 
 The application accepts the reply only when it is 15 bytes with device ID `00`,
 manufacturer `52`, family `72 00`, a known model byte, and a following `00`.
 Model `0D` is L6max; `0B` is L6. Any other reply raises its illegal-device
-error. It displays the version as `1.10`.
+error.
 
 ### Connection sequence
 

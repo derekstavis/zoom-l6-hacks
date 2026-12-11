@@ -98,7 +98,7 @@ Hook details, resources and limits are in the
 
 ## Limits
 
-- Supported main image: 1.10 only (SHA-256 in the reference).
+- Supported stock MAIN images are L6 1.20 and L6max 1.10. The linked implementation reference gives the hashes.
 - All 94 parameter identifiers are synced: the 10 continuous settings, MUTE,
   and all 6 button-type globals. Full coverage.
 - The request must use the configured MIDI channel.

@@ -63,25 +63,23 @@ Static firmware space and dynamic heap are separate budgets. The L6max
 SD-loaded modules and their registry allocate from the firmware heap. Neither
 package padding nor an emulator run proves safe physical RAM usage.
 
-Both 1.10 MAIN images run a FreeRTOS heap_4 allocator: 511,984 usable bytes on
-L6 and 511,992 on L6max. Emulator observations, from a setup-complete state:
+The guarded `heap_4` allocator has 511,984 usable bytes on L6 1.20
+and 511,992 on L6max 1.10. These headless prebuilt workloads used tooling
+`fd5a1f48`, runner SHA-256
+`fc5f7d4af3b4f7c34ecb552aa4515684e8e096262bf3a66e594adfab152080be` and QEMU SHA-256
+`4db7d80ffd4bc49d0d96241fb4d9e7d24b110cc7ec2e51738df7c08cc590f061` (externally pinned, build source unattested).
 
-| Model | Firmware and activity | Free | Lowest free | Allocations | Frees |
-| --- | --- | --- | --- | --- | --- |
-| L6 | Stock: idle, recording a take, playing it back | 163,104 | 163,104 | 203 → 205 | 1 → 3 |
-| L6 | midi-sync: idle, recording, playback | 163,104 | 163,104 | 203 → 205 | 1 → 3 |
-| L6 | midi-sync with encoder turns, recording and playback (`l6-patch-heap`) | 163,104 | 163,104 | 205 | 3 |
-| L6 | midi-recorder: two takes, the first with MIDI on every source (`patches-l6_midi-recorder.fw.prebuilt`) | 148,736 | 148,736 | 211 | 5 |
-| L6max | Stock: idle, recording a take, playing it back | 160,008 | 160,008 | 197 | 0 |
-| L6max | Stock after switching to the USB card reader | 157,568 | 157,568 | — | — |
-| L6max | knob-dialog, midi-sync and din-mixer-control: idle, recording, playback | 159,960 | 159,960 | 198 | 0 |
-| L6max | Those three patches with knob popups, recording and playback (`l6max-patch-heap`) | 159,960 | 158,160 | 199 | 1 |
-| L6max | midi-recorder: two takes, the first with MIDI on every source (`l6max-midi-recorder`) | 145,640 | 145,640 | 201 | 0 |
+| Model | Workload | Free at sampled boundary | Lowest free |
+| --- | --- | ---: | ---: |
+| L6 | Stock (`patches-l6.prebuilt`) | 158,736 | 158,736 |
+| L6 | Firmware MIDI Sync (`patches-l6_midi-sync.fw.prebuilt`) | 158,736 | 158,736 |
+| L6 | Firmware MIDI Recorder (`patches-l6_midi-recorder.fw.prebuilt`) | 144,352 | 144,352 |
+| L6max | Stock (`patches-l6max.prebuilt`) | 160,008 | 160,008 |
+| L6max | Firmware MIDI Sync (`patches-l6max_midi-sync.fw.prebuilt`) | 160,008 | 160,008 |
+| L6max | Firmware MIDI Recorder (`patches-l6max_midi-recorder.fw.prebuilt`) | 145,624 | 145,624 |
 
-L6 allocates and frees one block each when recording starts and when playback
-starts; L6max allocates only at start-up in these runs. A patch that allocates
-from this heap shares it with the firmware, so measure its lowest point while
-the patch is busy:
+The [published accounting](../web/public/loadable-patches/accounting.json)
+records the firmware, fixture and binary digests for all measured cases.
 
 - `l6dbg`'s `heap` step reports the counters at any point in a recipe.
   [`heap-load-l6.toml`](../tools/l6dbg/recipes/heap-load-l6.toml) and
@@ -95,11 +93,11 @@ the patch is busy:
 - The Debug window and `cargo l6ctl rtos heap|tasks` inspect live heap blocks
   and estimated task-stack headroom on supported L6 1.20 and L6max 1.10 images.
 
-Both read the counters only after checking that the model's `pvPortMalloc` and
-`vPortFree` match their 1.10 code in guest memory (L6 `0x8006de78` and
-`0x80073f48`, L6max `0x80085478` and `0x8008e588`), so they work on any patched
-image that leaves the allocator alone. Sound-pad playback and card-reader
-transfers have not been measured.
+The counter readers check the stock allocator entry points in guest memory.
+See the revision-scoped
+[L6 bindings](api/firmware/l6/rtos.rs) and
+[L6max bindings](api/firmware/l6max/rtos.rs).
+Each reading applies to the observed workload.
 
 ## Catalog metadata
 

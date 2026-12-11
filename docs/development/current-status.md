@@ -21,28 +21,23 @@ and TAP lamps can blink; scan-window samples of a binary lamp do not establish
 a separate brightness control. Physical LED brightness, meter calibration,
 analog audio behavior, and physical jack routing remain unverified.
 
-## Known limits
+## Qualification and limits
 
-- The full L6 panel scenario and exact encoder reversal need further
-  qualification on both headless and GPUI backends.
-- L6 DIN-to-USB forwarding and USB startup scenarios need further qualification.
-- L6 scene-save GUI coverage and startup-key parity need further validation.
-- Capella Linux qualification on 2026-11-26 completed the `stack` suite with
-  314 PASS and 2 BLOCKED when no app bundle was supplied. The two packaged-app
-  cases were then run against the Linux AppDir: `gui-bundle` failed because
-  the L6 window aspect ratio was 2.589 instead of 2.027, and `gui-menu`
-  requires macOS. A macOS packaged-app run is still needed to qualify the menu;
-  the Linux bundle sizing failure remains unresolved. These runs pinned QEMU
-  SHA-256 `73f770d3129dbd50e8d352a0f6c33f4c8d242d96a5afabe3c3d2805a9fb3b7b4`
-  (external binary; build source unattested).
-- Sound-pad playback and MASTER meter response are exercised for both models
-  using saved assignments. The waveform cases compare SAI output with the
-  source WAV. Cards must meet the firmware's
-  [layout requirements](../emulator/usb.md#card-layout). The Editor-assigned
-  pad scenarios need further qualification. Recorder playback requires prepared media and state.
-  Input channels play assigned files into the mix and record to their tracks on both models; there is no live input.
-- L6max sound-pad key-bit assertions and DIN/Editor scenarios need live
-  qualification. Physical control wiring is not established by emulator tests.
+- The [Capela checkpoint](test-readiness-results.md) records current stock
+  L6 1.20 and L6max 1.10 headless passes for Editor, panel, MIDI, and audio
+  scenarios. All 819 [prebuilt accounting workloads](../../web/public/loadable-patches/accounting.json)
+  passed with measured heap data. Consult the final suite report for total
+  qualification results.
+- L6 renderer calibration and exact encoder reversal need new 1.20
+  observations. L6 scene-save GUI coverage and startup-key parity also
+  need further validation.
+- Packaged GUI behavior needs a dedicated run with an app bundle. Menu
+  coverage requires macOS.
+- Recorder capture and playback use prepared media and state. Audio input
+  comes from assigned files in the emulator. Physical wiring,
+  ADC/DAC behavior, and MIDI timing remain unverified.
+- The [firmware revision audit](firmware-revision-followups.md) lists
+  executable probes, assertions and compatibility paths for a later change.
 
 ## Test setup and execution
 

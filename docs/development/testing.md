@@ -108,8 +108,8 @@ Card spec details:
 
 ### Updating a supported firmware revision
 
-Maintain one qualified stock MAIN per model. Preserve earlier firmware identities
-and findings in research and Git history. The package inspection tools can still
+Maintain one qualified stock MAIN per model. Summarize release differences in the [firmware changelog](../firmware/changelog.md).
+Keep older investigations in Git history. The package inspection tools can still
 parse older files with a known layout.
 
 1. Record the new package and component hashes and compare the startup memory
@@ -856,13 +856,10 @@ final join. Running this monitor without the case supervisor is unsupported.
 The private supervised entry point is a trusted internal contract, not a security
 boundary: process-group leadership alone does not establish an active supervisor.
 
-Focused checkpoint: the first decomposed sweep failed on CC 8 with a GDB
-packet deadline error. A subsequent run after separating packet completion
-from first-byte polling passed all 128 messages and ten assertions on its
-first attempt. The change addresses a framing risk; the cause of the first
-failure remains unproven. The passing runner SHA-256 was
-`ae648caf533d253ce6195fb6623a570c6fd06d657d240daf483cd4e9d35abb5b`; the
-external QEMU SHA-256 was
-`99bea36968509cd7cb67b6190e5af81d6bf8be0fb3965a20a788607fc6c76cc7`
-(source unattested), and the L6 package SHA-256 was
-`64f1f36b8383176b5d841911fbf3c16205139a313ee88be906f313b1a98a33fb`.
+The stock L6 1.20 `l6-din-sweep` case passed on Capela with tooling
+`fd5a1f48`, runner SHA-256
+`fc5f7d4af3b4f7c34ecb552aa4515684e8e096262bf3a66e594adfab152080be` and QEMU SHA-256
+`4db7d80ffd4bc49d0d96241fb4d9e7d24b110cc7ec2e51738df7c08cc590f061` (externally pinned, build source unattested).
+Its stock package SHA-256 was
+`0517813eca54f29f6bb70d2010d9b34642c16613bea3e7c8c9e6d73bf1c5ba60`. The case exercises the mapped DIN messages under
+the supervision described above.

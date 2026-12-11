@@ -3,7 +3,7 @@
 [User guide](../README.md)
 
 While a recorder take runs, the patch captures channel messages from three
-places in the L6 or L6max 1.10 firmware, stamps them with the take's position
+places in L6 1.20 or L6max 1.10 firmware, stamps them with the take's position
 in samples, and a low-priority task writes one Standard MIDI File per source
 into the take's folder. It uses only entry hooks, a call hook and catalogued
 addresses, so the same payload builds into the firmware and loads from the SD
@@ -30,11 +30,11 @@ their recorder and in where the patch can keep state:
 
 | Source | Hook | L6max site | L6 site | Why there |
 | --- | --- | --- | --- | --- |
-| MIDI IN jack | Entry, `usb_midi_endpoint_send` | `0x80050888` | `0x8003b5e8` | `MidiUartRcvMsg` copies every byte it receives to the USB cable 0 queue. `UsbMidiSendMsg` drains that queue into this function one message at a time, with or without a host attached (it returns early without one). Cable 0 carries nothing else |
-| USB cable 0 from the host | Call, `din_midi_queue_send` | at `0x80056624` | at `0x80040c2a` | The USB receive task's one call that forwards host bytes to the MIDI OUT queue, with route 0 |
-| Mixer | Entry, `usb_midi_queue_send` (L6max), `midi_send` (L6) | `0x80041f78` | `0x80031648` | The firmware's single funnel to the host. The mixer announces its moves on cable 1 (Mixer Control), the editor protocol uses cable 2 |
-| Take start | Entry, `rec_start_callback` | `0x80047268` | `0x8004b9a0` | Runs on `RecPlayCtl` after the take's folder is chosen; `recording_pad` (L6max) or `rec_state` (L6) is negative for a take and the pad number while a sound pad is sampled. On L6max it also starts a bounce, with `rec_bounce_mode` (`0x8051e588`) at 2 for a real-time bounce |
-| Take stop | Entry, `rec_stop_callback` | `0x80047338` | `0x8004ba40` | Runs on `RecPlayCtl` when the take stops |
+| MIDI IN jack | Entry, `usb_midi_endpoint_send` | `0x80050888` | `0x8003cb08` | `MidiUartRcvMsg` copies every byte it receives to the USB cable 0 queue. `UsbMidiSendMsg` drains that queue into this function one message at a time, with or without a host attached (it returns early without one). Cable 0 carries nothing else |
+| USB cable 0 from the host | Call, `din_midi_queue_send` | at `0x80056624` | at `0x80042132` | The USB receive task's one call that forwards host bytes to the MIDI OUT queue, with route 0 |
+| Mixer | Entry, `usb_midi_queue_send` (L6max), `midi_send` (L6) | `0x80041f78` | `0x80031b70` | The firmware's single funnel to the host. The mixer announces its moves on cable 1 (Mixer Control), the editor protocol uses cable 2 |
+| Take start | Entry, `rec_start_callback` | `0x80047268` | `0x8004d060` | Runs on `RecPlayCtl` after the take's folder is chosen. `recording_pad` (L6max) or `rec_state` (L6) is negative for a take and the pad number while a sound pad is sampled. On L6max it also starts a bounce, with `rec_bounce_mode` (`0x8051e588`) at 2 for a real-time bounce |
+| Take stop | Entry, `rec_stop_callback` | `0x80047338` | `0x8004d100` | Runs on `RecPlayCtl` when the take stops |
 
 Only a take records. Sampling a sound pad has no take folder. A bounce is a
 mixdown, not a performance, and its files would take the last take's
@@ -44,7 +44,7 @@ build recorded the bounce's MIDI over the take's files. Playback does not
 call the start callback.
 
 On L6 the host forward is skipped while the MIDI setting byte at
-`0x804410e7` is set; L6max has the same condition behind a function pointer.
+`0x8032e0e7` is set. L6max checks the same condition through a function pointer.
 Both are clear in every tested configuration.
 
 The three message sites see byte streams, not messages: each source has its

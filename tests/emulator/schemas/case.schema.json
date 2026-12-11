@@ -658,6 +658,7 @@
           "default": [],
           "items": {
             "enum": [
+              "deep",
               "devices",
               "effect-replacement-matrix",
               "full",
@@ -666,6 +667,7 @@
               "patches",
               "patches-pairwise",
               "patches-single",
+              "patches-stack",
               "quick",
               "regression",
               "sd-matrix",

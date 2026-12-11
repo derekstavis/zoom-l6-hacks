@@ -182,20 +182,17 @@ grant sandbox permissions; the calling environment must provide them.
 [`tests/emulator/suites.toml`](../../tests/emulator/suites.toml) declares every
 suite with a description of what it covers; this page does not repeat them. A
 case naming an undeclared suite fails to load. A suite's `includes` lists other
-suites whose cases it also runs; `stack` runs `full`, `sd-matrix` and `patches`
-for the top of a stack. `l6test list` shows each case's suites. The generated
-`patches` suites are described under [Patch combinations](#patch-combinations).
+suites whose cases it also runs: `stack` runs `full`, `sd-matrix` and
+`patches-stack` for the top of a stack, and `deep` runs `full`, `sd-matrix` and
+every patch combination. `l6test list` shows each case's suites. The generated
+`patches` suites are described under [Patch combinations](#patch-combinations);
+which suite to run when is under [Test strategy](#test-strategy).
 
 Select single cases with `--case`, for example `--case boot` for the shared
 sweep/readiness gate only, `--case encoder` or `--case mute`.
 
-Validation is tiered. While iterating, and for each PR in a stack, run the
-smallest set of cases that covers the change (`--case` with ids or globs,
-`--rerun`, or a focused suite such as `patches-pairwise`). A change to one
-patch needs only the combinations that include it (`--patch NAME`); see
-[Testing a change to one patch](#testing-a-change-to-one-patch). Run `--suite stack`
-once at the top of a stack, and fix what it finds in the PR that owns the
-cause. Runtime varies with matrix size, host and backend.
+Validation is tiered; see [Test strategy](#test-strategy). Runtime varies with
+matrix size, host and backend.
 
 Cases run concurrently, up to `--jobs N` at once (by default a quarter of
 the host's cores, between 1 and 4). Scenario waits and the headless boot
@@ -578,23 +575,95 @@ cargo run --offline --locked -p l6test -- run --config config.toml \
   --suite patches --model all --backend headless --jobs 1
 ```
 
-### Testing a change to one patch
+## Test strategy
 
-A combination without the patch you changed runs what it ran before. A change
-confined to one patch's directory therefore needs only the generated cases that
-install that patch. `--patch NAME` keeps those and every case the generator did
-not write, so this runs the full suite, the SD matrix, and the patch's
-combinations, delivery cases and prebuilt cases:
+Every emulator case boots a guest, so the cost of a run is its case count.
+The exhaustive `patches` suite grows with the product of every patch's
+placements and every effect assignment: each patch that can be absent, in
+firmware or on the card triples it. Most of those cases repeat an interaction
+another case already checks. Runs are therefore tiered by what a change can
+affect, and invariant tests that need no guest keep the smaller tiers honest.
+
+### Tiers
+
+| When | Run | Size |
+| --- | --- | --- |
+| While iterating, and for each PR in a stack | No-boot checks, then the smallest set of cases that covers the change | minutes |
+| Once at the top of a stack | `--suite stack` | hundreds of cases |
+| Periodically, and when a shared patch layer changes | `--suite deep` | every combination, thousands of cases |
+| When prebuilt assets or their workloads change | every `.prebuilt` case with `--resource-accounting` | every prebuilt bundle |
+
+**No-boot checks first.** `cargo test` (including the `l6test` invariants
+below), `cargo l6test list`, `cargo l6patch prebuilt --check` and the
+published accounting test prove what they can without firmware. Add a Rust
+test only for a distinct coverage gap.
+
+**For each PR, the smallest covering set.** Select with `--case` ids or globs,
+`--rerun`, or a focused suite. For a change confined to one patch's directory,
+run the patch's own cases and the pairwise combinations that install it:
 
 ```sh
-cargo l6test run --suite stack --patch midi-recorder --model all --backend both --app "$APP"
+cargo l6test run --case '<patch cases>' --model all
+cargo l6test run --suite patches-pairwise --patch NAME --model all
 ```
 
-While iterating, `--suite patches-pairwise --patch NAME` runs the pairwise
-combinations that include the patch. Use the whole matrix (`--suite stack`
-without `--patch`) when the change reaches past the patch: `patches/api/`, the
-Patch loader, the patch tools, the case generator, or a fragment other patches
-include.
+`--patch NAME` keeps the generated cases that install `NAME`, directly or
+because something they install requires it, and every case the generator did
+not write. A combination without the patch runs what it ran before, so it
+cannot catch a regression in the patch. A change to shared tooling runs the
+suite that exercises it: `sd-matrix` for the Patch loader or SD modules,
+`wasm-patch` for the browser patcher.
+
+**At the top of a stack, `--suite stack`,** with both backends and a local app
+bundle (see [Firmware patch](#firmware-patch)). Add `--patch NAME` when the
+stack changes only one patch's directory. Fix what it finds in the PR that owns
+the cause.
+
+**`--suite deep`** runs `full`, `sd-matrix` and every combination. Run it
+periodically, and at the top of a stack that changes a layer every patch
+shares: `patches/api/`, the Patch loader, the patch tools, the case generator,
+a fragment other patches include, or the emulator board. It also takes hours:
+run nothing else while it runs.
+
+### What `patches-stack` keeps
+
+The generator selects `patches-stack` from the exhaustive suite:
+
+- **A 3-way covering of the combinations.** Every three factor values that
+  appear together in some valid combination appear together in a chosen case.
+  The factors are each patch's placement, whether effects are replaced, and
+  whether the case takes the legacy check path. The legacy path is a factor
+  because its menu walk ends in the System menu, which changes what the next
+  check starts from.
+- **Every effect assignment**, on the combination with the most packages,
+  where heap headroom is lowest.
+- **Every reviewed Patches screen**, on the first combination that shows it.
+- **The prebuilt bundles users download:** the pairwise covering of them and,
+  for each effect assignment, the bundle with the most packages.
+- **Every delivery case:** installed by the engine, by a firmware update and as
+  a hosted SD module.
+
+It gives up interactions among four or more patches and most effect
+assignments combined with other placements; `deep` keeps them. Nothing found so
+far needed more than three factors.
+
+### Invariants that protect the smaller tiers
+
+These `l6test` unit tests run without firmware:
+
+- **The stack covers every triple and effect assignment.** The selection is
+  recomputed and checked against every valid combination.
+- **The stack shows every reviewed Patches screen**, and every screen a
+  generated case compares exists. A screen no case shows is stale.
+- **Patch checks never start in the System menu.** A check that follows
+  menu-loader's walk returns to the recorder home screen first.
+- **Generated cases record what they install,** dependencies included, which
+  is what `--patch` selects by.
+- **The reviewed case matrix** (`tools/l6test/snapshots/cases.json`) records
+  each case's suites, so a change to what a tier runs shows in review.
+
+When a reduction drops a case kind, add an invariant for what that kind
+uniquely checked, or keep it in `stack`.
 
 ## Regenerating after a rebase
 

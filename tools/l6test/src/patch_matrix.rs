@@ -37,6 +37,11 @@ pub const PAIRWISE_SUITE: &str = "patches-pairwise";
 /// Suite with each placement and each effect assignment once, with as few
 /// other patches as its dependencies allow.
 pub const SINGLE_SUITE: &str = "patches-single";
+/// Suite the top of a stack runs: a 3-way covering subset of the
+/// combinations, every effect assignment, every reviewed Patches screen, the
+/// pairwise and heaviest prebuilt bundles, and every delivery case. See
+/// `docs/development/testing.md#test-strategy`.
+pub const STACK_SUITE: &str = "patches-stack";
 /// Case and scenario-file prefix.
 pub const PREFIX: &str = "patches-";
 
@@ -946,7 +951,7 @@ fn delivery_cases(model: Model, all: &Checks) -> Result<Vec<GeneratedCase>, Stri
                 model: name,
                 scenario: text,
                 campaign: Vec::new(),
-                suites: vec![SUITE, PAIRWISE_SUITE, SINGLE_SUITE],
+                suites: vec![SUITE, PAIRWISE_SUITE, SINGLE_SUITE, STACK_SUITE],
                 installs: combination.installed()?,
             });
             // Installed by a firmware update built with the browser patcher.
@@ -1042,7 +1047,7 @@ fn delivery_cases(model: Model, all: &Checks) -> Result<Vec<GeneratedCase>, Stri
                 model: name,
                 scenario: text,
                 campaign,
-                suites: vec![SUITE, PAIRWISE_SUITE, SINGLE_SUITE],
+                suites: vec![SUITE, PAIRWISE_SUITE, SINGLE_SUITE, STACK_SUITE],
                 installs: combination.installed()?,
             });
         }
@@ -1084,7 +1089,7 @@ fn delivery_cases(model: Model, all: &Checks) -> Result<Vec<GeneratedCase>, Stri
                 model: name,
                 scenario: text,
                 campaign: Vec::new(),
-                suites: vec![SUITE, PAIRWISE_SUITE, SINGLE_SUITE],
+                suites: vec![SUITE, PAIRWISE_SUITE, SINGLE_SUITE, STACK_SUITE],
                 installs: installed.installed()?,
             });
         }
@@ -1234,6 +1239,7 @@ fn prebuilt_cases(model: Model, all: &Checks) -> Result<Vec<GeneratedCase>, Stri
     }
     let mut cases = Vec::new();
     let mut factors = Vec::new();
+    let mut weights = Vec::new();
     for effects in effect_assignments(model) {
         let bundled = closure(&effect_packages(&effects).into_iter().collect::<Vec<_>>())?;
         for (firmware, sd) in &assignments {
@@ -1314,6 +1320,10 @@ fn prebuilt_cases(model: Model, all: &Checks) -> Result<Vec<GeneratedCase>, Stri
             );
             rate_check(&mut text, &effective);
             factors.push(factor_values(model, &combination));
+            weights.push((
+                effects.clone(),
+                effective.firmware.len() + effective.sd.len(),
+            ));
             cases.push(GeneratedCase {
                 id,
                 model: model.name(),
@@ -1324,13 +1334,170 @@ fn prebuilt_cases(model: Model, all: &Checks) -> Result<Vec<GeneratedCase>, Stri
             });
         }
     }
-    for index in covering(&factors, 2) {
+    let pairwise = covering(&factors, 2);
+    for &index in &pairwise {
         cases[index].suites.push(PAIRWISE_SUITE);
     }
     for index in singles(&factors) {
         cases[index].suites.push(SINGLE_SUITE);
     }
+    // The bundles users download that exercise every pair, and each effect
+    // assignment with the most packages, where heap headroom is lowest.
+    for index in pairwise
+        .into_iter()
+        .chain(heaviest_per_assignment(&weights))
+    {
+        if !cases[index].suites.contains(&STACK_SUITE) {
+            cases[index].suites.push(STACK_SUITE);
+        }
+    }
     Ok(cases)
+}
+
+/// For each effect assignment, the earliest case with the most packages.
+fn heaviest_per_assignment(weights: &[(Vec<(&'static str, String)>, usize)]) -> BTreeSet<usize> {
+    let mut best: Vec<(&Vec<(&'static str, String)>, usize, usize)> = Vec::new();
+    for (index, (effects, size)) in weights.iter().enumerate() {
+        match best
+            .iter_mut()
+            .find(|(assigned, _, _)| *assigned == effects)
+        {
+            Some(entry) if *size > entry.2 => *entry = (effects, index, *size),
+            Some(_) => {}
+            None => best.push((effects, index, *size)),
+        }
+    }
+    best.into_iter().map(|(_, index, _)| index).collect()
+}
+
+/// The factors the stack's 3-way covering uses: each patch's placement, then
+/// whether effects are replaced and whether the case takes the legacy check
+/// path. Effect assignments get their own cases; see [`stack_combinations`].
+fn stack_factor_values(model: Model, combination: &Combination) -> Vec<String> {
+    let mut values = factor_values(model, combination);
+    values.truncate(values.len() - STOCK_EFFECT_SLOTS.len());
+    values.push(
+        if combination.effects.is_empty() {
+            "-"
+        } else {
+            "effects"
+        }
+        .into(),
+    );
+    values.push(
+        if combination.uses_legacy_checks() {
+            "legacy"
+        } else {
+            "current"
+        }
+        .into(),
+    );
+    values
+}
+
+/// Indices of a subset in which every 3 factor values some combination holds
+/// appear together, chosen greedily (most new triples first, earliest on a
+/// tie). Lazy evaluation keeps generation fast: a combination's gain only
+/// falls as others are chosen.
+fn covering_triples(combinations: &[Vec<String>]) -> BTreeSet<usize> {
+    use std::collections::{BinaryHeap, HashMap};
+    let mut ids: HashMap<(usize, &str, usize, &str, usize, &str), u32> = HashMap::new();
+    let triples: Vec<Vec<u32>> = combinations
+        .iter()
+        .map(|values| {
+            let mut out = Vec::new();
+            for i in 0..values.len() {
+                for j in i + 1..values.len() {
+                    for k in j + 1..values.len() {
+                        let key = (
+                            i,
+                            values[i].as_str(),
+                            j,
+                            values[j].as_str(),
+                            k,
+                            values[k].as_str(),
+                        );
+                        let next = ids.len() as u32;
+                        out.push(*ids.entry(key).or_insert(next));
+                    }
+                }
+            }
+            out
+        })
+        .collect();
+    let mut covered = vec![false; ids.len()];
+    let gain = |index: usize, covered: &[bool]| {
+        triples[index]
+            .iter()
+            .filter(|id| !covered[**id as usize])
+            .count()
+    };
+    let mut heap: BinaryHeap<(usize, std::cmp::Reverse<usize>)> = (0..combinations.len())
+        .map(|index| (triples[index].len(), std::cmp::Reverse(index)))
+        .collect();
+    let mut chosen = BTreeSet::new();
+    while let Some((bound, std::cmp::Reverse(index))) = heap.pop() {
+        if bound == 0 {
+            break;
+        }
+        let now = gain(index, &covered);
+        if now == bound {
+            for id in &triples[index] {
+                covered[*id as usize] = true;
+            }
+            chosen.insert(index);
+        } else if now > 0 {
+            heap.push((now, std::cmp::Reverse(index)));
+        }
+    }
+    chosen
+}
+
+/// The stack's subset of one model's combinations: a 3-way covering of
+/// [`stack_factor_values`], each effect assignment on its combination with
+/// the most packages, and the first combination to show each reviewed
+/// Patches screen.
+fn stack_combinations(
+    model: Model,
+    combinations: &[Combination],
+    cases: &[GeneratedCase],
+) -> BTreeSet<usize> {
+    let values: Vec<Vec<String>> = combinations
+        .iter()
+        .map(|combination| stack_factor_values(model, combination))
+        .collect();
+    let mut chosen = covering_triples(&values);
+    let weights: Vec<_> = combinations
+        .iter()
+        .map(|c| (c.effects.clone(), c.firmware.len() + c.sd.len()))
+        .collect();
+    chosen.extend(
+        heaviest_per_assignment(&weights)
+            .into_iter()
+            .filter(|index| !combinations[*index].effects.is_empty()),
+    );
+    let mut screens = BTreeSet::new();
+    for (index, case) in cases.iter().enumerate() {
+        for image in patches_screen_images(&case.scenario) {
+            if screens.insert(image) {
+                chosen.insert(index);
+            }
+        }
+    }
+    chosen
+}
+
+/// The reviewed Patches screens a generated scenario compares, as paths from
+/// the repository root.
+fn patches_screen_images(scenario: &str) -> Vec<String> {
+    let prefix = format!("{MENU_REFERENCES}/patches-suite/");
+    scenario
+        .match_indices(&prefix)
+        .filter_map(|(start, _)| {
+            let rest = &scenario[start..];
+            rest.find(".png").map(|end| rest[..end + 4].to_owned())
+        })
+        .collect()
 }
 
 /// Every generated case, for both models.
@@ -1345,6 +1512,7 @@ pub fn generate() -> Result<Vec<GeneratedCase>, String> {
             .collect();
         let pairwise = covering(&values, 2);
         let single = singles(&values);
+        let mut generated = Vec::new();
         for (index, combination) in combinations.iter().enumerate() {
             let mut case = combination_case(model, combination, &all)?;
             if pairwise.contains(&index) {
@@ -1353,8 +1521,12 @@ pub fn generate() -> Result<Vec<GeneratedCase>, String> {
             if single.contains(&index) {
                 case.suites.push(SINGLE_SUITE);
             }
-            cases.push(case);
+            generated.push(case);
         }
+        for index in stack_combinations(model, &combinations, &generated) {
+            generated[index].suites.push(STACK_SUITE);
+        }
+        cases.extend(generated);
         cases.extend(delivery_cases(model, &all)?);
         let prebuilt = prebuilt_cases(model, &all)?;
         cases.extend(prebuilt);
@@ -1525,6 +1697,125 @@ wall_timeout_s = 120
             .find(|case| case.id == "patches-l6max_menu-loader.fw_dump-rom.fw")
             .unwrap();
         assert!(dump.installs.contains("menu-loader"));
+    }
+
+    #[test]
+    fn patch_checks_never_start_in_the_system_menu() {
+        // menu-loader's legacy walk ends in the System menu; any patch check
+        // after it must first return to the recorder home screen.
+        let all = Checks::load().unwrap();
+        let checks: Vec<String> = all
+            .order
+            .iter()
+            .filter_map(|(_, patch)| patch.check.clone())
+            .map(|path| format!("path = {path:?}"))
+            .collect();
+        let walk = "path = \"tests/emulator/fragments/patch-matrix-system-enter.toml\"";
+        let home = "path = \"tests/emulator/fragments/patch-matrix-l6max-home.toml\"";
+        for case in generate().unwrap() {
+            let mut in_menu = false;
+            for line in case.scenario.lines() {
+                if line == walk {
+                    in_menu = true;
+                } else if line == home {
+                    in_menu = false;
+                } else if in_menu && checks.iter().any(|check| line == check) {
+                    panic!(
+                        "{}: a patch check starts in the System menu: {line}",
+                        case.id
+                    );
+                }
+            }
+        }
+    }
+
+    #[test]
+    fn the_stack_shows_every_reviewed_patches_screen() {
+        let root = l6max_host::paths::repository_root();
+        let cases = generate().unwrap();
+        let mut shown = BTreeSet::new();
+        for case in &cases {
+            for image in patches_screen_images(&case.scenario) {
+                assert!(
+                    root.join(&image).is_file(),
+                    "{}: {image} is missing",
+                    case.id
+                );
+                if case.suites.contains(&STACK_SUITE) {
+                    shown.insert(image);
+                }
+            }
+        }
+        let directory = root.join(MENU_REFERENCES).join("patches-suite");
+        for entry in std::fs::read_dir(&directory).unwrap() {
+            let name = entry.unwrap().file_name().into_string().unwrap();
+            let image = format!("{MENU_REFERENCES}/patches-suite/{name}");
+            assert!(
+                shown.contains(&image),
+                "{image} is not shown by any {STACK_SUITE} case; remove it if no case compares it"
+            );
+        }
+    }
+
+    #[test]
+    fn the_stack_covers_every_triple_and_effect_assignment() {
+        for model in [Model::L6, Model::L6max] {
+            let combinations = combinations(model).unwrap();
+            let values: Vec<Vec<String>> = combinations
+                .iter()
+                .map(|combination| stack_factor_values(model, combination))
+                .collect();
+            let chosen = covering_triples(&values);
+            let triples = |values: &Vec<String>| {
+                let mut out = BTreeSet::new();
+                for i in 0..values.len() {
+                    for j in i + 1..values.len() {
+                        for k in j + 1..values.len() {
+                            out.insert((
+                                i,
+                                values[i].clone(),
+                                j,
+                                values[j].clone(),
+                                k,
+                                values[k].clone(),
+                            ));
+                        }
+                    }
+                }
+                out
+            };
+            let all: BTreeSet<_> = values.iter().flat_map(triples).collect();
+            let covered: BTreeSet<_> = chosen
+                .iter()
+                .flat_map(|index| triples(&values[*index]))
+                .collect();
+            assert_eq!(all, covered, "{model:?}");
+            assert!(
+                chosen.len() * 10 < values.len().max(100),
+                "{model:?}: {}",
+                chosen.len()
+            );
+        }
+        let cases = generate().unwrap();
+        for model in [Model::L6, Model::L6max] {
+            for effects in effect_assignments(model)
+                .into_iter()
+                .filter(|e| !e.is_empty())
+            {
+                let suffix: Vec<String> = effects
+                    .iter()
+                    .map(|(slot, effect)| format!("{slot}.{effect}"))
+                    .collect();
+                let suffix = suffix.join("_");
+                assert!(
+                    cases.iter().any(|case| case.model == model.name()
+                        && case.suites.contains(&STACK_SUITE)
+                        && !case.id.ends_with(".prebuilt")
+                        && case.id.ends_with(&suffix)),
+                    "{model:?}: no {STACK_SUITE} combination assigns {suffix}"
+                );
+            }
+        }
     }
 
     #[test]

@@ -38,15 +38,18 @@ tests, build/artifact checks, and `cargo l6test list` for what they can prove.
 Add a Rust test only for a distinct coverage gap; do not duplicate emulator
 scenarios or mock firmware behavior just to avoid a boot.
 
-For behavior that needs a guest, batch the smallest relevant case set
-(`--case`, globs) and use `--rerun` for targeted retries. Run `--suite stack`
-(the full suite, SD matrix and every patch combination) once at the top of a
-stack. When the stack changes only one patch's directory, add `--patch NAME`
-to run only the combinations that install it; see
-[Testing a change to one patch](docs/development/testing.md#testing-a-change-to-one-patch).
-Do not separately rerun coverage already provided by the same qualification
-run. Fix failures in the PR that owns the cause. Run one suite
-at a time; use the default `--jobs`.
+For behavior that needs a guest, follow the tiers in
+[Test strategy](docs/development/testing.md#test-strategy). For each PR, batch
+the smallest case set that covers the change (`--case`, globs, `--rerun`); for a
+change to one patch, its own cases and `--suite patches-pairwise --patch NAME`.
+Run `--suite stack` once at the top of a stack, adding `--patch NAME` when the
+stack changes only that patch. Run `--suite deep` (every patch combination)
+instead when the stack changes a layer every patch shares: `patches/api/`, the
+Patch loader, the patch tools, the case generator or a shared fragment. Do not
+shrink a suite without an invariant test for what it stops running. Do not
+separately rerun coverage already provided by the same qualification run. Fix
+failures in the PR that owns the cause. Run one suite at a time; use the
+default `--jobs`.
 
 Resolve source conflicts before regenerating prebuilt assets, scenario schemas,
 or the case matrix snapshot. After a rebase, check the artifacts at each changed

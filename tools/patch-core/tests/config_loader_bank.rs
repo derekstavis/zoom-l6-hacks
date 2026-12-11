@@ -2,7 +2,7 @@
 mod bank;
 #[path = "../../../patches/config-loader/src/format.rs"]
 mod format;
-#[path = "../../../patches/api/config_key.rs"]
+#[path = "../../../patches/api/rust/config/key.rs"]
 mod key;
 
 use bank::{BANK_A, BANK_B, BANK_LEN, BankIo, EXT_OFFSET, STOCK_LEN, commit};

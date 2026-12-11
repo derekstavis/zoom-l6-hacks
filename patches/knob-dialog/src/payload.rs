@@ -1,28 +1,8 @@
-#![cfg_attr(not(sd_composed), no_std)]
-#![cfg_attr(not(sd_composed), no_main)]
-#[cfg(not(sd_composed))]
-#[path = "../../api/patchrt.rs"]
-#[macro_use]
-#[cfg(not(sd_composed))]
-pub mod patch_api;
-#[cfg(sd_composed)]
-use crate::patch_api;
+use crate::rust::prelude::*;
 use core::ptr::{read_volatile as read, write_volatile as write};
 use core::sync::atomic::{AtomicBool, AtomicU8, AtomicU32, Ordering};
-use patch_api::function_call_post_hook;
 
-#[cfg(not(sd_composed))]
-mod firmware;
-#[cfg(not(sd_composed))]
-use firmware as firmware_bindings;
-#[path = "../../api/l6max/hooks.rs"]
-#[cfg(not(sd_composed))]
-mod hook_catalog;
 mod values;
-#[cfg(not(sd_composed))]
-use firmware::*;
-#[cfg(sd_composed)]
-use crate::firmware_bindings::*;
 
 // Original firmware EQ coefficient tables, not reconstructed curves.
 const EQ_GAIN_DB_TABLE: u32 = 0x800a_5138;

@@ -369,6 +369,7 @@ fn execute() -> Result<i32, String> {
         .map_err(|e| e.to_string())
     };
     let preflight = || -> Result<(Config, Value), String> {
+        let browser_template_source_sha256 = patch_parity::verify_embedded_templates(root)?;
         let config = load_config(
             &args.config,
             root,
@@ -388,6 +389,7 @@ fn execute() -> Result<i32, String> {
         }
         let manifest = json!({"schema":report::SCHEMA,"tooling_commit":git(root,&["rev-parse","HEAD"]),"working_tree":git(root,&["status","--short"]),"tracked_diff_sha256":format!("{:x}",Sha256::digest(git(root,&["diff","--binary","HEAD"]).as_bytes())),"untracked":untracked,"qemu":config.qemu,"qemu_sha256":config.qemu_sha256,"qemu_provenance":"explicitly pinned external binary; build source not attested","scenario_files":catalog::spec_dirs(root)?.iter().map(|dir|Ok((dir.strip_prefix(root).unwrap().display().to_string(),files(dir)?))).collect::<Result<BTreeMap<_,_>,String>>()?,"generated_scenarios":files(&generated_dir)?,"board_sources":files(&root.join("emulator/qemu/hw/arm"))?,"qemu_patches":files(&root.join("emulator/qemu/patches"))?,"logging":{"format":env::var("L6_LOG_FORMAT").unwrap_or_else(|_|"json".into()),"filter":env::var("RUST_LOG").unwrap_or_else(|_|l6max_host::logging::DEFAULT_FILTER.into())},"driver_sha256":hash(&env::current_exe().map_err(|e|e.to_string())?)?,"suite":args.suite,"case":args.case,"backend":args.backend,"model":args.model,"shard":args.shard.map(|s|format!("{}/{}",s.index,s.count)),"rerun":args.rerun,"retries":args.retries});
         let mut manifest = manifest;
+        manifest["browser_template_source_sha256"] = json!(browser_template_source_sha256);
         if args.resource_accounting {
             manifest["resource_accounting"] = json!(true);
         }

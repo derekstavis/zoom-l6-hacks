@@ -6,43 +6,7 @@ use core::{
 mod fir;
 use fir::{Coefficients, History, MIXER_STEP, USB_STEP};
 
-use super::firmware_bindings;
-use crate::patch_api::{function_entry_hook, function_offset_hook};
-use firmware_bindings::*;
-
-// These static-only sites belong to this experiment. Keeping them local
-// leaves the resident SD loader's dispatch catalog and payload unchanged.
-mod hook_catalog {
-    macro_rules! sites {
-        ($init_guard:literal) => {
-            define_function_hooks! {
-                firmware_bindings;
-                usb_start_initializer {
-                    displaced_len: 6,
-                    guard_sha256: $init_guard,
-                    continuation: RelocatedBl,
-                    dynamic_dispatch: false,
-                };
-                usb_capture_from_mixer {
-                    displaced_len: 4,
-                    guard_sha256: "90d0f4dca8b9cfa14674e9ea1f57cd8990bc17f089a15557bb19199796fb4535",
-                    continuation: Linear,
-                    dynamic_dispatch: false,
-                };
-                usb_playback_to_mixer {
-                    displaced_len: 4,
-                    guard_sha256: "0bf2f0f22f48d7b3a00d2ac4c72c695aabb41c89885b95b1acef3634c4f4f6db",
-                    continuation: Linear,
-                    dynamic_dispatch: false,
-                };
-            }
-        };
-    }
-    #[cfg(sd_l6)]
-    sites!("c491f9d0d5ade2131f039d6b654db2b0a00b4382a4f357bb9c7c0c09f1633d0a");
-    #[cfg(not(sd_l6))]
-    sites!("ac5f9f404c185b63455840b694d263e74180288446f5119ac30114ee3b233e26");
-}
+use crate::rust::prelude::*;
 
 #[cfg(sd_l6)]
 const CAPTURE_CHANNELS: usize = 12;

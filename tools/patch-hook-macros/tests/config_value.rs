@@ -1,4 +1,4 @@
-mod patch_api {
+mod rust {
     pub mod config {
         pub use patch_hook_macros::ConfigValue;
 
@@ -9,7 +9,7 @@ mod patch_api {
     }
 }
 
-use patch_api::config::ConfigValue;
+use rust::config::ConfigValue;
 
 const STOCK_HZ: u32 = 48_000;
 

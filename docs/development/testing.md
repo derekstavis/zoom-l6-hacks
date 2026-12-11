@@ -192,8 +192,8 @@ sweep/readiness gate only, `--case encoder` or `--case mute`.
 Validation is tiered. While iterating, and for each PR in a stack, run the
 smallest set of cases that covers the change (`--case` with ids or globs,
 `--rerun`, or a focused suite such as `patches-pairwise`). Run `--suite stack`
-once at the top of a stack (about two hours), and fix what it finds in the PR
-that owns the cause.
+once at the top of a stack, and fix what it finds in the PR that owns the
+cause. Runtime varies with matrix size, host and backend.
 
 Cases run concurrently, up to `--jobs N` at once (by default a quarter of
 the host's cores, between 1 and 4). Scenario waits and the headless boot
@@ -213,10 +213,12 @@ copies of the same state and card. Legacy cases execute their declared backend o
 a low-level diagnostic pass does not qualify GUI parity.
 
 GUI scenarios use the release-profile GUI executable; patch fixture builds use
-the debug-profile procedural macro artifacts. `--no-build` explicitly reuses
-those existing artifacts and the current driver executable. Their hashes are
-still recorded. It is useful for repeated diagnostic runs and binary comparisons,
-but does not attest that an executable was built from the current sources.
+the debug-profile procedural macro artifacts. `--no-build` reuses those
+existing artifacts. `cargo l6test` still builds the driver when needed. If you
+invoke the driver binary directly, rebuild it after regenerating prebuilt
+templates. Preflight checks the embedded template fingerprint against the
+checkout and records it in the run manifest. Recorded executable hashes
+identify binaries but do not attest that they were built from current sources.
 The driver pins QEMU by binary hash and records it for every run. A source checkout
 hash alone never identifies that binary. An external binary is never rebuilt or
 replaced.

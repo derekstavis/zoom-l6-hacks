@@ -1,6 +1,5 @@
-use super::{NATIVE_HZ, firmware_bindings, select_rate, uses_native_44k1};
-use crate::patch_api::{function_entry_hook, function_offset_hook};
-use firmware_bindings::*;
+use super::{NATIVE_HZ, select_rate, uses_native_44k1};
+use crate::rust::prelude::*;
 
 static RATES: [u32; 1] = [NATIVE_HZ];
 

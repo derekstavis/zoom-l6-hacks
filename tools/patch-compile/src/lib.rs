@@ -448,41 +448,8 @@ pub fn compile_sd_relocatable_composed(
     if roots.is_empty() {
         return Err("composed module has no patch roots".into());
     }
-    let mut source_text = String::from("#![no_std]\n#![no_main]\n#[path = \"");
-    let firmware = fs::read(source.join("main_firmware.bin"))?;
-    let model_dir = if stock_model(&firmware) == Some(l6fw::Model::L6) {
-        "l6"
-    } else {
-        "l6max"
-    };
-    let patchrt = Path::new(env!("CARGO_MANIFEST_DIR"))
-        .join("../../patches/api/patchrt.rs")
-        .canonicalize()?;
-    source_text.push_str(&patchrt.display().to_string());
-    source_text.push_str("\"]\n#[macro_use]\npub mod patch_api;\n");
-    let api_root =
-        Path::new(env!("CARGO_MANIFEST_DIR")).join(format!("../../patches/api/{model_dir}"));
-    source_text.push_str(&format!(
-        "#[path = {:?}]\nmod firmware_bindings;\n#[path = {:?}]\nmod hook_catalog;\n",
-        api_root
-            .join("mod.rs")
-            .canonicalize()?
-            .display()
-            .to_string(),
-        api_root
-            .join("hooks.rs")
-            .canonicalize()?
-            .display()
-            .to_string(),
-    ));
-    for (patch_name, root) in roots {
-        let module_name = patch_name.replace('-', "_");
-        let payload = root.join("src/payload.rs").canonicalize()?;
-        source_text.push_str(&format!(
-            "#[path = {:?}]\npub mod {module_name};\n",
-            payload.display().to_string()
-        ));
-    }
+    let model = payload_model(source)?;
+    let mut source_text = payload_crate_source(model, roots)?;
     let assignments = effect_replacements
         .iter()
         .map(|(slot, id)| (slot.as_str(), id.as_str()))
@@ -576,9 +543,9 @@ pub fn compile_sd_relocatable_composed(
     source_text.push_str("_ => 0, } }\n");
     // Encoder editing is table-driven by efx-loader's shared controls; an
     // effect only exposes its `CONTROLS`. Only efx-loader asks for them.
-    let has_router = roots
-        .iter()
-        .any(|(name, _)| *name == patch_core::EFFECT_REPLACEMENT_ROUTER_PACKAGE);
+    let has_router = roots.iter().any(|(name, _)| {
+        patch_core::catalog::package_name(name) == patch_core::EFFECT_REPLACEMENT_ROUTER_PACKAGE
+    });
     if has_router {
         source_text.push_str("pub fn controls(slot: u32) -> Option<&'static crate::efx_loader::controls::Effect> { match slot {\n");
         for (slot, _, module_name, _, controls, _) in &selected_effects {
@@ -603,10 +570,10 @@ pub fn compile_sd_relocatable_composed(
     source_text.push_str("_ => {}, } }\n}\n");
     let composed_root = output.join(format!("{}_composed.rs", name.replace('-', "_")));
     fs::write(&composed_root, source_text)?;
-    let link_root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../patches/api/composed");
+    let link_root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../patches/api");
     let identity = roots
         .iter()
-        .map(|(patch_name, _)| patch_identity(patch_name))
+        .map(|(patch_name, _)| patch_identity(patch_core::catalog::package_name(patch_name)))
         .collect::<Vec<_>>();
     let (image, symbols) = compile_inner_with_payload(
         source,
@@ -618,7 +585,7 @@ pub fn compile_sd_relocatable_composed(
         true,
         false,
         true,
-        &["sd_composed"],
+        &[],
         &composed_root,
         &identity,
     )?;
@@ -710,6 +677,12 @@ fn compile_inner(
         .copied()
         .chain(feature_cfgs.iter().map(String::as_str))
         .collect::<Vec<_>>();
+    let crate_dir = output.join(format!("{name}.generated"));
+    fs::create_dir_all(&crate_dir)?;
+    // Keep the inferred crate name used by the old single-payload entry point.
+    let crate_root = crate_dir.canonicalize()?.join("payload.rs");
+    let source_text = payload_crate_source(payload_model(source)?, &[(&package_name, root)])?;
+    fs::write(&crate_root, source_text)?;
     compile_inner_with_payload(
         source,
         root,
@@ -721,9 +694,44 @@ fn compile_inner(
         generate_dynamic_sites,
         validate_guards,
         &extra_cfgs,
-        &root.join("src/payload.rs"),
+        &crate_root,
         &[patch_identity(&package_name)],
     )
+}
+
+fn payload_model(source: &Path) -> Result<l6fw::Model, Box<dyn std::error::Error>> {
+    let firmware = fs::read(source.join("main_firmware.bin"))?;
+    stock_model(&firmware)
+        .ok_or_else(|| "unsupported firmware reset vector for payload compilation".into())
+}
+
+/// Generate the same root for static, standalone SD and composed SD builds.
+/// The composed build adds effect configuration after these modules.
+fn payload_crate_source(
+    model: l6fw::Model,
+    roots: &[(&str, &Path)],
+) -> Result<String, Box<dyn std::error::Error>> {
+    let api = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../patches/api");
+    let firmware = api.join("firmware").join(model.name());
+    let mut text = format!(
+        "#![no_std]\n#![no_main]\n#[path = {:?}]\n#[macro_use]\npub mod rust;\n\
+         #[path = {:?}]\npub mod firmware;\n#[path = {:?}]\nmod hook_catalog;\n",
+        api.join("rust/mod.rs").canonicalize()?,
+        firmware.join("mod.rs").canonicalize()?,
+        firmware.join("hooks.rs").canonicalize()?,
+    );
+    let mut modules = std::collections::BTreeSet::new();
+    for (selection, root) in roots {
+        let package = patch_core::catalog::package_name(selection);
+        let module = package.replace('-', "_");
+        validate_asm_symbol(&module)?;
+        if !modules.insert(module.clone()) {
+            return Err(format!("duplicate payload module `{module}`").into());
+        }
+        let payload = root.join("src/payload.rs").canonicalize()?;
+        text.push_str(&format!("#[path = {payload:?}]\npub mod {module};\n"));
+    }
+    Ok(text)
 }
 
 /// The package a payload root belongs to: the directory name of the nearest

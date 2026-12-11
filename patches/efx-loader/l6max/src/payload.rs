@@ -1,34 +1,6 @@
-#![cfg_attr(not(sd_composed), no_std)]
-#![cfg_attr(not(sd_composed), no_main)]
-
-#[cfg(not(sd_composed))]
-#[path = "../../../api/patchrt.rs"]
-#[macro_use]
-#[cfg(not(sd_composed))]
-pub mod patch_api;
-#[cfg(sd_composed)]
-use crate::patch_api;
-#[cfg(sd_composed)]
+use crate::rust::prelude::*;
 use crate::effect_replacement_config;
-use patch_api::function_entry_hook;
 
-#[cfg(not(sd_composed))]
-mod firmware;
-#[cfg(not(sd_composed))]
-use firmware as firmware_bindings;
-#[cfg(sd_composed)]
-use crate::firmware_bindings;
-use firmware_bindings::{
-    current_window,
-    dsp_effect_workspace, dsp_effect_workspace_clear, dsp_stream_callback, mixer_apply_effect_type,
-    mixer_apply_channel_parameter, mixer_apply_effect_type_from_mixer, mixer_get_efx_type,
-    mixer_set_efx_type, l6max_encoder_ring_pattern_apply, l6max_panel_led_value_store,
-    l6max_panel_select_parameter_mode, l6max_tap_press_handler, DSP_EFFECT_WORKSPACE_BYTES,
-};
-
-#[path = "../../../api/l6max/hooks.rs"]
-#[cfg(not(sd_composed))]
-mod hook_catalog;
 #[path = "math.rs"]
 pub mod math;
 #[path = "controls.rs"]

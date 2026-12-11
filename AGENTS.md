@@ -33,11 +33,17 @@ firmware, SD cards, saved flash, generated analysis artifacts or runtime logs.
 Persistent fixture caching is experimental and must not be used for qualification;
 see `docs/development/testing.md#fixture-cache` for scope and cleanup.
 
-Validation is tiered. While iterating, and for each PR in a stack, run the
-smallest set of cases that covers the change (`--case`, globs, `--rerun`). Run
-`--suite stack` (the full suite, the SD matrix and every patch combination;
-about two hours) once at the top of a stack, and fix what it finds in the PR
-that owns the cause. Run one suite at a time; the default `--jobs` is intended.
+Validate without booting a guest when practical. Prefer existing focused Rust
+tests, build/artifact checks, and `cargo l6test list` for what they can prove.
+Add a Rust test only for a distinct coverage gap; do not duplicate emulator
+scenarios or mock firmware behavior just to avoid a boot.
+
+For behavior that needs a guest, batch the smallest relevant case set
+(`--case`, globs) and use `--rerun` for targeted retries. Run `--suite stack`
+(the full suite, SD matrix and every patch combination) once at the top of a
+stack. Do not separately rerun coverage already provided by the same
+qualification run. Fix failures in the PR that owns the cause. Run one suite
+at a time; use the default `--jobs`.
 
 Resolve source conflicts before regenerating prebuilt assets, scenario schemas,
 or the case matrix snapshot. After a rebase, check the artifacts at each changed
@@ -74,7 +80,7 @@ in the diff, then rerun without the flag before committing.
 Use the reference manual for peripheral behavior. Preserve compatibility
 exceptions with explicit model scope and evidence. Scope compatibility
 behavior to the corresponding firmware revision. Declare each new firmware
-address once, per model and revision, in `patches/api/`, and use it from host
+address once, per model and revision, in `patches/api/firmware/`, and use it from host
 tools and tests through `firmware-api` (`l6::name`, `l6max::name`) instead of a
 literal; scenario files name them with `symbol`. `l6dbg` still contains literal
 addresses; move one to a declaration when you touch it.

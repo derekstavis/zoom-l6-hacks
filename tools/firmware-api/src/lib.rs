@@ -41,7 +41,7 @@ macro_rules! firmware_symbols {
 
 /// A declared name and its address, registered by the declaration macros.
 pub struct Symbol {
-    /// The model module that declares it, such as `firmware_api::l6max`.
+    /// The declaration module, such as `firmware_api::l6max_bindings::fs`.
     module: &'static str,
     pub name: &'static str,
     pub address: u32,
@@ -59,18 +59,26 @@ macro_rules! register {
 
 /// The symbols `module` declares.
 fn declared(module: &'static str) -> impl Iterator<Item = &'static Symbol> {
-    inventory::iter::<Symbol>
-        .into_iter()
-        .filter(move |symbol| symbol.module == module)
+    inventory::iter::<Symbol>.into_iter().filter(move |symbol| {
+        symbol
+            .module
+            .strip_prefix(module)
+            .is_some_and(|tail| tail.is_empty() || tail.starts_with("::"))
+    })
 }
+
+#[path = "../../../patches/api/firmware/l6/mod.rs"]
+mod l6_bindings;
 
 /// L6 MAIN 1.10.
 pub mod l6 {
-    include!("../../../patches/api/l6/mod.rs");
+    pub use crate::l6_bindings::*;
+
+    const BINDINGS: &str = concat!(env!("CARGO_CRATE_NAME"), "::l6_bindings");
 
     /// Every symbol this model declares.
     pub fn symbols() -> impl Iterator<Item = &'static crate::Symbol> {
-        crate::declared(module_path!())
+        crate::declared(BINDINGS)
     }
 
     /// The address `name` is declared at.
@@ -81,13 +89,18 @@ pub mod l6 {
     }
 }
 
+#[path = "../../../patches/api/firmware/l6max/mod.rs"]
+mod l6max_bindings;
+
 /// L6max MAIN 1.10.
 pub mod l6max {
-    include!("../../../patches/api/l6max/mod.rs");
+    pub use crate::l6max_bindings::*;
+
+    const BINDINGS: &str = concat!(env!("CARGO_CRATE_NAME"), "::l6max_bindings");
 
     /// Every symbol this model declares.
     pub fn symbols() -> impl Iterator<Item = &'static crate::Symbol> {
-        crate::declared(module_path!())
+        crate::declared(BINDINGS)
     }
 
     /// The address `name` is declared at.
@@ -131,7 +144,7 @@ mod tests {
             // Each declaration ends with ` at <address>;`. A linker that
             // dropped registrations would leave fewer symbols than these.
             let dir = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
-                .join("../../patches/api")
+                .join("../../patches/api/firmware")
                 .join(model);
             let declarations: usize = std::fs::read_dir(dir)
                 .unwrap()

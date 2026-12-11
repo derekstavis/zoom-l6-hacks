@@ -21,9 +21,9 @@ and resolve dependencies. See [getting started](../docs/getting-started.md).
 patches/
   README.md
   api/
-    patchrt.rs         # Shared no_std patch runtime and macros
-    l6/                # L6 1.10 declarations, grouped by subsystem
-    l6max/             # L6max 1.10 declarations, grouped by subsystem
+    rust/              # Shared no_std patch runtime and macros
+    firmware/          # L6 and L6max 1.10 declarations by subsystem
+    linker/            # Shared SD module linker script
   <patch-name>/
     package.toml        # Identity, version, author, support and display metadata
     README.md            # User guide for website-listed patches
@@ -32,22 +32,22 @@ patches/
     l6/                  # Optional L6 profile
     l6max/               # Matching profile when L6 is also supported
       README.md          # Optional model-specific user notes
-      src/               # Payload, firmware bindings and helpers
+      src/               # Payload and helpers
       linker/            # Linker script when injecting compiled code
 ```
 
 `midi-sync/l6/` and `midi-sync/l6max/` contain the separate firmware profiles,
 including their payload and linker scripts. Shared firmware bindings and
-hookable-site catalogs live under `api/<model>/` and are selected for the
+hookable-site catalogs live under `api/firmware/<model>/` and are selected for the
 matching MAIN image.
 
 Create only the files the patch needs. A change to existing instructions may
-not need a compiled payload or linker script. Keep patch-specific bindings
-with that patch and use the builder-generated continuation when hook metadata
-declares one.
-Payloads include [`api/patchrt.rs`](api/patchrt.rs) for shared patch runtime
-support. Model-specific typed firmware declarations and hook catalogs are
-grouped under [`api/`](api/README.md).
+not need a compiled payload or linker script. Keep patch-specific types and
+helpers with that patch, and declare firmware addresses in the shared model
+subsystems. Use the builder-generated continuation when hook metadata declares
+one.
+The builder mounts the [shared runtime](api/README.md). Payloads that use
+it import `crate::rust::prelude::*`.
 The [Rust patch payload API guide](../docs/development/patch-api.md) explains
 the function attributes, shared hook catalog, and generated hook metadata.
 The builder generates displaced-code continuations for entry hooks, a
@@ -127,12 +127,12 @@ links for SD loading and effect replacement automatically.
 2. Put payload code in `src/` and placement rules in `linker/`. Document space
    limits and any RAM allocation or persistence behavior. Check heap use as
    described in [heap headroom](#heap-headroom).
-3. Add a Rust builder crate under `tools/<patch-builder>/` (or explicitly
-   extend an existing builder). Validate the input hash and displaced-region hashes,
-   reject overlapping or out-of-slot writes, and require a new output directory.
-4. Write generated payloads, patched images, packages, and `patch.json` into
-   that output directory. Record input/output hashes, version markers, placement,
-   and hook addresses so the artifact can be traced to its source.
+3. Build with the shared [`l6patch` tool](../docs/development/tools/l6patch.md).
+   Use `firmware` for a patched update package or `module` for a composed SD
+   module, as supported by the package. Use a new output directory.
+4. Review the generated `patch.json` for the input and output identities,
+   placement and hook edits. The builder checks firmware and hook guards
+   and rejects incompatible writes.
 5. Document emulator checks and hardware findings separately. List known
    limitations as bullets. The web and emulator catalogs update from
    `package.toml` automatically.

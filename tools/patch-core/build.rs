@@ -3,7 +3,7 @@
 #[path = "src/catalog.rs"]
 mod catalog;
 #[allow(dead_code)]
-#[path = "../../patches/api/config_key.rs"]
+#[path = "../../patches/api/rust/config/key.rs"]
 mod config_key;
 
 use std::{collections::BTreeMap, env, fs, path::PathBuf};

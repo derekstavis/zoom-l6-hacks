@@ -1,10 +1,5 @@
 use core::sync::atomic::{AtomicPtr, AtomicU8, Ordering};
-use firmware_bindings::*;
-use patch_api::{
-    OffsetHookFrame,
-    config::{Config, ConfigValue, Status},
-    function_entry_hook, function_offset_hook,
-};
+use crate::rust::config::{Config, ConfigValue, Status};
 
 const STOCK_HZ: u32 = 48_000;
 #[derive(Clone, Copy, PartialEq, Eq, ConfigValue)]
@@ -258,23 +253,6 @@ unsafe extern "C" fn select_44k1() -> u32 {
 
 unsafe extern "C" fn select_48k() -> u32 {
     open_dialog(SampleRate::Hz48000)
-}
-
-mod hooks {
-    l6max_native_rate_hooks! {
-        cfg_autosave {
-            displaced_len: 4,
-            guard_sha256: "786310059ff15d98b8baca34aa01d418624572826d4de8f02f892a475ad2eac0",
-            continuation: Linear,
-            dynamic_dispatch: false,
-        };
-        gui_confirmation_draw {
-            displaced_len: 4,
-            guard_sha256: "d88b5c05c4bfbe559c824f2637a750b85bd65ba239167522cf718753c7f5f834",
-            continuation: Linear,
-            dynamic_dispatch: false,
-        };
-    }
 }
 
 // Replace only the renderer's title-table load. Other windows still run the

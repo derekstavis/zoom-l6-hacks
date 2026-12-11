@@ -767,7 +767,7 @@ pub enum Action {
     L6maxRecorderAssertAudio,
     L6maxRecorderEnd,
     ExpectMemory {
-        /// A name declared in `patches/api` for the model the step runs on.
+        /// A name declared in `patches/api/firmware` for the model the step runs on.
         #[schemars(schema_with = "crate::firmware::symbol_schema")]
         symbol: String,
         bytes: Vec<u8>,

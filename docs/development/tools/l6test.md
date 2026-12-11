@@ -53,6 +53,9 @@ cargo l6test cache clean --persistent-cache target/l6test-fixtures
 - `--output NEW_DIRECTORY` chooses an artifact directory. It must not already
   exist. By default the driver creates a unique directory under `/tmp`.
 - `--no-build` uses existing emulator binaries instead of building them.
+  If you invoke an existing driver binary directly after regenerating prebuilt
+  files, rebuild it first. The driver embeds browser templates and checks their
+  fingerprint against the checkout before running cases.
 - `--jobs N` runs up to N cases at once. The default is a quarter of the host's
   cores, between 1 and 4. Each case has its own process group, state, card,
   MIDI namespace, sockets and artifact directory. GUI cases run alone.

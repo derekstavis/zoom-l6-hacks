@@ -2718,7 +2718,7 @@ impl Scenario {
                 for &model in value.models.iter().filter(|&&model| step.applies_to(model)) {
                     let address = crate::firmware::symbol(model, symbol).ok_or_else(|| {
                         format!(
-                            "expect-memory symbol {symbol} is not declared in patches/api/{}",
+                            "expect-memory symbol {symbol} is not declared in patches/api/firmware/{}",
                             model.name()
                         )
                     })?;

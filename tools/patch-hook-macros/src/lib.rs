@@ -175,7 +175,7 @@ fn call_hook(args: TokenStream, input: TokenStream, phase: &str) -> TokenStream 
     let caller_return = address_literal.clone();
     let continuation_name = format!("original_{function_name}_{handler}");
     let wrapper_output = quote!(
-        <#function_name::Abi as crate::patch_api::FirmwareFunctionOutput>::Output
+        <#function_name::Abi as crate::rust::FirmwareFunctionOutput>::Output
     );
 
     quote! {
@@ -282,15 +282,15 @@ pub fn function_entry_hook(args: TokenStream, input: TokenStream) -> TokenStream
                     #[link_name = #continuation_name]
                     fn __l6_continuation(#(#names: #types),*) -> #result;
                 }
-                crate::patch_api::EntryHookAction::Continue(
+                crate::rust::EntryHookAction::Continue(
                     unsafe { __l6_continuation(#(#names),*) }
                 )
             };
-            let hook_done = |value: #result| crate::patch_api::EntryHookAction::Done(value);
-            let action: crate::patch_api::EntryHookAction<#result> = (|| #body)();
+            let hook_done = |value: #result| crate::rust::EntryHookAction::Done(value);
+            let action: crate::rust::EntryHookAction<#result> = (|| #body)();
             match action {
-                crate::patch_api::EntryHookAction::Continue(value)
-                | crate::patch_api::EntryHookAction::Done(value) => value,
+                crate::rust::EntryHookAction::Continue(value)
+                | crate::rust::EntryHookAction::Done(value) => value,
             }
         }}
     } else {
@@ -300,15 +300,15 @@ pub fn function_entry_hook(args: TokenStream, input: TokenStream) -> TokenStream
                     #[link_name = #continuation_name]
                     fn __l6_continuation(#(#names: #types),*);
                 }
-                crate::patch_api::EntryHookAction::Continue(
+                crate::rust::EntryHookAction::Continue(
                     unsafe { __l6_continuation(#(#names),*) }
                 )
             };
-            let hook_done = || crate::patch_api::EntryHookAction::Done(());
-            let action: crate::patch_api::EntryHookAction<()> = (|| #body)();
+            let hook_done = || crate::rust::EntryHookAction::Done(());
+            let action: crate::rust::EntryHookAction<()> = (|| #body)();
             match action {
-                crate::patch_api::EntryHookAction::Continue(())
-                | crate::patch_api::EntryHookAction::Done(()) => {}
+                crate::rust::EntryHookAction::Continue(())
+                | crate::rust::EntryHookAction::Done(()) => {}
             }
         }}
     };
@@ -388,16 +388,16 @@ pub fn function_offset_hook(args: TokenStream, input: TokenStream) -> TokenStrea
     function.sig.output = syn::parse_quote!(-> u32);
     function.block = Box::new(syn::parse_quote!({
         const _: usize = #site::ADDRESS + #offset_literal;
-        let hook_continue = || crate::patch_api::OffsetHookAction::Continue;
-        let hook_done = || crate::patch_api::OffsetHookAction::Done;
-        let action: crate::patch_api::OffsetHookAction = (|| #body)();
+        let hook_continue = || crate::rust::OffsetHookAction::Continue;
+        let hook_done = || crate::rust::OffsetHookAction::Done;
+        let action: crate::rust::OffsetHookAction = (|| #body)();
         action as u32
     }));
     let section = format!(".text.{helper}");
     add_handler_attributes(&mut function, &section);
     let signature_check = registers.then(|| {
         quote! {
-            const _: unsafe extern "C" fn(&mut crate::patch_api::OffsetHookFrame) -> u32 = #helper;
+            const _: unsafe extern "C" fn(&mut crate::rust::OffsetHookFrame) -> u32 = #helper;
         }
     });
     quote! {

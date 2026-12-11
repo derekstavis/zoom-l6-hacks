@@ -1,11 +1,7 @@
-#![no_std]
-#![no_main]
 //! Experimental Patch loader for L6 and L6max 1.10.
-#[path = "../../api/patchrt.rs"]
-#[macro_use]
-pub mod patch_api;
+use crate::rust::prelude::*;
+use crate::hook_catalog;
 use core::{arch::asm, ptr, slice};
-use patch_api::{function_call_post_hook, function_offset_hook};
 #[allow(dead_code, unused_attributes)]
 #[path = "../../../tools/patch-abi/src/lib.rs"]
 mod core_loader;
@@ -28,18 +24,7 @@ const REGISTRY_STOCK: u32 = core_loader::registry::L6MAX_POINTER_STOCK;
 const REGISTRY_STOCK: u32 = core_loader::registry::L6_POINTER_STOCK;
 /// Dynamic dispatch sites in this loader's hook catalog. The registry holds
 /// one record per site, so no set of SD modules can outgrow it.
-const SITES: usize = {
-    let sites = hook_catalog::FUNCTION_HOOK_SITES;
-    let mut count = 0;
-    let mut index = 0;
-    while index < sites.len() {
-        if sites[index].dynamic_dispatch {
-            count += 1;
-        }
-        index += 1;
-    }
-    count
-};
+const SITES: usize = hook_catalog::DYNAMIC_HOOK_SITES.len();
 const _: () = assert!(SITES as u32 <= core_loader::registry::MAX_SITES);
 const REGISTRY_LEN: usize = core_loader::registry::len(SITES as u32) as usize;
 
@@ -72,13 +57,6 @@ fn site_record(index: usize) -> *mut core_loader::dynamic::SiteChain {
     registry_word(core_loader::registry::site_offset(index as u32))
         as *mut core_loader::dynamic::SiteChain
 }
-/// The catalog entry for dispatch site `index`.
-fn dynamic_site(index: usize) -> Option<&'static patch_api::FunctionHookSite> {
-    hook_catalog::FUNCTION_HOOK_SITES
-        .iter()
-        .filter(|site| site.dynamic_dispatch)
-        .nth(index)
-}
 #[cfg(not(sd_l6))]
 const SHA: [u8; 32] = [
     0x98, 0x0d, 0x92, 0x27, 0x2c, 0x1f, 0x84, 0xbe, 0xd2, 0x00, 0xb4, 0xd2, 0xf8, 0x35, 0x75, 0x20,
@@ -89,19 +67,6 @@ const SHA: [u8; 32] = [
     0x82, 0x7c, 0x7c, 0x5c, 0xb2, 0xa4, 0x3c, 0xc3, 0xa0, 0x11, 0xd4, 0x55, 0x64, 0x62, 0xb8, 0xcb,
     0x95, 0x39, 0x24, 0x2f, 0x81, 0x7e, 0xbe, 0xed, 0x77, 0x27, 0xd6, 0x6a, 0x36, 0xc0, 0x37, 0x99,
 ];
-#[cfg(not(sd_l6))]
-#[path = "../../api/l6max/mod.rs"]
-mod firmware_bindings;
-#[cfg(sd_l6)]
-#[path = "../../api/l6/mod.rs"]
-mod firmware_bindings;
-use firmware_bindings::*;
-#[cfg(not(sd_l6))]
-#[path = "../../api/l6max/hooks.rs"]
-mod hook_catalog;
-#[cfg(sd_l6)]
-#[path = "../../api/l6/hooks.rs"]
-mod hook_catalog;
 const PATCH_PATTERN: [u16; 17] = [
     65, 58, 92, 80, 65, 84, 67, 72, 69, 83, 92, 42, 46, 66, 73, 78, 0,
 ];
@@ -145,7 +110,7 @@ unsafe fn ensure_registry() -> bool {
         #[cfg(not(sd_l6))]
         ptr::write_volatile(
             (base + core_loader::registry::FIRMWARE_IDENTITY_OFFSET as usize) as *mut u32,
-            (&raw const patch_api::__identity::__l6_patch_info) as u32,
+            (&raw const crate::rust::__identity::__l6_patch_info) as u32,
         );
         ptr::write_volatile(base as *mut u32, core_loader::registry::MAGIC);
         let primask: u32;
@@ -181,9 +146,6 @@ unsafe fn mount(drive: u32) -> i32 {
 unsafe fn ready() -> u32 {
     unsafe { fs_ready() }
 }
-unsafe fn open(handle: *mut u32, path: *const u16) -> i32 {
-    unsafe { fs_open(handle, path, 0, 0x100) }
-}
 unsafe fn find_first(path: *const u16, attributes: u32, info: *mut u8) -> i32 {
     unsafe { fs_find_first(path, attributes, info) }
 }
@@ -192,14 +154,6 @@ unsafe fn find_next(info: *mut u8) -> i32 {
 }
 unsafe fn find_close(info: *mut u8) -> i32 {
     unsafe { fs_find_close(info) }
-}
-unsafe fn read(handle: u32, dest: *mut u8, count: u32, actual: *mut u32) -> i32 {
-    unsafe { fs_read(handle, dest, count, actual) }
-}
-unsafe fn close(handle: u32) {
-    unsafe {
-        let _ = fs_close(handle);
-    }
 }
 unsafe fn alloc(size: usize) -> *mut u8 {
     unsafe { pvPortMalloc(size) }
@@ -362,29 +316,15 @@ unsafe fn find_next_patch(
     Ok((selected_len != 0).then_some(selected_len))
 }
 
-struct FirmwareReader(u32);
+struct FirmwareReader(File);
 impl core_loader::dynamic::Reader for FirmwareReader {
     type Error = ();
     fn read(&mut self, destination: &mut [u8]) -> Result<usize, ()> {
-        let mut actual = 0;
-        if unsafe {
-            read(
-                self.0,
-                destination.as_mut_ptr(),
-                destination.len() as u32,
-                &mut actual,
-            )
-        } != 0
-        {
-            return Err(());
-        }
-        Ok(actual as usize)
+        unsafe { self.0.read(destination) }.map_err(|_| ())
     }
 
     fn finish(&mut self) -> Result<(), core_loader::dynamic::ReadError> {
-        let mut byte = 0;
-        let mut actual = 0;
-        let _status = unsafe { read(self.0, &mut byte, 1, &mut actual) };
+        let (_, actual) = unsafe { self.0.read_status_and_count(&mut [0]) };
         if actual != 0 {
             Err(core_loader::dynamic::ReadError::Invalid)
         } else {
@@ -446,8 +386,8 @@ impl Staged {
         let base = self.loaded_base;
         let end = base + self.memory_len;
         if self.memory_len < 12
-            || unsafe { ptr::read(base as *const u32) } != patch_api::PATCH_INFO_MAGIC
-            || unsafe { ptr::read((base + 4) as *const u16) } != patch_api::PATCH_INFO_LAYOUT
+            || unsafe { ptr::read(base as *const u32) } != crate::rust::PATCH_INFO_MAGIC
+            || unsafe { ptr::read((base + 4) as *const u16) } != crate::rust::PATCH_INFO_LAYOUT
         {
             return &[];
         }
@@ -515,9 +455,8 @@ unsafe fn stage<R: core_loader::dynamic::Reader>(reader: &mut R, order: u32) -> 
     // overwritten (see `_HOOK_RECORDS_FIT_IN_LINKS`).
     for index in (0..hook_count).rev() {
         let hook = unsafe { ptr::read((block as *const Hook).add(index)) };
-        let site = hook_catalog::FUNCTION_HOOK_SITES
+        let site = hook_catalog::DYNAMIC_HOOK_SITES
             .iter()
-            .filter(|site| site.dynamic_dispatch)
             .position(|site| site.address == hook.address);
         let Some(site) = site.filter(|_| hook.next_slot_offset != u32::MAX) else {
             unsafe { discard(block, loaded_base, memory_len) };
@@ -585,8 +524,8 @@ unsafe fn publish(module: Staged) -> bool {
         // Initialize each module continuation before exposing any handler.
         for index in 0..hook_count {
             let link = ptr::read(links.add(index));
-            let site = dynamic_site(link.site as usize).unwrap();
-            let continuation = (crate::patch_api::__continuations::address(site.name) as u32) | 1;
+            let site = &hook_catalog::DYNAMIC_HOOK_SITES[link.site as usize];
+            let continuation = (crate::rust::__continuations::address(site.name) as u32) | 1;
             ptr::write_volatile(link.next_slot as *mut u32, continuation);
         }
         // Append each link to its site in load order. A first link publishes
@@ -644,15 +583,15 @@ unsafe fn load_patch_files() -> bool {
             Ok(None) => break,
             Err(()) => break,
         };
-        if make_patch_path(&selected[..selected_len], &mut path).is_some() {
-            let mut handle = 0;
-            if unsafe { open(&mut handle, path.as_ptr()) } == 0 {
-                let module = unsafe { stage(&mut FirmwareReader(handle), order as u32) };
-                unsafe { close(handle) };
-                if let Some(module) = module {
-                    staged[staged_count] = Some(module);
-                    staged_count += 1;
-                }
+        if make_patch_path(&selected[..selected_len], &mut path).is_some()
+            && let Ok(file) = unsafe { File::open_read(path.as_ptr()) }
+        {
+            let mut reader = FirmwareReader(file);
+            let module = unsafe { stage(&mut reader, order as u32) };
+            let _ = unsafe { reader.0.close() };
+            if let Some(module) = module {
+                staged[staged_count] = Some(module);
+                staged_count += 1;
             }
         }
         for (slot, byte) in last_name.iter_mut().zip(&selected[..selected_len]) {

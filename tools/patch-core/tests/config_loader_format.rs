@@ -1,6 +1,6 @@
 #[path = "../../../patches/config-loader/src/format.rs"]
 mod format;
-#[path = "../../../patches/api/config_key.rs"]
+#[path = "../../../patches/api/rust/config/key.rs"]
 mod key;
 #[path = "../../../patches/config-loader/src/table.rs"]
 mod table;

@@ -1,57 +1,6 @@
 //! Recorder rate and native pad admission for the fixed-rate profile.
-use super::firmware_bindings;
 use super::{NATIVE_HZ, uses_native_44k1};
-use crate::patch_api::{OffsetHookFrame, function_entry_hook, function_offset_hook};
-use firmware_bindings::*;
-
-mod hook_catalog {
-    #[cfg(sd_l6)]
-    define_function_hooks! {
-        firmware_bindings;
-            native_audio_clock_select {
-                displaced_len: 6,
-                guard_sha256: "0daca8cc1e99ac4b3769cbbf03b65d8a76c4ba6990d85226bafc0e1e3cd70540",
-                continuation: Linear,
-                dynamic_dispatch: false,
-            };
-            usb_start_initializer {
-                displaced_len: 6,
-                guard_sha256: "c491f9d0d5ade2131f039d6b654db2b0a00b4382a4f357bb9c7c0c09f1633d0a",
-                continuation: RelocatedBl,
-                dynamic_dispatch: false,
-            };
-        rec_file_rate {
-            displaced_len: 4,
-            guard_sha256: "2012734c285cdea1bba152de4512c43a38bf52b874c274379a5aff0b2cb7556c",
-            continuation: Linear,
-            dynamic_dispatch: false,
-        };
-        pad_mixer_rate {
-            displaced_len: 4,
-            guard_sha256: "2012734c285cdea1bba152de4512c43a38bf52b874c274379a5aff0b2cb7556c",
-            continuation: Linear,
-            dynamic_dispatch: false,
-        };
-        rec_scan_audio_track_files {
-            displaced_len: 4,
-            guard_sha256: "cfa045938b57940b57930f97cd7cdf3e1a8c3b1ddb72c2609b95b97c1b1921ed",
-            continuation: Linear,
-            dynamic_dispatch: false,
-        };
-        pad_open_wave {
-            displaced_len: 4,
-            guard_sha256: "0e4b5c54b92046f6e6029e62297a90d43bc7500861568003efeb4590ae3fd7af",
-            continuation: Linear,
-            dynamic_dispatch: false,
-        };
-        pad_validate_wave {
-            displaced_len: 4,
-            guard_sha256: "fac13c086c1fddb3d5789c3c3f74ee3bfd41f63d0113d8b3be045999cf939b0b",
-            continuation: Linear,
-            dynamic_dispatch: false,
-        };
-    }
-}
+use crate::rust::prelude::*;
 
 // Both rate getters are a single MOVW followed by the stock return.
 #[function_offset_hook(

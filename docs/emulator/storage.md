@@ -92,9 +92,10 @@ L6 package has a different layout and load address; do not apply this bound
 to its package. The L6 builder's package-layout limit is `0x284ff8` bytes,
 but the current emulator's 2 MiB MAIN NOR model accepts at most `0x1a2ff8`
 bytes of MAIN. A larger package can therefore pass the builder's slot check
-but be rejected by the emulator. L6 startup also initializes `.data` beginning
-at `0x801f5400`, `0x1f4400` bytes above its MAIN load base, and the SD loader
-uses the root word at `0x801f0000`. The package slot extends past both.
+but be rejected by the emulator. L6 1.20 startup initializes `.data` at
+`0x800e2400`, and the SD loader uses a root word at `0x800e0000`.
+The stock image ends at `0x800b82ec`, before the reserved SD patch window
+that starts at `0x800c0000`. The package slot extends past these RAM regions.
 Neither the package bound nor the emulator's smaller bound establishes safe
 physical L6 growth; the installed layout and runtime space need separate
 investigation.
@@ -162,7 +163,7 @@ include the first-boot `setup_required` flag that gates the Date/Time and
 Battery Type flow. [`l6nor`](../development/tools/l6nor.md) reads and edits
 these fields by name and commits them with the same bank sequence. Emulator behavior confirms this settings layout and field mapping.
 
-L6 1.10 keeps its two settings banks in the external resource NOR at
+L6 keeps its two settings banks in the external resource NOR at
 `0x3fb000` and `0x3fd000`, with a `0x17c4`-byte payload of five mixer blocks
 (scenes 0–2, current, scratch) and globals. The resource NOR model implements
 reads only, so the emulated L6 firmware loads defaults on every boot and cannot

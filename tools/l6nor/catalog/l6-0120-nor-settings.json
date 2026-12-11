@@ -1,0 +1,225 @@
+{
+  "format": "l6nor-settings-v1",
+  "model": "l6",
+  "system_version": "0120",
+  "main_size": "0xb72ec",
+  "main_sha256": "23a81cc8b0a6bcf4497b50c95c6fcaa9fc9b4d4411b2faf08771029e7aada07d",
+  "fingerprints": [
+    {
+      "name": "settings-validate",
+      "address": "0x8002baa0",
+      "size": "0x524",
+      "sha256": "8e001f90e975760b7168c1bb78776ac93f96da19b950bec534f6787edeb36d78"
+    },
+    {
+      "name": "bank-load",
+      "address": "0x8002bff8",
+      "size": "0x11a",
+      "sha256": "6328db45c6cb1b4be982b8186d0a19c2581b11478d1da37baa2e58bb518a25c2"
+    },
+    {
+      "name": "settings-defaults",
+      "address": "0x8002c1d0",
+      "size": "0x120",
+      "sha256": "f87cc319e4ea64aeae41eaceb4aeaf155be65b0030664d4d3b2a40e7a8cfc5d4"
+    },
+    {
+      "name": "bank-store",
+      "address": "0x8002c3d8",
+      "size": "0x136",
+      "sha256": "bd05218b9d7e9e0bffaf633620d87554fe385d990f5931eeb9acae983686a6d3"
+    },
+    {
+      "name": "mixer-validate",
+      "address": "0x80031f60",
+      "size": "0x544",
+      "sha256": "9f1025589b2b618760bcc7e956b4462d6b7b24a6c0b09a6475f99fbe717679f8"
+    },
+    {
+      "name": "mixer-defaults",
+      "address": "0x800324e8",
+      "size": "0xdc",
+      "sha256": "3c8208e3d1df43af03304699980abcdb080a40428efc5022468154f16241f385"
+    }
+  ],
+  "bank": {
+    "device": "resource-nor",
+    "slots": [
+      "0x3fb000",
+      "0x3fd000"
+    ],
+    "slot_size": "0x2000",
+    "payload_offset": "0x4",
+    "payload_size": "0x17c4",
+    "markers": [
+      1,
+      2,
+      3
+    ]
+  },
+  "mixer": {
+    "block_size": "0x306",
+    "blocks": [
+      {
+        "index": 0,
+        "name": "scene-0"
+      },
+      {
+        "index": 1,
+        "name": "scene-1"
+      },
+      {
+        "index": 2,
+        "name": "scene-2"
+      },
+      {
+        "index": 3,
+        "name": "current"
+      },
+      {
+        "index": 4,
+        "name": "scratch"
+      }
+    ],
+    "channel_records": 10,
+    "record_size": "0x15",
+    "record_default": "000040404040404040000000000000000000000101",
+    "block_tail_defaults": [
+      {
+        "offset": "0xe2",
+        "bytes": "32002800320032005a001e00f8012300f8013200"
+      },
+      {
+        "offset": "0xf8",
+        "bytes": "20030606060606"
+      }
+    ],
+    "record_fields": [],
+    "block_fields": []
+  },
+  "fields": [
+    {
+      "name": "saved_scenes",
+      "offset": "0xf20",
+      "kind": "u32",
+      "min": 0,
+      "max": 7,
+      "default": 0
+    },
+    {
+      "name": "auto_power_off",
+      "offset": "0xf24",
+      "kind": "u8",
+      "min": 0,
+      "max": 1,
+      "default": 1
+    },
+    {
+      "name": "unclassified_f25",
+      "offset": "0xf25",
+      "kind": "bytes",
+      "size": "0x10"
+    },
+    {
+      "name": "recorder_mode",
+      "offset": "0xf35",
+      "kind": "u8",
+      "min": 0,
+      "max": 1,
+      "default": 0
+    },
+    {
+      "name": "mixer_control_via_midi",
+      "offset": "0xf36",
+      "kind": "u8",
+      "min": 0,
+      "max": 1,
+      "default": 0
+    },
+    {
+      "name": "midi_out_mode",
+      "offset": "0xf37",
+      "kind": "u8",
+      "min": 0,
+      "max": 1,
+      "default": 0
+    },
+    {
+      "name": "battery_type",
+      "offset": "0xf38",
+      "kind": "u32",
+      "min": 0,
+      "max": 2,
+      "default": 0
+    },
+    {
+      "name": "unclassified_f3c",
+      "offset": "0xf3c",
+      "kind": "u32",
+      "min": 0,
+      "max": 1,
+      "default": 0
+    },
+    {
+      "name": "midi_channel",
+      "offset": "0xf40",
+      "kind": "u8",
+      "min": 0,
+      "max": 15,
+      "default": 0
+    },
+    {
+      "name": "sound_pad_midi_note",
+      "offset": "0xf41",
+      "kind": "i8",
+      "count": 4,
+      "stride": 1,
+      "min": 0,
+      "max": 127,
+      "default": [
+        60,
+        62,
+        64,
+        65
+      ]
+    },
+    {
+      "name": "midi_cc_number",
+      "offset": "0xf45",
+      "kind": "u8",
+      "count": 66,
+      "stride": 1,
+      "min": 0,
+      "max": 255,
+      "default_hex": "0102030405060b0c0d0e0f1015161718191a2122232425262b2c2d2e2f3035363738393a3f4041424344494a4b4c4d4e5354555657585d5e5f6667686d6e71727577"
+    },
+    {
+      "name": "unclassified_f88",
+      "offset": "0xf88",
+      "kind": "bytes",
+      "size": "0x20"
+    },
+    {
+      "name": "unclassified_fa8",
+      "offset": "0xfa8",
+      "kind": "u8",
+      "min": 0,
+      "max": 2,
+      "default": 0
+    }
+  ],
+  "volatile_ranges": [
+    {
+      "offset": "0xfa9",
+      "size": "0x3ff"
+    },
+    {
+      "offset": "0x13a8",
+      "size": "0x400"
+    },
+    {
+      "offset": "0x17a8",
+      "size": "0x1a"
+    }
+  ]
+}

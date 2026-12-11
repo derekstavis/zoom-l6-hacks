@@ -106,6 +106,20 @@ Card spec details:
   level = 30
   ```
 
+### Updating a supported firmware revision
+
+Maintain one qualified stock MAIN per model. Preserve earlier firmware identities
+and findings in research and Git history. The package inspection tools can still
+parse older files with a known layout.
+
+1. Record the new package and component hashes and compare the startup memory
+   layout, patch sites, settings-bank code and host diagnostic bindings.
+2. Update the target model's stock identity, guarded bindings and test fixtures.
+   Set its generated update version above stock so the updater can offer it.
+3. Rebuild the browser templates and SD modules. Run the model's stock, update
+   and patched scenarios, then refresh the prebuilt accounting with measured runs.
+   The other model supplies its own reference package throughout.
+
 ### Where tests live
 
 | Path | Holds |

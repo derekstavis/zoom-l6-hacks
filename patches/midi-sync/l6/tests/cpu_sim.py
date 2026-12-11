@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Exercise the L6 1.10 MIDI-sync hook and its displaced-prologue veneer.
+"""Exercise the L6 1.20 MIDI-sync hook and its displaced-prologue veneer.
 
 This runs the patched hook in Unicorn. It stubs the six-channel mapper, state
 getters, configured-channel getter and mapped-CC sender; the hook, payload and
@@ -13,18 +13,18 @@ from unicorn import Uc, UC_ARCH_ARM, UC_MODE_THUMB, UC_MODE_MCLASS, UC_HOOK_CODE
 from unicorn.arm_const import UC_ARM_REG_LR, UC_ARM_REG_PC, UC_ARM_REG_R0, UC_ARM_REG_R1, UC_ARM_REG_R2, UC_ARM_REG_SP
 
 MAIN_BASE = 0x80001000
-HANDLER = 0x8002F490
-AFTER_PROLOGUE = 0x8002F494
-MAPPED_CC_SENDER = 0x80008330
-CHANNEL_INDEX = 0x80040AE8
-MIDI_CHANNEL = 0x80005ED8
+HANDLER = 0x8002f868
+AFTER_PROLOGUE = 0x8002f86c
+MAPPED_CC_SENDER = 0x800083c0
+CHANNEL_INDEX = 0x80041ff0
+MIDI_CHANNEL = 0x80005f68
 GETTERS = {
-    0x80005FA8: "gain",
-    0x80005F90: "frequency",
-    0x800060E8: "aux",
-    0x80005F60: "efx",
-    0x80006028: "pan",
-    0x80005F40: "level",
+    0x80006038: "gain",
+    0x80006020: "frequency",
+    0x80006178: "aux",
+    0x80005ff0: "efx",
+    0x800060b8: "pan",
+    0x80005fd0: "level",
 }
 CHANNEL_MAP = [0, 1, 2, 4, 6, 8]
 EXPECTED = [
@@ -65,7 +65,7 @@ def run(image, message, configured_channel=0, out_of_range_channel=None, invalid
         else:
             log["reads"].append((GETTERS[address], r0, r1))
             if invalid_state_channel is not None and r0 == CHANNEL_MAP[invalid_state_channel]:
-                value = 0xFFFFFFFF
+                value = 0xffffffff
             else:
                 value = (len(log["reads"]) * 3) & 0x7F
         uc.reg_write(UC_ARM_REG_R0, value)

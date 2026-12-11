@@ -8,12 +8,12 @@ locally; neither packed nor extracted manufacturer firmware is distributed here.
 
 ## Supported input
 
-The two inspected stock packages are MAIN **0110**, panel **0100**:
+The supported packages both contain panel **0100**.
 
-| Model | Package size | Board mask | Package SHA-256 |
-| --- | --- | --- | --- |
-| L6 | `0x395200` | `0x01` | `64f1f36b8383176b5d841911fbf3c16205139a313ee88be906f313b1a98a33fb` |
-| L6max | `0x1a8200` | `0x40` | `4e20f92c9c5131ed082c0feec2b2d7d0445fb576296f11f6dace56a4fc0c9b47` |
+| Model | MAIN | Package size | Board mask | Package SHA-256 |
+| --- | --- | --- | --- | --- |
+| L6 | `0120` | `0x395200` | `0x01` | `0517813eca54f29f6bb70d2010d9b34642c16613bea3e7c8c9e6d73bf1c5ba60` |
+| L6max | `0110` | `0x1a8200` | `0x40` | `4e20f92c9c5131ed082c0feec2b2d7d0445fb576296f11f6dace56a4fc0c9b47` |
 
 The package tool validates the model header, observed package table, image
 boundaries, trailers, Cortex-M vectors and MAIN payload byte-sum checksum. It supports these two observed
@@ -44,7 +44,7 @@ contains executable main and panel images, headers, trailers, reserved bytes, an
 `manifest.json` with original hashes. Repacking reports changed components;
 the original input is never modified.
 
-The supplied L6 1.10 package has also passed this full round trip locally,
+The supplied L6 1.20 package has also passed this full round trip locally,
 including checksum recomputation; the resulting 3,756,544-byte package was
 byte-identical to the source. The `l6fw` test suite exercises synthetic package
 round trips for both L6 and L6max.

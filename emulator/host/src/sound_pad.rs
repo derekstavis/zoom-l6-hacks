@@ -1,4 +1,4 @@
-//! Read-only observations of L6 1.10 saved sound-pad assignments.
+//! Read-only observations of L6 1.20 saved sound-pad assignments.
 use crate::qmp::QmpClient;
 use firmware_api::l6;
 use l6fw::Model;
@@ -23,13 +23,13 @@ pub struct Reader {
 impl Reader {
     pub fn new_before(qmp: &QmpClient, model: Model, deadline: Instant) -> Result<Self, String> {
         if model != Model::L6 {
-            return Err("saved sound-pad observation requires L6 1.10".into());
+            return Err("saved sound-pad observation requires L6 1.20".into());
         }
         let code = qmp
             .read_memory_before(0, l6::sound_pad_assignment_worker, 64, deadline)
             .map_err(|e| e.to_string())?;
         if format!("{:x}", Sha256::digest(&code))
-            != "e660c7c874ee434bce68a34a76fddf888b5751d7e9ee5a76d33a3d7b86ee8ba9"
+            != "4395a55ddf6ebf2fc019d856795062447abecbf8c9e15e88fb7a2568af04ec1b"
         {
             return Err("unsupported L6 sound-pad assignment worker revision".into());
         }
@@ -78,7 +78,7 @@ fn sample(
         .filter(|_| raw.len() == 1)
         .ok_or("short sound-pad assignment read")?;
     Ok(Assignment {
-        revision_guard: "l6_1_10_sound_pad_assignment_worker".into(),
+        revision_guard: "l6_1_20_sound_pad_assignment_worker".into(),
         atomic: false,
         pad,
         pending,
@@ -95,7 +95,7 @@ mod tests {
         let offset = (l6::sound_pad_assignment_worker - Model::L6.main_base()) as usize;
         assert_eq!(
             format!("{:x}", Sha256::digest(&image[offset..offset + 64])),
-            "e660c7c874ee434bce68a34a76fddf888b5751d7e9ee5a76d33a3d7b86ee8ba9"
+            "4395a55ddf6ebf2fc019d856795062447abecbf8c9e15e88fb7a2568af04ec1b"
         );
     }
     #[test]

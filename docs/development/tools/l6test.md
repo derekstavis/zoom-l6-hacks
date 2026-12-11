@@ -277,10 +277,10 @@ meter levels and panel output.
 
 ### L6 thresholded meter PWM
 
-The `l6-level-meter-pwm` case drives the ten L6 1.10 meter accumulators at the
+The `l6-level-meter-pwm` case drives the ten L6 1.20 meter accumulators at the
 measured threshold values and samples all 192 raw panel matrix cells. It uses
 a dedicated fresh state, no SD image, no USB or MIDI setup, and no host audio.
-It needs L6 1.10 firmware. Run it with:
+It needs L6 1.20 firmware. Run it with:
 
 ```sh
 cargo run --offline --locked -p l6test -- run \

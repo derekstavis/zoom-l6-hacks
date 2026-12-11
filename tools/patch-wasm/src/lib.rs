@@ -520,7 +520,7 @@ pub fn apply_patches_with_loader(
         &mut manifest,
         &mut segments,
         firmware,
-        l6fw::PATCHED_VERSION,
+        model.patched_version(),
     )?;
     let packed = l6fw::repack_modified(&manifest, &segments)?;
 
@@ -531,7 +531,7 @@ pub fn apply_patches_with_loader(
         "patches": applied_report,
         "hooks": diagnostic_hooks,
         "update_sha256": format!("{:x}", Sha256::digest(&packed)),
-        "version": std::str::from_utf8(&l6fw::PATCHED_VERSION).unwrap(),
+        "version": std::str::from_utf8(&model.patched_version()).unwrap(),
         "usage": "Patched in your browser from your own upload. Verified in emulation only; physical bootloader acceptance is unverified.",
     });
     Ok((packed, report))

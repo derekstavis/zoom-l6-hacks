@@ -44,7 +44,7 @@ and matching dependency sources through [GitHub Actions](docs/development/ci.md)
 
 The established development environment is macOS with Xcode and its Metal
 Toolchain, Rust through rustup, and QEMU build dependencies. Supply the stock
-L6 or L6max 1.10 firmware yourself; **QEMU 11.1.2** is pinned as a Git submodule.
+L6 1.20 or L6max 1.10 firmware yourself; **QEMU 11.1.2** is pinned as a Git submodule.
 On Linux, follow the [Linux guide](docs/guides/linux.md) for packages, the
 verified scope and the x86_64 AppImage (headless host, tools, patches and live ALSA
 ports are verified; the native UI needs a Wayland session).

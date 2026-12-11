@@ -2,15 +2,8 @@ use serde_json::{Value, json};
 use sha2::{Digest, Sha256};
 use std::{fs, io::Write, path::Path};
 
-/// The MAIN version stock packages carry (1.10), in the MAIN trailer and the
-/// package footer.
-pub const STOCK_VERSION: [u8; 4] = *b"0110";
-/// The panel version stock packages carry (1.00).
+/// The panel version supported stock packages carry.
 pub const STOCK_PANEL_VERSION: [u8; 4] = *b"0100";
-/// The MAIN version every patched package carries (1.15), whatever patches
-/// it holds. The mixer only shows the version and offers a newer one at
-/// startup; menu-loader lists the installed patches and their versions.
-pub const PATCHED_VERSION: [u8; 4] = *b"0115";
 
 const L6MAX_FORMAT: &str = "l6max-observed-v1";
 const L6_FORMAT: &str = "l6-observed-v1";
@@ -88,10 +81,26 @@ impl Model {
         profile.main_base + (profile.main_trailer - 0x200) as u32
     }
 
-    /// SHA-256 of the supported stock MAIN image (1.10).
+    /// MAIN version of the supported stock update, as stored in the package.
+    pub const fn stock_version(self) -> [u8; 4] {
+        match self {
+            Self::L6 => *b"0120",
+            Self::L6max => *b"0110",
+        }
+    }
+
+    /// Version used by generated patches, above the supported stock update.
+    pub const fn patched_version(self) -> [u8; 4] {
+        match self {
+            Self::L6 => *b"0125",
+            Self::L6max => *b"0115",
+        }
+    }
+
+    /// SHA-256 of the supported stock MAIN image.
     pub fn stock_main_sha256(self) -> &'static str {
         match self {
-            Model::L6 => "827c7c5cb2a43cc3a011d4556462b8cb9539242f817ebeed7727d66a36c03799",
+            Model::L6 => "23a81cc8b0a6bcf4497b50c95c6fcaa9fc9b4d4411b2faf08771029e7aada07d",
             Model::L6max => "980d92272c1f84bed200b4d2f83575202f6a00082c928d99b9e8b53af8d44461",
         }
     }
@@ -701,9 +710,9 @@ mod tests {
         }
         data[0x68..0x6c].copy_from_slice(b"BOOT");
         data[0x74..0x78].copy_from_slice(b"MAIN");
-        data[p.main_trailer + 4..p.main_trailer + 8].copy_from_slice(&STOCK_VERSION);
+        data[p.main_trailer + 4..p.main_trailer + 8].copy_from_slice(&model.stock_version());
         data[p.panel_trailer + 4..p.panel_trailer + 8].copy_from_slice(&STOCK_PANEL_VERSION);
-        data[p.total_size - 4..].copy_from_slice(&STOCK_VERSION);
+        data[p.total_size - 4..].copy_from_slice(&model.stock_version());
         if model == Model::L6 {
             data[p.panel_trailer + 8..p.panel_trailer + 16].copy_from_slice(b"RESOURCE");
         }
@@ -761,19 +770,28 @@ mod tests {
             main.extend_from_slice(&[0xaa; 16]);
             let replace = |main: Vec<u8>| {
                 let (mut manifest, mut segments) = (manifest.clone(), segments.clone());
-                replace_main(&mut manifest, &mut segments, main, PATCHED_VERSION)
+                replace_main(&mut manifest, &mut segments, main, model.patched_version())
                     .map(|()| repack_bytes(&manifest, &segments, true).unwrap())
             };
             let assembled = replace(main.clone()).unwrap();
             let trailer = profile(model).main_trailer;
             assert_eq!(u32le(&assembled, trailer), 0x50);
-            assert_eq!(&assembled[trailer + 4..trailer + 8], &PATCHED_VERSION);
+            assert_eq!(
+                &assembled[trailer + 4..trailer + 8],
+                &model.patched_version()
+            );
             check_layout(&assembled).unwrap();
             assert!(replace(main[..0x30].to_vec()).is_err());
             let mut padding = segments.clone();
             padding.get_mut("padding_before_secondary.bin").unwrap()[4] = 0;
             assert!(
-                replace_main(&mut manifest.clone(), &mut padding, main, PATCHED_VERSION).is_err()
+                replace_main(
+                    &mut manifest.clone(),
+                    &mut padding,
+                    main,
+                    model.patched_version()
+                )
+                .is_err()
             );
         }
     }

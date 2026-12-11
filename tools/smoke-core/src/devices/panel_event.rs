@@ -5,11 +5,11 @@ const SUBMIT: u32 = l6::main_event_submit;
 const GUARDS: [(u32, &str); 2] = [
     (
         DISPATCH,
-        "973c4167670544ceb2cbd322ebe633dc3a0fedabbeac7631e93cafe77a0f0d8e",
+        "aa329108e496a6a5b4a246b57b6ff2fc9b0973cbb8f76836d4ad2f5656ace8a7",
     ),
     (
         SUBMIT,
-        "aeac5eb8ff0f16e2d3ecc5d5cc41af4bc3334d08940d5fdb58cb267babf2744b",
+        "eb07464dbbd2039d059bf6099db705932802b8df6c2b40b6da4165c7189f62f6",
     ),
 ];
 fn cancel_shared(
@@ -469,7 +469,7 @@ mod tests {
         let image = fs::read(std::env::var("L6_PANEL_EVENT_STOCK_MAIN").unwrap()).unwrap();
         assert_eq!(
             format!("{:x}", Sha256::digest(&image)),
-            "827c7c5cb2a43cc3a011d4556462b8cb9539242f817ebeed7727d66a36c03799"
+            "23a81cc8b0a6bcf4497b50c95c6fcaa9fc9b4d4411b2faf08771029e7aada07d"
         );
         for (address, expected) in GUARDS {
             let offset = (address - l6fw::Model::L6.main_base()) as usize;

@@ -1,4 +1,4 @@
-//! Read-only first-channel mixer level, guarded by the complete 1.10 getter.
+//! Read-only first-channel mixer level, guarded by the complete stock getter.
 use crate::qmp::QmpClient;
 use l6fw::Model;
 use serde::{Deserialize, Serialize};
@@ -21,8 +21,8 @@ fn sample(
 ) -> Result<MixerLevel, String> {
     let (getter, expected, level) = match model {
         Model::L6 => (
-            0x80005f40,
-            "079bbd9dcadaa7005e2e868d6e5d1e749aac1ca6605057c1c193d5ac609f7513",
+            firmware_api::l6::mixer_get_level,
+            "6add244ac6a1d20af9b06de6c3e03d784fe5d40a618d69673186678473f78055",
             firmware_api::l6::mixer_state_tail,
         ),
         Model::L6max => (
@@ -46,7 +46,11 @@ fn sample(
         model,
         channel: 1,
         value: *value,
-        getter_guard: format!("{}_1_10_mixer_getter", model.name()),
+        getter_guard: match model {
+            Model::L6 => "l6_1_20_mixer_getter",
+            Model::L6max => "l6max_1_10_mixer_getter",
+        }
+        .into(),
         atomic: false,
     })
 }
@@ -106,10 +110,10 @@ mod tests {
         for (model, getter, level, code) in [
             (
                 Model::L6,
-                0x80005f40,
-                0x80440e9a,
+                firmware_api::l6::mixer_get_level,
+                firmware_api::l6::mixer_state_tail,
                 [
-                    0x40, 0xf6, 0xc8, 0x51, 0xc8, 0xf2, 0x44, 0x01, 0x08, 0x44, 0x90, 0xf9, 0xd2,
+                    0x4d, 0xf6, 0xc8, 0x51, 0xc8, 0xf2, 0x32, 0x01, 0x08, 0x44, 0x90, 0xf9, 0xd2,
                     0x00, 0x70, 0x47,
                 ],
             ),

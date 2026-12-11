@@ -2,7 +2,7 @@
 
 [Documentation index](../README.md)
 
-The emulator supports the L6 and L6max 1.10 package layouts. Supply firmware
+The maintained stock packages are L6 1.20 and L6max 1.10. Supply firmware
 locally; the repository does not distribute firmware images. See the
 [firmware package guide](../guides/firmware-packages.md) for validation,
 unpacking, and repacking.
@@ -30,6 +30,8 @@ persistent UI enables it when a card is attached; headless tools use
 state, requires the matching `L6.BIN` or `L6max.BIN` on the card, validates the
 supported package layout, and preserves boot and calibration/settings regions.
 The installer reads the SD card without modifying it.
+On L6, the package supplies the beginning of resource NOR. The installer keeps
+the existing bytes beyond that payload, including both settings banks.
 
 ```sh
 cargo run -p l6max-gui -- /path/to/qemu-system-arm \

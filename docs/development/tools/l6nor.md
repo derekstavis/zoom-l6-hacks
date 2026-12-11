@@ -28,8 +28,8 @@ Keep generated state out of Git, like any saved flash.
 | --- | --- | --- |
 | Seeding | `seed` reproduces QEMU's first persistent boot: erased NOR, MAIN image and trailer, packaged panel image and trailer, installed-version record; for L6 also the 4 MiB resource NOR | Both models |
 | Inspection | Region map, boot/system/packaged version records, `FW UPDT` marker state | Both models |
-| Settings banks | Active-bank selection and the firmware's commit sequence (erase inactive slot, program payload, write the next marker last, erase the old slot); MAIN NOR `0x1f9000`/`0x1fc000` on L6max, resource NOR `0x3fb000`/`0x3fd000` on L6 | L6max 1.10, L6 1.10 |
-| Settings fields | Named, range-checked fields from a revision-scoped catalog | L6max 1.10; L6 1.10; four L6 globals still `unclassified_*` |
+| Settings banks | Active-bank selection and the firmware's commit sequence (erase inactive slot, program payload, write the next marker last, erase the old slot); MAIN NOR `0x1f9000`/`0x1fc000` on L6max, resource NOR `0x3fb000`/`0x3fd000` on L6 | L6max 1.10, L6 1.10 and 1.20 |
+| Settings fields | Named, range-checked fields from a revision-scoped catalog | L6max 1.10; L6 1.10 and 1.20; four L6 globals still `unclassified_*` |
 | Panel RTC | Date/time registers and the calendar-valid marker (CR bit 18) | Both models |
 | Panel pre-programming | Panel flash and option bytes as left by the main firmware's programming sequence | L6max |
 

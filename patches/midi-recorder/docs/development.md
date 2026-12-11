@@ -11,7 +11,7 @@ card.
 
 ## Model support
 
-L6 1.10 and L6max 1.10. Both models route MIDI the same way: the MIDI IN
+L6 1.20 and L6max 1.10. Both models route MIDI the same way: the MIDI IN
 jack's bytes are forwarded to USB cable 0 and drained whether or not a host is
 attached, host bytes on cable 0 are queued for the MIDI OUT jack, and the
 mixer announces its moves on cable 1 (Mixer Control). The models differ in
@@ -72,8 +72,8 @@ with `xTaskCreate` directly; the L6max firmware's wrapper halts on failure.
 The state's address is the patch's one fixed word. L6max runs its MAIN image
 from RAM, so the payload keeps it in `.data.midi_recorder_root`, which every
 reset restores. The L6 MAIN image is read-only, so the L6 firmware build keeps
-it in `midi_recorder_root` (`0x801f0004`), RAM below `.data` that the firmware
-never references, next to the Patch loader's registry root at `0x801f0000`.
+it in `midi_recorder_root` (`0x800e0004`), RAM below `.data` that the firmware
+never references, next to the Patch loader's registry root at `0x800e0000`.
 Reset keeps that RAM, so an entry hook on
 `sys_l6_initialize_and_start_scheduler` clears the word as the firmware
 starts. An SD module's `.data` lives in its heap allocation on either model.

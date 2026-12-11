@@ -11,7 +11,7 @@ For hook selection, syntax, and examples, see the
 ```text
 api/
   firmware/
-    l6/               # L6 1.10 declarations and entry catalog
+    l6/               # L6 1.20 declarations and entry catalog
     l6max/            # L6max 1.10 declarations and entry catalog
   rust/               # Payload runtime, prelude, File and sync
     config/key.rs     # Also used by the host catalog builder

@@ -1,7 +1,7 @@
 //! Firmware addresses for host tools, from the same declarations patches
 //! compile against (`patches/api`).
 //!
-//! Each model module covers one firmware revision, the supported stock 1.10
+//! Each model module covers one firmware revision, the supported stock
 //! MAIN image. Patched images our tools build keep that image's addresses, so
 //! these are valid for any MAIN that `smoke_core::firmware::identify` accepts.
 //!
@@ -70,7 +70,7 @@ fn declared(module: &'static str) -> impl Iterator<Item = &'static Symbol> {
 #[path = "../../../patches/api/firmware/l6/mod.rs"]
 mod l6_bindings;
 
-/// L6 MAIN 1.10.
+/// L6 MAIN 1.20.
 pub mod l6 {
     pub use crate::l6_bindings::*;
 

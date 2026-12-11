@@ -2,7 +2,7 @@
 
 [User guide](../README.md)
 
-Patch loader is a persistent firmware component for L6 and L6max 1.10 that
+Patch loader is a persistent firmware component for L6 1.20 and L6max 1.10 that
 provides a safer way to load selected patches from an SD card. Install it
 through the normal firmware update process once. It checks each patch file's
 format, firmware compatibility, hook addresses, and CRC before registering the
@@ -123,7 +123,7 @@ before any patch code, so they need that root at a fixed address:
   index it with `gui_current_language`, which returns 0 in the supported
   firmware. Unresolved indirect accesses are not excluded. It is initialized `.data`, so every reset
   restores its stock value `0x802069e4`.
-- **L6:** `0x801f0000`, RAM below `.data` with no references found in the
+- **L6:** `0x800e0000`, RAM below `.data` with no references found in the
   reviewed literal and `movw`/`movt` scan. Indirect accesses are not excluded.
   Its stock value is 0, and the loader's reset hook restores it.
 

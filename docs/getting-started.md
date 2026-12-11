@@ -10,7 +10,7 @@ is a separate workflow in the [knob patch guide](guides/knob-patch.md).
 - A source checkout of this repository.
 - Rust installed through rustup. `rust-toolchain.toml` selects
   `nightly-2026-08-05`; Cargo installs that toolchain through rustup as needed.
-- A locally obtained stock **L6 1.10** (`L6.BIN`) or **L6max 1.10** (`L6max.bin`) update package.
+- A locally obtained stock **L6 1.20** (`L6.BIN`) or **L6max 1.10** (`L6max.bin`) update package.
   Firmware is not included in this repository.
 - The pinned **QEMU 11.1.2** submodule, initialized with
   `git submodule update --init emulator/qemu/upstream`. The builder rejects
@@ -48,6 +48,10 @@ The tool creates a new directory with main and panel images, package records,
 and a manifest. It rejects unsupported layouts and never edits the input.
 See the [package guide](guides/firmware-packages.md) for supported hashes and
 repacking.
+
+When moving an emulated L6 from 1.10 to 1.20, use a fresh `--state-dir` to
+seed a separate device from the selected package. An existing state directory
+already contains its installed MAIN image.
 
 ## 2. The QEMU board
 

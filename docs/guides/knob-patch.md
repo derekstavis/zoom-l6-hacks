@@ -7,7 +7,7 @@ The title follows the selected blue button. EQ uses table-backed dB and
 frequency values; level/sends use control percentages; pan uses CENTER or
 L/R position. The original mixer change runs immediately, before presentation.
 
-Patched builds report version **1.15** (`0115`), like every patched package.
+Patched builds report version **1.15** (`0115`), like other patched L6max packages.
 The executable payload is unchanged from the corrected payload exercised on an
 L6max. Version 1.15 marks a patched package, not an official manufacturer
 release.

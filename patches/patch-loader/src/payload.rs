@@ -1,6 +1,6 @@
-//! Experimental Patch loader for L6 and L6max 1.10.
-use crate::rust::prelude::*;
+//! Experimental Patch loader for L6 1.20 and L6max 1.10.
 use crate::hook_catalog;
+use crate::rust::prelude::*;
 use core::{arch::asm, ptr, slice};
 #[allow(dead_code, unused_attributes)]
 #[path = "../../../tools/patch-abi/src/lib.rs"]
@@ -13,7 +13,7 @@ const IMAGE_BASE: usize = 0x8000_1000;
 #[cfg(not(sd_l6))]
 const IMAGE_LEN: usize = 0x107fe8;
 #[cfg(sd_l6)]
-const IMAGE_LEN: usize = 0xb5ae4;
+const IMAGE_LEN: usize = 0xb72ec;
 #[cfg(not(sd_l6))]
 const REGISTRY_POINTER: usize = core_loader::registry::L6MAX_POINTER as usize;
 #[cfg(sd_l6)]
@@ -64,8 +64,8 @@ const SHA: [u8; 32] = [
 ];
 #[cfg(sd_l6)]
 const SHA: [u8; 32] = [
-    0x82, 0x7c, 0x7c, 0x5c, 0xb2, 0xa4, 0x3c, 0xc3, 0xa0, 0x11, 0xd4, 0x55, 0x64, 0x62, 0xb8, 0xcb,
-    0x95, 0x39, 0x24, 0x2f, 0x81, 0x7e, 0xbe, 0xed, 0x77, 0x27, 0xd6, 0x6a, 0x36, 0xc0, 0x37, 0x99,
+    0x23, 0xa8, 0x1c, 0xc8, 0xb0, 0xa6, 0xbc, 0xf4, 0x49, 0x7b, 0x50, 0xc9, 0x5c, 0x6f, 0xca, 0xa9,
+    0xfc, 0x9b, 0x4d, 0x44, 0x11, 0xb2, 0xfa, 0xf0, 0x87, 0x71, 0x02, 0x9e, 0x7a, 0xad, 0xa0, 0x7d,
 ];
 const PATCH_PATTERN: [u16; 17] = [
     65, 58, 92, 80, 65, 84, 67, 72, 69, 83, 92, 42, 46, 66, 73, 78, 0,
@@ -83,7 +83,7 @@ const fn midi_hook_offset() -> usize {
 }
 #[cfg(sd_l6)]
 const fn midi_hook_offset() -> usize {
-    0x2e490
+    0x2e868
 }
 
 /// Allocate the registry from the FreeRTOS heap on the first card mount and
@@ -688,13 +688,13 @@ unsafe fn after_sd_mount(drive: u32) {
 }
 
 #[cfg(sd_l6)]
-#[function_call_post_hook(fs_mount, at = 0x8000_9a60)]
+#[function_call_post_hook(fs_mount, at = 0x8000_9b90)]
 unsafe fn sd_mount_post_l6_recorder(drive: u32) {
     unsafe { after_sd_mount(drive) };
 }
 
 #[cfg(sd_l6)]
-#[function_call_post_hook(fs_mount, at = 0x8000_9aa0)]
+#[function_call_post_hook(fs_mount, at = 0x8000_9bd0)]
 unsafe fn sd_mount_post_l6_settings(drive: u32) {
     unsafe { after_sd_mount(drive) };
 }

@@ -2,9 +2,13 @@
 
 [Documentation index](../README.md)
 
-The emulator and package tools support the L6 and L6max 1.10 packages. Package
-validation identifies the model from its system header and MAIN checksum; the
-emulator selects its profile from the MAIN reset vector.
+The maintained revisions are **L6 1.20** and **L6max 1.10**. The patch builders
+accept one stock MAIN hash per model. Use those revisions for emulator
+qualification and revision-specific diagnostics. The package tool can also
+inspect older packages that match the known layouts.
+
+Package validation identifies the model from its system header and MAIN
+checksum. The emulator selects its profile from the MAIN reset vector.
 
 | Model | Package size | Board mask | MAIN reset vector | Panel image offset |
 | --- | ---: | ---: | ---: | ---: |

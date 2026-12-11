@@ -23,30 +23,30 @@ const SCRATCH_LEN: usize = 8;
 const MAX_BREAKPOINTS: usize = 6;
 const MAX_CONTINUE_MS: u64 = 60_000;
 const IDLE_GUARD: &str = "f4870ac4ce0c3cb238f92e437a9f5511912eee645168943b43a0166622b85ba2";
-const SENDER_GUARD: &str = "f07c456c512bff15fb7112a0f8ad5993dab518b4fbfd4ed1544de2208681c27d";
+const SENDER_GUARD: &str = "58b5a2063f2d195292a1b2d83b8be06d9af323e2ce2be40024f7c42f1c74bbdb";
 /// The sender's stock bytes after the four a dynamic dispatch site displaces.
 /// Patch loader firmware sends `midi_send` through a dispatcher, so its entry
 /// is a `B.W` there; the breakpoint at the entry still sees the call.
-const SENDER_TAIL_GUARD: &str = "129b820bce9e5394a62e695bf433c0b8289b77b7f6f4a91aafb1f262a21f0dee";
+const SENDER_TAIL_GUARD: &str = "1680e4715f4c560186f9db206d0916cc501897b4633ca1b91bea13a32ece84cf";
 const XPSR: u32 = 25;
 const SIGNAL_ACCUMULATORS: u32 = 0x2001_50e0;
 const SIGNAL_ROUTINE: u32 = 0x8001_0aa8;
 const SIGNAL_ROUTINE_SHA256: &str =
     "75aa1f22ed2934b38a18a09cb0c9ec2fe01aa09c1cc1d362473eae39b6216f52";
-// L6 1.10 stock task and threshold builder; the startup-call bytes are the
+// L6 1.20 stock task and threshold builder; the startup-call bytes are the
 // four bytes that the focused PWM probe temporarily replaces with Thumb NOPs.
-const L6_METER_TASK: u32 = 0x8002_b140;
-const L6_METER_CALL: u32 = 0x8002_b150;
-const L6_METER_BUILDER: u32 = 0x8002_6f88;
-const L6_METER_GATES: u32 = 0x801f_8e74;
-const L6_METER_ACCUMULATORS: u32 = 0x801f_90b8;
+const L6_METER_TASK: u32 = firmware_api::l6::level_meter_task;
+const L6_METER_CALL: u32 = firmware_api::l6::level_meter_task_startup_call;
+const L6_METER_BUILDER: u32 = firmware_api::l6::level_meter_threshold_builder;
+const L6_METER_GATES: u32 = firmware_api::l6::level_meter_active_gates;
+const L6_METER_ACCUMULATORS: u32 = firmware_api::l6::level_meter_converted_accumulators;
 const L6_METER_TASK_BYTES: [u8; 16] = [
-    0x48, 0xf6, 0x74, 0x6b, 0x41, 0xf2, 0x10, 0x00, 0xc8, 0xf2, 0x1f, 0x0b, 0xab, 0xf8, 0x03, 0x00,
+    0x45, 0xf6, 0x74, 0x6b, 0x41, 0xf2, 0x10, 0x00, 0xc8, 0xf2, 0x0e, 0x0b, 0xab, 0xf8, 0x03, 0x00,
 ];
 const L6_METER_BUILDER_BYTES: [u8; 16] = [
-    0x2d, 0xe9, 0xf0, 0x4f, 0x82, 0xb0, 0x48, 0xf6, 0x74, 0x6e, 0x4d, 0xf6, 0x3b, 0x45, 0xc8, 0xf2,
+    0x2d, 0xe9, 0xf0, 0x4f, 0x82, 0xb0, 0x45, 0xf6, 0x74, 0x6e, 0x4d, 0xf6, 0x3b, 0x45, 0xc8, 0xf2,
 ];
-const L6_METER_CALL_BYTES: [u8; 4] = [0xdc, 0xf7, 0x6a, 0xf8];
+const L6_METER_CALL_BYTES: [u8; 4] = [0xdb, 0xf7, 0xda, 0xfe];
 
 /// Identity derived from the selected patch report and, for SD, its module.
 #[derive(Clone, Debug, Deserialize, Serialize)]
@@ -492,7 +492,7 @@ impl Guest for MainGuest {
         entry_offset: u32,
     ) -> Result<u32, String> {
         if self.model != Model::L6 {
-            return Err("MIDI hook probe requires L6 1.10".into());
+            return Err("MIDI hook probe requires L6 1.20".into());
         }
         let mut read = |address, length| {
             self.qmp
@@ -584,7 +584,7 @@ fn validate_l6_probe_guards(
     mut read: impl FnMut(u32, usize) -> Result<Vec<u8>, String>,
 ) -> Result<(), String> {
     if model != Model::L6 {
-        return Err("MIDI hook probe requires L6 1.10".into());
+        return Err("MIDI hook probe requires L6 1.20".into());
     }
     for (address, expected, dispatched_tail) in [
         (firmware_api::l6::idle_loop, IDLE_GUARD, None),
@@ -4099,7 +4099,7 @@ mod tests {
         assert!(validate_l6_hook_binding(hook + 2, &binding, read).is_err());
     }
     #[test]
-    #[ignore = "requires unpacked L6 1.10 MAIN in L6_MIDI_TEST_MAIN"]
+    #[ignore = "requires unpacked L6 1.20 MAIN in L6_MIDI_TEST_MAIN"]
     fn real_l6_midi_probe_guards() {
         let path = std::env::var_os("L6_MIDI_TEST_MAIN").expect("L6_MIDI_TEST_MAIN");
         let image = std::fs::read(path).unwrap();

@@ -35,7 +35,10 @@ cargo l6test cache clean --persistent-cache target/l6test-fixtures
   `progress.jsonl` can be watched; a different progress format version is rejected.
 - `run` selects a `--suite NAME`, or `--case` with comma-separated ids or
   globs (`--case 'patches-l6max_*'`), optionally filtered by
-  `--model l6|l6max|all` and `--backend headless|gui|both`.
+  `--model l6|l6max|all` and `--backend headless|gui|both`. With both
+  `--suite` and `--case`, only the suite's cases that match run. `--patch NAME`
+  drops the generated patch cases that do not install `NAME` and keeps every
+  other case.
 - `--rerun RUN` reruns an earlier run's FAIL, XPASS, BLOCKED and FLAKY results;
   `--only OUTCOMES` names others. `--shard I/N` runs one of N stable parts.
 - `--retries N` retries execution failures; a failure that later passes is

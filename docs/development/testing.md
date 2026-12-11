@@ -191,7 +191,9 @@ sweep/readiness gate only, `--case encoder` or `--case mute`.
 
 Validation is tiered. While iterating, and for each PR in a stack, run the
 smallest set of cases that covers the change (`--case` with ids or globs,
-`--rerun`, or a focused suite such as `patches-pairwise`). Run `--suite stack`
+`--rerun`, or a focused suite such as `patches-pairwise`). A change to one
+patch needs only the combinations that include it (`--patch NAME`); see
+[Testing a change to one patch](#testing-a-change-to-one-patch). Run `--suite stack`
 once at the top of a stack, and fix what it finds in the PR that owns the
 cause. Runtime varies with matrix size, host and backend.
 
@@ -575,6 +577,24 @@ takes under two minutes, and the suite takes hours:
 cargo run --offline --locked -p l6test -- run --config config.toml \
   --suite patches --model all --backend headless --jobs 1
 ```
+
+### Testing a change to one patch
+
+A combination without the patch you changed runs what it ran before. A change
+confined to one patch's directory therefore needs only the generated cases that
+install that patch. `--patch NAME` keeps those and every case the generator did
+not write, so this runs the full suite, the SD matrix, and the patch's
+combinations, delivery cases and prebuilt cases:
+
+```sh
+cargo l6test run --suite stack --patch midi-recorder --model all --backend both --app "$APP"
+```
+
+While iterating, `--suite patches-pairwise --patch NAME` runs the pairwise
+combinations that include the patch. Use the whole matrix (`--suite stack`
+without `--patch`) when the change reaches past the patch: `patches/api/`, the
+Patch loader, the patch tools, the case generator, or a fragment other patches
+include.
 
 ## Regenerating after a rebase
 

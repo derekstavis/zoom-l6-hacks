@@ -47,6 +47,10 @@ struct Args {
     cache_action: Option<String>,
     config: PathBuf,
     suite: String,
+    /// `--suite` was given: with `--case`, only that suite's cases match.
+    suite_given: bool,
+    /// `--patch`: generated patch cases run only if they install this patch.
+    patch: Option<String>,
     case: Option<String>,
     backend: String,
     model: String,
@@ -91,6 +95,8 @@ fn parse_args() -> Result<Args, String> {
         cache_action,
         config: PathBuf::from(l6max_host::config::FILE_NAME),
         suite: "quick".into(),
+        suite_given: false,
+        patch: None,
         case: None,
         backend: "headless".into(),
         model: "all".into(),
@@ -117,8 +123,12 @@ fn parse_args() -> Result<Args, String> {
             "--config" => {
                 result.config = PathBuf::from(args.next().ok_or("--config needs a file")?)
             }
-            "--suite" => result.suite = args.next().ok_or("--suite needs a name")?,
+            "--suite" => {
+                result.suite = args.next().ok_or("--suite needs a name")?;
+                result.suite_given = true;
+            }
             "--case" => result.case = Some(args.next().ok_or("--case needs a name")?),
+            "--patch" => result.patch = Some(args.next().ok_or("--patch needs a patch name")?),
             "--backend" => {
                 result.backend = args.next().ok_or("--backend needs headless, gui or both")?
             }
@@ -191,6 +201,9 @@ fn parse_args() -> Result<Args, String> {
         || !["l6", "l6max", "all"].contains(&result.model.as_str())
     {
         return Err("invalid backend or model".into());
+    }
+    if result.rerun.is_some() && result.suite_given {
+        return Err("--rerun selects cases itself; do not combine it with --suite".into());
     }
     if result.rerun.is_some() && result.case.is_some() {
         return Err("--rerun selects cases itself; do not combine it with --case".into());
@@ -321,7 +334,7 @@ fn execute() -> Result<i32, String> {
     }
     if !["run", "check"].contains(&args.command.as_str()) {
         println!(
-            "Usage: cargo l6test list [--format text|json]\n       cargo l6test schema\n       cargo l6test watch RUN_DIRECTORY\n       cargo l6test cache clean --persistent-cache DIRECTORY\n       cargo l6test check|run [--config config.toml] [--suite NAME | --case ID,GLOB,... | --rerun RUN [--only OUTCOMES]] [--model l6|l6max|all] [--backend headless|gui|both] [--shard I/N] [--retries N] [--strict] [--fixtures-only] [--no-cache | --persistent-cache DIRECTORY] [--update-references] [--resource-accounting [DIRECTORY]] [--output NEW_DIR] [--no-build] [--jobs N] [--qemu BINARY] [--app PACKAGED_APP]\n       cargo l6test probe gui --keys TARGET,... --volatile [engine options]\n       cargo l6test capture screen --out FILE.gif [capture options] --volatile [engine options]"
+            "Usage: cargo l6test list [--format text|json]\n       cargo l6test schema\n       cargo l6test watch RUN_DIRECTORY\n       cargo l6test cache clean --persistent-cache DIRECTORY\n       cargo l6test check|run [--config config.toml] [--suite NAME] [--case ID,GLOB,... | --rerun RUN [--only OUTCOMES]] [--patch NAME] [--model l6|l6max|all] [--backend headless|gui|both] [--shard I/N] [--retries N] [--strict] [--fixtures-only] [--no-cache | --persistent-cache DIRECTORY] [--update-references] [--resource-accounting [DIRECTORY]] [--output NEW_DIR] [--no-build] [--jobs N] [--qemu BINARY] [--app PACKAGED_APP]\n       cargo l6test probe gui --keys TARGET,... --volatile [engine options]\n       cargo l6test capture screen --out FILE.gif [capture options] --volatile [engine options]"
         );
         return Ok(0);
     }
@@ -417,10 +430,23 @@ fn execute() -> Result<i32, String> {
         .iter()
         .filter(|c| match (&rerun, &args.case) {
             (Some(rerun), _) => rerun.has_case(&c.id),
-            (None, Some(selection)) => select::case_matches(selection, &c.id),
+            (None, Some(selection)) => {
+                select::case_matches(selection, &c.id)
+                    && (!args.suite_given || c.suites.iter().any(|s| suite.contains(s)))
+            }
             (None, None) => c.suites.iter().any(|s| suite.contains(s)),
         })
+        .filter(|c| {
+            args.patch
+                .as_deref()
+                .is_none_or(|patch| catalog.patch_selects(&c.id, patch))
+        })
         .collect();
+    if let Some(patch) = &args.patch
+        && !catalog.generated.iter().any(|c| c.installs.contains(patch))
+    {
+        return Err(format!("--patch {patch}: no generated case installs it"));
+    }
     if let (None, Some(selection)) = (&rerun, &args.case) {
         let ids: Vec<&str> = catalog.cases.iter().map(|c| c.id.as_str()).collect();
         let unmatched = select::unmatched(selection, &ids);

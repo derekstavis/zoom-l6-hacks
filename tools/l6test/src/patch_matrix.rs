@@ -185,6 +185,8 @@ pub struct GeneratedCase {
     pub campaign: Vec<crate::catalog::CampaignMember>,
     /// The generated suites that run it; every case is in [`SUITE`].
     pub suites: Vec<&'static str>,
+    /// Every package the case loads, with the packages they require.
+    pub installs: BTreeSet<String>,
 }
 
 fn is_effect_package(package: &PatchPackage) -> bool {
@@ -285,6 +287,17 @@ impl Combination {
             })
     }
 
+    /// Every package the combination loads, with what they require.
+    fn installed(&self) -> Result<BTreeSet<String>, String> {
+        let mut names: Vec<String> = self
+            .firmware
+            .iter()
+            .chain(&self.sd)
+            .map(|name| package_name(name).to_owned())
+            .collect();
+        names.extend(effect_packages(&self.effects));
+        closure(&names)
+    }
     fn installs(&self, patch: &str) -> bool {
         self.firmware
             .iter()
@@ -871,6 +884,7 @@ fn combination_case(
         scenario: text,
         campaign: Vec::new(),
         suites: vec![SUITE],
+        installs: combination.installed()?,
     })
 }
 
@@ -918,6 +932,7 @@ fn delivery_cases(model: Model, all: &Checks) -> Result<Vec<GeneratedCase>, Stri
                 scenario: text,
                 campaign: Vec::new(),
                 suites: vec![SUITE, PAIRWISE_SUITE, SINGLE_SUITE],
+                installs: combination.installed()?,
             });
             // Installed by a firmware update built with the browser patcher.
             let id = format!("{PREFIX}{name}_update_{patch}");
@@ -1013,6 +1028,7 @@ fn delivery_cases(model: Model, all: &Checks) -> Result<Vec<GeneratedCase>, Stri
                 scenario: text,
                 campaign,
                 suites: vec![SUITE, PAIRWISE_SUITE, SINGLE_SUITE],
+                installs: combination.installed()?,
             });
         }
         if package.website_sd_models.contains(&model) {
@@ -1054,6 +1070,7 @@ fn delivery_cases(model: Model, all: &Checks) -> Result<Vec<GeneratedCase>, Stri
                 scenario: text,
                 campaign: Vec::new(),
                 suites: vec![SUITE, PAIRWISE_SUITE, SINGLE_SUITE],
+                installs: installed.installed()?,
             });
         }
     }
@@ -1288,6 +1305,7 @@ fn prebuilt_cases(model: Model, all: &Checks) -> Result<Vec<GeneratedCase>, Stri
                 scenario: text,
                 campaign: Vec::new(),
                 suites: vec![SUITE],
+                installs: combination.installed()?,
             });
         }
     }
@@ -1462,6 +1480,36 @@ wall_timeout_s = 120
             midi.steps,
             "patches/midi-sync/tests/emulator/fragments/send-midi-state.toml"
         );
+    }
+
+    #[test]
+    fn generated_cases_record_what_they_install_with_dependencies() {
+        let cases = generate().unwrap();
+        for case in &cases {
+            for name in &case.installs {
+                let package = patch_package(name).unwrap();
+                for dependency in &package.requires {
+                    assert!(
+                        case.installs.contains(&dependency.name),
+                        "{} installs {name} without {}",
+                        case.id,
+                        dependency.name
+                    );
+                }
+            }
+        }
+        // A prebuilt effect replacement names its slot, not knob-dialog.
+        let plateau = cases
+            .iter()
+            .find(|case| case.id == "patches-l6max_room.plateau.prebuilt")
+            .unwrap();
+        assert!(plateau.installs.contains("efx-plateau"));
+        assert!(plateau.installs.contains("knob-dialog"));
+        let dump = cases
+            .iter()
+            .find(|case| case.id == "patches-l6max_menu-loader.fw_dump-rom.fw")
+            .unwrap();
+        assert!(dump.installs.contains("menu-loader"));
     }
 
     #[test]

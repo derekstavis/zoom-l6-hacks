@@ -41,8 +41,11 @@ scenarios or mock firmware behavior just to avoid a boot.
 For behavior that needs a guest, batch the smallest relevant case set
 (`--case`, globs) and use `--rerun` for targeted retries. Run `--suite stack`
 (the full suite, SD matrix and every patch combination) once at the top of a
-stack. Do not separately rerun coverage already provided by the same
-qualification run. Fix failures in the PR that owns the cause. Run one suite
+stack. When the stack changes only one patch's directory, add `--patch NAME`
+to run only the combinations that install it; see
+[Testing a change to one patch](docs/development/testing.md#testing-a-change-to-one-patch).
+Do not separately rerun coverage already provided by the same qualification
+run. Fix failures in the PR that owns the cause. Run one suite
 at a time; use the default `--jobs`.
 
 Resolve source conflicts before regenerating prebuilt assets, scenario schemas,

@@ -413,6 +413,17 @@ pub fn load(root: &Path) -> Result<Catalog, String> {
     })
 }
 
+impl Catalog {
+    /// Whether `--patch patch` keeps a case: a generated case if it installs
+    /// the patch, directly or as a dependency; every other case always.
+    pub fn patch_selects(&self, id: &str, patch: &str) -> bool {
+        self.generated
+            .iter()
+            .find(|case| case.id == id)
+            .is_none_or(|case| case.installs.contains(patch))
+    }
+}
+
 /// A case's scenario file. Catalog paths are relative to the repository
 /// root; generated cases point at absolute files in their run.
 pub fn scenario_file(path: &Path) -> PathBuf {

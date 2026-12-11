@@ -633,4 +633,41 @@ capacity tests passed.
 | QEMU (external executable, source unattested) | `9a27d2cf885e7d2183d56506be0a933951e875c84236f1d34d145d23ee5c789e` |
 | Accounting assets | `f310df9742e25dc93e46fd920245eb35b158474efef7c526ef49ae611f79b2fa` |
 
-The final stack qualification is a separate run on both models and backends.
+### Final stack
+
+The final `stack` run on `b8ccb2b548e3f645e30171d3159b36225e64b6cc`
+reported 2,288 PASS and four FAIL across 2,292 cases, with no FLAKY or
+BLOCKED results. Both browser parity cases, all 24 SD matrix cases, all
+273 prebuilt cases, and all ten GUI cases passed. The packaged
+`gui-bundle` and `gui-menu` cases recorded invocation artifacts rather
+than per-case identities. The signed GUI executable was
+`dbb0ecbc6424b2d46779e303e66c186319ea5e0fcaa5fd4cc3ee8f806fa62dd0`.
+
+The four failures all passed a separate sequential rerun with the same
+per-case identities, including firmware package, card, state, audio inputs
+and executables. They remain failures in the original stack report and
+should be treated as intermittent qualification results, not as an
+all-green stack.
+
+| Case | Model | Original failure | Firmware package SHA-256 |
+| --- | --- | --- | --- |
+| `sound-pad-record` | L6 | The waveform comparison could not align the captured playback | `64f1f36b8383176b5d841911fbf3c16205139a313ee88be906f313b1a98a33fb` |
+| `rate-44k1hz-pad-record` | L6 | The take was 6.339 seconds, above the six-second test limit | `e5b33fb6adc189da64b03aac370d413d8a9e3533b947601a13939fe31b14186f` |
+| `rate-44k1hz-usb-record` | L6max | Recording did not leave record mode after Stop | `dbabb4099e5cf64ded7d1c72f8d32b21a45561479e2e0f121ee9a6880cce0fb8` |
+| `patches-l6max_menu-loader.fw_knob-dialog.sd_rate-44k1hz.usb-host.fw_spring.plateau` | L6max | The Date/Time dialog appeared instead of recorder home | `22917fbc6d67172c424ede11b20f9e2390d805595bbdd754949df43c9f235257` |
+
+The two L6 pad cases used packages byte-identical to the baseline. The
+L6max USB recording case also passed with the baseline package
+`25fa169c5697e921d26f4611840332a05641206f55aaec0f2c17a8c60286ddae`.
+That comparison used the same settings recipe, audio, card and QEMU,
+with MAIN NOR seeded from the corresponding package. An additional
+no-boot comparison reconstructed all 11,104 bytes of the new USB-host
+payload from the old layout by moving byte ranges and verifying seven
+branch targets and three absolute pointers. No content changes remained
+after accounting for those relocations.
+
+| Stack evidence | Manifest SHA-256 | Report SHA-256 |
+| --- | --- | --- |
+| Full stack | `4587ee95f0a74d3493ecff752c6b295f97828b02f97b35bb2a0fbec490c26505` | `52be13879b811aa55ef46194bd3b3c52bfe48c6911fcc9dcbf8a668407f059ca` |
+| Four focused reruns | `5f8d84029f10376057113f6637cf0a2ad4d9ef493b6dd9fe4fd144aca6448c61` | `8576d40b18b2046a911969b491bf429a0515fda2e4e5c8821c7fb69a27374670` |
+| L6max USB baseline diagnostic | `9c2b6e5e775ce843c9f8b52de14cf4975e762c2ee6a2532d796908e37d9b460d` | `bf36938593b8d38676dd2c61e8a6489e5edf2e71c093a468d306da20c0737f28` |

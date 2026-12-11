@@ -42,9 +42,10 @@ hookable-site catalogs live under `api/firmware/<model>/` and are selected for t
 matching MAIN image.
 
 Create only the files the patch needs. A change to existing instructions may
-not need a compiled payload or linker script. Keep patch-specific bindings
-with that patch and use the builder-generated continuation when hook metadata
-declares one.
+not need a compiled payload or linker script. Keep patch-specific types and
+helpers with that patch, and declare firmware addresses in the shared model
+subsystems. Use the builder-generated continuation when hook metadata declares
+one.
 The builder mounts the [shared runtime](api/README.md). Payloads that use
 it import `crate::rust::prelude::*`.
 The [Rust patch payload API guide](../docs/development/patch-api.md) explains
@@ -126,12 +127,12 @@ links for SD loading and effect replacement automatically.
 2. Put payload code in `src/` and placement rules in `linker/`. Document space
    limits and any RAM allocation or persistence behavior. Check heap use as
    described in [heap headroom](#heap-headroom).
-3. Add a Rust builder crate under `tools/<patch-builder>/` (or explicitly
-   extend an existing builder). Validate the input hash and displaced-region hashes,
-   reject overlapping or out-of-slot writes, and require a new output directory.
-4. Write generated payloads, patched images, packages, and `patch.json` into
-   that output directory. Record input/output hashes, version markers, placement,
-   and hook addresses so the artifact can be traced to its source.
+3. Build with the shared [`l6patch` tool](../docs/development/tools/l6patch.md).
+   Use `firmware` for a patched update package or `module` for a composed SD
+   module, as supported by the package. Use a new output directory.
+4. Review the generated `patch.json` for the input and output identities,
+   placement and hook edits. The builder checks firmware and hook guards
+   and rejects incompatible writes.
 5. Document emulator checks and hardware findings separately. List known
    limitations as bullets. The web and emulator catalogs update from
    `package.toml` automatically.

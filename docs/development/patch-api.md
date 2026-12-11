@@ -76,7 +76,7 @@ and concurrent firmware activity must be valid.
 
 `File::open_read` and `File::create` take a NUL-terminated UTF-16 path.
 `read` returns the actual byte count on success. `write_all` makes one
-firmware write and returns `file::SHORT_WRITE` if the firmware reports a
+firmware write and returns `crate::rust::file::SHORT_WRITE` if the firmware reports a
 short success. `seek_from_start` uses the firmware's start origin, not the
 POSIX value. Close explicitly even after an operation fails:
 
@@ -324,7 +324,7 @@ patch-to-patch function table is required.
 
 ## Patch identity and menu items
 
-The builder generates an identity record (`patchrt::PatchInfo`, exported as
+The builder generates an identity record (`crate::rust::PatchInfo`, exported as
 `__l6_patch_info`) into every payload. It holds:
 
 - the name and version of each patch in the payload, from `package.toml`.

@@ -625,9 +625,7 @@
     "case": "l6-update-patched-midi",
     "model": "l6",
     "backend": "headless",
-    "suites": [
-      "full"
-    ],
+    "suites": [],
     "definition": "6e419e2cedb6a22d3d2a541804c442d6a7724122d69ea49d0fad0e22ac86ab89"
   },
   {
@@ -1039,7 +1037,8 @@
     "backend": "headless",
     "suites": [
       "patches",
-      "patches-pairwise"
+      "patches-pairwise",
+      "patches-stack"
     ],
     "definition": "3a21e2d977128340a654bd63f30655a773536ef430d14852d9ba30c02f1fcbff"
   },
@@ -1050,7 +1049,8 @@
     "suites": [
       "patches",
       "patches-pairwise",
-      "patches-single"
+      "patches-single",
+      "patches-stack"
     ],
     "definition": "6c4b518b6ef153d6fd5d4c631e4a11d685bf879f585d3d89eaae0c7259c9f598"
   },
@@ -1061,7 +1061,8 @@
     "suites": [
       "patches",
       "patches-pairwise",
-      "patches-single"
+      "patches-single",
+      "patches-stack"
     ],
     "definition": "5bf4e1894c42724db13b09b09249b625642a16f03b05e461201b5ed36c291fb8"
   },
@@ -1072,7 +1073,8 @@
     "suites": [
       "patches",
       "patches-pairwise",
-      "patches-single"
+      "patches-single",
+      "patches-stack"
     ],
     "definition": "5f39e0048bd23ffbb33df96a447bf84b729a7e248a95996582952bd73ddb5dfe"
   },
@@ -1083,7 +1085,8 @@
     "suites": [
       "patches",
       "patches-pairwise",
-      "patches-single"
+      "patches-single",
+      "patches-stack"
     ],
     "definition": "24bc0bb66cc8582d07a4454f327ad38171802fb25c3b8881314de9fcd55bffab"
   },
@@ -1094,7 +1097,8 @@
     "suites": [
       "patches",
       "patches-pairwise",
-      "patches-single"
+      "patches-single",
+      "patches-stack"
     ],
     "definition": "71f679c1673de51a0a957bf63101d1c57089dd63035decad70ddb713ae9c8944"
   },
@@ -1104,7 +1108,8 @@
     "backend": "headless",
     "suites": [
       "patches",
-      "patches-pairwise"
+      "patches-pairwise",
+      "patches-stack"
     ],
     "definition": "6896acc6641dbf7ff67fbd4dc60ea0b86e8f28f65926ba517793d091dab559d4"
   },
@@ -1114,7 +1119,8 @@
     "backend": "headless",
     "suites": [
       "patches",
-      "patches-pairwise"
+      "patches-pairwise",
+      "patches-stack"
     ],
     "definition": "65ecfa32a842eb34e66f789774aa1f29392a5f4a0bdbea38a5d22d638da9ccd2"
   },
@@ -1124,7 +1130,8 @@
     "backend": "headless",
     "suites": [
       "patches",
-      "patches-pairwise"
+      "patches-pairwise",
+      "patches-stack"
     ],
     "definition": "064f46f4ad724174b65b80894a4e6b9926fcde26072ec78416c7bd5eec78cbc9"
   },
@@ -1134,7 +1141,8 @@
     "backend": "headless",
     "suites": [
       "patches",
-      "patches-pairwise"
+      "patches-pairwise",
+      "patches-stack"
     ],
     "definition": "b8ca94e81dbd5e61f0316af15beee3c60857b732cd04b3802cff7abc2a5d8c40"
   },
@@ -1145,7 +1153,8 @@
     "suites": [
       "patches",
       "patches-pairwise",
-      "patches-single"
+      "patches-single",
+      "patches-stack"
     ],
     "definition": "b4f671623f1e3480c7fe3cb64d037546f71a3dd9440b0313ba961f030498e6dd"
   },
@@ -1156,7 +1165,8 @@
     "suites": [
       "patches",
       "patches-pairwise",
-      "patches-single"
+      "patches-single",
+      "patches-stack"
     ],
     "definition": "e41a0ed97d2685802db237a09dd58e24976253998b35fb981b217c21fcc874e7"
   },
@@ -1166,7 +1176,8 @@
     "backend": "headless",
     "suites": [
       "patches",
-      "patches-pairwise"
+      "patches-pairwise",
+      "patches-stack"
     ],
     "definition": "e149f3f38eb39eb9bc73475a915216e50e64f8df145eeef11cdef347109cc737"
   },
@@ -1176,7 +1187,8 @@
     "backend": "headless",
     "suites": [
       "patches",
-      "patches-pairwise"
+      "patches-pairwise",
+      "patches-stack"
     ],
     "definition": "14fa18b2fc797c2c67a9594f7903786a4dc407e36cc723292493676b53c3cc5b"
   },
@@ -1186,7 +1198,8 @@
     "backend": "headless",
     "suites": [
       "patches",
-      "patches-pairwise"
+      "patches-pairwise",
+      "patches-stack"
     ],
     "definition": "13e742318b65f96ac5dfad39987b342e775374bd27d16eeee29719a1a14f7363"
   },
@@ -1196,7 +1209,8 @@
     "backend": "headless",
     "suites": [
       "patches",
-      "patches-pairwise"
+      "patches-pairwise",
+      "patches-stack"
     ],
     "definition": "1d9468ae5722b55a021a843fc1fe51776cb372f2e9e628a4a655a44da8a59606"
   },
@@ -1207,7 +1221,8 @@
     "suites": [
       "patches",
       "patches-pairwise",
-      "patches-single"
+      "patches-single",
+      "patches-stack"
     ],
     "definition": "5b6b21c72dc831750248f7d16d032256a059906cfcb62b8ff2839d64a6f02076"
   },
@@ -1218,7 +1233,8 @@
     "suites": [
       "patches",
       "patches-pairwise",
-      "patches-single"
+      "patches-single",
+      "patches-stack"
     ],
     "definition": "a2c9b2cbe978f535901f7a6ddd4407083a468b7866164233830fc50726191234"
   },
@@ -1229,7 +1245,8 @@
     "suites": [
       "patches",
       "patches-pairwise",
-      "patches-single"
+      "patches-single",
+      "patches-stack"
     ],
     "definition": "5f83da1385061c4b9eadceaf7aa20f145bbd2fbb49a81225796c224c89ad3e50"
   },
@@ -1240,7 +1257,8 @@
     "suites": [
       "patches",
       "patches-pairwise",
-      "patches-single"
+      "patches-single",
+      "patches-stack"
     ],
     "definition": "f032e3e7481d7337044cffe57f1748a927ae92b7f431d92401e5e02cc04e532a"
   },
@@ -1251,7 +1269,8 @@
     "suites": [
       "patches",
       "patches-pairwise",
-      "patches-single"
+      "patches-single",
+      "patches-stack"
     ],
     "definition": "6e419e2cedb6a22d3d2a541804c442d6a7724122d69ea49d0fad0e22ac86ab89"
   },
@@ -1262,7 +1281,8 @@
     "suites": [
       "patches",
       "patches-pairwise",
-      "patches-single"
+      "patches-single",
+      "patches-stack"
     ],
     "definition": "07a814baea061b8c651e242d2ffc572e11a143bd98093de193d85226eab64f98"
   },
@@ -1272,7 +1292,8 @@
     "backend": "headless",
     "suites": [
       "patches",
-      "patches-pairwise"
+      "patches-pairwise",
+      "patches-stack"
     ],
     "definition": "cc4e181341201ac5b8956618adc27af8848186fcd0abf015440b558b95cf32fe"
   },
@@ -1417,7 +1438,8 @@
     "model": "l6max",
     "backend": "headless",
     "suites": [
-      "patches"
+      "patches",
+      "patches-stack"
     ],
     "definition": "8606434ffc6ef8be7d68ee5dd0be201900d6da71a82dae63457bf12a71f72811"
   },
@@ -1822,7 +1844,8 @@
     "model": "l6max",
     "backend": "headless",
     "suites": [
-      "patches"
+      "patches",
+      "patches-stack"
     ],
     "definition": "6f993f8886f41050a5fdb3846bb2d5a11fdc972ef018677946689fbf4374a1e1"
   },
@@ -2930,7 +2953,8 @@
     "model": "l6max",
     "backend": "headless",
     "suites": [
-      "patches"
+      "patches",
+      "patches-stack"
     ],
     "definition": "41936e954d7063915f13baba0f2a75f862b7ec844ccb914df1bd08596c53b0d8"
   },
@@ -3020,7 +3044,8 @@
     "model": "l6max",
     "backend": "headless",
     "suites": [
-      "patches"
+      "patches",
+      "patches-stack"
     ],
     "definition": "d1b0409f6bfe49539aaeca75b5ba3823a5b5852b40c9fcf0bf5b9350fb8e7409"
   },
@@ -3085,7 +3110,8 @@
     "model": "l6max",
     "backend": "headless",
     "suites": [
-      "patches"
+      "patches",
+      "patches-stack"
     ],
     "definition": "4dee8373ba57af12baa73e31ed91a22dd0777ee0db3c8cd580de8740386f8b08"
   },
@@ -3420,7 +3446,8 @@
     "suites": [
       "patches",
       "patches-pairwise",
-      "patches-single"
+      "patches-single",
+      "patches-stack"
     ],
     "definition": "e84c554828aa07f9971e9dd321f7e92a555e70a0356e94252019ebf92b35441a"
   },
@@ -3431,7 +3458,8 @@
     "suites": [
       "patches",
       "patches-pairwise",
-      "patches-single"
+      "patches-single",
+      "patches-stack"
     ],
     "definition": "264ec53da81274c7d60f0c1f28fdd3c12a70ceabaca9a61f6cae03af13135673"
   },
@@ -3442,7 +3470,8 @@
     "suites": [
       "patches",
       "patches-pairwise",
-      "patches-single"
+      "patches-single",
+      "patches-stack"
     ],
     "definition": "2f2f879f6c5f8bbb1c3c4d9aa4bf73de7976fcc7271113466dd1734ab489325b"
   },
@@ -3453,7 +3482,8 @@
     "suites": [
       "patches",
       "patches-pairwise",
-      "patches-single"
+      "patches-single",
+      "patches-stack"
     ],
     "definition": "752f6b61a05778b3b27f1877d14e264d76b9cc2c64e47781bc03bb044d292b32"
   },
@@ -3464,7 +3494,8 @@
     "suites": [
       "patches",
       "patches-pairwise",
-      "patches-single"
+      "patches-single",
+      "patches-stack"
     ],
     "definition": "4df9a4e2b5d77af1e669e050d7fe7e509734890b9ea692964503eaf206773607"
   },
@@ -3475,7 +3506,8 @@
     "suites": [
       "patches",
       "patches-pairwise",
-      "patches-single"
+      "patches-single",
+      "patches-stack"
     ],
     "definition": "699a2ff571c7cf7f6e2f0cbf80cde1c0cee9363d110ef7e316ff87f8a983478c"
   },
@@ -3497,7 +3529,8 @@
     "suites": [
       "patches",
       "patches-pairwise",
-      "patches-single"
+      "patches-single",
+      "patches-stack"
     ],
     "definition": "eea15ef64ed1d7075ce89ce792aae41d39520ec52e7bba2d7f06830a3f316994"
   },
@@ -3506,7 +3539,8 @@
     "model": "l6max",
     "backend": "headless",
     "suites": [
-      "patches"
+      "patches",
+      "patches-stack"
     ],
     "definition": "42279b65c8efbbed5e1681ca16c92c08db99964a3b3e0c38e7c16d8f030551b8"
   },
@@ -3551,7 +3585,8 @@
     "model": "l6max",
     "backend": "headless",
     "suites": [
-      "patches"
+      "patches",
+      "patches-stack"
     ],
     "definition": "28a788acd37b039e5c7d07081b44642309b252fd7beb412ae2f99d3658d15421"
   },
@@ -3569,7 +3604,8 @@
     "model": "l6max",
     "backend": "headless",
     "suites": [
-      "patches"
+      "patches",
+      "patches-stack"
     ],
     "definition": "1127847bc21cb39d77e3a89eed185935ba3e5e54268998f9681d46f45ad183cc"
   },
@@ -3624,7 +3660,8 @@
     "model": "l6max",
     "backend": "headless",
     "suites": [
-      "patches"
+      "patches",
+      "patches-stack"
     ],
     "definition": "de1b9b489ac6d35c3deabd15c3f08036f8421bc73158651dfe1fbd323fd982c3"
   },
@@ -3670,7 +3707,8 @@
     "backend": "headless",
     "suites": [
       "patches",
-      "patches-pairwise"
+      "patches-pairwise",
+      "patches-stack"
     ],
     "definition": "4b715493fe54f58522688c87a10f0770bdda41d144fd6fd5c61abcfd6a01f095"
   },
@@ -3679,7 +3717,8 @@
     "model": "l6max",
     "backend": "headless",
     "suites": [
-      "patches"
+      "patches",
+      "patches-stack"
     ],
     "definition": "e5c9c4fb3a191ed7bd18cfbdd13a5baf6e6c6e63299803c9a8135995f492ba14"
   },
@@ -3770,7 +3809,8 @@
     "backend": "headless",
     "suites": [
       "patches",
-      "patches-pairwise"
+      "patches-pairwise",
+      "patches-stack"
     ],
     "definition": "946507fe41b66179f697600c5a7403c42a7abee9485f5afa21449effbddd01e5"
   },
@@ -3779,7 +3819,8 @@
     "model": "l6max",
     "backend": "headless",
     "suites": [
-      "patches"
+      "patches",
+      "patches-stack"
     ],
     "definition": "7d156cb57aa6ddb3b18e74119198f013c9c128e6412ba12cb574ea7cd770637a"
   },
@@ -3789,7 +3830,8 @@
     "backend": "headless",
     "suites": [
       "patches",
-      "patches-pairwise"
+      "patches-pairwise",
+      "patches-stack"
     ],
     "definition": "122e6096f2f51e2cdbd103fb9cd7866d8fbfb698e425dc1fde8d7eeabcde586e"
   },
@@ -4000,7 +4042,8 @@
     "backend": "headless",
     "suites": [
       "patches",
-      "patches-pairwise"
+      "patches-pairwise",
+      "patches-stack"
     ],
     "definition": "4c4667f86150532a8410d9ba9a7d71ec22b13904a65e7d144c936045353a175f"
   },
@@ -4479,7 +4522,8 @@
     "backend": "headless",
     "suites": [
       "patches",
-      "patches-pairwise"
+      "patches-pairwise",
+      "patches-stack"
     ],
     "definition": "eac9217712b1584c604d9328971fd9d3ee6d6af243ccb4dec89d5e8c36551673"
   },
@@ -4723,7 +4767,8 @@
     "model": "l6max",
     "backend": "headless",
     "suites": [
-      "patches"
+      "patches",
+      "patches-stack"
     ],
     "definition": "7b9aacbbabae27b6d5784b02979de8f5ebcc1eb70957772e6bce5f30f9fcf911"
   },
@@ -4742,7 +4787,8 @@
     "backend": "headless",
     "suites": [
       "patches",
-      "patches-pairwise"
+      "patches-pairwise",
+      "patches-stack"
     ],
     "definition": "7955861b58c49c63a7491273e9098570ddaf3fd16af621d04b3967e06bd98c95"
   },
@@ -4751,7 +4797,8 @@
     "model": "l6max",
     "backend": "headless",
     "suites": [
-      "patches"
+      "patches",
+      "patches-stack"
     ],
     "definition": "e9d06786cb5ceec88d7405d5392ee8d9026e55de4661071304c03dfd09c85e64"
   },
@@ -5210,7 +5257,8 @@
     "model": "l6max",
     "backend": "headless",
     "suites": [
-      "patches"
+      "patches",
+      "patches-stack"
     ],
     "definition": "6917568ecdb3f5a64e3d8bd8f00fb60f758297a6e72c8eccee8f394ce869bdd6"
   },
@@ -5292,7 +5340,8 @@
     "model": "l6max",
     "backend": "headless",
     "suites": [
-      "patches"
+      "patches",
+      "patches-stack"
     ],
     "definition": "4f6fb1b636914dd4b55565d3bf90ac56737ec4b8081f6db87df9983598c9b922"
   },
@@ -5402,7 +5451,8 @@
     "backend": "headless",
     "suites": [
       "patches",
-      "patches-pairwise"
+      "patches-pairwise",
+      "patches-stack"
     ],
     "definition": "dda18c949f048b7bed35a32cea7421472908fc95ca4e5fa8de0f9812bf7e7e23"
   },
@@ -5562,7 +5612,8 @@
     "suites": [
       "patches",
       "patches-pairwise",
-      "patches-single"
+      "patches-single",
+      "patches-stack"
     ],
     "definition": "1c34ca1a47bda81f5555f925d32a7d838b7b93a2bf51c28366f47a89379a21fa"
   },
@@ -5716,7 +5767,8 @@
     "model": "l6max",
     "backend": "headless",
     "suites": [
-      "patches"
+      "patches",
+      "patches-stack"
     ],
     "definition": "27c30ccf07938965197f2afba5b25b69c8151372bdf8749f315266016b4646a5"
   },
@@ -5797,7 +5849,8 @@
     "model": "l6max",
     "backend": "headless",
     "suites": [
-      "patches"
+      "patches",
+      "patches-stack"
     ],
     "definition": "a7de336afb97fce705692736453a2d8539e04bcaf4ac72fe2482be01a968132b"
   },
@@ -5905,7 +5958,8 @@
     "model": "l6max",
     "backend": "headless",
     "suites": [
-      "patches"
+      "patches",
+      "patches-stack"
     ],
     "definition": "bd6b5275c9571faede4d13e7fe9dc3afc36a100f9e481eaf12d01c14ed00defb"
   },
@@ -6104,7 +6158,8 @@
     "model": "l6max",
     "backend": "headless",
     "suites": [
-      "patches"
+      "patches",
+      "patches-stack"
     ],
     "definition": "82c98aa41c813e3043efe92f43160f0c647b4e4e857657f5a6d35252fe9b0948"
   },
@@ -6122,7 +6177,8 @@
     "model": "l6max",
     "backend": "headless",
     "suites": [
-      "patches"
+      "patches",
+      "patches-stack"
     ],
     "definition": "b1e4b19639adf57b2734a2b301e6c728fad54c0e6262697a2ac063e69feb483b"
   },
@@ -7122,7 +7178,8 @@
     "model": "l6max",
     "backend": "headless",
     "suites": [
-      "patches"
+      "patches",
+      "patches-stack"
     ],
     "definition": "2a425dc6b6b5a9cdda5f1e8a47e457532f37852243cb8d6b3d07181908833137"
   },
@@ -7131,7 +7188,8 @@
     "model": "l6max",
     "backend": "headless",
     "suites": [
-      "patches"
+      "patches",
+      "patches-stack"
     ],
     "definition": "ee012a079cb95826d39323658cc27da2d3ee0a891db673ff05f5bff80954e604"
   },
@@ -7140,7 +7198,8 @@
     "model": "l6max",
     "backend": "headless",
     "suites": [
-      "patches"
+      "patches",
+      "patches-stack"
     ],
     "definition": "65dc9160fecbaf0422978d1cdc8726cbc99d1f2d3f3456774a41286f59e0a536"
   },
@@ -7149,7 +7208,8 @@
     "model": "l6max",
     "backend": "headless",
     "suites": [
-      "patches"
+      "patches",
+      "patches-stack"
     ],
     "definition": "dfb3011c8b8f80a2d42e229da15d63f42524497b98300ecbdd9a17a7a20949ce"
   },
@@ -7158,7 +7218,8 @@
     "model": "l6max",
     "backend": "headless",
     "suites": [
-      "patches"
+      "patches",
+      "patches-stack"
     ],
     "definition": "05964b1ecf0d57fe4c4cc263f86bbb6a44697c85903ff8e3d49b852854345f4a"
   },
@@ -7168,7 +7229,8 @@
     "backend": "headless",
     "suites": [
       "patches",
-      "patches-pairwise"
+      "patches-pairwise",
+      "patches-stack"
     ],
     "definition": "b4402c7d7f8856a847fd6fbadba7d3183a27f50ab195eed3a137e86755c3ca1c"
   },
@@ -7177,7 +7239,8 @@
     "model": "l6max",
     "backend": "headless",
     "suites": [
-      "patches"
+      "patches",
+      "patches-stack"
     ],
     "definition": "3452b5d04b5e356a1c6138757b41d89201861145e479fcfb63151d5efbf65bc3"
   },
@@ -7186,7 +7249,8 @@
     "model": "l6max",
     "backend": "headless",
     "suites": [
-      "patches"
+      "patches",
+      "patches-stack"
     ],
     "definition": "059c5b33f9fae135cf978f2acb125604bddbdd16bbd069f8ebb086935c8231f3"
   },
@@ -7510,7 +7574,8 @@
     "model": "l6max",
     "backend": "headless",
     "suites": [
-      "patches"
+      "patches",
+      "patches-stack"
     ],
     "definition": "32f09ba75f0fc6d25aa474aeac36ab07f5396f4335e9b51ea0324c35a75601ee"
   },
@@ -9832,7 +9897,8 @@
     "model": "l6max",
     "backend": "headless",
     "suites": [
-      "patches"
+      "patches",
+      "patches-stack"
     ],
     "definition": "e91a95b3948a2ac7033a652bab2f8fdf41b08f4bb4eebbcbad6e64dbc216f288"
   },
@@ -10102,7 +10168,8 @@
     "model": "l6max",
     "backend": "headless",
     "suites": [
-      "patches"
+      "patches",
+      "patches-stack"
     ],
     "definition": "e975f8c76825d6e3f9db7a765af304b29626fbd0d3493cd2812aec5694c679e7"
   },
@@ -10319,7 +10386,8 @@
     "model": "l6max",
     "backend": "headless",
     "suites": [
-      "patches"
+      "patches",
+      "patches-stack"
     ],
     "definition": "7322828dac99649a29e8a38c5609cf28b938c0d157f13bc309c6c0d8360a742f"
   },
@@ -10409,7 +10477,8 @@
     "model": "l6max",
     "backend": "headless",
     "suites": [
-      "patches"
+      "patches",
+      "patches-stack"
     ],
     "definition": "05ec3410143b86ea4708a5bf6e31d772df70f184a3a569dba9980976a1757f55"
   },
@@ -10607,7 +10676,8 @@
     "model": "l6max",
     "backend": "headless",
     "suites": [
-      "patches"
+      "patches",
+      "patches-stack"
     ],
     "definition": "314af4a79ab56999b6f3cd182b7446a38382b17380c6beb9eae91dfd220e8b6a"
   },
@@ -10661,7 +10731,8 @@
     "model": "l6max",
     "backend": "headless",
     "suites": [
-      "patches"
+      "patches",
+      "patches-stack"
     ],
     "definition": "0ba6e935a83d0e8c19475f521cd103c6f5779e8d8a6483adc01520d923374d32"
   },
@@ -10814,7 +10885,8 @@
     "model": "l6max",
     "backend": "headless",
     "suites": [
-      "patches"
+      "patches",
+      "patches-stack"
     ],
     "definition": "dcf6927e1a5454081a7389802958527f87cae47f7aca4bbc54b36d992b38506b"
   },
@@ -10859,7 +10931,8 @@
     "model": "l6max",
     "backend": "headless",
     "suites": [
-      "patches"
+      "patches",
+      "patches-stack"
     ],
     "definition": "95bc92c095a199365e74e38fb71f3a0812f64e880cc5cdbc2dade91f8926b9dd"
   },
@@ -10931,7 +11004,8 @@
     "model": "l6max",
     "backend": "headless",
     "suites": [
-      "patches"
+      "patches",
+      "patches-stack"
     ],
     "definition": "f64755f59162c67eeee8e9378d32f98293354c47ad0232cc7d9f35d98139eda3"
   },
@@ -12488,7 +12562,8 @@
     "model": "l6max",
     "backend": "headless",
     "suites": [
-      "patches"
+      "patches",
+      "patches-stack"
     ],
     "definition": "c80c386c0eaac47dcaad741aadfe93f26018b6d6a019b33e13a4347effe05b35"
   },
@@ -12642,7 +12717,8 @@
     "model": "l6max",
     "backend": "headless",
     "suites": [
-      "patches"
+      "patches",
+      "patches-stack"
     ],
     "definition": "f0b5a3608b2d5f51bd557a3f44bc8da43da4f74fab491ddaf64738b781e116dd"
   },
@@ -13146,7 +13222,8 @@
     "model": "l6max",
     "backend": "headless",
     "suites": [
-      "patches"
+      "patches",
+      "patches-stack"
     ],
     "definition": "7038852e226d7b4f38fce0b7c89d1bf507f965502fcc719e780c044bbd400d3d"
   },
@@ -13308,7 +13385,8 @@
     "model": "l6max",
     "backend": "headless",
     "suites": [
-      "patches"
+      "patches",
+      "patches-stack"
     ],
     "definition": "685a537b2c6d6baa5c696cdb9d1c7cc0bb66ff4788d964b805382db6542fcc2c"
   },
@@ -14588,7 +14666,8 @@
     "model": "l6max",
     "backend": "headless",
     "suites": [
-      "patches"
+      "patches",
+      "patches-stack"
     ],
     "definition": "2095962f6427ec5f444232e67f3625ecca979b65414b66caf88ea082cedaaa5b"
   },
@@ -14849,7 +14928,8 @@
     "model": "l6max",
     "backend": "headless",
     "suites": [
-      "patches"
+      "patches",
+      "patches-stack"
     ],
     "definition": "861c765785eea68108036e0a9c2f96a3ba3d7ca37f3bea26331ad14f86f48b06"
   },
@@ -14993,7 +15073,8 @@
     "model": "l6max",
     "backend": "headless",
     "suites": [
-      "patches"
+      "patches",
+      "patches-stack"
     ],
     "definition": "6a132d27aacff22b9109b9dabbbe11efff08de2d9567773c641b216c878f3a82"
   },
@@ -15058,7 +15139,8 @@
     "model": "l6max",
     "backend": "headless",
     "suites": [
-      "patches"
+      "patches",
+      "patches-stack"
     ],
     "definition": "999410bfb827f26de7ea1c2f67ce57636f8a846783531223a3dda8443ccfa3b4"
   },
@@ -15085,7 +15167,8 @@
     "model": "l6max",
     "backend": "headless",
     "suites": [
-      "patches"
+      "patches",
+      "patches-stack"
     ],
     "definition": "cd1f1245db17ec3cb38ecb692f25ca7bdc1db1d123a08099bdfef90bce74c153"
   },
@@ -15113,7 +15196,8 @@
     "backend": "headless",
     "suites": [
       "patches",
-      "patches-single"
+      "patches-single",
+      "patches-stack"
     ],
     "definition": "0272eb09d082c14a263bafaa124bf0f1b88f2928270ede5604e641ac1c287fd6"
   },
@@ -15122,7 +15206,8 @@
     "model": "l6max",
     "backend": "headless",
     "suites": [
-      "patches"
+      "patches",
+      "patches-stack"
     ],
     "definition": "c03c05f57ab8881f36ed308edf4f0d1f861adb557c2cad9a3bd92ae4008db88a"
   },
@@ -15149,7 +15234,8 @@
     "model": "l6max",
     "backend": "headless",
     "suites": [
-      "patches"
+      "patches",
+      "patches-stack"
     ],
     "definition": "85794fc4919da1dcadc78c36613e9ab499bb04f769c0cb5f52ac0856456ce84c"
   },
@@ -15185,7 +15271,8 @@
     "model": "l6max",
     "backend": "headless",
     "suites": [
-      "patches"
+      "patches",
+      "patches-stack"
     ],
     "definition": "f0b6e49ee7ea9ffc3914881a7ab118e6464b6184d3b98d7a3d04f60aee821a62"
   },
@@ -15194,7 +15281,8 @@
     "model": "l6max",
     "backend": "headless",
     "suites": [
-      "patches"
+      "patches",
+      "patches-stack"
     ],
     "definition": "f1091413c4730c971f7c428fd100cef6d378d0015e6c52bb54fa02ed07abd148"
   },
@@ -15203,7 +15291,8 @@
     "model": "l6max",
     "backend": "headless",
     "suites": [
-      "patches"
+      "patches",
+      "patches-stack"
     ],
     "definition": "7e31ce8e1fef6afa3e7a72eea8cc09172e688e86058900b69e6d2c116a23a0ce"
   },
@@ -15239,7 +15328,8 @@
     "model": "l6max",
     "backend": "headless",
     "suites": [
-      "patches"
+      "patches",
+      "patches-stack"
     ],
     "definition": "0aacd0e167fd16b579e263c851fbf4078478dba49fc62aacb7729e48e38838f2"
   },
@@ -15311,7 +15401,8 @@
     "model": "l6max",
     "backend": "headless",
     "suites": [
-      "patches"
+      "patches",
+      "patches-stack"
     ],
     "definition": "cd9c93ce84a78a6652b3962a67fe4dff66752d293457926d5996b81c011717b2"
   },
@@ -15554,7 +15645,8 @@
     "model": "l6max",
     "backend": "headless",
     "suites": [
-      "patches"
+      "patches",
+      "patches-stack"
     ],
     "definition": "ac8776eea52b656c409f407de9044f0d45160949ca531fa7ea327199cd757d82"
   },
@@ -15563,7 +15655,8 @@
     "model": "l6max",
     "backend": "headless",
     "suites": [
-      "patches"
+      "patches",
+      "patches-stack"
     ],
     "definition": "0d187fd69d400d2cb9bed57ea7c903312d40f8796bc7458e146b508797bfa578"
   },
@@ -15779,7 +15872,8 @@
     "model": "l6max",
     "backend": "headless",
     "suites": [
-      "patches"
+      "patches",
+      "patches-stack"
     ],
     "definition": "ed58a54aa8dd2a49efa2ec4a2bdb026fe60199596e5c4bb7870e3855e1f1e2d8"
   },
@@ -15897,7 +15991,8 @@
     "model": "l6max",
     "backend": "headless",
     "suites": [
-      "patches"
+      "patches",
+      "patches-stack"
     ],
     "definition": "47f0fcdb71ca914978e49ac7517a642f9e299b9889a6b1d59ad869d169d3ae9e"
   },
@@ -16014,7 +16109,8 @@
     "model": "l6max",
     "backend": "headless",
     "suites": [
-      "patches"
+      "patches",
+      "patches-stack"
     ],
     "definition": "198e94736a0fb231af1b1e5f07e7f13ca24a62b2e95989ab079ce3d8f3da0745"
   },
@@ -16293,7 +16389,8 @@
     "model": "l6max",
     "backend": "headless",
     "suites": [
-      "patches"
+      "patches",
+      "patches-stack"
     ],
     "definition": "3b7d8feb53027d985c8938aa2030d8d191befe2a623597be2a02e41ed23e5fae"
   },
@@ -16608,7 +16705,8 @@
     "model": "l6max",
     "backend": "headless",
     "suites": [
-      "patches"
+      "patches",
+      "patches-stack"
     ],
     "definition": "952dc981a70353add686d9c198394b53833d65d2135ab98ebab7abbaaaa61c9e"
   },
@@ -16734,7 +16832,8 @@
     "model": "l6max",
     "backend": "headless",
     "suites": [
-      "patches"
+      "patches",
+      "patches-stack"
     ],
     "definition": "bd82bb99234441503f307f551710be75258bd85350cf71d3d5d9dfa62c23d375"
   },
@@ -16761,7 +16860,8 @@
     "model": "l6max",
     "backend": "headless",
     "suites": [
-      "patches"
+      "patches",
+      "patches-stack"
     ],
     "definition": "9427431b2c071ea0dc5a0efdfb67d799cf505cdeed62fc6585f55ad205db5b18"
   },
@@ -16770,7 +16870,8 @@
     "model": "l6max",
     "backend": "headless",
     "suites": [
-      "patches"
+      "patches",
+      "patches-stack"
     ],
     "definition": "1b3f0e886cdef29de6c80108af3f3db29a8859693ace233ddc5256fde75d6465"
   },
@@ -16779,7 +16880,8 @@
     "model": "l6max",
     "backend": "headless",
     "suites": [
-      "patches"
+      "patches",
+      "patches-stack"
     ],
     "definition": "e2f6c13c8160bd0365654316b42080e33236dc95f7d39c7c680e0f504e3f66dd"
   },
@@ -16896,7 +16998,8 @@
     "model": "l6max",
     "backend": "headless",
     "suites": [
-      "patches"
+      "patches",
+      "patches-stack"
     ],
     "definition": "513caee15fbf565cb6222b3a032fe25cbea63f551089b966631844ab19b0040d"
   },
@@ -16905,7 +17008,8 @@
     "model": "l6max",
     "backend": "headless",
     "suites": [
-      "patches"
+      "patches",
+      "patches-stack"
     ],
     "definition": "c0e85009338d11192adb0e4d607e39b166ac01b9c60887ab25019d41414eb179"
   },
@@ -16932,7 +17036,8 @@
     "model": "l6max",
     "backend": "headless",
     "suites": [
-      "patches"
+      "patches",
+      "patches-stack"
     ],
     "definition": "43403829d1df1f0dd494761272c79644cca8c6c6a3cfd1826a180c3fe9b58e1f"
   },
@@ -16941,7 +17046,8 @@
     "model": "l6max",
     "backend": "headless",
     "suites": [
-      "patches"
+      "patches",
+      "patches-stack"
     ],
     "definition": "1e0cc11aef79d3c5d3005a41a671d32cae2a3c0e44a9ad10229ec4fc7a2efddc"
   },
@@ -16986,7 +17092,8 @@
     "model": "l6max",
     "backend": "headless",
     "suites": [
-      "patches"
+      "patches",
+      "patches-stack"
     ],
     "definition": "d746a91e01a86f7a9e8d3a0fdfc0f3ed6f465e0178e59f4803b1b7b0832add49"
   },
@@ -16995,7 +17102,8 @@
     "model": "l6max",
     "backend": "headless",
     "suites": [
-      "patches"
+      "patches",
+      "patches-stack"
     ],
     "definition": "6f342b563a474b342dff4e026ec095351be386d502e22b7553509d04b7375509"
   },
@@ -17058,7 +17166,8 @@
     "model": "l6max",
     "backend": "headless",
     "suites": [
-      "patches"
+      "patches",
+      "patches-stack"
     ],
     "definition": "c6a721a6d58be2770cdad66bcd8144ecb963dd071be2eaae47a7670e67c37d89"
   },
@@ -17067,7 +17176,8 @@
     "model": "l6max",
     "backend": "headless",
     "suites": [
-      "patches"
+      "patches",
+      "patches-stack"
     ],
     "definition": "a3d223e8e27083ea4228004cf481c845a32f94fdfbd78ef7fa6bb5b9295bb254"
   },
@@ -17274,7 +17384,8 @@
     "model": "l6max",
     "backend": "headless",
     "suites": [
-      "patches"
+      "patches",
+      "patches-stack"
     ],
     "definition": "418b6a250fae7a93d46e98242e5fee99d00a07b3370a9ccb118e056ca3081c10"
   },
@@ -17301,7 +17412,8 @@
     "model": "l6max",
     "backend": "headless",
     "suites": [
-      "patches"
+      "patches",
+      "patches-stack"
     ],
     "definition": "47031bebb79deb0bae5f7e341b9f42de5bc37dc419dd5e324d07e4ca9e4d7426"
   },
@@ -17310,7 +17422,8 @@
     "model": "l6max",
     "backend": "headless",
     "suites": [
-      "patches"
+      "patches",
+      "patches-stack"
     ],
     "definition": "6c6e40dfe3c3f8873219a6ed06189e44f0e37bdf8deffa77abe486a9a44d9ab7"
   },
@@ -17319,7 +17432,8 @@
     "model": "l6max",
     "backend": "headless",
     "suites": [
-      "patches"
+      "patches",
+      "patches-stack"
     ],
     "definition": "68ed63f9181191770f7c2c638747303451d1b822ae756151427b39db3d02e843"
   },
@@ -17526,7 +17640,8 @@
     "model": "l6max",
     "backend": "headless",
     "suites": [
-      "patches"
+      "patches",
+      "patches-stack"
     ],
     "definition": "ea63f1986afcaa93e7ef86ad2471c19f447ff320a1aaf030f2132c4ec0d56826"
   },
@@ -17760,7 +17875,8 @@
     "model": "l6max",
     "backend": "headless",
     "suites": [
-      "patches"
+      "patches",
+      "patches-stack"
     ],
     "definition": "84ea4e814180178e8b6b0ac9e075b8430b3e173aa26569d3cf2bf5587f017185"
   },
@@ -17787,7 +17903,8 @@
     "model": "l6max",
     "backend": "headless",
     "suites": [
-      "patches"
+      "patches",
+      "patches-stack"
     ],
     "definition": "cc2f6124931e0781f864254a28ee65b812e282c9dd679bf927db369c992843a4"
   },
@@ -17796,7 +17913,8 @@
     "model": "l6max",
     "backend": "headless",
     "suites": [
-      "patches"
+      "patches",
+      "patches-stack"
     ],
     "definition": "04f0497b1bbce016a7bec86699f05b4c3fa6180ef74b30ea37295570b46c10af"
   },
@@ -17805,7 +17923,8 @@
     "model": "l6max",
     "backend": "headless",
     "suites": [
-      "patches"
+      "patches",
+      "patches-stack"
     ],
     "definition": "6333e8a73a513db78a8d36ac6be1f3a7b603aa1fdc6e48d10a4fb25ca9785ddb"
   },
@@ -18012,7 +18131,8 @@
     "model": "l6max",
     "backend": "headless",
     "suites": [
-      "patches"
+      "patches",
+      "patches-stack"
     ],
     "definition": "4dbca7d0107b2f8fc6ec05f6a4d993b28f0358aaeacf98caf6fd4b519f3cad98"
   },
@@ -18246,7 +18366,8 @@
     "model": "l6max",
     "backend": "headless",
     "suites": [
-      "patches"
+      "patches",
+      "patches-stack"
     ],
     "definition": "694d37dd54ed05b3578609c2a1539a8df4bbc22511fe21e391699c12cbb4e807"
   },
@@ -18480,7 +18601,8 @@
     "model": "l6max",
     "backend": "headless",
     "suites": [
-      "patches"
+      "patches",
+      "patches-stack"
     ],
     "definition": "a9ca9ea5ee4f97fb496111eb65900be355aec2b1d3fbf23919f0e15ac03bc345"
   },
@@ -18507,7 +18629,8 @@
     "model": "l6max",
     "backend": "headless",
     "suites": [
-      "patches"
+      "patches",
+      "patches-stack"
     ],
     "definition": "3c6913f90313d93f6ce08dd4142f6fcf512279c590da9379936f7b271ff5ce5b"
   },
@@ -18516,7 +18639,8 @@
     "model": "l6max",
     "backend": "headless",
     "suites": [
-      "patches"
+      "patches",
+      "patches-stack"
     ],
     "definition": "f53afba12a07172124554645ef643bb8639af2928d6ed0f4ad3379bf16e84f55"
   },
@@ -18525,7 +18649,8 @@
     "model": "l6max",
     "backend": "headless",
     "suites": [
-      "patches"
+      "patches",
+      "patches-stack"
     ],
     "definition": "35678848292da496bbf5c86fc7248d825f404869aea4a7b749fe044fac2e6fb4"
   },
@@ -18570,7 +18695,8 @@
     "model": "l6max",
     "backend": "headless",
     "suites": [
-      "patches"
+      "patches",
+      "patches-stack"
     ],
     "definition": "5e79dcab2acec2f42ec8ac67ad4abee21e89a0ab638712f3797123f0668307ba"
   },
@@ -18744,7 +18870,8 @@
     "backend": "headless",
     "suites": [
       "patches",
-      "patches-pairwise"
+      "patches-pairwise",
+      "patches-stack"
     ],
     "definition": "ed13115b1505b933f3045c3e5e4c6b721bab1311f151cab5fddc5ac0b133fc80"
   },
@@ -18780,7 +18907,8 @@
     "model": "l6max",
     "backend": "headless",
     "suites": [
-      "patches"
+      "patches",
+      "patches-stack"
     ],
     "definition": "892a637eb7d09d7d5a5459eebde9ae19964f74be15d379f49b9f49238fb8a8c6"
   },
@@ -18789,7 +18917,8 @@
     "model": "l6max",
     "backend": "headless",
     "suites": [
-      "patches"
+      "patches",
+      "patches-stack"
     ],
     "definition": "5a321693eaca386eb9c7b1fdf88ec188b5127287aeb8f4b224e7956131e848bf"
   },
@@ -18798,7 +18927,8 @@
     "model": "l6max",
     "backend": "headless",
     "suites": [
-      "patches"
+      "patches",
+      "patches-stack"
     ],
     "definition": "fd03a99cfc717e3f03285420a0b992704a7b3e5b57838210db09188eafab00ba"
   },
@@ -18807,7 +18937,8 @@
     "model": "l6max",
     "backend": "headless",
     "suites": [
-      "patches"
+      "patches",
+      "patches-stack"
     ],
     "definition": "e30bd2526e714f056c76acb38c429c23f5787fe547b7c2982f569f7618626250"
   },
@@ -18816,7 +18947,8 @@
     "model": "l6max",
     "backend": "headless",
     "suites": [
-      "patches"
+      "patches",
+      "patches-stack"
     ],
     "definition": "ddb5535a2bc9e70d3bd411318c6ba778e15bda106215bbc0ad80896a3acdbae1"
   },
@@ -18825,7 +18957,8 @@
     "model": "l6max",
     "backend": "headless",
     "suites": [
-      "patches"
+      "patches",
+      "patches-stack"
     ],
     "definition": "d9d05d708f6836aa95305a96b5716b8afc069390a316ee795691a3e5d64fc25d"
   },
@@ -18834,7 +18967,8 @@
     "model": "l6max",
     "backend": "headless",
     "suites": [
-      "patches"
+      "patches",
+      "patches-stack"
     ],
     "definition": "34c5cc16084f5fceffddf5a9640a76d24e7c4c1db548d7a1f592f76453da55ce"
   },
@@ -18843,7 +18977,8 @@
     "model": "l6max",
     "backend": "headless",
     "suites": [
-      "patches"
+      "patches",
+      "patches-stack"
     ],
     "definition": "6022bc6dc63b7074a754eb5976a804c0e9893cf9054817782319ceff717ff951"
   },
@@ -18952,7 +19087,8 @@
     "backend": "headless",
     "suites": [
       "patches",
-      "patches-pairwise"
+      "patches-pairwise",
+      "patches-stack"
     ],
     "definition": "e80d2e7d27574983b82bc2cddf04c8d505f3f2481e0f7a5b2ec2a51851d613b1"
   },
@@ -19015,7 +19151,8 @@
     "model": "l6max",
     "backend": "headless",
     "suites": [
-      "patches"
+      "patches",
+      "patches-stack"
     ],
     "definition": "4bd4c8022851387b3139ffcfaa5661c2e76203495a40746c3a0acb8a368857ad"
   },
@@ -19186,7 +19323,8 @@
     "model": "l6max",
     "backend": "headless",
     "suites": [
-      "patches"
+      "patches",
+      "patches-stack"
     ],
     "definition": "d2f3ee2b966d43c83b3a72b4d37b086f19ec270f19c7f359ccacc2774bc0001a"
   },
@@ -19259,7 +19397,8 @@
     "backend": "headless",
     "suites": [
       "patches",
-      "patches-pairwise"
+      "patches-pairwise",
+      "patches-stack"
     ],
     "definition": "e16b7790f659b52407df7702d08dd70d061ee48f3ab97746fe2853eec213d929"
   },
@@ -19350,7 +19489,8 @@
     "backend": "headless",
     "suites": [
       "patches",
-      "patches-single"
+      "patches-single",
+      "patches-stack"
     ],
     "definition": "4584536425ff6b5e340e99b13fa37c49670aef36f657ba83664d8b7bea2b7a95"
   },
@@ -19721,7 +19861,8 @@
     "model": "l6max",
     "backend": "headless",
     "suites": [
-      "patches"
+      "patches",
+      "patches-stack"
     ],
     "definition": "950ed70a61f3e7844cde862bafd9621e25931d3103d413bcce055796108ffa7d"
   },
@@ -19830,7 +19971,8 @@
     "backend": "headless",
     "suites": [
       "patches",
-      "patches-pairwise"
+      "patches-pairwise",
+      "patches-stack"
     ],
     "definition": "5819bbc182b8fa1fecd54440eff2732b422ff70271b4c5187fc9e7c037ec1284"
   },
@@ -20029,7 +20171,8 @@
     "backend": "headless",
     "suites": [
       "patches",
-      "patches-pairwise"
+      "patches-pairwise",
+      "patches-stack"
     ],
     "definition": "da70ce64da0f3ab423f4d6dd32d8ee241c67eba25a7715c47e459f454b07044a"
   },
@@ -20086,7 +20229,8 @@
     "backend": "headless",
     "suites": [
       "patches",
-      "patches-pairwise"
+      "patches-pairwise",
+      "patches-stack"
     ],
     "definition": "4371b2aac4544bd706f9498224dae1ad690e6536386296eeac8dcf6e88f50531"
   },
@@ -20187,7 +20331,8 @@
     "backend": "headless",
     "suites": [
       "patches",
-      "patches-pairwise"
+      "patches-pairwise",
+      "patches-stack"
     ],
     "definition": "a269503db9d2f1d338ec23acd25db255c7577c3419dc8930bee06bc8718f7179"
   },
@@ -20224,7 +20369,8 @@
     "backend": "headless",
     "suites": [
       "patches",
-      "patches-pairwise"
+      "patches-pairwise",
+      "patches-stack"
     ],
     "definition": "47d0aa01ffe93a596d4fb9d60ecad5e9f6aa6792a57689ac358b0f2e0ebdc06d"
   },
@@ -20254,7 +20400,8 @@
     "backend": "headless",
     "suites": [
       "patches",
-      "patches-pairwise"
+      "patches-pairwise",
+      "patches-stack"
     ],
     "definition": "e2eaf611415799a2f2368420443b97128a45f183163913cb3279cd89652cb595"
   },
@@ -20300,7 +20447,8 @@
     "backend": "headless",
     "suites": [
       "patches",
-      "patches-pairwise"
+      "patches-pairwise",
+      "patches-stack"
     ],
     "definition": "365c4cae2fc9b6f25fbfbed5e443ab6ca8ee1157e2be735748fc2995404b3e5e"
   },
@@ -20347,7 +20495,8 @@
     "backend": "headless",
     "suites": [
       "patches",
-      "patches-pairwise"
+      "patches-pairwise",
+      "patches-stack"
     ],
     "definition": "957d936ccae0177c2d055d4c535a6e405f034919357072f1d76f3e1db13b4fe4"
   },
@@ -20367,7 +20516,8 @@
     "backend": "headless",
     "suites": [
       "patches",
-      "patches-pairwise"
+      "patches-pairwise",
+      "patches-stack"
     ],
     "definition": "8a8ff5e1c45923ac46b93c16450e03c0975e6a989943a73455872b781730fd9b"
   },
@@ -20407,7 +20557,8 @@
     "suites": [
       "patches",
       "patches-pairwise",
-      "patches-single"
+      "patches-single",
+      "patches-stack"
     ],
     "definition": "b3f27c1964bac3105117d1f926c21f2a9e01618fe782643e45f845f318a5d4fd"
   },
@@ -20418,7 +20569,8 @@
     "suites": [
       "patches",
       "patches-pairwise",
-      "patches-single"
+      "patches-single",
+      "patches-stack"
     ],
     "definition": "cfabab1b18444a8dacd8838b88f3cf8ebbd4d49ff30b565dfa6f4c964da38744"
   },
@@ -20429,7 +20581,8 @@
     "suites": [
       "patches",
       "patches-pairwise",
-      "patches-single"
+      "patches-single",
+      "patches-stack"
     ],
     "definition": "6aa06bd34b903cd20e568a2a759518edf851e14ac20706f55624cf9339e13856"
   },
@@ -20440,7 +20593,8 @@
     "suites": [
       "patches",
       "patches-pairwise",
-      "patches-single"
+      "patches-single",
+      "patches-stack"
     ],
     "definition": "1a5514e74086b146b6bcf13f704c07986decc02b136a71a9520a9fbe9e601907"
   },

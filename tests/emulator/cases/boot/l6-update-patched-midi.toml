@@ -8,8 +8,9 @@ update_fixture = "l6-patched-midi"
 update_patches.l6 = ["midi-sync"]
 update_goal = "install"
 
+# The generated patches-l6_update_midi-sync runs this scenario in every patch
+# suite, so no suite names it; select it with --case.
 [case]
-suites = ["full"]
 wall_timeout_s = 1200
 
 [[step]]

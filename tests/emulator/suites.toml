@@ -36,6 +36,13 @@ description = "Generated: a subset of patches in which every pair of placements 
 [suite.patches-single]
 description = "Generated: each placement and effect assignment once, with only its dependencies, plus every delivery case."
 
+[suite.patches-stack]
+description = "Generated: a 3-way covering of placements (with effects and the legacy check path as factors), each effect assignment on its heaviest combination, one case per reviewed Patches screen, the pairwise and heaviest prebuilt bundles, and every delivery case."
+
 [suite.stack]
-description = "The top of a stack, or nightly: full, the SD matrix and every patch combination."
+description = "The top of a stack: full, the SD matrix and the patches-stack subset."
+includes = ["full", "sd-matrix", "patches-stack"]
+
+[suite.deep]
+description = "Periodic, and when shared patch layers change: full, the SD matrix and every patch combination."
 includes = ["full", "sd-matrix", "patches"]

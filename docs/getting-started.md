@@ -145,9 +145,10 @@ wrote itself. midi-sync can load from an L6 or L6max card, and knob-dialog from
 an L6max card.
 
 A run given `--firmware-dir` or `--firmware-package` ignores the configured patches;
-only `--patch` applies to it. Patches apply to the stock 1.10 package. A saved device keeps its settings. Its
-application changes when the selection does, and an SD card update is replaced
-at the next start while any patch is selected.
+only `--patch` applies to it. Patches require the stock package listed in
+[model compatibility](guides/model-compatibility.md). A saved device keeps its
+settings. Its application changes when the selection does, and an SD card
+update is replaced at the next start while any patch is selected.
 
 For a fresh disposable run without an SD card:
 

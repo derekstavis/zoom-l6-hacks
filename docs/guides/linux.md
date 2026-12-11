@@ -31,9 +31,9 @@ sudo apt install clang build-essential pkg-config ninja-build python3 \
 `lld`; see [optimized builds](../development/tools/qemu-build.md#optimized-builds).
 
 Also needed, as on macOS: Rust through rustup (`rust-toolchain.toml` selects
-the toolchain), the pinned QEMU submodule, and a locally obtained stock 1.10
-package. Add the Thumb target to build patches:
-`rustup target add thumbv7em-none-eabihf`.
+the toolchain), the pinned QEMU submodule, and a locally obtained stock
+package listed in [model compatibility](model-compatibility.md). Add the
+Thumb target to build patches with `rustup target add thumbv7em-none-eabihf`.
 
 `python3-venv` was not required: QEMU's configure installs its vendored Meson
 wheel into a non-isolated environment.

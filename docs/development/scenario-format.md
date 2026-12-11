@@ -396,7 +396,7 @@ Rust. Restart preserves the settings comparison checkpoint but clears stale
 per-action observations and boot readiness.
 
 Scenarios do not name firmware hashes. Before a case boots, the runner
-identifies its MAIN image: the supported stock 1.10 image of its model, or an
+identifies its MAIN image: the supported stock image of its model, or an
 image our patch tools built from it and reported in `patch-report.json`
 (`smoke_core::firmware`). Any other image does not run. Each action's
 supported models, whether it needs the headless backend, whether it must come

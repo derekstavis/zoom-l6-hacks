@@ -10,8 +10,8 @@ patches are specific to the model and supported firmware revision. See
 
 ## Supported revision
 
-The patch profiles target their declared L6 or L6max 1.10 MAIN image and
-validate the image and hook guards before building. See the
+The patch profiles target L6 1.20 or L6max 1.10 MAIN and validate the image and
+hook guards before building. See the
 [model compatibility guide](../guides/model-compatibility.md) for model scope.
 
 ## References

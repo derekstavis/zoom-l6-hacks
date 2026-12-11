@@ -33,9 +33,10 @@ saves the selection per model and applies it at each launch. Clear every patch
 to return to the stock firmware.
 
 L6max offers `knob-dialog`, `midi-sync` and `din-mixer-control`; L6 offers
-`midi-sync`. Patches apply only to the stock 1.10 package, and the window says so
-when the selected firmware is another. The patches ship in the app and
-need no compiler. See the [patch catalog](../../patches/README.md).
+`midi-sync`. Patches require the stock package listed in
+[model compatibility](model-compatibility.md). If the selected firmware is
+incompatible, the window explains why. The patches ship in the app and need
+no compiler. See the [patch catalog](../../patches/README.md).
 
 Patches the web patcher hosts as SD card modules (`midi-sync` on both models,
 and `knob-dialog` on L6max) also have a **Firmware | SD card** switch. **SD card** loads the patch the way the

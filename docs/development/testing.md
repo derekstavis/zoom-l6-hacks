@@ -811,8 +811,10 @@ cargo run --offline --locked -p l6test -- run --config config.toml \
   --app "/tmp/l6-app-package/L6max Emulator.app"
 ```
 
-Configure the supported stock 1.10 packages. Another revision is BLOCKED
-coverage, not a passing test. Read `report.json` and distinguish PASS,
+Configure the stock packages listed in
+[model compatibility](../guides/model-compatibility.md). Cases that require
+the maintained revision report BLOCKED if given another revision.
+Read `report.json` and distinguish PASS,
 FAIL and BLOCKED totals. Retry timing-sensitive failures with `--retries` or
 `--rerun`: a failure that passes on retry is FLAKY, and both attempts are kept.
 

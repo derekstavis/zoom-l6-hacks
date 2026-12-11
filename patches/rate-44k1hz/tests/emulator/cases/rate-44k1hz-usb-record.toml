@@ -99,6 +99,11 @@ action = "include"
 path = "tests/emulator/fragments/usb-audio/close-stereo.toml"
 
 [[step]]
+action = "include"
+models = ["l6max"]
+path = "tests/emulator/fragments/l6max-recorder-notification-clear.toml"
+
+[[step]]
 action = "press"
 control = "rec-record"
 

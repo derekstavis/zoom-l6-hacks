@@ -44,7 +44,7 @@ firmware_variables! {
     /// The Play/Stop lamp as level-meter record 0x16.
     pub rec_playstop_lamp: u16, at 0x8051_63c8;
     /// The four sound-pad lamps, level-meter records 0x2c-0x2f.
-    pub sound_pad_lamps: [u16; 4], at 0x8062_93f4;
+    pub sound_pad_lamps: [u16; 4], at 0x8051_63f4;
 }
 
 firmware_functions! {

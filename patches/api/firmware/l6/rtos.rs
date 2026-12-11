@@ -40,7 +40,7 @@ firmware_symbols! {
 firmware_variables! {
     pub mut pxCurrentTCB: *mut u8, at 0x807c_fd9c;
     /// One 20-byte list per priority, 32 priorities.
-    pub mut pxReadyTasksLists: [[u32; 5]; 32], at 0x808e_2920;
+    pub mut pxReadyTasksLists: [[u32; 5]; 32], at 0x807c_fda0;
     pub mut uxTopReadyPriority: u32, at 0x800e_6048;
     /// Increments as tasks are created and deleted.
     pub mut uxTaskNumber: u32, at 0x800e_604c;
@@ -54,10 +54,10 @@ firmware_variables! {
     pub mut xNextTaskUnblockTime: u32, at 0x800e_6074;
     pub mut xPendedTicks: u32, at 0x800e_6078;
     pub mut xNumOfOverflows: u32, at 0x800e_607c;
-    pub mut xPendingReadyList: [u32; 5], at 0x801f_9070;
-    pub mut xSuspendedTaskList: [u32; 5], at 0x801f_9084;
-    pub mut xDelayedTaskList1: [u32; 5], at 0x801f_912c;
-    pub mut xDelayedTaskList2: [u32; 5], at 0x801f_9140;
+    pub mut xPendingReadyList: [u32; 5], at 0x800e_6080;
+    pub mut xSuspendedTaskList: [u32; 5], at 0x800e_6094;
+    pub mut xDelayedTaskList1: [u32; 5], at 0x800e_613c;
+    pub mut xDelayedTaskList2: [u32; 5], at 0x800e_6150;
     pub mut uxCriticalNesting: u32, at 0x800e_3094;
     /// Followed by `xMinimumEverFreeBytesRemaining` and the successful
     /// allocation and free counts.

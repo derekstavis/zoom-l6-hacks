@@ -97,6 +97,10 @@ before sending the next request.
 | File lists | `46 00`, `46 01`, `46 02` per pad | `45 00`, `45 01`, `45 02` |
 | Clock | `31 00` + date and time | `00 00` |
 
+L6 1.20 accepts Editor version 2.1.0.0 in the application-version request
+(`45 05 02 00 01 00 00 00 00 00`). The older 2.0.0.39 payload receives
+`00 40` and error `31 10 05`.
+
 After that it repeats keep-alive `31 0B` and expects `00 0B` each time.
 
 ### Timing

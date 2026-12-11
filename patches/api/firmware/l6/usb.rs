@@ -18,7 +18,7 @@ firmware_functions! {
 
 firmware_variables! {
     /// Number of allowed frequencies and the pointer to their list.
-    pub mut usb_audio_clock_rates: [u32; 2], at 0x8021_429c;
+    pub mut usb_audio_clock_rates: [u32; 2], at 0x8010_129c;
     /// Current frequency of UAC2 clock source 0x28.
     pub mut usb_audio_clock_current_hz: u32, at 0x800e_265c;
     /// USB application stream rate.

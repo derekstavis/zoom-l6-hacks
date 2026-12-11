@@ -22,7 +22,7 @@ patches/
   README.md
   api/
     rust/              # Shared no_std patch runtime and macros
-    firmware/          # L6 and L6max 1.10 declarations by subsystem
+    firmware/          # L6 1.20 and L6max 1.10 declarations by subsystem
     linker/            # Shared SD module linker script
   <patch-name>/
     package.toml        # Identity, version, author, support and display metadata
@@ -93,7 +93,7 @@ the patch is busy:
   runs knob-dialog, midi-sync and din-mixer-control. Both require 128 KiB to
   stay free. Other patches and SD-loaded modules need their own measurements.
 - The Debug window and `cargo l6ctl rtos heap|tasks` inspect live heap blocks
-  and estimated task-stack headroom on supported L6 and L6max 1.10 images.
+  and estimated task-stack headroom on supported L6 1.20 and L6max 1.10 images.
 
 Both read the counters only after checking that the model's `pvPortMalloc` and
 `vPortFree` match their 1.10 code in guest memory (L6 `0x8006de78` and

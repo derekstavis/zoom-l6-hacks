@@ -3309,9 +3309,7 @@ fn probe_l6_editor(
     let _ = receive_for(Duration::from_millis(100))?;
     let app_version = encoder.push(
         2,
-        &[
-            0xf0, 0x52, 0, 0, 0x45, 0x05, 0x02, 0, 0, 0, 0, 0, 0x27, 0, 0xf7,
-        ],
+        &l6max_host::editor::Request::application_version(l6fw::Model::L6),
     );
     usb.send(endpoints.output, &app_version)
         .map_err(|error| error.to_string())?;
@@ -4206,7 +4204,7 @@ pub(crate) fn run(args: Vec<std::ffi::OsString>) -> Result<(), String> {
                         let mut pending_pads = Vec::new();
                         for pad in &pads {
                             let pending = engine.management[0]
-                                .read_memory(0, 0x8044_337f + pad, 1)
+                                .read_memory(0, l6::sound_pad_assignments + pad, 1)
                                 .map_err(|error| error.to_string())?[0];
                             if pending != 0 {
                                 pending_pads.push((*pad, pending));

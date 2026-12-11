@@ -1790,8 +1790,10 @@ wall_timeout_s = 120
                 .flat_map(|index| triples(&values[*index]))
                 .collect();
             assert_eq!(all, covered, "{model:?}");
+            // A small matrix, such as L6's three patches, can need every
+            // combination; a large one must shrink.
             assert!(
-                chosen.len() * 10 < values.len().max(100),
+                values.len() < 100 || chosen.len() * 10 < values.len(),
                 "{model:?}: {}",
                 chosen.len()
             );

@@ -660,7 +660,6 @@ trait Transport: Send {
     ) -> Result<Option<String>, String>;
     fn interrupt_before(&mut self, deadline: Instant) -> Result<String, String>;
     fn resume(&mut self) -> Result<(), String>;
-    fn poll_stop(&mut self, wait: Duration) -> Result<Option<String>, String>;
     fn interrupt(&mut self) -> Result<String, String>;
     fn step(&mut self) -> Result<String, String>;
     fn disconnect(&mut self) -> Result<(), String>;
@@ -740,9 +739,6 @@ impl Transport for Gdb {
     }
     fn resume(&mut self) -> Result<(), String> {
         Gdb::resume(self).map_err(|e| e.to_string())
-    }
-    fn poll_stop(&mut self, wait: Duration) -> Result<Option<String>, String> {
-        Gdb::poll_stop(self, wait).map_err(|e| e.to_string())
     }
     fn interrupt(&mut self) -> Result<String, String> {
         Gdb::interrupt(self).map_err(|e| e.to_string())
@@ -2109,10 +2105,13 @@ impl Session {
                         }
                         .into());
                     }
-                    let wait = deadline
-                        .saturating_duration_since(now)
-                        .min(Duration::from_millis(50));
-                    if let Some(reply) = self.transact(|g| g.poll_stop(wait))? {
+                    // A stop packet that starts arriving at the end of a
+                    // poll window gets its own budget: on a loaded host the
+                    // rest of it can arrive after the window.
+                    let until = (now + Duration::from_millis(50)).min(deadline);
+                    if let Some(reply) = self.transact(|g| {
+                        g.poll_stop_before(until, Instant::now() + Duration::from_secs(1))
+                    })? {
                         return Ok(Observation::Stopped {
                             reply: validate_stop(reply).map_err(|error| {
                                 self.poisoned = true;
@@ -2925,7 +2924,17 @@ mod tests {
             poll_deadline: Instant,
             _packet_deadline: Instant,
         ) -> Result<Option<String>, String> {
-            self.poll_stop(poll_deadline.saturating_duration_since(Instant::now()))
+            self.record("poll")?;
+            if self.0.lock().unwrap().pending {
+                std::thread::sleep(
+                    poll_deadline
+                        .saturating_duration_since(Instant::now())
+                        .min(Duration::from_millis(5)),
+                );
+                Ok(None)
+            } else {
+                Ok(Some("S05".into()))
+            }
         }
         fn interrupt_before(&mut self, deadline: Instant) -> Result<String, String> {
             if Instant::now() >= deadline {
@@ -2938,15 +2947,6 @@ mod tests {
         }
         fn resume(&mut self) -> Result<(), String> {
             self.record("continue")
-        }
-        fn poll_stop(&mut self, _: Duration) -> Result<Option<String>, String> {
-            self.record("poll")?;
-            if self.0.lock().unwrap().pending {
-                std::thread::sleep(Duration::from_millis(5));
-                Ok(None)
-            } else {
-                Ok(Some("S05".into()))
-            }
         }
         fn interrupt(&mut self) -> Result<String, String> {
             self.record("interrupt")?;

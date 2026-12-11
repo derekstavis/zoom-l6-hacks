@@ -1,0 +1,224 @@
+version = 1
+name = "l6max-midi-record-bounce"
+models = ["l6max"]
+backends = ["headless"]
+patches = ["midi-record"]
+
+[case]
+suites = ["full"]
+wall_timeout_s = 1200
+
+# The take records a tone on channel 1, as a mix to bounce would have.
+[[audio_input]]
+channel = 1
+loop-tone = { hz = 611.0, seconds = 1.0, amplitude = 0.004 }
+
+[[step]]
+action = "include"
+path = "tests/emulator/fragments/patch-matrix-mixer-ready.toml"
+
+[[step]]
+action = "include"
+path = "tests/emulator/fragments/patch-matrix-l6max-home.toml"
+
+[[step]]
+action = "select-mode"
+mode = "level"
+
+[[step]]
+action = "encoder"
+channel = 1
+steps = 32
+
+[[step]]
+action = "audio-input-transport"
+command = "play"
+
+[[step]]
+action = "wait-audio-input"
+playing = true
+min_ms = 250
+max_ms = 999
+
+[[step]]
+action = "include"
+path = "patches/midi-record/tests/emulator/fragments/record-take.toml"
+
+[[step]]
+action = "audio-input-transport"
+command = "pause"
+
+[[step]]
+action = "include"
+path = "patches/midi-record/tests/emulator/fragments/expect-take.toml"
+
+[[step]]
+action = "include"
+path = "tests/emulator/fragments/l6max-recorder-notification-clear.toml"
+
+# A real-time bounce, the Bounce menu's second entry, writes MASTER_02.wav
+# while MIDI arrives on both ports. A bounce is a mixdown, not a
+# performance: it must record no MIDI and leave the take's MIDI files as they
+# were (it used to overwrite them).
+[[step]]
+action = "press"
+control = "rec-bounce"
+
+[[step]]
+action = "expect-display-image"
+image = "patches/midi-record/tests/emulator/references/l6max-bounce-menu-quick.png"
+
+[[step]]
+action = "press"
+control = "recorder.down"
+
+[[step]]
+action = "expect-display-image"
+image = "patches/midi-record/tests/emulator/references/l6max-bounce-menu-real-time.png"
+
+[[step]]
+action = "press"
+control = "recorder.confirm"
+
+[[step]]
+action = "midi-send"
+port = "din"
+bytes = [0x90, 53, 100, 0x80, 53, 0]
+
+[[step]]
+action = "delay"
+guest_ms = 1000
+
+[[step]]
+action = "midi-send"
+port = "din"
+bytes = [0x90, 54, 100, 0x80, 54, 0]
+
+[[step]]
+action = "midi-send"
+port = "usb"
+bytes = [0x91, 55, 100, 0x81, 55, 0]
+
+[[step]]
+action = "observe-duration"
+activity = "playback"
+guest_ms = 6500
+guest_timeout_ms = 30000
+wall_timeout_s = 200
+
+[[step]]
+action = "wait-recorded-files"
+files = ["MASTER_02.wav"]
+
+[[step]]
+action = "include"
+path = "patches/midi-record/tests/emulator/fragments/expect-take.toml"
+
+[[step]]
+action = "expect-recorded-midi"
+file = "MIDI_IN_02.mid"
+present = false
+
+[[step]]
+action = "expect-recorded-midi"
+file = "USB_MIDI_02.mid"
+present = false
+
+[[step]]
+action = "expect-recorded-midi"
+file = "MIXER_02.mid"
+present = false
+
+[[step]]
+action = "include"
+path = "tests/emulator/fragments/l6max-recorder-notification-clear.toml"
+
+# Record again: after a bounce the recorder adds the take to the same
+# folder as `TRACKnn_02.wav`. Its MIDI gets its own files, and the first
+# take's stay.
+[[step]]
+action = "press"
+control = "rec-record"
+
+[[step]]
+action = "wait-memory"
+symbol = "rec_mode"
+bytes = [1]
+
+[[step]]
+action = "observe-duration"
+activity = "recording"
+guest_ms = 1000
+guest_timeout_ms = 30000
+wall_timeout_s = 300
+
+[[step]]
+action = "midi-send"
+port = "din"
+bytes = [0x90, 50, 100]
+
+[[step]]
+action = "observe-duration"
+activity = "recording"
+guest_ms = 1000
+guest_timeout_ms = 30000
+wall_timeout_s = 300
+
+[[step]]
+action = "midi-send"
+port = "din"
+bytes = [0x80, 50, 0]
+
+[[step]]
+action = "observe-duration"
+activity = "recording"
+guest_ms = 2500
+guest_timeout_ms = 30000
+wall_timeout_s = 300
+
+[[step]]
+action = "press"
+control = "rec-play-stop"
+
+[[step]]
+action = "wait-memory"
+symbol = "rec_mode"
+bytes = [0]
+
+[[step]]
+action = "delay"
+guest_ms = 3000
+
+[[step]]
+action = "wait-recorded-files"
+files = ["TRACK01_02.wav"]
+
+# The take is numbered after the tracks it adds, `TRACK01_02.wav`, not the
+# bounce's `MASTER_02.wav`.
+[[step]]
+action = "expect-recorded-midi"
+file = "MIDI_IN_02.mid"
+track_name = "MIDI IN"
+duration_of = "TRACK01_02.wav"
+events = [
+    { bytes = [0x90, 50, 100], min_ms = 300, max_ms = 2500 },
+    { bytes = [0x80, 50, 0], min_ms = 1200, max_ms = 4000 },
+]
+
+[[step]]
+action = "expect-recorded-midi"
+file = "USB_MIDI_02.mid"
+present = false
+
+[[step]]
+action = "expect-recorded-midi"
+file = "MIXER_02.mid"
+present = false
+
+[[step]]
+action = "include"
+path = "patches/midi-record/tests/emulator/fragments/expect-take.toml"
+
+[[step]]
+action = "include"
+path = "tests/emulator/fragments/l6max-recorder-notification-clear.toml"

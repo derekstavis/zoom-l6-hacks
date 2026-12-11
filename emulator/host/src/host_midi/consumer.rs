@@ -527,6 +527,12 @@ impl Client for DirectUsbClient {
             .map_err(|error| error.to_string())
     }
 
+    /// The packet encoder carries running status, SysEx and real-time bytes
+    /// across calls, so any byte stream can be sent.
+    fn send_bytes(&mut self, bytes: &[u8]) -> Result<(), String> {
+        self.send(bytes)
+    }
+
     fn poll(&mut self) -> Result<Option<[u8; 3]>, String> {
         if self.pending.is_empty() {
             match self.usb.try_receive(self.endpoints.input, 16_384) {

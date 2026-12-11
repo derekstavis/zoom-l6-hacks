@@ -1,0 +1,96 @@
+# Record a take on L6 while sending MIDI on the MIDI IN jack and USB cable 0
+# and muting channel 1, then stop and wait for the WAV files. The L6 Record
+# key both starts and stops a take.
+
+# Messages before the take are not recorded.
+[[step]]
+action = "midi-send"
+port = "usb"
+bytes = [0x92, 36, 1, 0x82, 36, 0]
+
+[[step]]
+action = "midi-send"
+port = "din"
+bytes = [0x92, 38, 1, 0x82, 38, 0]
+
+[[step]]
+action = "press"
+control = "rec-record"
+guest_timeout_ms = 30000
+wall_timeout_s = 60
+
+[[step]]
+action = "expect-card-entry"
+path = "RECORDER"
+wall_timeout_s = 60
+
+[[step]]
+action = "wait-memory"
+symbol = "rec_mode"
+bytes = [1]
+
+[[step]]
+action = "observe-duration"
+activity = "recording"
+guest_ms = 1000
+guest_timeout_ms = 30000
+wall_timeout_s = 300
+
+[[step]]
+action = "midi-send"
+port = "din"
+bytes = [0x90, 48, 100]
+
+[[step]]
+action = "midi-send"
+port = "usb"
+bytes = [0x91, 64, 90]
+
+[[step]]
+action = "press"
+control = "channel.1.mute"
+
+[[step]]
+action = "observe-duration"
+activity = "recording"
+guest_ms = 1000
+guest_timeout_ms = 30000
+wall_timeout_s = 300
+
+# Running status, a SysEx message and real-time bytes on both ports: only the
+# channel messages are recorded.
+[[step]]
+action = "midi-send"
+port = "din"
+bytes = [0x80, 48, 0, 0xf8, 0xb0, 7, 99, 10, 64]
+
+[[step]]
+action = "midi-send"
+port = "usb"
+bytes = [0xf0, 0x7e, 0x7f, 0x06, 0x01, 0xf7, 0x81, 64, 0, 0xc1, 12]
+
+[[step]]
+action = "press"
+control = "channel.1.mute"
+
+[[step]]
+action = "observe-duration"
+activity = "recording"
+guest_ms = 1000
+guest_timeout_ms = 30000
+wall_timeout_s = 300
+
+[[step]]
+action = "press"
+control = "rec-record"
+guest_timeout_ms = 30000
+wall_timeout_s = 60
+
+[[step]]
+action = "wait-memory"
+symbol = "rec_mode"
+bytes = [0]
+
+[[step]]
+action = "wait-recorded-files"
+files = ["MASTER.WAV"]

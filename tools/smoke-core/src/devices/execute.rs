@@ -439,6 +439,7 @@ impl State {
             client.release();
         }
         self.release_retained_host_midi();
+        self.midi_record.release();
         self.midi_round_trip = None;
         self.midi_sync = None;
         self.knob_popup = None;
@@ -2194,6 +2195,28 @@ impl State {
                 hz,
                 duration_ms,
                 playback_window_ms,
+            ),
+            Operation::MidiSend { port, bytes } => {
+                self.run_midi_send(session, port, &bytes, guest_timeout_ms, wall_timeout_s)
+            }
+            Operation::ExpectRecordedMidi {
+                file,
+                present,
+                track_name,
+                events,
+                duration_of,
+            } => self.run_expect_recorded_midi(
+                session,
+                options,
+                midi_record::RecordedMidiRequest {
+                    file,
+                    present,
+                    track_name,
+                    events,
+                    duration_of,
+                },
+                guest_timeout_ms,
+                wall_timeout_s,
             ),
             Operation::WaitRecordedFiles { files } => {
                 const GUEST_TIMEOUT_MS: u32 = 20_000;

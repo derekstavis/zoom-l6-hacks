@@ -6,6 +6,18 @@ firmware_functions! {
     pub unsafe fn apply_mixer_cc(message: *const u8) at 0x8003_f7c8;
     pub unsafe fn midi_channel() -> u32, at 0x8003_feb0;
     pub unsafe fn midi_send_cc(parameter: u32, value: u32) at 0x8003_f9b0;
+    /// Queues bytes for the host on USB MIDI cable `cable`: 0 the MIDI IN/OUT
+    /// port, 1 Mixer Control, 2 the Editor port. The mixer's own Control
+    /// Change announcements arrive here with cable 1.
+    pub unsafe fn usb_midi_queue_send(data: *const u8, length: u32, cable: u32) at 0x8004_1f78;
+    /// Queues bytes for the MIDI OUT jack. The USB cable 0 receive task passes
+    /// route 0 for host data; the mixer's announcements pass route 1.
+    pub unsafe fn din_midi_queue_send(data: *const u8, length: u32, route: u32) at 0x8004_1a58;
+    /// Sends one message's bytes to the host on USB MIDI cable `cable`.
+    /// `UsbMidiSendMsg` calls it for everything it drains from the cable
+    /// queues, whether or not a host is connected; cable 0 then carries the
+    /// MIDI IN jack's stream in every Mixer Control via MIDI setting.
+    pub unsafe fn usb_midi_endpoint_send(cable: u32, data: *const u8, length: u32) at 0x8005_0888;
 }
 
 // L6max MAIN 1.10 raw-CC helper. The stock MIDI sender's internal tail starts
@@ -54,6 +66,10 @@ pub unsafe fn midi_send_cc_raw(controller: u32, value: u32) {
 firmware_symbols! {
     /// Entry of `MidiUartRcvMsg`; static insertion hooks name offsets from it.
     pub midi_uart_rcv_msg_task at 0x8003_e6d0;
+    /// USB cable 0 receive task: reads host bytes and queues them for the MIDI
+    /// OUT jack through `din_midi_queue_send` at `usb_cable0_to_din_call`.
+    pub usb_cable0_receive_task at 0x8005_65c0;
+    pub usb_cable0_to_din_call at 0x8005_6624;
 }
 
 firmware_variables! {

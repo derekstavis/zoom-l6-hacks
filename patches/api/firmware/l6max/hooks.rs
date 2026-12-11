@@ -121,6 +121,24 @@ define_function_hooks! {
         continuation: Linear,
         dynamic_dispatch: false,
     };
+    usb_midi_queue_send {
+        displaced_len: 4,
+        guard_sha256: "f1231a43486723ba9f8f321e7c7721e9cf5fab829d4319788572fe84e4bb067c",
+        continuation: Linear,
+        dynamic_dispatch: true,
+    };
+    din_midi_queue_send {
+        displaced_len: 4,
+        guard_sha256: "f1231a43486723ba9f8f321e7c7721e9cf5fab829d4319788572fe84e4bb067c",
+        continuation: Linear,
+        dynamic_dispatch: true,
+    };
+    usb_midi_endpoint_send {
+        displaced_len: 4,
+        guard_sha256: "90d0f4dca8b9cfa14674e9ea1f57cd8990bc17f089a15557bb19199796fb4535",
+        continuation: Linear,
+        dynamic_dispatch: true,
+    };
 
     // Additional guarded entry windows for static patches.
     native_audio_clock_select {

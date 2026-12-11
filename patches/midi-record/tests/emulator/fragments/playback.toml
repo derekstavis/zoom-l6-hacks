@@ -1,0 +1,87 @@
+# Play the newest take back while MIDI arrives on both ports. Playback is not
+# a recording: the take, recorded without MIDI, must still have no MIDI files.
+[[step]]
+models = ["l6max"]
+action = "press"
+control = "rec-play-stop"
+
+[[step]]
+models = ["l6max"]
+action = "wait-memory"
+symbol = "rec_mode"
+bytes = [2]
+
+[[step]]
+models = ["l6"]
+action = "press"
+control = "play"
+
+[[step]]
+models = ["l6"]
+action = "wait-memory"
+symbol = "rec_playstop_lamp"
+bytes = [16, 0]
+
+[[step]]
+action = "midi-send"
+port = "din"
+bytes = [0x90, 58, 100, 0x80, 58, 0]
+
+[[step]]
+action = "midi-send"
+port = "usb"
+bytes = [0x91, 59, 100, 0x81, 59, 0]
+
+[[step]]
+action = "observe-duration"
+activity = "playback"
+guest_ms = 1000
+guest_timeout_ms = 15000
+wall_timeout_s = 120
+
+[[step]]
+models = ["l6max"]
+action = "press"
+control = "rec-play-stop"
+
+[[step]]
+models = ["l6max"]
+action = "wait-memory"
+symbol = "rec_mode"
+bytes = [0]
+
+[[step]]
+models = ["l6"]
+action = "press"
+control = "play"
+
+[[step]]
+models = ["l6"]
+action = "wait-memory"
+symbol = "rec_playstop_lamp"
+bytes = [0, 0]
+
+[[step]]
+models = ["l6max"]
+action = "expect-recorded-midi"
+file = "MIDI_IN_01.mid"
+present = false
+
+[[step]]
+models = ["l6max"]
+action = "expect-recorded-midi"
+file = "USB_MIDI_01.mid"
+present = false
+
+[[step]]
+models = ["l6"]
+action = "expect-recorded-midi"
+file = "MIDI_IN.MID"
+present = false
+
+[[step]]
+models = ["l6"]
+action = "expect-recorded-midi"
+file = "USB_MIDI.MID"
+present = false
+

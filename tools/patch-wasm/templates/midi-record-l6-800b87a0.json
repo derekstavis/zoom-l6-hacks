@@ -1,0 +1,97 @@
+{
+  "base": "0x800b87a0",
+  "hooks": [
+    {
+      "address": "0x80031648",
+      "continuation_handler": "midi_record_mixer",
+      "continuation_site": "midi_send",
+      "continuation_slot_offset": 184,
+      "length": 4,
+      "symbol": "midi_record_mixer",
+      "target": "0x800b9140"
+    },
+    {
+      "address": "0x8004b9a0",
+      "continuation_handler": "midi_record_start",
+      "continuation_site": "rec_start_callback",
+      "continuation_slot_offset": 196,
+      "length": 6,
+      "symbol": "midi_record_start",
+      "target": "0x800b91a0"
+    },
+    {
+      "address": "0x8004ba40",
+      "continuation_handler": "midi_record_stop",
+      "continuation_site": "rec_stop_callback",
+      "continuation_slot_offset": 208,
+      "length": 4,
+      "symbol": "midi_record_stop",
+      "target": "0x800b931c"
+    },
+    {
+      "address": "0x80067a60",
+      "continuation_handler": "midi_record_reset",
+      "continuation_site": "sys_l6_initialize_and_start_scheduler",
+      "continuation_slot_offset": 220,
+      "length": 6,
+      "symbol": "midi_record_reset",
+      "target": "0x800b9184"
+    },
+    {
+      "address": "0x8003b5e8",
+      "continuation_handler": "midi_record_din",
+      "continuation_site": "usb_midi_endpoint_send",
+      "continuation_slot_offset": 232,
+      "length": 4,
+      "symbol": "midi_record_din",
+      "target": "0x800b90c4"
+    },
+    {
+      "address": "0x80031090",
+      "continuation_handler": null,
+      "continuation_site": "din_midi_queue_send",
+      "continuation_slot_offset": 28,
+      "length": 4,
+      "symbol": "__l6_call_dispatch_din_midi_queue_send",
+      "target": "0x800b888c"
+    }
+  ],
+  "model": "L6",
+  "name": "midi-record",
+  "patch_info_offset": 3936,
+  "payload_file": "midi-record-l6-800b87a0.bin",
+  "payload_length": 3960,
+  "window_byte_total": 24,
+  "windows": [
+    {
+      "firmware_address": "0x80031090",
+      "length": 4,
+      "payload_offset": 32
+    },
+    {
+      "firmware_address": "0x80031648",
+      "length": 4,
+      "payload_offset": 56
+    },
+    {
+      "firmware_address": "0x8004b9a0",
+      "length": 6,
+      "payload_offset": 80
+    },
+    {
+      "firmware_address": "0x8004ba40",
+      "length": 4,
+      "payload_offset": 108
+    },
+    {
+      "firmware_address": "0x80067a60",
+      "length": 2,
+      "payload_offset": 132
+    },
+    {
+      "firmware_address": "0x8003b5e8",
+      "length": 4,
+      "payload_offset": 164
+    }
+  ]
+}

@@ -2166,6 +2166,27 @@ impl Runner {
                         files,
                     }));
                 }
+                Action::MidiSend { port, bytes } => {
+                    return Ok(Progress::Device(devices::Operation::MidiSend {
+                        port,
+                        bytes,
+                    }));
+                }
+                Action::ExpectRecordedMidi {
+                    file,
+                    present,
+                    track_name,
+                    events,
+                    duration_of,
+                } => {
+                    return Ok(Progress::Device(devices::Operation::ExpectRecordedMidi {
+                        file,
+                        present,
+                        track_name,
+                        events,
+                        duration_of,
+                    }));
+                }
                 Action::AudioInputTransport {
                     command,
                     position_ms,

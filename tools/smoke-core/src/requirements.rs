@@ -496,7 +496,9 @@ pub fn of(action: &Action) -> Requirement {
         | Action::ExpectOutputTone { .. }
         | Action::ExpectRecordedTone { .. }
         | Action::ExpectPadRecording { .. }
-        | Action::WaitRecordedFiles { .. } => HEADLESS,
+        | Action::WaitRecordedFiles { .. }
+        | Action::MidiSend { .. }
+        | Action::ExpectRecordedMidi { .. } => HEADLESS,
         // Panel input and observation every backend can drive.
         Action::Include { .. }
         | Action::Checkpoint { .. }

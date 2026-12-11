@@ -24,6 +24,10 @@ const MAX_BREAKPOINTS: usize = 6;
 const MAX_CONTINUE_MS: u64 = 60_000;
 const IDLE_GUARD: &str = "f4870ac4ce0c3cb238f92e437a9f5511912eee645168943b43a0166622b85ba2";
 const SENDER_GUARD: &str = "f07c456c512bff15fb7112a0f8ad5993dab518b4fbfd4ed1544de2208681c27d";
+/// The sender's stock bytes after the four a dynamic dispatch site displaces.
+/// Patch loader firmware sends `midi_send` through a dispatcher, so its entry
+/// is a `B.W` there; the breakpoint at the entry still sees the call.
+const SENDER_TAIL_GUARD: &str = "129b820bce9e5394a62e695bf433c0b8289b77b7f6f4a91aafb1f262a21f0dee";
 const XPSR: u32 = 25;
 const SIGNAL_ACCUMULATORS: u32 = 0x2001_50e0;
 const SIGNAL_ROUTINE: u32 = 0x8001_0aa8;
@@ -582,18 +586,38 @@ fn validate_l6_probe_guards(
     if model != Model::L6 {
         return Err("MIDI hook probe requires L6 1.10".into());
     }
-    for (address, expected) in [
-        (firmware_api::l6::idle_loop, IDLE_GUARD),
-        (firmware_api::l6::midi_send, SENDER_GUARD),
+    for (address, expected, dispatched_tail) in [
+        (firmware_api::l6::idle_loop, IDLE_GUARD, None),
+        (
+            firmware_api::l6::midi_send,
+            SENDER_GUARD,
+            Some(SENDER_TAIL_GUARD),
+        ),
     ] {
         let bytes = read(address, 64)?;
-        if bytes.len() != 64 || format!("{:x}", Sha256::digest(&bytes)) != expected {
+        let stock = bytes.len() == 64 && format!("{:x}", Sha256::digest(&bytes)) == expected;
+        let dispatched = dispatched_tail.is_some_and(|tail| {
+            bytes.len() == 64
+                && is_thumb_branch(&bytes[..4])
+                && format!("{:x}", Sha256::digest(&bytes[4..])) == tail
+        });
+        if !stock && !dispatched {
             return Err(format!(
                 "unsupported L6 MIDI probe routine at {address:#010x}"
             ));
         }
     }
     Ok(())
+}
+
+/// A Thumb-2 `B.W` (T4, not `BL`), as a dispatch site's entry holds.
+fn is_thumb_branch(bytes: &[u8]) -> bool {
+    let [a, b, c, d] = bytes else {
+        return false;
+    };
+    let first = u16::from_le_bytes([*a, *b]);
+    let second = u16::from_le_bytes([*c, *d]);
+    first & 0xf800 == 0xf000 && second & 0xd000 == 0x9000
 }
 
 trait Transport: Send {
@@ -4004,6 +4028,27 @@ mod tests {
         assert!(validate_l6_probe_guards(Model::L6max, |_, _| unreachable!()).is_err());
         assert!(validate_l6_probe_guards(Model::L6, |_, n| Ok(vec![0; n])).is_err());
         assert!(validate_l6_probe_guards(Model::L6, |_, _| Ok(vec![])).is_err());
+    }
+    #[test]
+    fn l6_midi_probe_accepts_a_dispatched_sender_only_with_its_stock_tail() {
+        let branch = patch_core::branch(firmware_api::l6::midi_send, 0x800b_6bd4, false);
+        let call = patch_core::branch(firmware_api::l6::midi_send, 0x800b_6bd4, true);
+        assert!(is_thumb_branch(&branch));
+        assert!(!is_thumb_branch(&call));
+        assert!(!is_thumb_branch(&[0x2d, 0xe9, 0xf0, 0x43]));
+        // Bytes that pass neither the stock nor the dispatched sender guard.
+        let mut sender = branch.to_vec();
+        sender.extend([0; 60]);
+        assert!(
+            validate_l6_probe_guards(Model::L6, |address, n| {
+                Ok(if address == firmware_api::l6::midi_send {
+                    sender.clone()
+                } else {
+                    vec![0; n]
+                })
+            })
+            .is_err()
+        );
     }
     #[test]
     fn hook_binding_checks_actual_branch_and_sd_registry() {

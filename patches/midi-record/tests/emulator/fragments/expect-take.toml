@@ -1,0 +1,40 @@
+# The files `record-take.toml` leaves in the newest project.
+# Times are into the take, as the recorder's audio position. The scenario
+# sends each phase 1000 guest ms apart, but under load the recorded audio can
+# run several hundred milliseconds behind guest time, so the lower bounds only
+# show the stamps are relative to the take; file order and End of Track
+# matching the WAV check the alignment.
+[[step]]
+action = "expect-recorded-midi"
+file = "MIDI_IN_01.mid"
+track_name = "MIDI IN"
+duration_of = "MASTER_01.wav"
+events = [
+    { bytes = [0x90, 48, 100], min_ms = 300, max_ms = 2500 },
+    { bytes = [0x80, 48, 0], min_ms = 1200, max_ms = 4000 },
+    { bytes = [0xb0, 7, 99], min_ms = 1200, max_ms = 4000 },
+    { bytes = [0xb0, 10, 64], min_ms = 1200, max_ms = 4000 },
+]
+
+[[step]]
+action = "expect-recorded-midi"
+file = "USB_MIDI_01.mid"
+track_name = "USB MIDI"
+duration_of = "MASTER_01.wav"
+events = [
+    { bytes = [0x91, 64, 90], min_ms = 300, max_ms = 2500 },
+    { bytes = [0x81, 64, 0], min_ms = 1200, max_ms = 4000 },
+    { bytes = [0xc1, 12], min_ms = 1200, max_ms = 4000 },
+]
+
+[[step]]
+action = "expect-recorded-midi"
+file = "MIXER_01.mid"
+track_name = "Mixer"
+duration_of = "MASTER_01.wav"
+# Channel 1's mute is CC 93; its values depend on the mute state the take
+# started in, which earlier checks may have changed.
+events = [
+    { bytes = [0xb0, 93], prefix = true, min_ms = 300, max_ms = 2500 },
+    { bytes = [0xb0, 93], prefix = true, min_ms = 1200, max_ms = 4000 },
+]

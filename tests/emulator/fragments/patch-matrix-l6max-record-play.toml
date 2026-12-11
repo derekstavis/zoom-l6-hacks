@@ -17,10 +17,13 @@ action = "wait-memory"
 symbol = "rec_mode"
 bytes = [1]
 
+# 4.5 guest seconds: the emulator runs in real time, and with several cases
+# at once heavy effect profiles record as little as half the guest time.
+# `wait-recorded-files` needs two seconds of audio.
 [[step]]
 action = "observe-duration"
 activity = "recording"
-guest_ms = 3000
+guest_ms = 4500
 guest_timeout_ms = 30000
 wall_timeout_s = 300
 

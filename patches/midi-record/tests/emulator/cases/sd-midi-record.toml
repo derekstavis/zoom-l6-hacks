@@ -1,0 +1,80 @@
+version = 1
+name = "sd-midi-record"
+models = ["l6", "l6max"]
+backends = ["headless"]
+sd_patches = ["midi-record"]
+
+[case]
+suites = ["sd-matrix"]
+wall_timeout_s = 1200
+
+[[step]]
+action = "wait"
+until = "mixer-ready"
+guest_timeout_ms = 60000
+wall_timeout_s = 300
+
+[[step]]
+action = "wait"
+until = "boot-ready"
+guest_timeout_ms = 60000
+wall_timeout_s = 300
+
+[[step]]
+models = ["l6max"]
+action = "expect-display-image"
+image = "tests/emulator/references/l6max-recorder-home.png"
+guest_timeout_ms = 30000
+wall_timeout_s = 300
+
+[[step]]
+action = "wait"
+until = "sd-patch-loaded"
+
+[[step]]
+action = "include"
+path = "tests/emulator/fragments/sd-module-loaded.toml"
+
+[[step]]
+models = ["l6max"]
+action = "include"
+path = "patches/midi-record/tests/emulator/fragments/record-take.toml"
+
+[[step]]
+models = ["l6"]
+action = "include"
+path = "patches/midi-record/tests/emulator/fragments/l6-record-take.toml"
+
+[[step]]
+models = ["l6max"]
+action = "include"
+path = "patches/midi-record/tests/emulator/fragments/expect-take.toml"
+
+[[step]]
+models = ["l6"]
+action = "include"
+path = "patches/midi-record/tests/emulator/fragments/l6-expect-take.toml"
+
+[[step]]
+models = ["l6max"]
+action = "include"
+path = "patches/midi-record/tests/emulator/fragments/expect-mutes.toml"
+
+[[step]]
+models = ["l6"]
+action = "include"
+path = "patches/midi-record/tests/emulator/fragments/l6-expect-mutes.toml"
+
+[[step]]
+models = ["l6max"]
+action = "include"
+path = "patches/midi-record/tests/emulator/fragments/record-silent-take.toml"
+
+[[step]]
+models = ["l6"]
+action = "include"
+path = "patches/midi-record/tests/emulator/fragments/l6-record-silent-take.toml"
+
+[[step]]
+action = "expect-heap"
+minimum_free = 131072

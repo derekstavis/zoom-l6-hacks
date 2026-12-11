@@ -35,6 +35,9 @@ impl Scenario {
                 }
                 UpdateFixture::PatchedKnob => vec!["knob-dialog".to_string()],
                 UpdateFixture::PatchedDin => vec!["din-mixer-control".to_string()],
+                UpdateFixture::PatchedMidiRecord | UpdateFixture::L6PatchedMidiRecord => {
+                    vec!["midi-record".to_string()]
+                }
                 UpdateFixture::PatchedKnobMidi => {
                     vec!["knob-dialog".to_string(), "midi-sync".to_string()]
                 }
@@ -58,6 +61,7 @@ impl Scenario {
                     fixture,
                     UpdateFixture::PatchedMidi
                         | UpdateFixture::PatchedDin
+                        | UpdateFixture::PatchedMidiRecord
                         | UpdateFixture::PatchedKnob
                         | UpdateFixture::PatchedKnobMidi
                         | UpdateFixture::PatchedRate
@@ -79,13 +83,15 @@ impl Scenario {
                 UpdateFixture::L6Stock
                 | UpdateFixture::L6Matching
                 | UpdateFixture::L6PatchedMidi
-                | UpdateFixture::L6PatchedRate => {
+                | UpdateFixture::L6PatchedRate
+                | UpdateFixture::L6PatchedMidiRecord => {
                     if value.update_goal != Some(UpdateGoal::Install) {
                         return Err("L6 update requires the full install goal".into());
                     }
                     let verification_steps = match fixture {
                         UpdateFixture::L6PatchedMidi => 8,
                         UpdateFixture::L6PatchedRate => 4,
+                        UpdateFixture::L6PatchedMidiRecord => 3,
                         _ => 0,
                     };
                     let (prefix, verification) =
@@ -165,6 +171,21 @@ impl Scenario {
                             "patched L6 update requires complete terminal MIDI verification".into(),
                         );
                     }
+                    if fixture == UpdateFixture::L6PatchedMidiRecord
+                        && !matches!(
+                            actions.as_slice(),
+                            [
+                                ..,
+                                Action::LifecycleStart {
+                                    profile: LifecycleBoot::Verify
+                                },
+                                Action::Wait { until },
+                                Action::LifecycleStop
+                            ] if until == "boot-ready"
+                        )
+                    {
+                        return Err("patched L6 update requires a verified boot".into());
+                    }
                     if fixture == UpdateFixture::L6PatchedMidi {
                         let tail = &value.step[value.step.len() - 8..];
                         if tail[1].wall_timeout_s != 180
@@ -181,6 +202,7 @@ impl Scenario {
                 }
                 UpdateFixture::PatchedMidi
                 | UpdateFixture::PatchedDin
+                | UpdateFixture::PatchedMidiRecord
                 | UpdateFixture::PatchedKnob
                 | UpdateFixture::PatchedKnobMidi
                 | UpdateFixture::PatchedRate => {
@@ -251,7 +273,10 @@ impl Scenario {
                     {
                         return Err("patched update needs complete ordered handoff, installer, restart and verify setup".into());
                     }
-                    let tail_valid = if fixture == UpdateFixture::PatchedDin {
+                    let tail_valid = if matches!(
+                        fixture,
+                        UpdateFixture::PatchedDin | UpdateFixture::PatchedMidiRecord
+                    ) {
                         matches!(tail, [Action::LifecycleStop])
                     } else if fixture == UpdateFixture::PatchedRate {
                         rate_verify_tail(tail, false)
@@ -489,6 +514,7 @@ impl Scenario {
                     fixture,
                     UpdateFixture::PatchedMidi
                         | UpdateFixture::PatchedDin
+                        | UpdateFixture::PatchedMidiRecord
                         | UpdateFixture::PatchedKnob
                         | UpdateFixture::PatchedKnobMidi
                         | UpdateFixture::PatchedRate
@@ -595,11 +621,13 @@ impl Scenario {
             let expected_end = match fixture {
                 UpdateFixture::PatchedMidi
                 | UpdateFixture::PatchedDin
+                | UpdateFixture::PatchedMidiRecord
                 | UpdateFixture::PatchedKnob
                 | UpdateFixture::PatchedKnobMidi
                 | UpdateFixture::PatchedRate
                 | UpdateFixture::L6PatchedMidi
-                | UpdateFixture::L6PatchedRate => matches!(
+                | UpdateFixture::L6PatchedRate
+                | UpdateFixture::L6PatchedMidiRecord => matches!(
                     value.step.last().map(|s| &s.action),
                     Some(Action::LifecycleStop)
                 ),
@@ -2685,6 +2713,63 @@ impl Scenario {
                 && !(8000..=192000).contains(rate)
             {
                 return Err("tone sample_rate must be 8000..192000 Hz".into());
+            }
+            if let Action::MidiSend { bytes, .. } = &step.action
+                && (bytes.is_empty() || bytes.len() > 256)
+            {
+                return Err("midi-send needs 1..256 bytes".into());
+            }
+            if let Action::ExpectRecordedMidi {
+                file,
+                present,
+                track_name,
+                events,
+                duration_of,
+            } = &step.action
+            {
+                let simple = |name: &str| {
+                    !name.is_empty()
+                        && !name.contains(['/', '\\', ':'])
+                        && name != "."
+                        && name != ".."
+                };
+                if !simple(file) || !file.to_ascii_lowercase().ends_with(".mid") {
+                    return Err("expect-recorded-midi needs a simple .mid file name".into());
+                }
+                if !present && (!events.is_empty() || track_name.is_some() || duration_of.is_some())
+                {
+                    return Err("an absent recorded MIDI file cannot have expectations".into());
+                }
+                if duration_of.as_deref().is_some_and(|name| !simple(name)) {
+                    return Err("duration_of needs a simple file name".into());
+                }
+                if events.len() > 4096 {
+                    return Err("expect-recorded-midi accepts at most 4096 events".into());
+                }
+                for event in events {
+                    let valid_length = match event.bytes.first() {
+                        Some(0xc0..=0xdf) => 2,
+                        Some(0x80..=0xef) => 3,
+                        _ => 0,
+                    };
+                    let length_valid = if event.prefix {
+                        (1..valid_length).contains(&event.bytes.len())
+                    } else {
+                        event.bytes.len() == valid_length
+                    };
+                    if !length_valid || event.bytes[1..].iter().any(|byte| *byte > 0x7f) {
+                        return Err(if event.prefix {
+                            "a recorded MIDI event prefix must be a status byte and fewer data bytes than its message".into()
+                        } else {
+                            "recorded MIDI events must be complete channel messages".into()
+                        });
+                    }
+                    if let (Some(min), Some(max)) = (event.min_ms, event.max_ms)
+                        && min > max
+                    {
+                        return Err("recorded MIDI event min_ms exceeds max_ms".into());
+                    }
+                }
             }
             if let Action::WaitRecordedFiles { files } = &step.action
                 && (files.is_empty()

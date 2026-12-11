@@ -967,7 +967,11 @@ fn delivery_cases(model: Model, all: &Checks) -> Result<Vec<GeneratedCase>, Stri
             if model == Model::L6max
                 && matches!(
                     patch,
-                    "midi-sync" | "knob-dialog" | "din-mixer-control" | "rate-44k1hz"
+                    "midi-sync"
+                        | "knob-dialog"
+                        | "din-mixer-control"
+                        | "rate-44k1hz"
+                        | "midi-record"
                 )
             {
                 let (scenario, name, path) = match patch {
@@ -998,6 +1002,13 @@ fn delivery_cases(model: Model, all: &Checks) -> Result<Vec<GeneratedCase>, Stri
                         ),
                         "patched-rate-install",
                         "patches/rate-44k1hz/tests/emulator/scenarios/l6max-update-rate-44k1hz.toml",
+                    ),
+                    "midi-record" => (
+                        include_str!(
+                            "../../../tests/emulator/scenarios/l6max-update-patched-midi-record.toml"
+                        ),
+                        "patched-midi-record-install",
+                        "tests/emulator/scenarios/l6max-update-patched-midi-record.toml",
                     ),
                     _ => unreachable!(),
                 };
@@ -1035,6 +1046,20 @@ fn delivery_cases(model: Model, all: &Checks) -> Result<Vec<GeneratedCase>, Stri
                 step(
                     &mut text,
                     "action = \"include\"\npath = \"patches/midi-sync/tests/emulator/fragments/l6-hook-probe.toml\"\ninclude_guest_timeout_ms = 120000\ninclude_wall_timeout_s = 300",
+                );
+                step(&mut text, "action = \"lifecycle-stop\"");
+            } else if model == Model::L6 && patch == "midi-record" {
+                text.push_str(
+                    "update_fixture = \"l6-patched-midi-record\"\nupdate_goal = \"install\"\n",
+                );
+                include(&mut text, "tests/emulator/fragments/l6-update-install.toml");
+                step(
+                    &mut text,
+                    "action = \"lifecycle-start\"\nprofile = \"verify\"",
+                );
+                step(
+                    &mut text,
+                    "action = \"wait\"\nuntil = \"boot-ready\"\nguest_timeout_ms = 120000\nwall_timeout_s = 300",
                 );
                 step(&mut text, "action = \"lifecycle-stop\"");
             } else {
@@ -1899,6 +1924,10 @@ wall_timeout_s = 120
                 "patches-l6max_update_rate-44k1hz",
                 smoke_core::UpdateFixture::PatchedRate,
             ),
+            (
+                "patches-l6max_update_midi-record",
+                smoke_core::UpdateFixture::PatchedMidiRecord,
+            ),
         ] {
             let other = cases.iter().find(|case| case.id == id).unwrap();
             assert_eq!(other.campaign.len(), 2);
@@ -1914,7 +1943,7 @@ wall_timeout_s = 120
                 .iter()
                 .filter(|case| !case.campaign.is_empty())
                 .count(),
-            4
+            5
         );
     }
 
@@ -1927,13 +1956,16 @@ wall_timeout_s = 120
         // knob-dialog and midi-sync are absent, in firmware or on SD, and
         // din-mixer-control absent or in firmware: 18 sets, 6 of them with
         // knob-dialog on SD. menu-loader and dump-rom go in firmware only, and
-        // dump-rom needs menu-loader: 3 choices. The empty set is not a case.
-        // Two effect slots each take stock, Plateau or Velvet, and a
-        // replacement needs knob-dialog on SD: 8 replacement assignments per
-        // such set.
+        // dump-rom needs menu-loader: 3 choices. midi-record is absent, in
+        // firmware or on SD: 3 more. The empty set is not a case. Two effect
+        // slots each take stock, Plateau or Velvet, and a replacement needs
+        // knob-dialog on SD: 8 replacement assignments per such set.
         let legacy_checks = l6max.iter().filter(|c| c.uses_legacy_checks()).count();
-        assert_eq!(legacy_checks, (18 + 8 * 6) * 3 - 1);
-        assert_eq!(combinations(Model::L6).unwrap().len(), 8);
+        assert_eq!(legacy_checks, (18 + 8 * 6) * 3 * 3 - 1);
+        // On L6, midi-sync and midi-record are each absent, in firmware or on
+        // SD, and rate-44k1hz absent, fixed or USB host: 27 sets less the
+        // empty one.
+        assert_eq!(combinations(Model::L6).unwrap().len(), 3 * 3 * 3 - 1);
         assert!(l6max.iter().any(|c| c.installs("config-example")));
         for selection in [
             "rate-44k1hz",

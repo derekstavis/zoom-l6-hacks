@@ -232,8 +232,11 @@ mod tests {
 
     #[test]
     fn offers_the_hosted_modules_per_model() {
-        assert_eq!(available(l6fw::Model::L6max), ["knob-dialog", "midi-sync"]);
-        assert_eq!(available(l6fw::Model::L6), ["midi-sync"]);
+        assert_eq!(
+            available(l6fw::Model::L6max),
+            ["knob-dialog", "midi-sync", "midi-record"]
+        );
+        assert_eq!(available(l6fw::Model::L6), ["midi-sync", "midi-record"]);
         assert!(check(l6fw::Model::L6, &["knob-dialog".into()]).is_err());
         assert!(check(l6fw::Model::L6max, &["din-mixer-control".into()]).is_err());
     }

@@ -1,0 +1,114 @@
+{
+  "base": "0x800b6af0",
+  "model": "L6",
+  "module_base": "0x800c0000",
+  "name": "patch-loader",
+  "patch_info_offset": 6976,
+  "payload_file": "patch-loader-L6-009-800b6af0.bin",
+  "payload_length": 7000,
+  "reserve_end": "0x800c8000",
+  "sites": [
+    {
+      "address": "0x80067a84",
+      "dynamic_dispatch": false,
+      "guard_sha256": "0360cab6934417a2ec4e6d8e81a452db698d5fc5f0965ae39b13d02391dc2132",
+      "length": 4,
+      "target_offset": 4932
+    },
+    {
+      "address": "0x8005fc98",
+      "dynamic_dispatch": false,
+      "guard_sha256": "cfa045938b57940b57930f97cd7cdf3e1a8c3b1ddb72c2609b95b97c1b1921ed",
+      "length": 4,
+      "target_offset": 4968
+    },
+    {
+      "address": "0x8002f490",
+      "dynamic_dispatch": true,
+      "guard_sha256": "25ab4500d49822a9cbf8d068b2823a1f42f7f6b1ad4c6db6025e8b14eaad1b74",
+      "length": 4,
+      "target_offset": 16
+    },
+    {
+      "address": "0x8004b9a0",
+      "dynamic_dispatch": true,
+      "guard_sha256": "5f4d765ae1c58d40ae9daac97613ce52a3e78848b9d4ba51bbbb4ec8c7276190",
+      "length": 6,
+      "target_offset": 4692
+    },
+    {
+      "address": "0x8004ba40",
+      "dynamic_dispatch": true,
+      "guard_sha256": "8171b1abec743fbec469239f56b25000f392712d4b58933e1cea2fff94726b2f",
+      "length": 4,
+      "target_offset": 4740
+    },
+    {
+      "address": "0x80031648",
+      "dynamic_dispatch": true,
+      "guard_sha256": "0bf2f0f22f48d7b3a00d2ac4c72c695aabb41c89885b95b1acef3634c4f4f6db",
+      "length": 4,
+      "target_offset": 4788
+    },
+    {
+      "address": "0x80031090",
+      "dynamic_dispatch": true,
+      "guard_sha256": "0bf2f0f22f48d7b3a00d2ac4c72c695aabb41c89885b95b1acef3634c4f4f6db",
+      "length": 4,
+      "target_offset": 4836
+    },
+    {
+      "address": "0x8003b5e8",
+      "dynamic_dispatch": true,
+      "guard_sha256": "90d0f4dca8b9cfa14674e9ea1f57cd8990bc17f089a15557bb19199796fb4535",
+      "length": 4,
+      "target_offset": 4884
+    }
+  ],
+  "static_patches": [
+    "midi-sync",
+    "rate-44k1hz+usb-host"
+  ],
+  "windows": [
+    {
+      "firmware_address": "0x80031090",
+      "length": 4,
+      "payload_offset": 4604
+    },
+    {
+      "firmware_address": "0x8005fc98",
+      "length": 4,
+      "payload_offset": 4616
+    },
+    {
+      "firmware_address": "0x8002f490",
+      "length": 4,
+      "payload_offset": 4628
+    },
+    {
+      "firmware_address": "0x80031648",
+      "length": 4,
+      "payload_offset": 4640
+    },
+    {
+      "firmware_address": "0x8004b9a0",
+      "length": 6,
+      "payload_offset": 4652
+    },
+    {
+      "firmware_address": "0x8004ba40",
+      "length": 4,
+      "payload_offset": 4668
+    },
+    {
+      "firmware_address": "0x8003b5e8",
+      "length": 4,
+      "payload_offset": 4680
+    },
+    {
+      "firmware_address": "0x80067a84",
+      "length": 4,
+      "payload_offset": 4948
+    }
+  ]
+}

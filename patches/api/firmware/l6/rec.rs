@@ -9,8 +9,18 @@ firmware_symbols! {
     pub rec_playback_callback at 0x8004_b890;
 }
 
+firmware_functions! {
+    /// RecPlayCtl `RecStart` callback.
+    pub unsafe fn rec_start_callback() at 0x8004_b9a1;
+    /// RecPlayCtl `RecStop` callback.
+    pub unsafe fn rec_stop_callback(context: *mut u32) at 0x8004_ba41;
+}
+
 firmware_variables! {
     pub rec_mode: u32, at 0x8057_8ebc;
+    /// The take's folder, such as `A:\RECORDER\240101_000039`, as a
+    /// NUL-terminated UTF-16 path; set before `rec_start_callback` runs.
+    pub recording_date_directory: u16, at 0x8060_ff80;
     /// Eight-byte key of the selected recording.
     pub rec_selected_key: u8, at 0x8061_01a8;
     /// The Record lamp as level-meter record 0x15; 16 while recording.
@@ -28,7 +38,8 @@ firmware_variables! {
     pub sd_card_reader_mode: u32, at 0x8044_3108;
     /// RecPlayCtl word read under the same semaphore as `rec_mode`.
     pub rec_play_ctl_word: u32, at 0x8057_8ec0;
-    /// Signed recorder state byte the play-button path reads.
+    /// Signed recorder state byte the play-button path reads: the sound pad
+    /// being sampled, or -1 for a recorder take or while idle.
     pub rec_state: i8, at 0x801f_5f00;
     /// The Play/Stop lamp as level-meter record 0x16.
     pub rec_playstop_lamp: u16, at 0x8062_93c8;

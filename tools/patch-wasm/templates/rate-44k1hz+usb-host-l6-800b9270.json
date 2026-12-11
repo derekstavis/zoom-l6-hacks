@@ -1,0 +1,55 @@
+{
+  "base": "0x800b9270",
+  "hooks": [
+    {
+      "address": "0x8003c7a0",
+      "continuation_handler": "usb_capture_convert",
+      "continuation_site": "usb_capture_from_mixer",
+      "continuation_slot_offset": 88,
+      "length": 4,
+      "symbol": "usb_capture_convert",
+      "target": "0x800b9440"
+    },
+    {
+      "address": "0x8003c688",
+      "continuation_handler": "usb_playback_convert",
+      "continuation_site": "usb_playback_to_mixer",
+      "continuation_slot_offset": 100,
+      "length": 4,
+      "symbol": "usb_playback_convert",
+      "target": "0x800b9640"
+    },
+    {
+      "address": "0x8004269e",
+      "continuation_handler": null,
+      "continuation_site": null,
+      "continuation_slot_offset": null,
+      "length": 4,
+      "symbol": "__l6_offset_veneer_usb_prepare_converter",
+      "target": "0x800b92d8"
+    }
+  ],
+  "model": "L6",
+  "name": "rate-44k1hz+usb-host",
+  "patch_info_offset": 11072,
+  "payload_file": "rate-44k1hz+usb-host-l6-800b9270.bin",
+  "payload_length": 11096,
+  "window_byte_total": 12,
+  "windows": [
+    {
+      "firmware_address": "0x8003c7a0",
+      "length": 4,
+      "payload_offset": 44
+    },
+    {
+      "firmware_address": "0x8003c688",
+      "length": 4,
+      "payload_offset": 68
+    },
+    {
+      "firmware_address": "0x8004269e",
+      "length": 4,
+      "payload_offset": 120
+    }
+  ]
+}

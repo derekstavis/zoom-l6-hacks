@@ -1,6 +1,6 @@
 {
-  "generator_source_sha256": "da534bf1c9874519b3cd488e503cd73d3a40aea3ad29ca016fd5b16b300ad66e",
-  "l6_source_firmware_sha256": "827c7c5cb2a43cc3a011d4556462b8cb9539242f817ebeed7727d66a36c03799",
+  "generator_source_sha256": "acfdf283e36919a502b6a8c82ee5d816fbcbf0f10588b6b5901708536bf0ddf9",
+  "l6_source_firmware_sha256": "23a81cc8b0a6bcf4497b50c95c6fcaa9fc9b4d4411b2faf08771029e7aada07d",
   "loaders": [
     {
       "base": "0x80108000",
@@ -323,63 +323,63 @@
       "model": "L6max"
     },
     {
-      "base": "0x800b6af0",
-      "metadata_file": "patch-loader-L6-000-800b6af0.json",
+      "base": "0x800b82f0",
+      "metadata_file": "patch-loader-L6-000-800b82f0.json",
       "model": "L6"
     },
     {
-      "base": "0x800b6af0",
-      "metadata_file": "patch-loader-L6-001-800b6af0.json",
+      "base": "0x800b82f0",
+      "metadata_file": "patch-loader-L6-001-800b82f0.json",
       "model": "L6"
     },
     {
-      "base": "0x800b6af0",
-      "metadata_file": "patch-loader-L6-002-800b6af0.json",
+      "base": "0x800b82f0",
+      "metadata_file": "patch-loader-L6-002-800b82f0.json",
       "model": "L6"
     },
     {
-      "base": "0x800b6af0",
-      "metadata_file": "patch-loader-L6-003-800b6af0.json",
+      "base": "0x800b82f0",
+      "metadata_file": "patch-loader-L6-003-800b82f0.json",
       "model": "L6"
     },
     {
-      "base": "0x800b6af0",
-      "metadata_file": "patch-loader-L6-004-800b6af0.json",
+      "base": "0x800b82f0",
+      "metadata_file": "patch-loader-L6-004-800b82f0.json",
       "model": "L6"
     },
     {
-      "base": "0x800b6af0",
-      "metadata_file": "patch-loader-L6-005-800b6af0.json",
+      "base": "0x800b82f0",
+      "metadata_file": "patch-loader-L6-005-800b82f0.json",
       "model": "L6"
     },
     {
-      "base": "0x800b6af0",
-      "metadata_file": "patch-loader-L6-006-800b6af0.json",
+      "base": "0x800b82f0",
+      "metadata_file": "patch-loader-L6-006-800b82f0.json",
       "model": "L6"
     },
     {
-      "base": "0x800b6af0",
-      "metadata_file": "patch-loader-L6-007-800b6af0.json",
+      "base": "0x800b82f0",
+      "metadata_file": "patch-loader-L6-007-800b82f0.json",
       "model": "L6"
     },
     {
-      "base": "0x800b6af0",
-      "metadata_file": "patch-loader-L6-008-800b6af0.json",
+      "base": "0x800b82f0",
+      "metadata_file": "patch-loader-L6-008-800b82f0.json",
       "model": "L6"
     },
     {
-      "base": "0x800b6af0",
-      "metadata_file": "patch-loader-L6-009-800b6af0.json",
+      "base": "0x800b82f0",
+      "metadata_file": "patch-loader-L6-009-800b82f0.json",
       "model": "L6"
     },
     {
-      "base": "0x800b6af0",
-      "metadata_file": "patch-loader-L6-010-800b6af0.json",
+      "base": "0x800b82f0",
+      "metadata_file": "patch-loader-L6-010-800b82f0.json",
       "model": "L6"
     },
     {
-      "base": "0x800b6af0",
-      "metadata_file": "patch-loader-L6-011-800b6af0.json",
+      "base": "0x800b82f0",
+      "metadata_file": "patch-loader-L6-011-800b82f0.json",
       "model": "L6"
     }
   ],
@@ -1346,134 +1346,134 @@
       "name": "rate-44k1hz+usb-host"
     },
     {
-      "base": "0x800b6af0",
-      "metadata_file": "midi-recorder-l6-800b6af0.json",
+      "base": "0x800b82f0",
+      "metadata_file": "midi-recorder-l6-800b82f0.json",
       "model": "L6",
       "name": "midi-recorder"
     },
     {
-      "base": "0x800b6c40",
-      "metadata_file": "midi-recorder-l6-800b6c40.json",
+      "base": "0x800b8440",
+      "metadata_file": "midi-recorder-l6-800b8440.json",
       "model": "L6",
       "name": "midi-recorder"
     },
     {
-      "base": "0x800b8650",
-      "metadata_file": "midi-recorder-l6-800b8650.json",
+      "base": "0x800b9e50",
+      "metadata_file": "midi-recorder-l6-800b9e50.json",
       "model": "L6",
       "name": "midi-recorder"
     },
     {
-      "base": "0x800b87a0",
-      "metadata_file": "midi-recorder-l6-800b87a0.json",
+      "base": "0x800b9fa0",
+      "metadata_file": "midi-recorder-l6-800b9fa0.json",
       "model": "L6",
       "name": "midi-recorder"
     },
     {
-      "base": "0x800b6af0",
-      "metadata_file": "midi-sync-l6-800b6af0.json",
+      "base": "0x800b82f0",
+      "metadata_file": "midi-sync-l6-800b82f0.json",
       "model": "L6",
       "name": "midi-sync"
     },
     {
-      "base": "0x800b8650",
-      "metadata_file": "midi-sync-l6-800b8650.json",
+      "base": "0x800b9e50",
+      "metadata_file": "midi-sync-l6-800b9e50.json",
       "model": "L6",
       "name": "midi-sync"
     },
     {
-      "base": "0x800b6af0",
-      "metadata_file": "rate-44k1hz-l6-800b6af0.json",
+      "base": "0x800b82f0",
+      "metadata_file": "rate-44k1hz-l6-800b82f0.json",
       "model": "L6",
       "name": "rate-44k1hz"
     },
     {
-      "base": "0x800b6c40",
-      "metadata_file": "rate-44k1hz-l6-800b6c40.json",
+      "base": "0x800b8440",
+      "metadata_file": "rate-44k1hz-l6-800b8440.json",
       "model": "L6",
       "name": "rate-44k1hz"
     },
     {
-      "base": "0x800b7a70",
-      "metadata_file": "rate-44k1hz-l6-800b7a70.json",
+      "base": "0x800b9270",
+      "metadata_file": "rate-44k1hz-l6-800b9270.json",
       "model": "L6",
       "name": "rate-44k1hz"
     },
     {
-      "base": "0x800b7bc0",
-      "metadata_file": "rate-44k1hz-l6-800b7bc0.json",
+      "base": "0x800b93c0",
+      "metadata_file": "rate-44k1hz-l6-800b93c0.json",
       "model": "L6",
       "name": "rate-44k1hz"
     },
     {
-      "base": "0x800b8650",
-      "metadata_file": "rate-44k1hz-l6-800b8650.json",
+      "base": "0x800b9e50",
+      "metadata_file": "rate-44k1hz-l6-800b9e50.json",
       "model": "L6",
       "name": "rate-44k1hz"
     },
     {
-      "base": "0x800b87a0",
-      "metadata_file": "rate-44k1hz-l6-800b87a0.json",
+      "base": "0x800b9fa0",
+      "metadata_file": "rate-44k1hz-l6-800b9fa0.json",
       "model": "L6",
       "name": "rate-44k1hz"
     },
     {
-      "base": "0x800b95d0",
-      "metadata_file": "rate-44k1hz-l6-800b95d0.json",
+      "base": "0x800badd0",
+      "metadata_file": "rate-44k1hz-l6-800badd0.json",
       "model": "L6",
       "name": "rate-44k1hz"
     },
     {
-      "base": "0x800b9720",
-      "metadata_file": "rate-44k1hz-l6-800b9720.json",
+      "base": "0x800baf20",
+      "metadata_file": "rate-44k1hz-l6-800baf20.json",
       "model": "L6",
       "name": "rate-44k1hz"
     },
     {
-      "base": "0x800b6af0",
-      "metadata_file": "rate-44k1hz+usb-host-l6-800b6af0.json",
+      "base": "0x800b82f0",
+      "metadata_file": "rate-44k1hz+usb-host-l6-800b82f0.json",
       "model": "L6",
       "name": "rate-44k1hz+usb-host"
     },
     {
-      "base": "0x800b6c40",
-      "metadata_file": "rate-44k1hz+usb-host-l6-800b6c40.json",
+      "base": "0x800b8440",
+      "metadata_file": "rate-44k1hz+usb-host-l6-800b8440.json",
       "model": "L6",
       "name": "rate-44k1hz+usb-host"
     },
     {
-      "base": "0x800b7a70",
-      "metadata_file": "rate-44k1hz+usb-host-l6-800b7a70.json",
+      "base": "0x800b9270",
+      "metadata_file": "rate-44k1hz+usb-host-l6-800b9270.json",
       "model": "L6",
       "name": "rate-44k1hz+usb-host"
     },
     {
-      "base": "0x800b7bc0",
-      "metadata_file": "rate-44k1hz+usb-host-l6-800b7bc0.json",
+      "base": "0x800b93c0",
+      "metadata_file": "rate-44k1hz+usb-host-l6-800b93c0.json",
       "model": "L6",
       "name": "rate-44k1hz+usb-host"
     },
     {
-      "base": "0x800b8650",
-      "metadata_file": "rate-44k1hz+usb-host-l6-800b8650.json",
+      "base": "0x800b9e50",
+      "metadata_file": "rate-44k1hz+usb-host-l6-800b9e50.json",
       "model": "L6",
       "name": "rate-44k1hz+usb-host"
     },
     {
-      "base": "0x800b87a0",
-      "metadata_file": "rate-44k1hz+usb-host-l6-800b87a0.json",
+      "base": "0x800b9fa0",
+      "metadata_file": "rate-44k1hz+usb-host-l6-800b9fa0.json",
       "model": "L6",
       "name": "rate-44k1hz+usb-host"
     },
     {
-      "base": "0x800b95d0",
-      "metadata_file": "rate-44k1hz+usb-host-l6-800b95d0.json",
+      "base": "0x800badd0",
+      "metadata_file": "rate-44k1hz+usb-host-l6-800badd0.json",
       "model": "L6",
       "name": "rate-44k1hz+usb-host"
     },
     {
-      "base": "0x800b9720",
-      "metadata_file": "rate-44k1hz+usb-host-l6-800b9720.json",
+      "base": "0x800baf20",
+      "metadata_file": "rate-44k1hz+usb-host-l6-800baf20.json",
       "model": "L6",
       "name": "rate-44k1hz+usb-host"
     }

@@ -106,19 +106,9 @@ Card spec details:
   level = 30
   ```
 
-### Updating a supported firmware revision
+### Updating firmware
 
-Maintain one qualified stock MAIN per model. Summarize release differences in the [firmware changelog](../firmware/changelog.md).
-Keep older investigations in Git history. The package inspection tools can still
-parse older files with a known layout.
-
-1. Record the new package and component hashes and compare the startup memory
-   layout, patch sites, settings-bank code and host diagnostic bindings.
-2. Update the target model's stock identity, guarded bindings and test fixtures.
-   Set its generated update version above stock so the updater can offer it.
-3. Rebuild the browser templates and SD modules. Run the model's stock, update
-   and patched scenarios, then refresh the prebuilt accounting with measured runs.
-   The other model supplies its own reference package throughout.
+Use the [firmware revision workflow](firmware-revisions.md) for either model.
 
 ### Where tests live
 
@@ -822,9 +812,21 @@ FAIL and BLOCKED totals. Retry timing-sensitive failures with `--retries` or
 
 Use the `lifecycle` or `devices` suite and the relevant individual cases.
 
-## Editor
+## Runtime readiness
 
-Use the `editor-pad-assignments` case for the emulator's editor protocol path.
+Use [Editor readiness](editor-readiness.md) for the boot and USB MIDI checks
+on both models. Respect the observation windows when changing a readiness
+predicate.
+
+- On L6, the removable-card case uses the typed `sd_mount_status` byte and
+  the SD trace to observe the firmware's volume state.
+- On L6max, updater confirmation and recorder navigation use rendered-pixel
+  checks. The knob-dialog first-use contention case waits for DisplayCycle2
+  callback slot 5 to return, after it restores its borrowed descriptors.
+- Audio recording waits for input transport to advance before recording.
+  The timed windows collect samples for pitch and waveform assertions.
+- The packaged `gui-bundle` and `gui-menu` cases require a local application
+  bundle. Record the bundled executable identities with the run.
 
 The full knob-dialog diagnostic owns an intrusive GDB session. On an ordinary
 step error it stops the guest, restores outstanding debugger-written regions and
@@ -856,10 +858,6 @@ final join. Running this monitor without the case supervisor is unsupported.
 The private supervised entry point is a trusted internal contract, not a security
 boundary: process-group leadership alone does not establish an active supervisor.
 
-The stock L6 1.20 `l6-din-sweep` case passed on Capela with tooling
-`fd5a1f48`, runner SHA-256
-`fc5f7d4af3b4f7c34ecb552aa4515684e8e096262bf3a66e594adfab152080be` and QEMU SHA-256
-`4db7d80ffd4bc49d0d96241fb4d9e7d24b110cc7ec2e51738df7c08cc590f061` (externally pinned, build source unattested).
-Its stock package SHA-256 was
-`0517813eca54f29f6bb70d2010d9b34642c16613bea3e7c8c9e6d73bf1c5ba60`. The case exercises the mapped DIN messages under
-the supervision described above.
+The `l6-din-sweep` case exercises the stock L6 mapped DIN path.
+See the [model compatibility guide](../guides/model-compatibility.md) for
+the stock revision and the case report for the tested binary and fixture.

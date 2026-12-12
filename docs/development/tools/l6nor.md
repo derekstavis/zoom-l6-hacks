@@ -39,8 +39,10 @@ defaults. `l6nor` uses a catalog when the installed MAIN image matches the
 catalog's reference image hash. It also uses the catalog when every code
 fingerprint matches: the SHA-256 of each MAIN code range that handles settings.
 Patched images match when they retain those ranges. `info` reports the
-kind of match. A legacy L6 catalog remains available for existing offline
-state files. See the [firmware revision follow-ups](../firmware-revision-followups.md).
+kind of match. The L6 1.10 catalog remains available for existing offline
+state files. The emulator also retains its older L6 startup mapping for
+saved state. Its L6 1.20 mapping is selected by the startup-table guard.
+[Persistent storage](../../emulator/storage.md)
 
 Current emulator comparisons confirm:
 

@@ -3,7 +3,9 @@
 [Current model compatibility](../guides/model-compatibility.md) · [Firmware overview](README.md)
 
 The emulator, patch builder, and revision-specific diagnostics are qualified
-against one stock MAIN revision per model. Release differences belong here.
+against one stock MAIN revision per model. Record manufacturer changes and
+tooling compatibility changes under the model that received the release.
+[Revision maintenance](../development/firmware-revisions.md)
 
 ## LiveTrak L6
 
@@ -26,10 +28,6 @@ a startup condition where a cable in INPUT 6 R could force INPUT 5 to stereo.
   target 1.20. The emulator installer preserves existing resource-NOR
   settings banks beyond the packaged resource bytes.
 
-Use a fresh state directory when qualifying 1.20. An existing state boots its
-installed firmware until updated through the emulator installer. See
-[installation details](updates.md) and [remaining verification work](../development/firmware-revision-followups.md).
-
 The previous L6 fixtures, address notes, and readiness investigations are
 available in the tooling tree at commit `65535b3f`.
 
@@ -43,6 +41,12 @@ compatibility and reported minor fixes. [Zoom 1.10 release announcement](https:/
 ### 1.10 from 1.00
 
 Zoom added USB audio interface output-level adjustment and an option to apply
-internal effects to SUB-MIX and MIX MINUS. The tooling builds patched L6max
-updates as 1.15 by default.
+internal effects to SUB-MIX and MIX MINUS.
 [Zoom L6max version history](https://zoomcorp.com/documents/3875/L6max_System_Software_Version_History_110_en.pdf)
+
+- The supported 1.10 package includes panel 1.00. The patch builder
+  validates the L6max MAIN image and model-specific hooks and uses 1.15
+  as the default version for generated updates.
+- The L6max replacement installer writes the application's contiguous
+  MAIN NOR region. Calibration and settings live beyond that region.
+  [Package layout](../guides/firmware-packages.md) · [Update behavior](updates.md)

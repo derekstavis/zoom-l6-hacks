@@ -98,10 +98,10 @@ unattested.
 Read the existing working-tree status before editing. Preserve unrelated changes.
 Never merge or squash history implicitly.
 
-Maintain one qualified stock firmware revision per model. Keep current firmware
-facts in the subsystem docs and release differences in
-`docs/firmware/changelog.md`. Record pending verification changes in
-`docs/development/firmware-revision-followups.md`.
+Follow [firmware revision maintenance](docs/development/firmware-revisions.md)
+for L6 and L6max releases. Keep firmware facts in the subsystem docs and
+release differences in [the firmware changelog](docs/firmware/changelog.md).
+Record run-specific results and unresolved failures in the PR.
 
 Keep this file to rules and pointers; details belong in `docs/`. When a change
 makes a line here stale, update it in the same PR.

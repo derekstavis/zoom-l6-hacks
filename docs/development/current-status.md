@@ -21,29 +21,23 @@ and TAP lamps can blink; scan-window samples of a binary lamp do not establish
 a separate brightness control. Physical LED brightness, meter calibration,
 analog audio behavior, and physical jack routing remain unverified.
 
-## Qualification and limits
+## Model coverage and limits
 
-- Capela deep qualification on tooling `fd5a1f48` completed with 6,545 PASS,
-  nine FAIL, and two BLOCKED. All 112 L6 cases passed, including the
-  dedicated GUI input case. Eight L6max failures occurred while building
-  oversized fixtures, and one L6max Date/Time failure passed on an isolated
-  rerun. All 819 [prebuilt accounting workloads](../../web/public/loadable-patches/accounting.json)
-  passed with measured heap data. See [test identities](test-readiness-results.md)
-  and the [follow-up catalog](firmware-revision-followups.md).
-- The L6 1.20 renderer uses measured full-scale ring endpoints, and the
-  L6 SD checks verify both installed loader hooks, including after warm reset.
-  See the [focused run identities](firmware-revision-followups.md#l6-120-fixes-and-focused-checks).
-  L6 scene-save GUI coverage, exact encoder reversal and startup-key parity
-  still need validation.
-- The dedicated Linux AppDir check reproduced the L6 window sizing
-  failure. The deep run had no app bundle and reported both packaged GUI
-  cases as BLOCKED. Both cases subsequently passed with a local macOS
-  bundle.
-- Recorder capture and playback use prepared media and state. Audio input
-  comes from assigned files in the emulator. Physical wiring,
-  ADC/DAC behavior, and MIDI timing remain unverified.
-- The [firmware revision audit](firmware-revision-followups.md) records the
-  focused fixes, remaining L6max suite failures and Linux packaged window sizing.
+| Area | LiveTrak L6 | LiveTrak L6max |
+| --- | --- | --- |
+| Panel | Six encoder rings and transport lamps | Eight encoder rings, transport lamps, and an OLED |
+| Boot readiness | Panel sweep and restored mixer indicators | Startup prompts and recorder-home screen |
+| Saved state | Settings in resource NOR | Settings and calibration in MAIN NOR |
+| Editor | USB pad assignment and assigned-file playback checks | USB pad assignment and rendered on-device navigation checks |
+
+Both models use prepared media and state for recorder capture and playback
+tests. Emulator audio input comes from assigned files. Physical wiring,
+ADC/DAC behavior, and MIDI timing remain unverified.
+
+See [model compatibility](../guides/model-compatibility.md) for supported
+stock revisions and [firmware revision maintenance](firmware-revisions.md)
+for release qualification. The [published accounting data](../../web/public/loadable-patches/accounting.json)
+records measured prebuilt workloads.
 
 ## Test setup and execution
 

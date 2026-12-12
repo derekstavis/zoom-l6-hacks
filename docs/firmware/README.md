@@ -20,6 +20,7 @@ hook guards before building. See the
 - [QEMU board](../emulator/board.md): modeled peripherals and display boundaries.
 - [Updates](updates.md): package handling, installer behavior, and limits.
 - [Firmware changelog](changelog.md): manufacturer releases and tooling migrations.
+- [Firmware revision maintenance](../development/firmware-revisions.md) covers both models.
 - [Editor MIDI](protocols/editor-midi.md): message formats and session behavior.
 - [Factory protocol scenario](protocols/factory-midi.md): emulator test setup and scope.
 - [Mixer MIDI](protocols/mixer-midi.md): Control Change numbers and state requests.

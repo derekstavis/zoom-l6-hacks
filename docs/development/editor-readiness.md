@@ -1,8 +1,8 @@
 # Editor readiness
 
-The current stock revisions are L6 1.20 and L6max 1.10. The Editor setup uses
-model-specific startup evidence before attempting its complete USB MIDI
-session.
+Editor tests use model-specific startup evidence before starting the USB MIDI
+session. Use the stock firmware for the model under test.
+[Supported packages](../guides/firmware-packages.md)
 
 - The prepared-state case waits for the model's boot-ready signal. A running USB
   controller establishes attach readiness. An identity reply establishes the
@@ -16,12 +16,8 @@ session.
   verifies SAI output from an Editor-assigned file. On-device L6max navigation
   has separate rendered-pixel checks.
 
-On Capela the headless `editor-pad-assignments` and
-`editor-pad-assignments-fresh` cases passed on both current stock packages,
-and `l6-editor-pad-playback` passed on L6. Runner, firmware, and QEMU
-identities are in [current readiness evidence](test-readiness-results.md).
-
-Preserve the protocol assertions while changing readiness checks. Compare
-the exact state and card fingerprints and keep the covered backend in the
-result. See the [editor protocol](../firmware/protocols/editor-midi.md) for
-the 1.20 version handshake.
+Use `editor-pad-assignments` and `editor-pad-assignments-fresh` on both models.
+Use `l6-editor-pad-playback` for playback through the L6 Editor session.
+When changing readiness checks, preserve the protocol assertions and compare
+runs with the same state, card, firmware, and backend.
+[Editor connection sequence](../firmware/protocols/editor-midi.md#connection-sequence)

@@ -30,9 +30,11 @@ analog audio behavior, and physical jack routing remain unverified.
   rerun. All 819 [prebuilt accounting workloads](../../web/public/loadable-patches/accounting.json)
   passed with measured heap data. See [test identities](test-readiness-results.md)
   and the [follow-up catalog](firmware-revision-followups.md).
-- L6 renderer calibration and exact encoder reversal need new 1.20
-  observations. L6 scene-save GUI coverage and startup-key parity also
-  need further validation.
+- The L6 1.20 renderer uses measured full-scale ring endpoints, and the
+  L6 SD checks verify both installed loader hooks, including after warm reset.
+  See the [focused run identities](firmware-revision-followups.md#l6-120-fixes-and-focused-checks).
+  L6 scene-save GUI coverage, exact encoder reversal and startup-key parity
+  still need validation.
 - The dedicated Linux AppDir check reproduced the L6 window sizing
   failure. The deep run had no app bundle and reported both packaged GUI
   cases as BLOCKED. Both cases subsequently passed with a local macOS
@@ -40,8 +42,8 @@ analog audio behavior, and physical jack routing remain unverified.
 - Recorder capture and playback use prepared media and state. Audio input
   comes from assigned files in the emulator. Physical wiring,
   ADC/DAC behavior, and MIDI timing remain unverified.
-- The [firmware revision audit](firmware-revision-followups.md) lists
-  executable probes, assertions and compatibility paths for a later change.
+- The [firmware revision audit](firmware-revision-followups.md) records the
+  focused fixes, remaining L6max suite failures and Linux packaged window sizing.
 
 ## Test setup and execution
 

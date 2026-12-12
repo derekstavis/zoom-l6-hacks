@@ -117,8 +117,8 @@ mod tests {
 
     #[test]
     fn functions_lose_the_thumb_bit_and_data_keeps_its_address() {
-        // Declared as `midi_in ... at 0x8002_f491`.
-        assert_eq!(l6::midi_in, 0x8002_f490);
+        // L6 1.20 declares the Thumb entry as 0x8002_f869.
+        assert_eq!(l6::midi_in, 0x8002_f868);
         assert_eq!(l6max::current_window, 0x8020_2610);
         assert_eq!(l6max::GUI_RECORDER_WINDOW, 0x8020_0408);
     }

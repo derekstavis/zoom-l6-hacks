@@ -1715,7 +1715,7 @@ impl State {
                 let guarded = verify_sd_loader_hooks(
                     session,
                     &main,
-                    &fixture.edits.0,
+                    &fixture,
                     wall_deadline,
                     operation_start.1,
                     guest_timeout_ms,

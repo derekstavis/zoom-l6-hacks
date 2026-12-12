@@ -565,8 +565,10 @@ mod imp {
                         .map(|hits| hits.load(Ordering::Relaxed))
                         .unwrap_or(0);
                     println!(
-                        "L6 encoder {encoder}: waiting queue items {previous_queue_items} -> {queue_items}; Main queue-reader calls +{}; out-of-range routines 0x800344e0/0x80034530 +{}; mixer setters +{}; mixer RAM changes {mixer_changes:?}",
+                        "L6 encoder {encoder}: waiting queue items {previous_queue_items} -> {queue_items}; Main queue-reader calls +{}; timer restart routines {:#010x}/{:#010x} +{}; mixer setters +{}; mixer RAM changes {mixer_changes:?}",
                         reader_hits.saturating_sub(previous_reader_hits),
+                        l6::timer_22_restart,
+                        l6::timer_4_restart,
                         fallback_hits.saturating_sub(previous_fallback_hits),
                         after.saturating_sub(before),
                     );
@@ -729,20 +731,27 @@ mod imp {
                     u32::from_le_bytes(event_queue[offset..offset + 4].try_into().unwrap())
                 };
                 println!(
-                    "L6 DIN calls during sweep: MIDI handler 0x8002f490 +{}, event submitter 0x80020ca0 +{}",
+                    "L6 DIN calls during sweep: MIDI handler {:#010x} +{}, event submitter {:#010x} +{}",
+                    l6::midi_in,
                     handler_hits_after.saturating_sub(handler_hits_before),
+                    l6::main_event_submit,
                     state_dispatch_hits_after.saturating_sub(state_dispatch_hits_before)
                 );
                 println!(
-                    "L6 queue receiver calls during sweep: 0x80020360 / 0x80020438 / 0x80020548 +{}",
+                    "L6 queue receiver calls during sweep: {:#010x} / {:#010x} / {:#010x} +{}",
+                    l6::main_event_queue_drain,
+                    l6::main_event_queue_drain_variant,
+                    l6::main_event_queue_drain_with_args,
                     queue_receiver_hits_after.saturating_sub(queue_receiver_hits_before)
                 );
                 println!(
-                    "L6 main-task event queue reader calls during sweep: 0x80020690 +{}",
+                    "L6 main-task event queue reader calls during sweep: {:#010x} +{}",
+                    l6::main_event_queue_reader,
                     event_queue_reader_hits_after.saturating_sub(event_queue_reader_hits_before)
                 );
                 println!(
-                    "L6 Main task entry calls: 0x8006dd70 +{} during sweep ({} total before, {} total after)",
+                    "L6 Main task entry calls: {:#010x} +{} during sweep ({} total before, {} total after)",
+                    l6::main_task,
                     main_task_entry_hits_after.saturating_sub(main_task_entry_hits_before),
                     main_task_entry_hits_before,
                     main_task_entry_hits_after
@@ -758,7 +767,10 @@ mod imp {
                     println!("L6 Main startup calls: {calls:?}");
                 }
                 println!(
-                    "L6 candidate mixer-setter entries during sweep: 0x8003d790 / 0x8003e0c8 / 0x8003e408 +{}",
+                    "L6 candidate mixer-setter entries during sweep: {:#010x} / {:#010x} / {:#010x} +{}",
+                    l6::mixer_setter,
+                    l6::mixer_din_setter_6,
+                    l6::mixer_set_eq,
                     candidate_setter_hits_after.saturating_sub(candidate_setter_hits_before)
                 );
                 println!(

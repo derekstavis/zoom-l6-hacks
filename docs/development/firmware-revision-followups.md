@@ -20,3 +20,17 @@ executable and fixture changes below in a separate qualification run.
 The isolated `l6ctl` control tests passed all 34 cases. The `l6nor` unit
 tests had 19 passes and two firmware-input-dependent skips. The failed
 `firmware-api` check is separate from the Capela guest outcomes.
+
+## L6max fixture capacity exposed by the deep suite
+
+The Capela run reported a fixture-phase failure for
+`patches-l6max_menu-loader.fw_config-loader.fw_dump-rom.fw_knob-dialog.fw_midi-sync.sd_midi-recorder.fw_rate-44k1hz.usb-host.fw`.
+The native builder refused the USB-host rate patch because the resident image
+would extend into the loader's L6max module region at `0x80110000`.
+No guest was started for that row. The same native fixture build with stock
+L6max package SHA-256 `4e20f92c9c5131ed082c0feec2b2d7d0445fb576296f11f6dace56a4fc0c9b47`
+failed on both the `65535b3f` base and the current firmware branch.
+
+Resolve and verify the advertised combination against the native build and
+browser catalog. Follow the [matrix workflow](testing.md#generated-patch-matrix)
+if the supported cases, build inputs, or workloads change.

@@ -35,12 +35,26 @@ clock; indicator state should come from the modeled hardware outputs.
    The [testing guide](docs/development/testing.md) maps diagnostics to changes.
    Rebuild custom QEMU before testing model changes. GUI dispatch and framebuffer
    behavior require the corresponding integration check.
-4. In the pull request, describe what changed, why, what was tested, and any
-   remaining limits. Include firmware hashes when a finding depends on a revision.
+4. Open a [pull request](#pull-requests) and record validation in a comment.
 
-For reports, include the host OS, command, relevant version/hash, expected and
-actual behavior, and a minimal reproduction. Share interpreted logs or screenshots
-when useful; exclude raw firmware, RAM dumps, and derived binary exports.
+## Pull requests
+
+The repository uses squash merges. GitHub uses the PR title and description
+as the squash commit subject and body, respectively.
+
+- Use `<context>: <short description>` and keep the title to 50 characters
+  or fewer. Examples include `l6test: add TUI watcher`, `tests: add mixer test`,
+  and `ci: improve CI speed`.
+- Describe what changed and why in one or two sections, with one to four
+  short paragraphs per section.
+- Put validation details in PR comments. Use short hashes for relevant
+  commits, firmware, and executables. Limit machine details in the PR
+  and its comments to the operating system and parallel worker count.
+
+For validation and failure reports, include the command, relevant versions
+or short hashes, expected and actual behavior, and a minimal reproduction
+where applicable. Share interpreted logs or screenshots when useful.
+Keep raw firmware, RAM dumps, and derived binary exports local.
 
 ## Firmware and contribution conventions
 

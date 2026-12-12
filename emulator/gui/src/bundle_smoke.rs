@@ -138,6 +138,11 @@ impl BundleSmoke {
                 let shape = viewport.width.as_f32() / viewport.height.as_f32();
                 let expected = panel.layout.width / panel.layout.height;
                 if (shape - expected).abs() > 0.02 {
+                    // The model switch requests a resize, but Wayland applies it
+                    // asynchronously. The guest clock does not wait for it.
+                    if panel.window_settling_frames > 0 {
+                        return Ok(false);
+                    }
                     return Err(format!(
                         "{} window {:?} shape {shape:.3} does not match its panel {expected:.3}",
                         crate::model_name(panel.model),

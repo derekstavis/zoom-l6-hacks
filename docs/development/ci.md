@@ -121,3 +121,5 @@ release is not replaced. GitHub Actions must be enabled in the repository.
   universal and Linux arm64 bundles are not built.
 - The hosted runner's OS differs from local development. A successful package
   check verifies construction and loader relocation, not full guest/UI behavior.
+
+<!-- Temporary documentation-only CI verification. -->

@@ -65,3 +65,5 @@ See [`l6patch`](../docs/development/tools/l6patch.md#prebuilt-files).
 
 Vite + React + TypeScript, Tailwind CSS v4, [shadcn/ui](https://ui.shadcn.com)
 (`radix-nova` preset).
+
+<!-- Temporary documentation-only CI verification. -->

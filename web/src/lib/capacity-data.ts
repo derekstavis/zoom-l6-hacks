@@ -12,6 +12,7 @@ interface Measurement extends Profile {
   heap_peak_used_bytes: number
   main_image_bytes: number
   main_slot_bytes: number
+  resident_free_bytes?: number
 }
 
 export interface MeasurementTable {
@@ -61,6 +62,7 @@ function row(value: unknown): Measurement | undefined {
   if (!sizes) return
   return {
     ...sizes, firmware, sd, effects: effects as Record<string, string>,
+    resident_free_bytes: count(resources?.resident_free_bytes),
     loader: selection.sd_bundle !== null, model, heap_peak_used_bytes: peak,
   }
 }

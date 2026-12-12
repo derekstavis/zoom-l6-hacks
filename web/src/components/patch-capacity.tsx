@@ -60,7 +60,7 @@ export function PatchCapacity({ ram, stockRam, rom, stockRom, action, error, sum
           <div className="flex items-center gap-2 sm:gap-4 min-[960px]:flex-col min-[960px]:items-stretch">
             <div className="grid min-w-0 flex-1 grid-cols-2 gap-3 sm:gap-4">
               <CapacityBar tone="ram" label="Available RAM" available={ram} baseline={stockRam} />
-              <CapacityBar tone="rom" label="Available ROM" available={rom} baseline={stockRom} />
+              <CapacityBar tone="rom" label="Resident patch space" available={rom} baseline={stockRom} />
             </div>
             {action}
           </div>

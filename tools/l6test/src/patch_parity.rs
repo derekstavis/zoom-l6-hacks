@@ -121,11 +121,15 @@ fn knob_callback(report: &Value) -> Result<Option<u64>, String> {
             .ok_or("knob callback export missing")?,
     ))
 }
-fn compare_callback_metadata(native_path: &Path, browser: &Value) -> Result<(), String> {
+fn compare_metadata(native_path: &Path, browser: &Value) -> Result<(), String> {
     let native: Value = serde_json::from_slice(
         &fs::read(native_path.join("patch.json")).map_err(|e| e.to_string())?,
     )
     .map_err(|e| e.to_string())?;
+    let capacity = native["resident_free_bytes"].as_u64();
+    if capacity.is_none() || capacity != browser["resident_free_bytes"].as_u64() {
+        return Err("native/browser resident patch capacity mismatch".into());
+    }
     let a = knob_callback(&native)?;
     let b = knob_callback(browser)?;
     if a != b {
@@ -193,7 +197,7 @@ impl Parity {
         let (browser, report) = patch_wasm::apply_patches(&self.stock, &selected)
             .map_err(|e| format!("WASM patching failed for {patches:?}: {e}"))?;
         compare_bytes(self.model, patches, &browser, &native)?;
-        compare_callback_metadata(&out, &report)?;
+        compare_metadata(&out, &report)?;
         self.profiles.push(evidence(patches, &browser, &report));
         Ok(())
     }
@@ -244,7 +248,7 @@ impl Parity {
                 digest(&native)
             ));
         }
-        compare_callback_metadata(&out, &report)?;
+        compare_metadata(&out, &report)?;
         self.loader_profiles
             .push(evidence(patches, &browser, &report));
         Ok(())

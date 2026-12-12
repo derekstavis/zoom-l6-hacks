@@ -708,9 +708,9 @@ pub fn build(options: BuildRequest) -> Result<(), Box<dyn std::error::Error>> {
         firmware_base,
         slot_end,
     };
-    let placed = compose(image, loader.as_ref(), units)?;
+    let composition = compose(image, loader.as_ref(), units)?;
     for ((name, placed), (registrations, hooks, knob_callback)) in
-        patches.iter().zip(placed).zip(compiled)
+        patches.iter().zip(composition.placed).zip(compiled)
     {
         let applied_hooks = placed
             .installed
@@ -759,7 +759,7 @@ pub fn build(options: BuildRequest) -> Result<(), Box<dyn std::error::Error>> {
     let (update_name, trailer_offset) = (model.package_file_name(), model.main_trailer_offset());
     fs::write(output.join(update_name), &packed)?;
     let version_range = trailer_offset + 4..trailer_offset + 8;
-    let report = serde_json::json!({"model":model.label(),"source_sha256":digest,"patched_sha256":format!("{:x}",Sha256::digest(&firmware)),"image_length":firmware.len(),"payload_address":format!("{initial_payload:#x}"),"patches":applied,"update_package":update_name,"update_sha256":format!("{:x}",Sha256::digest(&packed)),"version":String::from_utf8_lossy(&packed[version_range]),"usage":"Repacked update for emulator validation; physical bootloader acceptance unverified"});
+    let report = serde_json::json!({"model":model.label(),"source_sha256":digest,"patched_sha256":format!("{:x}",Sha256::digest(&firmware)),"image_length":firmware.len(),"resident_free_bytes":composition.resident_free_bytes,"payload_address":format!("{initial_payload:#x}"),"patches":applied,"update_package":update_name,"update_sha256":format!("{:x}",Sha256::digest(&packed)),"version":String::from_utf8_lossy(&packed[version_range]),"usage":"Repacked update for emulator validation; physical bootloader acceptance unverified"});
     fs::write(
         output.join("patch.json"),
         serde_json::to_string_pretty(&report)?,

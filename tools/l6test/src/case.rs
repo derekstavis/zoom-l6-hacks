@@ -584,6 +584,19 @@ fn attempt(
     let timer = stages.start(Stage::Identity);
     result.identity = identify(ctx, &prepared, &invocation).map(|identity| json!(identity));
     if ctx.resource_accounting {
+        let resident_free_bytes = case
+            .id
+            .ends_with(".prebuilt")
+            .then(|| {
+                crate::accounting::resident_free_bytes(
+                    dir,
+                    &prepared.options.firmware_dir,
+                    fixture.model,
+                    !fixture.patches.is_empty() || fixture.sd_patches.is_some(),
+                )
+            })
+            .transpose()
+            .failed_in(Phase::Fixture)?;
         result.resources = Some(crate::accounting::Resources {
             selection: prepared
                 .scenario
@@ -594,6 +607,7 @@ fn attempt(
                     .ok()
                     .map(|workload| digest(&workload))
             }),
+            resident_free_bytes,
             ..Default::default()
         });
     }

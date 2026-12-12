@@ -46,7 +46,8 @@ as the squash commit subject and body, respectively.
   or fewer. Examples include `l6test: add TUI watcher`, `tests: add mixer test`,
   and `ci: improve CI speed`.
 - Describe what changed and why in one or two sections, with one to four
-  short paragraphs per section.
+  short paragraphs per section. Write each paragraph on a single line and
+  let GitHub wrap the squash commit message.
 - Put validation details in PR comments. Use short hashes for relevant
   commits, firmware, and executables. Limit machine details in the PR
   and its comments to the operating system and parallel worker count.

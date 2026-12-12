@@ -298,8 +298,7 @@ fn build_loader_template(
         .join(model.name())
         .canonicalize()?;
     let firmware_base = model.main_base();
-    let modules = model.sd_module_region();
-    let (module_base, reserve_end) = (modules.start, modules.end);
+    let (resident_limit, reserve_end) = model.sd_loader_limits();
 
     let sentinel_source = scratch.join(if model == Model::L6 {
         "loader-l6-sentinel"
@@ -433,8 +432,8 @@ fn build_loader_template(
     if reconstructed != real {
         return Err("Patch loader template windows do not reconstruct the linked payload".into());
     }
-    if loader_base + template.len() as u32 > module_base {
-        return Err("Patch loader payload overlaps its reserved module region".into());
+    if loader_base + template.len() as u32 > resident_limit {
+        return Err("Patch loader payload exceeds its resident limit".into());
     }
 
     let mut sites = Vec::new();
@@ -470,7 +469,7 @@ fn build_loader_template(
         "model": model.label(),
         "base": format!("{loader_base:#x}"),
         "reserve_end": format!("{reserve_end:#x}"),
-        "module_base": format!("{module_base:#x}"),
+        "resident_limit": format!("{resident_limit:#x}"),
         "payload_length": template.len(),
         "patch_info_offset": symbol(&symbols, patch_compile::PATCH_INFO_SYMBOL)?
             .checked_sub(loader_base)

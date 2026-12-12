@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from 'react'
-import { patchedMainLength, stockFirmwareCapacity, type FirmwareModel, type StockFirmwareCapacity } from '@/lib/wasm'
+import { patchedResidentFreeBytes, stockFirmwareCapacity, type FirmwareModel, type StockFirmwareCapacity } from '@/lib/wasm'
 
 import { readAccounting, type MeasurementTable, type Profile } from '@/lib/capacity-data'
 
@@ -33,7 +33,7 @@ function loadMeasurements(): Promise<MeasurementTable | null> {
 }
 
 function isRomCapacityError(error: unknown) {
-  return /exceeds observed application slot|overlaps the Patch loader's module region|overlap.*non-erased|overwrite non-erased/i.test(String(error))
+  return /exceeds observed application slot|exceeds the Patch loader resident limit|overlap.*non-erased|overwrite non-erased/i.test(String(error))
 }
 
 export function usePatchCapacity(file: File | null, model: FirmwareModel | null, profile: Profile, loader: boolean) {
@@ -74,13 +74,13 @@ export function usePatchCapacity(file: File | null, model: FirmwareModel | null,
   const baseline = lookup(stockProfile, false)
   const measured = lookup(profile, loader)
   useEffect(() => {
-    if (!stock || measured) return
+    if (!stock || measured?.resident_free_bytes !== undefined) return
     const { firmware } = JSON.parse(selection) as Profile
     if (firmware.length === 0 && !loader) return
     let active = true
     // Coalesce rapid toggle changes before asking WASM to compose the image.
     const timer = window.setTimeout(() => {
-      patchedMainLength(stock.bytes, firmware, loader).then(
+      patchedResidentFreeBytes(stock.bytes, firmware, loader).then(
         (bytes) => { if (active) setRom({ key, file: stock.file, bytes }) },
         (error: unknown) => { if (active) setRom({ key, file: stock.file, bytes: null, overflow: isRomCapacityError(error) }) },
       )
@@ -89,24 +89,22 @@ export function usePatchCapacity(file: File | null, model: FirmwareModel | null,
   }, [stock, measured, selection, loader, key])
 
   const currentRom = rom?.key === key && rom.file === file ? rom : undefined
-  const mainBytes = measured?.main_image_bytes ?? (currentRom
+  const stockRom = stock?.layout.resident_free_bytes
+  const residentFree = measured?.resident_free_bytes ?? (currentRom
     ? currentRom.bytes ?? undefined
-    : !loader && profile.firmware.length === 0 ? stock?.layout.main_image_bytes : undefined)
-  const slot = stock?.layout.main_slot_bytes
-  const stockMain = stock?.layout.main_image_bytes
+    : !loader && profile.firmware.length === 0 ? stockRom : undefined)
 
   function cannotFit(candidate: Profile, withLoader: boolean) {
     const row = lookup(candidate, withLoader)
     if (!row) return false
-    return row.heap_peak_used_bytes >= row.heap_total_bytes ||
-      (slot !== undefined && row.main_image_bytes > slot)
+    return row.heap_peak_used_bytes >= row.heap_total_bytes
   }
 
   return {
     ram: measured && measured.heap_total_bytes - measured.heap_peak_used_bytes,
     stockRam: baseline && baseline.heap_total_bytes - baseline.heap_peak_used_bytes,
-    rom: currentRom?.overflow ? 0 : slot !== undefined && mainBytes !== undefined ? slot - mainBytes : undefined,
-    stockRom: slot !== undefined && stockMain !== undefined ? slot - stockMain : undefined,
+    rom: currentRom?.overflow ? 0 : residentFree,
+    stockRom,
     blocked: cannotFit(profile, loader) || currentRom?.overflow === true,
     cannotFit,
   }

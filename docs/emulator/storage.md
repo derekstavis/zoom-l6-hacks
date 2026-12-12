@@ -105,8 +105,7 @@ L6max 1.10 MAIN address space (not to scale; ranges are half-open)
 0x80000000  stock MAIN in SDRAM, copied from NOR 0x050000
 0x80107fe8  stock MAIN ends
 0x80108000  static patch payloads start
-0x80110000  loader's SD-module reserve starts, when included
-0x80118000  loader's reserve ends; physical captured patched image ends
+0x80118000  loader's resident limit and padded MAIN end; physical captured patched image ends
 0x801a2ff8  package MAIN slot ends; safe use not established
 0x80200000  firmware data and BSS region
 0x808a4148  first FreeRTOS heap block, including task stacks
@@ -114,7 +113,8 @@ L6max 1.10 MAIN address space (not to scale; ranges are half-open)
 ```
 
 The package's static payload area is separate from the FreeRTOS heap. SD
-modules are heap allocations even though the loader also reserves image space.
+modules are heap allocations. With the loader present, L6max static payloads
+may occupy the padded MAIN image up to its observed end at `0x80118000`.
 The arena addresses and an observed patched heap walk come from L6max 1.10;
 free bytes and task stack locations vary with workload and allocation order.
 Neither a successful 64 MiB SDRAM dump nor these addresses establish physical

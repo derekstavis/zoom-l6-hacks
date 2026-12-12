@@ -56,7 +56,7 @@ struct LoaderSite {
 struct LoaderUnit {
     model: Model,
     base: u32,
-    module_base: u32,
+    resident_limit: u32,
     reserve_end: u32,
     static_patches: Vec<String>,
     template: Vec<u8>,
@@ -236,7 +236,7 @@ fn parse_loader(payload: &[u8], metadata_json: &str) -> Result<LoaderUnit, Strin
     Ok(LoaderUnit {
         model,
         base: parse_hex(&meta["base"])?,
-        module_base: parse_hex(&meta["module_base"])?,
+        resident_limit: parse_hex(&meta["resident_limit"])?,
         reserve_end: parse_hex(&meta["reserve_end"])?,
         static_patches: meta["static_patches"]
             .as_array()
@@ -449,7 +449,7 @@ pub fn apply_patches_with_loader(
             payload,
             hooks,
             identity: loader_base + unit.patch_info_offset,
-            module_base: unit.module_base,
+            resident_limit: unit.resident_limit,
             reserve_end: unit.reserve_end,
         });
     }
@@ -498,11 +498,8 @@ pub fn apply_patches_with_loader(
         firmware_base,
         slot_end,
     };
-    for ((name, placed), callback) in ordered
-        .iter()
-        .zip(compose(image, loader.as_ref(), units)?)
-        .zip(knob_callbacks)
-    {
+    let composition = compose(image, loader.as_ref(), units)?;
+    for ((name, placed), callback) in ordered.iter().zip(composition.placed).zip(knob_callbacks) {
         let mut entry = serde_json::json!({
             "name": name,
             "payload_address": format!("{:#x}", placed.base),
@@ -528,6 +525,7 @@ pub fn apply_patches_with_loader(
         "patched_sha256": patched_sha256,
         "model": model.label(),
         "image_length": image_length,
+        "resident_free_bytes": composition.resident_free_bytes,
         "patches": applied_report,
         "hooks": diagnostic_hooks,
         "update_sha256": format!("{:x}", Sha256::digest(&packed)),
@@ -549,6 +547,15 @@ pub fn template_source_sha256() -> &'static str {
     TEMPLATE_FINGERPRINT
 }
 
+pub fn stock_resident_free_bytes(model: Model, main_length: u32, padding: &[u8]) -> u32 {
+    compose::resident_free_bytes(
+        model.main_base() + main_length,
+        padding,
+        model.slot_end(),
+        model.first_payload(main_length as usize),
+    )
+}
+
 /// Identify a supported MAIN and its actual stock size for capacity display.
 #[wasm_bindgen(js_name = stockFirmwareCapacity)]
 pub fn stock_firmware_capacity_wasm(package: &[u8]) -> Result<String, JsError> {
@@ -559,9 +566,11 @@ pub fn stock_firmware_capacity_wasm(package: &[u8]) -> Result<String, JsError> {
             .get("main_firmware.bin")
             .ok_or("missing MAIN image")?;
         verify_firmware_for(model, firmware)?;
+        let padding = segments
+            .get("padding_before_secondary.bin")
+            .ok_or("package has no padding_before_secondary.bin segment")?;
         Ok(serde_json::json!({
-            "main_image_bytes": firmware.len(),
-            "main_slot_bytes": model.slot_end() - model.main_base(),
+            "resident_free_bytes": stock_resident_free_bytes(model, firmware.len() as u32, padding),
             "source": TEMPLATE_FINGERPRINT,
         })
         .to_string())

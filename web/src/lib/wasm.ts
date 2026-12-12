@@ -24,6 +24,7 @@ export interface AppliedPatch {
 export interface PatchReport {
   patched_sha256: string
   image_length: number
+  resident_free_bytes: number
   patches: AppliedPatch[]
   update_sha256: string
   version: string
@@ -66,8 +67,7 @@ export async function choosePatchFeature(selection: string, feature: string, ena
 
 
 export interface StockFirmwareCapacity {
-  main_image_bytes: number
-  main_slot_bytes: number
+  resident_free_bytes: number
   source: string
 }
 
@@ -76,12 +76,11 @@ export async function stockFirmwareCapacity(packageBytes: Uint8Array): Promise<S
   return JSON.parse(stockFirmwareCapacityWasm(packageBytes)) as StockFirmwareCapacity
 }
 
-/** Use the actual composed MAIN length, including alignment and the loader reserve. */
-export async function patchedMainLength(packageBytes: Uint8Array, selected: string[], loader: boolean): Promise<number> {
+export async function patchedResidentFreeBytes(packageBytes: Uint8Array, selected: string[], loader: boolean): Promise<number> {
   await ensureReady()
   const result = applyPatchesWasm(packageBytes, selected, loader)
   try {
-    return (JSON.parse(result.reportJson) as PatchReport).image_length
+    return (JSON.parse(result.reportJson) as PatchReport).resident_free_bytes
   } finally {
     result.free()
   }

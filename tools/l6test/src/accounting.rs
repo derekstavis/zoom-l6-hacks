@@ -49,8 +49,36 @@ pub struct Resources {
     pub selection: Option<Selection>,
     pub workload_sha256: Option<String>,
     pub boots: Vec<Boot>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub resident_free_bytes: Option<u32>,
     #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
     pub members: BTreeMap<String, Resources>,
+}
+
+pub fn resident_free_bytes(
+    dir: &Path,
+    firmware: &Path,
+    model: Model,
+    patched: bool,
+) -> Result<u32, String> {
+    if patched {
+        let report = dir.join(smoke_core::fixture_layout::FIRMWARE_REPORT);
+        let bytes = fs::read(&report).map_err(|error| format!("{}: {error}", report.display()))?;
+        return serde_json::from_slice::<Value>(&bytes)
+            .map_err(|err| err.to_string())?["resident_free_bytes"]
+            .as_u64()
+            .and_then(|bytes| u32::try_from(bytes).ok())
+            .ok_or_else(|| format!("{} has no resident capacity", report.display()));
+    }
+    let length = fs::metadata(firmware.join("main_firmware.bin"))
+        .map_err(|err| err.to_string())?
+        .len();
+    let length = u32::try_from(length).map_err(|err| err.to_string())?;
+    let padding =
+        fs::read(firmware.join("padding_before_secondary.bin")).map_err(|err| err.to_string())?;
+    Ok(patch_wasm::stock_resident_free_bytes(
+        model, length, &padding,
+    ))
 }
 
 fn case_row(case: &CaseResult) -> Value {
@@ -180,6 +208,9 @@ mod tests {
             {
                 return Err(format!("{label} has incomplete RAM or MAIN measurements"));
             }
+            if resources.resident_free_bytes.is_none() {
+                return Err(format!("{label} has no resident patch capacity"));
+            }
         }
         if let Some((case, model)) = missing.first() {
             return Err(format!(
@@ -246,6 +277,17 @@ mod tests {
             check_workloads(&expected, &[stale])
                 .unwrap_err()
                 .contains("stale workload")
+        );
+        let mut missing_capacity = sample.clone();
+        missing_capacity
+            .resources
+            .as_mut()
+            .unwrap()
+            .resident_free_bytes = None;
+        assert!(
+            check_workloads(&expected, &[missing_capacity])
+                .unwrap_err()
+                .contains("no resident patch capacity")
         );
         let mut incomplete = sample;
         incomplete.resources.as_mut().unwrap().boots.clear();

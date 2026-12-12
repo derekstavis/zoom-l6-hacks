@@ -1,12 +1,12 @@
 {
   "base": "0x800b82f0",
   "model": "L6",
-  "module_base": "0x800c0000",
   "name": "patch-loader",
   "patch_info_offset": 6976,
   "payload_file": "patch-loader-L6-007-800b82f0.bin",
   "payload_length": 7000,
   "reserve_end": "0x800c8000",
+  "resident_limit": "0x800c0000",
   "sites": [
     {
       "address": "0x80069144",

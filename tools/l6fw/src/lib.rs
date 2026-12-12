@@ -129,11 +129,13 @@ impl Model {
         }
     }
 
-    /// The RAM the Patch loader reserves for SD modules, as `start..end`.
-    pub fn sd_module_region(self) -> core::ops::Range<u32> {
+    /// The exclusive resident patch limit and padded MAIN end with the loader.
+    pub fn sd_loader_limits(self) -> (u32, u32) {
         match self {
-            Model::L6 => 0x800c_0000..0x800c_8000,
-            Model::L6max => 0x8011_0000..0x8011_8000,
+            Model::L6 => (0x800c_0000, 0x800c_8000),
+            // SD modules use the heap. Resident patches may fill the existing
+            // padded image through its observed end.
+            Model::L6max => (0x8011_8000, 0x8011_8000),
         }
     }
 }
@@ -677,8 +679,9 @@ mod tests {
                 Model::from_stock_reset_vector(model.stock_reset_vector()),
                 Some(model)
             );
-            let modules = model.sd_module_region();
-            assert!(model.first_payload(0) < modules.start && modules.end <= model.slot_end());
+            let (resident_limit, reserve_end) = model.sd_loader_limits();
+            assert!(model.first_payload(0) < resident_limit);
+            assert!(resident_limit <= reserve_end && reserve_end <= model.slot_end());
         }
     }
 

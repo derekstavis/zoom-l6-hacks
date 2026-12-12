@@ -6,6 +6,14 @@
 
 `.github/workflows/ci.yml` runs for pull requests, pushes to `main`, and manual
 dispatch. It also provides the reusable checks used by the release workflow.
+A lightweight Linux job checks the full diff for each pull request or push
+to `main`. It skips the macOS, Linux, and AppImage jobs when every changed
+path is Markdown or a PNG or SVG image under `docs/images/`.
+`NOTICE.md` counts as a packaging input. Other build inputs in `docs/`,
+such as `docs/guides/install/models.json`, also trigger the full checks.
+Manual runs, release builds, and runs without a usable diff take the full
+check path.
+
 The Apple silicon `macos-26` runner uses Xcode 26.3, a macOS 15.0 deployment
 target and the repository's pinned
 Rust toolchain. Official GitHub actions are pinned to commit IDs.

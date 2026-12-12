@@ -25,8 +25,62 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
+  pre-check:
+    name: Check for documentation-only changes
+    runs-on: ubuntu-26.04
+    timeout-minutes: 5
+    outputs:
+      docs_only: ${{ steps.changes.outputs.docs_only }}
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          fetch-depth: 2
+          persist-credentials: false
+      - id: changes
+        name: Classify changed paths
+        env:
+          BEFORE: ${{ github.event.before }}
+          RELEASE_BUILD: ${{ inputs.release || false }}
+        run: |
+          base=''
+          if [[ "$RELEASE_BUILD" != true ]]; then
+            case "$GITHUB_EVENT_NAME" in
+              pull_request)
+                # Compare the tested merge commit to its base-side parent.
+                if git rev-parse --verify HEAD^2 >/dev/null 2>&1; then
+                  base=HEAD^1
+                fi
+                ;;
+              push)
+                if [[ "$GITHUB_REF" == refs/heads/main && "$BEFORE" =~ ^[0-9a-f]{40}$ && "$BEFORE" != 0000000000000000000000000000000000000000 ]]; then
+                  base="$BEFORE"
+                  if ! git cat-file -e "$base^{commit}" 2>/dev/null &&
+                     ! git fetch --no-tags --depth=1 origin "$base"; then
+                    base=''
+                  fi
+                fi
+                ;;
+            esac
+          fi
+
+          docs_only=false
+          changed="$RUNNER_TEMP/ci-changed-paths"
+          # Compare both paths of a rename by treating it as a deletion and addition.
+          if [[ -n "$base" ]] && git diff --name-only -z --no-renames --ignore-submodules=none "$base" HEAD -- > "$changed"; then
+            while IFS= read -r -d '' path; do
+              case "$path" in
+                NOTICE.md) docs_only=false; break ;;
+                *.md|docs/images/*.png|docs/images/*.svg) docs_only=true ;;
+                *) docs_only=false; break ;;
+              esac
+            done < "$changed"
+          fi
+          printf 'docs_only=%s\n' "$docs_only" >> "$GITHUB_OUTPUT"
+
   macos:
     name: macOS checks and app bundle
+    needs: pre-check
+    if: ${{ !cancelled() && (needs.pre-check.result != 'success' || needs.pre-check.outputs.docs_only != 'true') }}
     runs-on: macos-26
     timeout-minutes: 90
     env:
@@ -140,6 +194,8 @@ jobs:
 
   linux:
     name: Linux checks
+    needs: pre-check
+    if: ${{ !cancelled() && (needs.pre-check.result != 'success' || needs.pre-check.outputs.docs_only != 'true') }}
     runs-on: ubuntu-26.04
     timeout-minutes: 60
     env:
@@ -189,6 +245,8 @@ jobs:
 
   linux-appimage:
     name: Linux AppImage
+    needs: pre-check
+    if: ${{ !cancelled() && (needs.pre-check.result != 'success' || needs.pre-check.outputs.docs_only != 'true') }}
     runs-on: ubuntu-26.04
     # The AppImage needs the build system's C library or newer. Building in the
     # oldest supported Ubuntu keeps it running on older distributions.

@@ -5,6 +5,7 @@ on:
     branches: [main]
     paths:
       - web/**
+      - '!web/README.md'
       - tools/patch-wasm/**
       - tools/patch-core/**
       - tools/l6patch/**
@@ -15,6 +16,7 @@ on:
   pull_request:
     paths:
       - web/**
+      - '!web/README.md'
       - .github/workflows/web.yml
   workflow_dispatch:
 

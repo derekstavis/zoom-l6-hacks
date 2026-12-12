@@ -28,8 +28,8 @@ Keep generated state out of Git, like any saved flash.
 | --- | --- | --- |
 | Seeding | `seed` reproduces QEMU's first persistent boot: erased NOR, MAIN image and trailer, packaged panel image and trailer, installed-version record; for L6 also the 4 MiB resource NOR | Both models |
 | Inspection | Region map, boot/system/packaged version records, `FW UPDT` marker state | Both models |
-| Settings banks | Active-bank selection and the firmware's commit sequence (erase inactive slot, program payload, write the next marker last, erase the old slot); MAIN NOR `0x1f9000`/`0x1fc000` on L6max, resource NOR `0x3fb000`/`0x3fd000` on L6 | L6max 1.10, L6 1.10 |
-| Settings fields | Named, range-checked fields from a revision-scoped catalog | L6max 1.10; L6 1.10; four L6 globals still `unclassified_*` |
+| Settings banks | Active-bank selection and the firmware's commit sequence (erase inactive slot, program payload, write the next marker last, erase the old slot). MAIN NOR `0x1f9000`/`0x1fc000` on L6max, resource NOR `0x3fb000`/`0x3fd000` on L6 | L6max 1.10 and L6 1.20 |
+| Settings fields | Named, range-checked fields from a revision-scoped catalog | L6max 1.10 and L6 1.20. Some L6 globals remain `unclassified_*` |
 | Panel RTC | Date/time registers and the calendar-valid marker (CR bit 18) | Both models |
 | Panel pre-programming | Panel flash and option bytes as left by the main firmware's programming sequence | L6max |
 
@@ -38,8 +38,11 @@ firmware revision: bank slots, payload layout, field offsets, ranges and
 defaults. `l6nor` uses a catalog when the installed MAIN image matches the
 catalog's reference image hash. It also uses the catalog when every code
 fingerprint matches: the SHA-256 of each MAIN code range that handles settings.
-Patched 1.10 images leave those ranges untouched; `info` reports which kind of
-match applied.
+Patched images match when they retain those ranges. `info` reports the
+kind of match. The L6 1.10 catalog remains available for existing offline
+state files. The emulator also retains its older L6 startup mapping for
+saved state. Its L6 1.20 mapping is selected by the startup-table guard.
+[Persistent storage](../../emulator/storage.md)
 
 Current emulator comparisons confirm:
 
@@ -47,21 +50,16 @@ Current emulator comparisons confirm:
   UI had byte-identical MAIN NOR, panel flash and option bytes.
   `setup_required = 0` with a valid RTC calendar boots straight to the recorder;
   1 opens Date/Time.
-- L6: the default payload matched the emulated firmware's defaulted settings
-  image byte for byte, and a written bank was loaded as written. Six global
+- L6 1.20: the stock guest's default settings payload matched the catalog
+  byte for byte. Six global
   fields were confirmed by sending each editor parameter change over USB
   SysEx and observing which byte changed. The remaining L6 globals and the L6
   mixer-record fields keep `unclassified_*` names or are not named yet.
 
-The QEMU model of the L6 resource NOR implements reads only, so emulated L6
-firmware never commits its own settings and loads defaults on every boot. A
-bank written by `l6nor` is the only way to start an emulated L6 with non-default
-settings.
-
-On L6, emulator analysis found that `auto_power_off` (`0xf24`) affects emulated startup
-when a bank is loaded. At 1, the firmware waits for two `ch4-mono` presses
-before its boot LED sweep; at 0 it boots without input. The checked-in L6 spec
-sets it to 0.
+QEMU implements resource-NOR reads on L6. A bank prepared by `l6nor` can
+supply persisted values at boot. The checked-in fixture sets `auto_power_off`
+(`0xf24`) to 0. Recheck setup behavior before choosing another value for a
+fixture.
 
 ## Field paths
 

@@ -1,4 +1,4 @@
-//! Live L6 1.10 MIDI configuration, guarded by stock MIDI routines.
+//! Live L6 1.20 MIDI configuration, guarded by stock MIDI routines.
 use crate::qmp::QmpClient;
 use firmware_api::l6;
 use l6fw::Model;
@@ -8,11 +8,11 @@ use sha2::{Digest, Sha256};
 const GUARDS: [(u32, &str); 2] = [
     (
         l6::midi_channel,
-        "6f9448a58dc770e74e085a0972a4a7252cd9b0d6c2360ba868b2e6364a1678b5",
+        "a7ab0c2951a3915ea56f744667fc400c1d89d57181e510de1534654ae20cf3dd",
     ),
     (
         l6::midi_send_mapped_cc,
-        "90da986822a1402afa10333215ce410fdb0fa1ad8d27fb698e3338ac3e791b18",
+        "4ee0141cdb37599b7b19e78b7447c784d25658922fac7f311a876f6dd8605c25",
     ),
 ];
 
@@ -32,7 +32,7 @@ fn sample(
     mut read: impl FnMut(u32, usize) -> Result<Vec<u8>, String>,
 ) -> Result<Config, String> {
     if model != Model::L6 {
-        return Err("MIDI configuration observation requires L6 1.10".into());
+        return Err("MIDI configuration observation requires L6 1.20".into());
     }
     for &(address, expected) in guards {
         if format!("{:x}", Sha256::digest(read(address, 64)?)) != expected {
@@ -52,7 +52,7 @@ fn sample(
         return Err("short MIDI CC map read".into());
     }
     Ok(Config {
-        revision_guard: "l6_1_10_midi_routines".into(),
+        revision_guard: "l6_1_20_midi_routines".into(),
         atomic: false,
         channel,
         cc_map,
@@ -124,7 +124,7 @@ mod tests {
     }
 
     #[test]
-    #[ignore = "requires an unpacked L6 1.10 MAIN in L6_MIDI_TEST_MAIN"]
+    #[ignore = "requires an unpacked L6 1.20 MAIN in L6_MIDI_TEST_MAIN"]
     fn compatible_firmware_passes_production_guards() {
         let path = std::env::var_os("L6_MIDI_TEST_MAIN").expect("L6_MIDI_TEST_MAIN");
         let image = std::fs::read(path).unwrap();

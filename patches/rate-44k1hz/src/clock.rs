@@ -17,7 +17,7 @@ unsafe fn select_native_audio_clock(hz: u32, mode: u32) {
         usb_start_initializer,
         at = 6,
         displaced_len = 4,
-        guard_sha256 = "a89ed90db0c23f45d06864d4c8ea2ae9e9371126ff31894029007c87c409f59f"
+        guard_sha256 = "38685404b3cde8dfd5352e2f326f718183a81bdc32afbc327f822ced486e2c61"
     )
 )]
 #[cfg_attr(

@@ -1715,7 +1715,7 @@ impl State {
                 let guarded = verify_sd_loader_hooks(
                     session,
                     &main,
-                    &fixture.edits.0,
+                    &fixture,
                     wall_deadline,
                     operation_start.1,
                     guest_timeout_ms,
@@ -3493,7 +3493,7 @@ impl State {
                     )?,
                     Operation::EditorAssignVersion => scope.expected(
                         session,
-                        &l6ctl::EditorRequest::ApplicationVersion.encode(),
+                        &l6ctl::EditorRequest::application_version(session.model()),
                         &[0xf0, 0x52, 0, 0, 0, 0x11],
                         "application version",
                     )?,

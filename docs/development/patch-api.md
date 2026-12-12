@@ -439,8 +439,7 @@ hook. It calls the generated continuation and does not require writing
 
 ## Compiler-generated memory calls
 
-Patch payloads use Rust's `core` normally. For supported L6 and L6max MAIN
-1.10, the patch linker redirects `memcpy`, `memset`, `memcmp`, and the ARM
+Patch payloads use Rust's `core` normally. For L6 MAIN 1.20 and L6max MAIN 1.10, the patch linker redirects `memcpy`, `memset`, `memcmp`, and the ARM
 copy, fill and clear variants to stock code. Each routine or group must
 match its byte fingerprint in the source firmware. Unmatched helpers and
 unmapped routines such as `memmove` retain the Rust implementation.

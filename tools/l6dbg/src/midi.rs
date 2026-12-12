@@ -185,6 +185,13 @@ mod imp {
         options.midi_enabled = true;
         let mut guest = Headless::start(&options)?;
         let model = guest.engine.model();
+        if trace_din_dispatch {
+            // The debugger resumes MAIN after installing its breakpoints.
+            // The separate panel needs its own resume to report input and time.
+            guest.engine.management[1]
+                .resume()
+                .map_err(|error| format!("resuming panel for DIN dispatch trace: {error}"))?;
+        }
 
         // Exploratory: capture the editor's own identity + global-setting
         // dump reply for either model, optionally after one parameter-change
@@ -523,6 +530,11 @@ mod imp {
                 return Ok(());
             }
             if trace_din_dispatch {
+                guest.until(6_000).map_err(|error| error.to_string())?;
+                let level = l6max_host::controls::control_target(model, "mode.level")?;
+                guest
+                    .tap(level, 80, 300)
+                    .map_err(|error| error.to_string())?;
                 let mut previous_queue_items = l6_event_queue_items(&guest)?;
                 let mut previous_reader_hits = event_queue_reader_hits
                     .as_ref()
@@ -541,14 +553,16 @@ mod imp {
                     .map(|args| args.lock().unwrap().len())
                     .unwrap_or(0);
                 for encoder in 0..6 {
+                    let ring_before =
+                        indicators::rings(inputs.panel.snapshot().indicators)[encoder as usize];
                     let before = candidate_setter_hits
                         .as_ref()
                         .map(|hits| hits.load(Ordering::Relaxed))
                         .unwrap_or(0);
                     inputs
-                        .encoder(encoder, 1)
+                        .encoder(encoder, -6)
                         .map_err(|error| error.to_string())?;
-                    guest.wait(400).map_err(|error| error.to_string())?;
+                    guest.wait(1_000).map_err(|error| error.to_string())?;
                     let queue_items = l6_event_queue_items(&guest)?;
                     let reader_hits = event_queue_reader_hits
                         .as_ref()
@@ -560,13 +574,18 @@ mod imp {
                         .unwrap_or(0);
                     let mixer_state = l6_mixer_snapshot(&guest)?;
                     let mixer_changes = l6_mixer_changes(&previous_mixer_state, &mixer_state);
+                    let ring_after =
+                        indicators::rings(inputs.panel.snapshot().indicators)[encoder as usize];
                     let after = candidate_setter_hits
                         .as_ref()
                         .map(|hits| hits.load(Ordering::Relaxed))
                         .unwrap_or(0);
                     println!(
-                        "L6 encoder {encoder}: waiting queue items {previous_queue_items} -> {queue_items}; Main queue-reader calls +{}; out-of-range routines 0x800344e0/0x80034530 +{}; mixer setters +{}; mixer RAM changes {mixer_changes:?}",
+                        "L6 encoder {}: ring {ring_before:#05x} -> {ring_after:#05x}; waiting queue items {previous_queue_items} -> {queue_items}; Main queue-reader calls +{}; timer restart routines {:#010x}/{:#010x} +{}; mixer setters +{}; mixer RAM changes {mixer_changes:?}",
+                        encoder + 1,
                         reader_hits.saturating_sub(previous_reader_hits),
+                        l6::timer_22_restart,
+                        l6::timer_4_restart,
                         fallback_hits.saturating_sub(previous_fallback_hits),
                         after.saturating_sub(before),
                     );
@@ -580,7 +599,7 @@ mod imp {
                     let encoder_events = args[panel_args_start..]
                         .iter()
                         .filter_map(|(r0, r1, parameter, delta)| {
-                            (*r0 == 0 && *r1 == 5).then_some((*parameter, *delta))
+                            (*r0 == 0 && *r1 == 5).then_some((*parameter, *delta as i32))
                         })
                         .collect::<Vec<_>>();
                     println!(
@@ -688,14 +707,21 @@ mod imp {
                     event_queue_reader_hits_after.saturating_sub(event_queue_reader_hits_before);
                 let candidate_setter_delta =
                     candidate_setter_hits_after.saturating_sub(candidate_setter_hits_before);
+                let mapped_ccs = guest.engine.management[0]
+                    .read_memory(0, l6::midi_cc_dispatch_map, 128)
+                    .map_err(|error| format!("cannot read L6 MIDI CC dispatch map: {error}"))?
+                    .into_iter()
+                    .filter(|&parameter| parameter != 0xff)
+                    .count();
                 if midi_handler_delta != 128
-                    || event_submitter_delta != 66
-                    || event_reader_delta != event_submitter_delta
+                    || mapped_ccs == 0
+                    || event_submitter_delta < mapped_ccs
+                    || event_reader_delta < event_submitter_delta
                     || candidate_setter_delta == 0
                     || changed_fields.is_empty()
                 {
                     return Err(format!(
-                        "L6 DIN dispatch mismatch: handler {midi_handler_delta}/128, submitted {event_submitter_delta}/66, Main consumed {event_reader_delta}, setters {candidate_setter_delta}, mixer-state changes {}",
+                        "L6 DIN dispatch mismatch: handler {midi_handler_delta}/128, submitted {event_submitter_delta} for {mapped_ccs} mapped CCs, Main consumed {event_reader_delta}, setters {candidate_setter_delta}, mixer-state changes {}",
                         changed_fields.len()
                     ));
                 }
@@ -729,20 +755,27 @@ mod imp {
                     u32::from_le_bytes(event_queue[offset..offset + 4].try_into().unwrap())
                 };
                 println!(
-                    "L6 DIN calls during sweep: MIDI handler 0x8002f490 +{}, event submitter 0x80020ca0 +{}",
+                    "L6 DIN calls during sweep: MIDI handler {:#010x} +{}, event submitter {:#010x} +{}",
+                    l6::midi_in,
                     handler_hits_after.saturating_sub(handler_hits_before),
+                    l6::main_event_submit,
                     state_dispatch_hits_after.saturating_sub(state_dispatch_hits_before)
                 );
                 println!(
-                    "L6 queue receiver calls during sweep: 0x80020360 / 0x80020438 / 0x80020548 +{}",
+                    "L6 queue receiver calls during sweep: {:#010x} / {:#010x} / {:#010x} +{}",
+                    l6::main_event_queue_drain,
+                    l6::main_event_queue_drain_variant,
+                    l6::main_event_queue_drain_with_args,
                     queue_receiver_hits_after.saturating_sub(queue_receiver_hits_before)
                 );
                 println!(
-                    "L6 main-task event queue reader calls during sweep: 0x80020690 +{}",
+                    "L6 main-task event queue reader calls during sweep: {:#010x} +{}",
+                    l6::main_event_queue_reader,
                     event_queue_reader_hits_after.saturating_sub(event_queue_reader_hits_before)
                 );
                 println!(
-                    "L6 Main task entry calls: 0x8006dd70 +{} during sweep ({} total before, {} total after)",
+                    "L6 Main task entry calls: {:#010x} +{} during sweep ({} total before, {} total after)",
+                    l6::main_task,
                     main_task_entry_hits_after.saturating_sub(main_task_entry_hits_before),
                     main_task_entry_hits_before,
                     main_task_entry_hits_after
@@ -758,7 +791,10 @@ mod imp {
                     println!("L6 Main startup calls: {calls:?}");
                 }
                 println!(
-                    "L6 candidate mixer-setter entries during sweep: 0x8003d790 / 0x8003e0c8 / 0x8003e408 +{}",
+                    "L6 candidate mixer-setter entries during sweep: {:#010x} / {:#010x} / {:#010x} +{}",
+                    l6::mixer_setter,
+                    l6::mixer_din_setter_6,
+                    l6::mixer_set_eq,
                     candidate_setter_hits_after.saturating_sub(candidate_setter_hits_before)
                 );
                 println!(

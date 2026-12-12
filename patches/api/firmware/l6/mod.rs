@@ -1,4 +1,4 @@
-// Shared typed firmware API for L6 MAIN 1.10 patches.
+// Shared typed firmware API for L6 MAIN 1.20 patches.
 
 mod fs;
 pub use fs::*;

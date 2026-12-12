@@ -529,7 +529,7 @@
     "suites": [
       "full"
     ],
-    "definition": "993ab9b10895e1b93a543b25178741c729e356cd30ffc7a0ab246caef9c94325"
+    "definition": "92ab89ca2f1974a4585b9643da51a823f7a23efd45101ec411b409856b0d1439"
   },
   {
     "case": "l6-input-sweep",
@@ -59209,7 +59209,7 @@
       "regression",
       "full"
     ],
-    "definition": "f9086662951e0f9bd229645f5fccd3e9d86994a8a28af59b5d69ada7a7a7f324"
+    "definition": "72776b9b1a3abfe1b1fa19eaaa926b745839780546b9d443fc4c1ddb530afe56"
   },
   {
     "case": "rate-44k1hz-pad-record",
@@ -59219,7 +59219,7 @@
       "regression",
       "full"
     ],
-    "definition": "b9b9674510d162524606e6090817d950e8191410b28f2e402e63158996e90229"
+    "definition": "8f638f11e97acf3d84cc4a5a1cc1485cdec24e1ba2a7d26606ec9f4b98d71bef"
   },
   {
     "case": "rate-44k1hz-pads",
@@ -59737,7 +59737,7 @@
       "regression",
       "full"
     ],
-    "definition": "7b85c2203b4ee16367c95da3fc887632c1b67b68b8df41af20ef90ff00730ccc"
+    "definition": "f63184a752951b15d2d42ef4ec78f164877878456a0e26b9a967140dd9332231"
   },
   {
     "case": "sound-pad-record",
@@ -59747,7 +59747,7 @@
       "regression",
       "full"
     ],
-    "definition": "4c1eeddc25dd498c540459b3be1a871e338e759e2daf47b947113aef4a53ca00"
+    "definition": "5ed61603120f623acff5b2abf5f3a897ded7c9207e94f67799fd0640762c8821"
   },
   {
     "case": "state-spec",

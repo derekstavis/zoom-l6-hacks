@@ -98,5 +98,10 @@ unattested.
 Read the existing working-tree status before editing. Preserve unrelated changes.
 Never merge or squash history implicitly.
 
+Follow [firmware revision maintenance](docs/development/firmware-revisions.md)
+for L6 and L6max releases. Keep firmware facts in the subsystem docs and
+release differences in [the firmware changelog](docs/firmware/changelog.md).
+Record run-specific results and unresolved failures in the PR.
+
 Keep this file to rules and pointers; details belong in `docs/`. When a change
 makes a line here stale, update it in the same PR.

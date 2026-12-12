@@ -350,7 +350,7 @@ message delivered just after the interval.
 | `settings-capture`, `settings-versions`, `settings-rtc`, `settings-bank`, `settings-trace`, `settings-panel`, `settings-reload`, `settings-rtc-timing`, `settings-end` | `restored` on capture | Ordered L6max persistence checks over frozen file and trace observations. The saved checkpoint retains the first valid settings bank in slot order for the reload check. |
 | `l6max-panel-key-map` | — | Verify that L6max sound-pad targets 15, 20, 25 and 30 set their MAIN key-state bits and clear them after release |
 | `signal-pwm-*` | `band`, `start`, `end`, `value`, `channel` on selected steps | Seed L6max 1.10 channel accumulators and verify five increasing PWM levels on eight SIGNAL lamps. Each channel step records `passed` and its failures; the scope completes all channels before failing the case; the watcher attributes deferred failures to their assertion steps. A contiguous scope shares deadlines and requires GDB. This tests firmware-to-panel brightness, not audio-input routing. |
-| `l6-meter-begin`, `l6-meter-stage`, `l6-meter-assert`, `l6-meter-end` | `value` on each stage | Scoped L6 1.10 meter diagnostic. Six ordered stages share a guest and wall budget, sample each raw panel cell for 500 panel ms after a 100 ms settling interval, and require five increasing nonzero mean levels. The terminal probe leaves MAIN stopped and requires a fresh guest. |
+| `l6-meter-begin`, `l6-meter-stage`, `l6-meter-assert`, `l6-meter-end` | `value` on each stage | Scoped L6 1.20 meter diagnostic. Six ordered stages share a guest and wall budget, sample each raw panel cell for 500 panel ms after a 100 ms settling interval, and require five increasing nonzero mean levels. The terminal probe leaves MAIN stopped and requires a fresh guest. |
 | `l6-gpio-begin`, `l6-gpio-press`, `l6-gpio-submit`, `l6-gpio-assert`, `l6-gpio-dispatch`, `l6-gpio-release`, `l6-gpio-settle`, `l6-gpio-end` | `target`, `event` on begin | Scoped L6 GPIO event probe. Sound Pad events include dispatch observation; the scenario provides target and expected event. |
 | `audio-input-transport` | `command` (`play`, `pause`, `stop` or `seek`), `position_ms` for `seek` | Control input playback |
 | `audio-input-load` | `channel`, `loaded` | Map a channel's prepared audio again, or drop it |
@@ -396,7 +396,7 @@ Rust. Restart preserves the settings comparison checkpoint but clears stale
 per-action observations and boot readiness.
 
 Scenarios do not name firmware hashes. Before a case boots, the runner
-identifies its MAIN image: the supported stock 1.10 image of its model, or an
+identifies its MAIN image: the supported stock image of its model, or an
 image our patch tools built from it and reported in `patch-report.json`
 (`smoke_core::firmware`). Any other image does not run. Each action's
 supported models, whether it needs the headless backend, whether it must come

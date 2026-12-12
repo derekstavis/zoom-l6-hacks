@@ -42,7 +42,7 @@ fn synthetic_update(
 ) -> Result<Vec<u8>, String> {
     l6fw::update::validate(&package).map_err(|error| error.to_string())?;
     for offset in [0x1a31fc, 0x1a81fc] {
-        package[offset..offset + 4].copy_from_slice(&l6fw::PATCHED_VERSION);
+        package[offset..offset + 4].copy_from_slice(&Model::L6max.patched_version());
     }
     package[0x1a71fc..0x1a7200].copy_from_slice(b"0101");
     package[0x21c..0x220].copy_from_slice(&0x13579bdfu32.to_le_bytes());
@@ -779,13 +779,20 @@ fn build_fixture(
                 {
                     return Err(failed("patched L6 update package model mismatch".into()));
                 }
-                l6fw::unpack_bytes(&bytes).map_err(|e| failed(e.to_string()))?;
+                l6fw::unpack_bytes(&bytes).map_err(failed)?;
+                let version = Model::L6.main_trailer_offset() + 4;
+                if bytes.get(version..version + 4) != Some(Model::L6.patched_version().as_slice()) {
+                    return Err(failed(
+                        "patched L6 update must carry the patched version".into(),
+                    ));
+                }
             } else {
                 l6fw::update::validate(&bytes).map_err(|e| failed(e.to_string()))?;
                 l6max_host::package::check_layout(&bytes).map_err(|e| failed(e.to_string()))?;
                 l6max_host::update_bootloader::validate(&bytes)
                     .map_err(|e| failed(e.to_string()))?;
-                if bytes.get(0x1a31fc..0x1a3200) != Some(l6fw::PATCHED_VERSION.as_slice()) {
+                if bytes.get(0x1a31fc..0x1a3200) != Some(Model::L6max.patched_version().as_slice())
+                {
                     return Err(failed(
                         "patched L6max update must carry the patched version".into(),
                     ));
@@ -1467,7 +1474,7 @@ mod tests {
         assert_ne!(&valid[0x1fc..0x200], &mutated[0x1fc..0x200]);
         let mut expected = original;
         for offset in [0x1a31fc, 0x1a81fc] {
-            expected[offset..offset + 4].copy_from_slice(&l6fw::PATCHED_VERSION);
+            expected[offset..offset + 4].copy_from_slice(&Model::L6max.patched_version());
         }
         expected[0x1a71fc..0x1a7200].copy_from_slice(b"0101");
         expected[0x21c..0x220].copy_from_slice(&0x13579bdfu32.to_le_bytes());

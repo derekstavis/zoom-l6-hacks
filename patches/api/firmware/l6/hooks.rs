@@ -1,4 +1,4 @@
-// Hookable L6 MAIN 1.10 function entries and loader metadata.
+// Hookable L6 MAIN 1.20 function entries and loader metadata.
 
 define_function_hooks! {
     fs_mount {
@@ -10,7 +10,7 @@ define_function_hooks! {
     // `push {r7, lr}` and the `bl` after it.
     sys_l6_initialize_and_start_scheduler {
         displaced_len: 6,
-        guard_sha256: "0eb06d0999024853fec160f573514996822f74cd09fe7c7dbc14b79d5f854d5a",
+        guard_sha256: "636678da09f27b02344ed40e40c39576748e14b46f617ee18d37f9dbdb2c8370",
         continuation: RelocatedBl,
         dynamic_dispatch: false,
     };
@@ -22,7 +22,7 @@ define_function_hooks! {
     };
     rec_start_callback {
         displaced_len: 6,
-        guard_sha256: "5f4d765ae1c58d40ae9daac97613ce52a3e78848b9d4ba51bbbb4ec8c7276190",
+        guard_sha256: "68f71b1f638b882e1c5eb1f9f8a832614a9d366d09c8c938e043db989ebf21a9",
         continuation: Linear,
         dynamic_dispatch: true,
     };

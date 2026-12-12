@@ -217,11 +217,11 @@ The host input socket uses targets 7–30 for matrix positions in row-major orde
 (`7 + row * 3 + column`) and targets 1, 2, 3, 6, and 47 for the five direct
 switches in scan order. Encoder targets 0–5 drive the six L6 rotary encoders;
 target 6 is rejected. These are simulator input IDs, not printed control
-labels. L6 1.10 MAIN maps panel reports to events as follows: report columns 1–3 map matrix positions to logical
+labels. L6 1.20 MAIN maps panel reports to events as follows: report columns 1–3 map matrix positions to logical
 event indices `7,0–5,20`, `12–19`, and `26,6,27–29,31` (in row order); column 0
 maps direct rows 1–4 to indices 8–11. MAIN submits a press as event state 0 and
 a release as state 1. Column-0 row 0 and matrix-column-3 rows 6–7 have no
-event. The `l6-panel-event-map` driver scenario passed against L6 1.10 for all
+event. The `l6-panel-event-map` driver scenario passed against L6 1.20 for all
 26 event-producing inputs, verifying each complete report coordinate and the
 event index submitted to MAIN. Additional live mappings identify the mute,
 MONO/USB source, mode, effects, phantom-power, scene, and Record controls. The
@@ -233,28 +233,13 @@ the separate Power Switch input (event `0x22`). Some remaining matrix
 coordinates and their user-visible effects still need faceplate correlation. The L6 firmware configures SDK UART
 instance 6 (LPUART7) at
 115200 baud, base `0x4019c000`, IRQ 26; the L6max panel link remains on LPUART1.
-The QEMU profiles route the panel link and ROM-entry GPIOs accordingly. A normal
-L6 run completes ROM sync, reaches the
-panel parser (`0x08000544`), event callback (`0x80039ef8`), and dispatcher
-(`0x800393d0`), then records panel UART reports for injected inputs. The L6
-probe injects one encoder detent per channel at two-second intervals and
-captures report-buffer and dispatcher state. A stock L6 1.10 run produced one
-`A1` report and one MAIN dispatcher hit for each channel, retaining channel
-IDs 0–5, but none of these single detents changed raw indicator rows. This
-confirms delivery to MAIN dispatch. A separate L6 dispatch trace records
-class-5 state events for parameter IDs 35–40 with delta `-1`, but none reaches
-the candidate mixer setters. The DIN class-2 path does reach those setters and
-updates mixer RAM. The class-5 records enter and drain from MAIN's queue; the
-trace sees 12 calls total to routines `0x800344e0` and `0x80034530` across the
-six isolated turns. MAIN subtracts `0x2c` from the event parameter before range
-checks, so IDs 35–40 take the out-of-range branches. Per-turn snapshots show no
-change in the sampled mixer state. The remaining gap is to determine whether
-these routines affect other state or drive L6 ring outputs; ring output cannot
-yet be attributed to encoder wiring. The L6 input smoke passes for all 29
-switches and six encoders.
-Native UI smoke also exercises the identified faceplate controls and checks
-the measured button, effect, mode, and scene lamps. Some event labels and
-downstream hardware effects remain unconfirmed.
+The QEMU profiles route the panel link and ROM-entry GPIOs accordingly.
+L6 MAIN 1.20 dispatches reports through
+[`panel_event_dispatcher`](../../patches/api/firmware/l6/panel.rs).
+The `l6-input-sweep` case verifies all 29 scanned switches and six encoders,
+including channel IDs and report delivery. Exact encoder reversal and
+physical ring response still need separate observations. GUI checks use the
+model's measured button, effect, mode, and scene lamp mappings.
 
 ### MAIN-MCU button GPIO inputs
 
@@ -272,7 +257,6 @@ active-low GPIO2.25 and is sampled by the normal GPIO scan as Play event
 `0x20`. Active-low GPIO1.9 is Power Switch event `0x22`. L6-specific targets
 are available through the host input API and standalone `qemu-run` scheduler. L6 does not claim the L6max Menu or
 main-GPIO Record targets; its Record key maps through panel target 24 instead.
-Idle presses of the five mapped L6 GPIO controls did not change indicator rows.
 Some scanned panel coordinates remain unlabelled.
 
 ## Validation and diagnostics

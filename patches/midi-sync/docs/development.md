@@ -7,7 +7,7 @@ Change 127 and a value of 64 or higher on the configured MIDI channel. The
 patch sends the values through the model's existing mapped Control Change
 path, so the configured channel and CC map continue to apply.
 
-This patch has separate, symmetric profiles for the supported 1.10 firmware:
+The patch provides separate profiles for L6 1.20 and L6max 1.10:
 
 - [L6max](l6max.md): eight strips and six global settings.
 - [L6](l6.md): six strips and nine mapped groups.

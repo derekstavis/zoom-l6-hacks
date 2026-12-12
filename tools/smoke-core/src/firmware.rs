@@ -19,9 +19,9 @@ pub enum FirmwareIdentity {
     Unknown { sha256: String },
 }
 
-/// SHA-256 of the supported stock L6 1.10 update package.
+/// SHA-256 of the supported stock L6 1.20 update package.
 pub const STOCK_L6_PACKAGE_SHA256: &str =
-    "64f1f36b8383176b5d841911fbf3c16205139a313ee88be906f313b1a98a33fb";
+    "0517813eca54f29f6bb70d2010d9b34642c16613bea3e7c8c9e6d73bf1c5ba60";
 
 /// SHA-256 of the supported stock L6max 1.10 update package.
 pub const STOCK_L6MAX_PACKAGE_SHA256: &str =

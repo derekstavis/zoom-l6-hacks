@@ -1,4 +1,4 @@
-//! Read-only, revision-guarded FreeRTOS diagnostics for L6 and L6max 1.10.
+//! Read-only, revision-guarded FreeRTOS diagnostics for L6 1.20 and L6max 1.10.
 use crate::{heap, qmp::QmpClient};
 use firmware_api::{l6, l6max};
 use l6fw::Model;
@@ -59,7 +59,7 @@ const L6MAX: Kernel = Kernel {
 };
 
 const L6: Kernel = Kernel {
-    revision_guard: "l6_1_10_kernel_routines",
+    revision_guard: "l6_1_20_kernel_routines",
     heap: (l6::heap_first_block, l6::heap_end_block),
     task_count: l6::uxCurrentNumberOfTasks,
     task_change: l6::uxTaskNumber,
@@ -70,15 +70,15 @@ const L6: Kernel = Kernel {
     critical_nesting: l6::uxCriticalNesting,
     create_task: (
         l6::xTaskCreate,
-        "95f5f47ae5e6a747dc8a3026df2d0a0863fbcbeaf4e274c88d0d3eb40be028b5",
+        "35bca3e3ce6eb7be5428dd5ab93e84e255d6b0ca19d87a876c7731c44d4ff556",
     ),
     delay_task: (
         l6::prvAddCurrentTaskToDelayedList,
-        "67e77ee24110232f6cafbdc4bf46621e4b2c9ed5f7b86cccf28cf037d3d691ac",
+        "823636a753133011fa571b398617dda29db1e8d736416f2f452abe1bc442b404",
     ),
     tick: (
         l6::xTaskIncrementTick,
-        "c2237a4f6c8d8d193a32ba73359ed8413dfd26ec30334b5b7d550d4ede0acb9a",
+        "e4ace6e2adc32d8f17ecfa1f05bddf1f87c1cfafb81343a0a0a148e280fd8196",
     ),
     // L6 has no screen, so no notification semaphore.
     notification: None,

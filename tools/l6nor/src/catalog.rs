@@ -14,6 +14,7 @@ use sha2::{Digest, Sha256};
 
 const EMBEDDED: &[&str] = &[
     include_str!("../catalog/l6max-0110-nor-settings.json"),
+    include_str!("../catalog/l6-0120-nor-settings.json"),
     include_str!("../catalog/l6-0110-nor-settings.json"),
 ];
 
@@ -529,12 +530,17 @@ mod tests {
     #[test]
     fn embedded_catalogs_parse() {
         let catalogs = embedded();
-        assert_eq!(catalogs.len(), 2);
-        for (catalog, model, mixer_end, cc_count, device) in [
-            (&catalogs[0], Model::L6max, 0xe1c, 94, Device::MainNor),
-            (&catalogs[1], Model::L6, 0xf1e, 66, Device::ResourceNor),
-        ] {
+        let expected = [
+            (Model::L6max, "0110", 0xe1c, 94, Device::MainNor),
+            (Model::L6, "0120", 0xf1e, 66, Device::ResourceNor),
+            (Model::L6, "0110", 0xf1e, 66, Device::ResourceNor),
+        ];
+        assert_eq!(catalogs.len(), expected.len());
+        for (catalog, (model, version, mixer_end, cc_count, device)) in
+            catalogs.iter().zip(expected)
+        {
             assert_eq!(catalog.model, model);
+            assert_eq!(catalog.system_version, version);
             assert_eq!(catalog.bank.device, device);
             assert_eq!(
                 catalog.mixer.blocks.len() * catalog.mixer.block_size,

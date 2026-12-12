@@ -12,12 +12,12 @@ use std::{
 
 const L6_GUARDS: [(u32, &str); 2] = [
     (
-        0x8000_5ed8,
-        "6f9448a58dc770e74e085a0972a4a7252cd9b0d6c2360ba868b2e6364a1678b5",
+        firmware_api::l6::midi_channel,
+        "a7ab0c2951a3915ea56f744667fc400c1d89d57181e510de1534654ae20cf3dd",
     ),
     (
-        0x8000_8330,
-        "90da986822a1402afa10333215ce410fdb0fa1ad8d27fb698e3338ac3e791b18",
+        firmware_api::l6::midi_send_mapped_cc,
+        "4ee0141cdb37599b7b19e78b7447c784d25658922fac7f311a876f6dd8605c25",
     ),
 ];
 const MAX_GUARDS: [(u32, &str); 2] = [
@@ -168,7 +168,11 @@ fn read_snapshot(
 ) -> Result<Snapshot, String> {
     let readiness = read_readiness(model, read)?;
     let mut snapshot = Snapshot {
-        revision_guard: format!("{}_1_10", model.name()),
+        revision_guard: match model {
+            Model::L6 => "l6_1_20",
+            Model::L6max => "l6max_1_10",
+        }
+        .into(),
         atomic: false,
         registry: readiness.registry,
         stage: readiness.stage,

@@ -29,7 +29,7 @@ Without `--patch`, the defaults are `knob-dialog` for L6max and `midi-sync` for
 L6. Repeat `--patch` to combine compatible patches. Use
 `cargo l6patch catalog --model l6` or `--model l6max` to see which packages
 and profiles a model supports. The output directory must not exist. Every
-patched package carries `l6fw::PATCHED_VERSION` (`0115`); `--version` overrides it with exactly
+patched package carries the model’s patched version (`0125` for L6 and `0115` for L6max). `--version` overrides it with exactly
 four digits. `l6fw repack` preserves the payload checksum
 by default; explicitly request `--recompute-checksum` after payload edits.
 

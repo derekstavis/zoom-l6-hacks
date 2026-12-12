@@ -5,8 +5,7 @@
 Lets a MIDI controller ask an L6 or L6max for model-specific mixer state, so
 motorized faders and encoder rings can match it. Live changes already reach the
 controller through the stock Control Change output; this adds the initial and
-on-demand state request. Patched packages report version 1.15 (`0115`), which
-is not an official ZOOM release.
+on-demand state request. Generated updates use version 1.25 (`0125`) on L6 and 1.15 (`0115`) on L6max.
 
 **Status:** the L6max payload is CPU-simulated and confirmed live in QEMU,
 alone and combined with `knob-dialog` + `din-mixer-control`. An L6-specific
@@ -19,8 +18,8 @@ the patched L6 image. Physical hardware remains unverified.
 
 The native builder selects the model from the unpacked MAIN reset vector. For
 L6 it currently supports only `midi-sync`; L6max keeps the existing patch
-profiles. The L6 uses a separate hook at `0x8002f490`, its own state getters,
-and the mapped-CC sender at `0x80008330`. Its 54 replies cover six strips and
+profiles. The L6 uses a separate hook at `0x8002f868`, its own state getters,
+and the mapped-CC sender at `0x800083c0`. Its 54 replies cover six strips and
 nine mode groups. The L6 request hook and trampoline are tested with the real
 compiled firmware code, while the CPU simulator stubs the getters and sender.
 The browser patcher detects the uploaded model and supports this L6 profile;
@@ -99,7 +98,7 @@ Hook details, resources and limits are in the
 
 ## Limits
 
-- Supported main image: 1.10 only (SHA-256 in the reference).
+- Supported stock MAIN images are L6 1.20 and L6max 1.10. The linked implementation reference gives the hashes.
 - All 94 parameter identifiers are synced: the 10 continuous settings, MUTE,
   and all 6 button-type globals. Full coverage.
 - The request must use the configured MIDI channel.

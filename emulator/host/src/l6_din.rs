@@ -15,12 +15,12 @@ pub const BREAKPOINTS: [u32; 6] = [
     l6::mixer_set_eq,
 ];
 const HASHES: [&str; 6] = [
-    "bbee492892a848fa5d426ec1dc05f425f427bff5e2880f6d63a4967ebe17858c",
-    "aeac5eb8ff0f16e2d3ecc5d5cc41af4bc3334d08940d5fdb58cb267babf2744b",
-    "8770796cd16904c61d3bfa2c3d767d5f91c6988e79fb9d705121f6f1a1521e6a",
-    "0f76b5a420aee00767f1b06932f8def6c27a57401ff564e9d1427a91ddc38490",
-    "d3ad8fd90e0be9dad58062764ff71b1fa57687853e9ea8cc0af79f73d8ae3ef9",
-    "9cdb0f21e8f3a957d07e76e900b56439bb343b29907a9fcc4eab4a9546a4c8d7",
+    "bde29a8005d252b484e488c554b9edc0ced8c8a7ed51798266a3e01e899ca3be",
+    "eb07464dbbd2039d059bf6099db705932802b8df6c2b40b6da4165c7189f62f6",
+    "5ba657cc60da959e308441a4bdca68cf0340c5c845bea4709e0827329495e9dd",
+    "aa3ca015977c44c3fe6cc6eb02e45b35105aa4a03bc4376cb11dad5ebd27f7cb",
+    "5756fc10401b331f01dd420360cd9b26188b7cbafdb2d64628907c9c64a0b82f",
+    "221471178d24fd8db720e6aca331e6ebad448b768bd0d12f3ae15c156c76e69f",
 ];
 
 #[derive(Clone, Debug, Serialize, Deserialize)]
@@ -45,7 +45,7 @@ impl Reader {
         check: &dyn Fn() -> Result<(), String>,
     ) -> Result<Self, String> {
         if model != Model::L6 {
-            return Err("DIN observation requires L6 1.10".into());
+            return Err("DIN observation requires L6 1.20".into());
         }
         let reader = Self { qmp: qmp.clone() };
         reader.verify_before_checked(deadline, check)?;
@@ -134,7 +134,7 @@ impl Reader {
         check: &dyn Fn() -> Result<(), String>,
     ) -> Result<Snapshot, String> {
         Ok(Snapshot {
-            revision_guard: "l6_1_10_din_dispatch_sites".into(),
+            revision_guard: "l6_1_20_din_dispatch_sites".into(),
             atomic: false,
             queue_pending: self.queue(deadline, check)?,
             ring_state: self.ring_state(deadline, check)?,

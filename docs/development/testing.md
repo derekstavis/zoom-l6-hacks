@@ -106,6 +106,10 @@ Card spec details:
   level = 30
   ```
 
+### Updating firmware
+
+Use the [firmware revision workflow](firmware-revisions.md) for either model.
+
 ### Where tests live
 
 | Path | Holds |
@@ -797,8 +801,10 @@ cargo run --offline --locked -p l6test -- run --config config.toml \
   --app "/tmp/l6-app-package/L6max Emulator.app"
 ```
 
-Configure the supported stock 1.10 packages. Another revision is BLOCKED
-coverage, not a passing test. Read `report.json` and distinguish PASS,
+Configure the stock packages listed in
+[model compatibility](../guides/model-compatibility.md). Cases that require
+the maintained revision report BLOCKED if given another revision.
+Read `report.json` and distinguish PASS,
 FAIL and BLOCKED totals. Retry timing-sensitive failures with `--retries` or
 `--rerun`: a failure that passes on retry is FLAKY, and both attempts are kept.
 
@@ -806,9 +812,21 @@ FAIL and BLOCKED totals. Retry timing-sensitive failures with `--retries` or
 
 Use the `lifecycle` or `devices` suite and the relevant individual cases.
 
-## Editor
+## Runtime readiness
 
-Use the `editor-pad-assignments` case for the emulator's editor protocol path.
+Use [Editor readiness](editor-readiness.md) for the boot and USB MIDI checks
+on both models. Respect the observation windows when changing a readiness
+predicate.
+
+- On L6, the removable-card case uses the typed `sd_mount_status` byte and
+  the SD trace to observe the firmware's volume state.
+- On L6max, updater confirmation and recorder navigation use rendered-pixel
+  checks. The knob-dialog first-use contention case waits for DisplayCycle2
+  callback slot 5 to return, after it restores its borrowed descriptors.
+- Audio recording waits for input transport to advance before recording.
+  The timed windows collect samples for pitch and waveform assertions.
+- The packaged `gui-bundle` and `gui-menu` cases require a local application
+  bundle. Record the bundled executable identities with the run.
 
 The full knob-dialog diagnostic owns an intrusive GDB session. On an ordinary
 step error it stops the guest, restores outstanding debugger-written regions and
@@ -840,13 +858,6 @@ final join. Running this monitor without the case supervisor is unsupported.
 The private supervised entry point is a trusted internal contract, not a security
 boundary: process-group leadership alone does not establish an active supervisor.
 
-Focused checkpoint: the first decomposed sweep failed on CC 8 with a GDB
-packet deadline error. A subsequent run after separating packet completion
-from first-byte polling passed all 128 messages and ten assertions on its
-first attempt. The change addresses a framing risk; the cause of the first
-failure remains unproven. The passing runner SHA-256 was
-`ae648caf533d253ce6195fb6623a570c6fd06d657d240daf483cd4e9d35abb5b`; the
-external QEMU SHA-256 was
-`99bea36968509cd7cb67b6190e5af81d6bf8be0fb3965a20a788607fc6c76cc7`
-(source unattested), and the L6 package SHA-256 was
-`64f1f36b8383176b5d841911fbf3c16205139a313ee88be906f313b1a98a33fb`.
+The `l6-din-sweep` case exercises the stock L6 mapped DIN path.
+See the [model compatibility guide](../guides/model-compatibility.md) for
+the stock revision and the case report for the tested binary and fixture.

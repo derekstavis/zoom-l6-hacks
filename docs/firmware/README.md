@@ -10,8 +10,8 @@ patches are specific to the model and supported firmware revision. See
 
 ## Supported revision
 
-The patch profiles target their declared L6 or L6max 1.10 MAIN image and
-validate the image and hook guards before building. See the
+The patch profiles target L6 1.20 or L6max 1.10 MAIN and validate the image and
+hook guards before building. See the
 [model compatibility guide](../guides/model-compatibility.md) for model scope.
 
 ## References
@@ -19,6 +19,8 @@ validate the image and hook guards before building. See the
 - [Controls and indicators](../emulator/controls.md): model-specific inputs and lamps.
 - [QEMU board](../emulator/board.md): modeled peripherals and display boundaries.
 - [Updates](updates.md): package handling, installer behavior, and limits.
+- [Firmware changelog](changelog.md): manufacturer releases and tooling migrations.
+- [Firmware revision maintenance](../development/firmware-revisions.md) covers both models.
 - [Editor MIDI](protocols/editor-midi.md): message formats and session behavior.
 - [Factory protocol scenario](protocols/factory-midi.md): emulator test setup and scope.
 - [Mixer MIDI](protocols/mixer-midi.md): Control Change numbers and state requests.

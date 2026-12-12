@@ -343,6 +343,7 @@ typedef struct L6ChipState {
     MemoryRegion flash_alias;
     MemoryRegion itcm;
     MemoryRegion main_high_ram;
+    hwaddr main_high_ram_base;
     MemoryRegion sram;
     MemoryRegion dtcm;
     MemoryRegion external_ram;
@@ -1960,7 +1961,7 @@ static void l6_main_audio_service_tick(void *opaque)
         }
     }
     if (s->service_audio_dsp_ack && s->profile == &L6_PROFILE &&
-        s->profile->high_ram_size >= 0x8cd8) {
+        s->main_high_ram_base == L6_PROFILE.high_ram_base) {
         uint8_t *main_high_ram = memory_region_get_ram_ptr(&s->main_high_ram);
         if (ldl_le_p(main_high_ram + 0x8cd4) == 1) {
             /* This explicit override lets probes expose the DSP wait even
@@ -4952,6 +4953,20 @@ static void l6_chip_init(MachineState *machine, L6ChipState *s, bool panel,
     clock_set_hz(s->refclk, 1000000);
     if (!panel) { l6_prepare_nor(s, kernel_filename); }
 
+    s->main_high_ram_base = profile->high_ram_base;
+    if (!panel && profile == &L6_PROFILE) {
+        /* L6 1.20's scatter table starts with this initialized RAM copy.
+         * Read it from the installed MAIN, so the mapping follows an SD
+         * update or a patch using the same layout. */
+        const uint8_t *copy = s->nor_flash + 0x50000 + 0xa6fc0;
+        if (ldl_le_p(copy) == 0x800a8080 &&
+            ldl_le_p(copy + 4) == 0x800e2400 &&
+            ldl_le_p(copy + 8) == 0x3780 &&
+            ldl_le_p(copy + 12) == 0x80001994) {
+            s->main_high_ram_base = 0x800e0000;
+        }
+    }
+
     if (!panel && profile == &L6MAX_PROFILE) {
         /* The first-stage bootloader copies MAIN from NOR to SDRAM. */
         memory_region_init_ram(&s->flash, NULL, flash_name,
@@ -4974,13 +4989,14 @@ static void l6_chip_init(MachineState *machine, L6ChipState *s, bool panel,
         memory_region_add_subregion(system_memory, 0, &s->itcm);
         memcpy(memory_region_get_ram_ptr(&s->itcm), s->nor_flash + 0x50000, 0x100000);
         if (s->profile->high_ram_size) {
-            /* L6 keeps writable heap state in the final 64 KiB of its MAIN
-             * image window; expose that profile-specific bank over NOR. */
+            /* L6 MAIN executes from the bottom of this window. Its scatter
+             * loader initializes writable data above the image. */
             memory_region_init_ram(&s->main_high_ram, NULL,
-                                   "l6-main-high-ram", s->profile->high_ram_size,
+                                   "l6-main-high-ram",
+                                   0x80200000 - s->main_high_ram_base,
                                    &error_fatal);
             memory_region_add_subregion_overlap(system_memory,
-                                                s->profile->high_ram_base,
+                                                s->main_high_ram_base,
                                                 &s->main_high_ram, 1);
         }
     }

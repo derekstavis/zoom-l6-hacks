@@ -2,9 +2,14 @@
 
 [Documentation index](../README.md)
 
-The emulator and package tools support the L6 and L6max 1.10 packages. Package
-validation identifies the model from its system header and MAIN checksum; the
-emulator selects its profile from the MAIN reset vector.
+The maintained revisions are **L6 1.20** and **L6max 1.10**. The patch builders
+accept one stock MAIN hash per model. Use those revisions for emulator
+qualification and revision-specific diagnostics. The package tool can also
+inspect older packages that match the known layouts. See the
+[firmware changelog](../firmware/changelog.md) for the release differences.
+
+Package validation identifies the model from its system header and MAIN
+checksum. The emulator selects its profile from the MAIN reset vector.
 
 | Model | Package size | Board mask | MAIN reset vector | Panel image offset |
 | --- | ---: | ---: | ---: | ---: |
@@ -25,8 +30,7 @@ and hardware fidelity remain incomplete; see [current status](../development/cur
 The native patch builder selects `midi-sync` by default for L6 and `knob-dialog`
 for L6max. Explicit patch selections are checked against the detected model
 and supported firmware revision. L6 `knob-dialog` is unavailable because L6
-has no LCD notification display. The browser patcher supports the L6 MIDI-sync
-profile and the L6max profiles. See the [patch index](../../patches/README.md)
+has no LCD notification display. The browser patcher selects compatible firmware profiles for either model. See the [patch index](../../patches/README.md)
 and [MIDI sync guide](midi-sync-patch.md) for support and usage.
 
 The emulator's replacement installer selects the matching package name and

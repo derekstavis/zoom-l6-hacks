@@ -94,7 +94,7 @@ impl Scope {
     pub(super) fn versions(&self, session: &Session) -> Result<Value, String> {
         self.check(session)?;
         if self.panel.get(0x3ffc..0x4000) != Some(&l6fw::STOCK_PANEL_VERSION)
-            || self.nor.get(0x1f7ffc..0x1f8000) != Some(&l6fw::STOCK_VERSION)
+            || self.nor.get(0x1f7ffc..0x1f8000) != Some(&l6fw::Model::L6max.stock_version())
             || self.nor.get(0x1f6ffc..0x1f7000) != Some(&l6fw::STOCK_PANEL_VERSION)
         {
             return Err("persisted firmware version records do not match".into());

@@ -8,18 +8,21 @@ locally; neither packed nor extracted manufacturer firmware is distributed here.
 
 ## Supported input
 
-The two inspected stock packages are MAIN **0110**, panel **0100**:
+| Model | Stock MAIN | Panel | Default patched update | Package size | Board mask |
+| --- | --- | --- | --- | --- | --- |
+| L6 | 1.20 (`0120`) | 1.00 (`0100`) | 1.25 (`0125`) | `0x395200` | `0x01` |
+| L6max | 1.10 (`0110`) | 1.00 (`0100`) | 1.15 (`0115`) | `0x1a8200` | `0x40` |
 
-| Model | Package size | Board mask | Package SHA-256 |
-| --- | --- | --- | --- |
-| L6 | `0x395200` | `0x01` | `64f1f36b8383176b5d841911fbf3c16205139a313ee88be906f313b1a98a33fb` |
-| L6max | `0x1a8200` | `0x40` | `4e20f92c9c5131ed082c0feec2b2d7d0445fb576296f11f6dace56a4fc0c9b47` |
+| Model | Artifact | SHA-256 |
+| --- | --- | --- |
+| L6 | Stock update package | `0517813eca54f29f6bb70d2010d9b34642c16613bea3e7c8c9e6d73bf1c5ba60` |
+| L6 | Stock MAIN | `23a81cc8b0a6bcf4497b50c95c6fcaa9fc9b4d4411b2faf08771029e7aada07d` |
+| L6max | Stock update package | `4e20f92c9c5131ed082c0feec2b2d7d0445fb576296f11f6dace56a4fc0c9b47` |
+| L6max | Stock MAIN | `980d92272c1f84bed200b4d2f83575202f6a00082c928d99b9e8b53af8d44461` |
 
 The package tool validates the model header, observed package table, image
-boundaries, trailers, Cortex-M vectors and MAIN payload byte-sum checksum. It supports these two observed
-layouts, not arbitrary ZOOM packages. The extracted L6max MAIN image hash is
-`980d92272c1f84bed200b4d2f83575202f6a00082c928d99b9e8b53af8d44461`;
-the L6 MAIN loads at `0x80001000` and L6max MAIN at `0x80000000`.
+boundaries, trailers, Cortex-M vectors and MAIN payload byte-sum checksum for
+these two layouts. L6 MAIN loads at `0x80001000` and L6max MAIN at `0x80000000`.
 
 The emulator accepts either package, and its QEMU board detects the MAIN base
 from the reset vector in the extracted image. The [compatibility guide](model-compatibility.md)
@@ -44,10 +47,9 @@ contains executable main and panel images, headers, trailers, reserved bytes, an
 `manifest.json` with original hashes. Repacking reports changed components;
 the original input is never modified.
 
-The supplied L6 1.10 package has also passed this full round trip locally,
-including checksum recomputation; the resulting 3,756,544-byte package was
-byte-identical to the source. The `l6fw` test suite exercises synthetic package
-round trips for both L6 and L6max.
+For unchanged stock components, adding `--recompute-checksum` should also
+produce a byte-identical package. The `l6fw` test suite exercises synthetic
+round trips for both models.
 
 ## Repack modified components
 
@@ -75,9 +77,9 @@ version `0100`. The NOR comparison at `0x1f6ffc`, panel flash version at
 
 ## Limits
 
-- Other package layouts are unsupported and rejected. The replacement update
-  emulator supports the observed L6 and L6max package layouts. The native and browser patch builders
-  support the L6 `midi-sync` profile and the existing L6max profiles.
+- The replacement installer handles the supported L6 and L6max layouts.
+  Consult the [patch catalog](../../patches/README.md) for the native and
+  browser patch selections for each model.
 - A valid byte-sum checksum does not establish bootloader acceptance.
 - Hardware installation of the corrected knob payload does not establish
   acceptance of arbitrary modifications or interrupted-update recovery.

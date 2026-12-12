@@ -1,7 +1,7 @@
 //! Firmware addresses for host tools, from the same declarations patches
 //! compile against (`patches/api`).
 //!
-//! Each model module covers one firmware revision, the supported stock 1.10
+//! Each model module covers one firmware revision, the supported stock
 //! MAIN image. Patched images our tools build keep that image's addresses, so
 //! these are valid for any MAIN that `smoke_core::firmware::identify` accepts.
 //!
@@ -70,7 +70,7 @@ fn declared(module: &'static str) -> impl Iterator<Item = &'static Symbol> {
 #[path = "../../../patches/api/firmware/l6/mod.rs"]
 mod l6_bindings;
 
-/// L6 MAIN 1.10.
+/// L6 MAIN 1.20.
 pub mod l6 {
     pub use crate::l6_bindings::*;
 
@@ -117,8 +117,8 @@ mod tests {
 
     #[test]
     fn functions_lose_the_thumb_bit_and_data_keeps_its_address() {
-        // Declared as `midi_in ... at 0x8002_f491`.
-        assert_eq!(l6::midi_in, 0x8002_f490);
+        // L6 1.20 declares the Thumb entry as 0x8002_f869.
+        assert_eq!(l6::midi_in, 0x8002_f868);
         assert_eq!(l6max::current_window, 0x8020_2610);
         assert_eq!(l6max::GUI_RECORDER_WINDOW, 0x8020_0408);
     }

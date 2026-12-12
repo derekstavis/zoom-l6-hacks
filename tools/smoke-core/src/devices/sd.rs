@@ -305,11 +305,112 @@ pub(super) fn check_sd_allocation(
     Ok(json!({"loaded":loaded,"module_base":base,"module_len":len,"claim":claim}))
 }
 
+/// Find the persistent loader instructions in the pinned image.
+fn persistent_loader_hooks(
+    model: l6fw::Model,
+    stock: &[u8],
+    main: &[u8],
+) -> Result<Vec<(u32, [u8; 4])>, String> {
+    let sites: &[u32] = match model {
+        l6fw::Model::L6 => &[
+            // Call dispatch patches fs_mount itself, and sd_reset_hook replaces
+            // the scheduler call at offset 0x24 of the startup function.
+            l6::fs_mount,
+            l6::sys_l6_initialize_and_start_scheduler + 0x24,
+        ],
+        l6fw::Model::L6max => &[
+            l6max::sys_main_startup_initialize,
+            0x8000_e9fa,
+            0x8000_ea24,
+            0x8001_0118,
+            0x8002_bc7e,
+            0x8000_ebac,
+        ],
+    };
+    sites
+        .iter()
+        .map(|&address| {
+            let offset = address
+                .checked_sub(model.main_base())
+                .ok_or("loader address precedes image")? as usize;
+            let range = offset..offset + 4;
+            let expected: [u8; 4] = main
+                .get(range.clone())
+                .ok_or("Patch loader image too short")?
+                .try_into()
+                .unwrap();
+            if model == l6fw::Model::L6
+                && stock.get(range).ok_or("stock MAIN image too short")? == expected
+            {
+                return Err(format!(
+                    "fixture has stock bytes at L6 loader hook {address:#010x}"
+                ));
+            }
+            Ok((address, expected))
+        })
+        .collect()
+}
+
+fn check_persistent_hooks(
+    hooks: &[(u32, [u8; 4])],
+    mut read: impl FnMut(u32, usize) -> Result<Vec<u8>, String>,
+) -> Result<(), String> {
+    for &(address, expected) in hooks {
+        if read(address, expected.len())? != expected {
+            return Err(format!("persistent loader hook missing at {address:#010x}"));
+        }
+    }
+    Ok(())
+}
+
+#[cfg(test)]
+mod loader_hook_tests {
+    use super::*;
+
+    #[test]
+    fn l6_loader_rejects_stock_bytes_at_either_hook() {
+        let model = l6fw::Model::L6;
+        let base = model.main_base();
+        let mount = (l6::fs_mount - base) as usize;
+        let startup = (l6::sys_l6_initialize_and_start_scheduler + 0x24 - base) as usize;
+        let stock = vec![0; startup + 4];
+        let mut patched = stock.clone();
+        patched[mount..mount + 4].copy_from_slice(&[1; 4]);
+        patched[startup..startup + 4].copy_from_slice(&[2; 4]);
+        let hooks = persistent_loader_hooks(model, &stock, &patched).unwrap();
+        check_persistent_hooks(&hooks, |address, length| {
+            let offset = (address - base) as usize;
+            Ok(patched[offset..offset + length].to_vec())
+        })
+        .unwrap();
+
+        for offset in [mount, startup] {
+            let mut missing = patched.clone();
+            missing[offset..offset + 4].copy_from_slice(&stock[offset..offset + 4]);
+            let address = base + offset as u32;
+            assert!(
+                persistent_loader_hooks(model, &stock, &missing)
+                    .unwrap_err()
+                    .contains(&format!("{address:#010x}"))
+            );
+            let error = check_persistent_hooks(&hooks, |address, length| {
+                let offset = (address - base) as usize;
+                Ok(missing[offset..offset + length].to_vec())
+            })
+            .unwrap_err();
+            assert_eq!(
+                error,
+                format!("persistent loader hook missing at {address:#010x}")
+            );
+        }
+    }
+}
+
 /// Compare the pinned loader image's persistent stubs with running MAIN.
 pub(super) fn verify_sd_loader_hooks(
     session: &Session,
     main: &[u8],
-    edits: &[(u32, Vec<u8>, u32)],
+    fixture: &FrozenSdFixture,
     deadline: Instant,
     guest_start: u32,
     guest_timeout_ms: u32,
@@ -326,34 +427,14 @@ pub(super) fn verify_sd_loader_hooks(
             Ok(())
         }
     };
-    let loader_calls: &[u32] = match model {
-        l6fw::Model::L6 => &[0x8000_9a60, 0x8000_9aa0],
-        l6fw::Model::L6max => &[
-            l6max::sys_main_startup_initialize,
-            0x8000_e9fa,
-            0x8000_ea24,
-            0x8001_0118,
-            0x8002_bc7e,
-            0x8000_ebac,
-        ],
-    };
-    for &address in loader_calls {
+    check_persistent_hooks(&fixture.loader_hooks, |address, length| {
         check()?;
-        let offset = address
-            .checked_sub(image_base)
-            .ok_or("loader address precedes image")? as usize;
-        let expected = main
-            .get(offset..offset + 4)
-            .ok_or("Patch loader image too short")?;
-        if control
-            .read_main_memory_before(address, 4, deadline)
-            .map_err(|e| e.to_string())?
-            .bytes
-            != expected
-        {
-            return Err(format!("persistent loader hook missing at {address:#010x}"));
-        }
-    }
+        control
+            .read_main_memory_before(address, length, deadline)
+            .map(|sample| sample.bytes)
+            .map_err(|e| e.to_string())
+    })?;
+    let edits = &fixture.edits.0;
     for (address, original, _) in edits {
         check()?;
         let offset = address
@@ -551,6 +632,7 @@ pub(super) fn wait_effect_mode(
 
 pub(super) struct FrozenSdFixture {
     pub edits: SdEdits,
+    loader_hooks: Vec<(u32, [u8; 4])>,
     pub loader_report: Value,
     pub patch_report: Option<Value>,
     pub chain_first: Option<Vec<u8>>,
@@ -589,6 +671,7 @@ pub(super) fn freeze_sd_fixture(
     if loader["patched_sha256"].as_str() != Some(format!("{:x}", Sha256::digest(main)).as_str()) {
         return Err("Patch loader image does not match its generated report".into());
     }
+    let loader_hooks = persistent_loader_hooks(model, &stock, main)?;
     let patch_output = root.join(crate::fixture_layout::SD_BUNDLE_BUILD);
     let patch_report_path = patch_output.join("patch.json");
     let chain_first = match fs::read(root.join(crate::fixture_layout::CHAIN_FIRST)) {
@@ -607,6 +690,7 @@ pub(super) fn freeze_sd_fixture(
                 Vec::new(),
                 Vec::new(),
             ),
+            loader_hooks,
             loader_report: loader,
             patch_report: None,
             chain_first,
@@ -684,6 +768,7 @@ pub(super) fn freeze_sd_fixture(
             all_hooks,
             module_images,
         ),
+        loader_hooks,
         loader_report: loader,
         patch_report: Some(patch_report),
         chain_first,

@@ -329,7 +329,14 @@ mod tests {
     use sha2::{Digest, Sha256};
 
     fn catalog() -> Catalog {
-        catalog::embedded().remove(0)
+        revision_catalog(l6fw::Model::L6max, "0110")
+    }
+
+    fn revision_catalog(model: l6fw::Model, version: &str) -> Catalog {
+        catalog::embedded()
+            .into_iter()
+            .find(|catalog| catalog.model == model && catalog.system_version == version)
+            .unwrap()
     }
 
     #[test]
@@ -363,10 +370,8 @@ mod tests {
 
     #[test]
     fn l6_defaults_match_the_firmware_defaulted_ram_image() {
-        // SHA-256 of the L6 1.10 default payload. Emulator analysis found it identical
-        // to the 0x17c4-byte image the emulated firmware built at 0x804439a0
-        // when it loaded defaults.
-        let l6 = catalog::embedded().remove(1);
+        // SHA-256 of the 0x17c4-byte default payload observed in L6 1.20 RAM.
+        let l6 = revision_catalog(l6fw::Model::L6, "0120");
         let mut settings = Settings::defaults(&l6);
         assert_eq!(
             format!("{:x}", Sha256::digest(settings.payload())),

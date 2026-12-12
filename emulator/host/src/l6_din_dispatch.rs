@@ -12,19 +12,19 @@ use std::time::Instant;
 const SITES: [(u32, &str); 15] = [
     (
         l6::main_task,
-        "12916ce507efb8853a8560185514653cb2f4384f85535a66be1fee3bc6379283",
+        "9d0c445f646bc7e572559aeb9dc3b28600a9784c0727894593be5c9db410de24",
     ),
     (
         l6::main_wait_call,
-        "62be2a642037bc306a539c391e2cf78030eae697786402ad13248a023a6306a6",
+        "8607280004163853db92030e62f23090a3224674da42df2936cec2b6f77fcee1",
     ),
     (
         l6::main_wait_return,
-        "ddec7873e880ce1195f00e67e3273d2570cf8e62f5f490a2d7168edfa3cab5dc",
+        "703d2fece07f610931c80ae6ed76aa68c128e5d30fc11b544b2c86226fff48eb",
     ),
     (
         l6::main_state_return,
-        "2391e25ca4be03b54698e41486ce19185062804f1b8d4f3c4cbeba227bce3458",
+        "d3c07e7aade1a076a80da18488a0f623d6f7c4333e7cd11ac7e7cb0ddd7501cc",
     ),
     (
         l6::main_wait_give,
@@ -32,11 +32,11 @@ const SITES: [(u32, &str); 15] = [
     ),
     (
         l6::main_event_queue_reader,
-        "8770796cd16904c61d3bfa2c3d767d5f91c6988e79fb9d705121f6f1a1521e6a",
+        "5ba657cc60da959e308441a4bdca68cf0340c5c845bea4709e0827329495e9dd",
     ),
     (
         l6::main_class2_event_handler,
-        "29af02b30109fe144c19eedfd2acd8101d45bbddba95bee304382b13575e0748",
+        "5c262e1ceda619ca286812772f5e7d27c0249d5587e230b1855468c36313bd35",
     ),
     (
         l6::idle_loop,
@@ -44,31 +44,31 @@ const SITES: [(u32, &str); 15] = [
     ),
     (
         l6::main_event_submit,
-        "aeac5eb8ff0f16e2d3ecc5d5cc41af4bc3334d08940d5fdb58cb267babf2744b",
+        "eb07464dbbd2039d059bf6099db705932802b8df6c2b40b6da4165c7189f62f6",
     ),
     (
         l6::mixer_set_eq,
-        "9cdb0f21e8f3a957d07e76e900b56439bb343b29907a9fcc4eab4a9546a4c8d7",
+        "221471178d24fd8db720e6aca331e6ebad448b768bd0d12f3ae15c156c76e69f",
     ),
     (
         l6::mixer_din_setter_1,
-        "86c0b4d3a801735dff30708ce6ad5f9f088cd8416ab7c9bf2746469d69bac578",
+        "90489a80cb5fcec36600ee7e106b40b274bed5a87cad1de961282af16f0a00c8",
     ),
     (
         l6::mixer_din_setter_4,
-        "eeaa5514e890165002016434ce3b1c9325c82469cac67115e09788ac60402030",
+        "42be10be6453dc31e9619d8246ceb30ae3bd71341fa97f1204312937c30b8f52",
     ),
     (
         l6::mixer_din_setter_6,
-        "d3ad8fd90e0be9dad58062764ff71b1fa57687853e9ea8cc0af79f73d8ae3ef9",
+        "5756fc10401b331f01dd420360cd9b26188b7cbafdb2d64628907c9c64a0b82f",
     ),
     (
         l6::mixer_din_setter_7,
-        "c9db4effde92ebdbcb6c420c0990ffad38eff92e0e0df8b9fe40b93feb66eeae",
+        "a584f0bbae046055d714abe91c8960a6b734f26a807d54d3fe49e53f8b7a1128",
     ),
     (
         l6::mixer_din_setter_8,
-        "467b9df9cd8d6ab8ddfd9dba2b09646df79a276ae3700d9eaa418fd6918d01b6",
+        "a6ed9bb4626e36ecb4e2829a84e46ca01347e02008fd26db3f43019a1753e154",
     ),
 ];
 
@@ -91,7 +91,7 @@ fn verify_with(
     mut read: impl FnMut(u32) -> Result<Vec<u8>, String>,
 ) -> Result<(), String> {
     if model != Model::L6 {
-        return Err("DIN dispatch requires L6 1.10".into());
+        return Err("DIN dispatch requires L6 1.20".into());
     }
     for (address, expected) in SITES {
         check()?;
@@ -212,7 +212,7 @@ mod tests {
         let bytes = std::fs::read(std::env::var("L6_DIN_DISPATCH_STOCK_MAIN").unwrap()).unwrap();
         assert_eq!(
             format!("{:x}", Sha256::digest(&bytes)),
-            "827c7c5cb2a43cc3a011d4556462b8cb9539242f817ebeed7727d66a36c03799"
+            "23a81cc8b0a6bcf4497b50c95c6fcaa9fc9b4d4411b2faf08771029e7aada07d"
         );
         for (address, expected) in SITES {
             let start = (address - Model::L6.main_base()) as usize;

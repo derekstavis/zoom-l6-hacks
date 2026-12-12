@@ -34,4 +34,5 @@ pad = 1
 sample_rate = 44100
 hz = 735.0
 duration_ms = [2800, 6000]
-playback_window_ms = 8000
+# Include preroll when MAIN audio advances ahead of panel time.
+playback_window_ms = 10000

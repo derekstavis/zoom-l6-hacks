@@ -38,7 +38,7 @@ cargo l6ctl --socket /tmp/l6-control.sock rtos tasks --pretty
 created with current-user-only permissions and is removed when the emulator
 exits. `info` reports model, guest time, power state, and indicator snapshots. `qmp-status` reports MAIN's QMP run state. Button receipts include a sequence number, and `input ack` includes the applied virtual timestamp when available.
 
-`sd-loader status` reads the model-scoped L6/L6max 1.10 loader root and,
+`sd-loader status` reads the loader root for L6 1.20 or L6max 1.10 and,
 when allocated, its stage, claim, latest module and site count. `sd-loader
 site INDEX` inspects one indexed dispatch chain, including its links. The
 site index comes from the loader build's dynamic-dispatch report. These reads
@@ -136,8 +136,8 @@ configured session, retaining encoder state and cable-tagged packet ordering.
 four allocator counters. In-process callers can create
 `OwnedControl::heap_counter_reader()` once for a bounded observation, then
 call `read()` for each sample; recreate the reader after guest restart or a
-firmware change. The reader verifies both model-specific 1.10 allocator
-routines before trusting the addresses. Patches that replace either routine
+firmware change. The reader verifies both allocator routines against the
+supported MAIN before reading the counters. Patches that replace either routine
 are rejected, even if some other guest state still appears compatible.
 
 `l6ctl heap-counters` prints the same typed JSON snapshot (`model`, `atomic`,
@@ -159,8 +159,8 @@ Each single-category snapshot has `schema: 1`, `kind`, `model`,
 `panel_guest_ms`, `atomic: false`, `revision_guard`, and a category-specific
 `data` object. `panel_guest_ms` is the panel clock sampled after the read, not
 an exact timestamp for every value. The guard,
-`l6_1_10_kernel_routines` or `l6max_1_10_kernel_routines`, identifies the checked
-kernel routines of that model's 1.10 MAIN; it is not a whole-image hash.
+`l6_1_20_kernel_routines` or `l6max_1_10_kernel_routines`, identifies the checked
+kernel routines of that model's supported MAIN.
 Unsupported or changing layouts return an error. L6 has no screen, so its
 `objects` list is empty. A guest may
 continue running during reads, so values are observations rather than an atomic
@@ -303,7 +303,7 @@ The first-use knob guard uses an in-process snapshot while its test owns the
 paused guest. The CLI does not offer an atomic version: `knob-popup` and
 `recorder-state` are non-atomic observations and do not acquire pause ownership.
 
-`l6ctl --socket PATH midi-config` reads the L6 1.10 MIDI channel and its 54
+`l6ctl --socket PATH midi-config` reads the L6 1.20 MIDI channel and its 54
 raw CC mappings. Entries retain their order and duplicates; `255` means
 unmapped. The channel and map are separate live reads and are not atomic.
 
@@ -312,8 +312,8 @@ reading; other models and revisions are rejected, as are patches that alter
 either guard routine. The command requires a running guest with its MAIN
 firmware loaded.
 
-The production guards have been checked against the unpacked L6 1.10 MAIN
-SHA-256 `827c7c5cb2a43cc3a011d4556462b8cb9539242f817ebeed7727d66a36c03799`
+The production guards have been checked against the unpacked L6 1.20 MAIN
+SHA-256 `23a81cc8b0a6bcf4497b50c95c6fcaa9fc9b4d4411b2faf08771029e7aada07d`
 and a midi-sync-patched MAIN SHA-256
 `57b716759a62be814cc0df4c8b38df1a08985545584f4bfad2420d34895addee`.
 The stock image was also verified against a live headless guest through the
@@ -324,7 +324,7 @@ MAIN, set `L6_MIDI_TEST_MAIN` to its path and run
 `cargo test --offline --locked -p l6max-host compatible_firmware_passes_production_guards -- --ignored`.
 
 `l6ctl --socket PATH mixer-level` samples channel 1 on L6 or L6max. It checks
-the complete model-specific 1.10 mixer getter before reading its level byte.
+the complete model-specific mixer getter before reading its level byte.
 The getter match is not a whole-image identity, and the live snapshot is not
 atomic with its guard read.
 
@@ -413,7 +413,7 @@ explicit raw PANEL routing for arbitrary targets remains an in-process API;
 the CLI does not provide a source override or perform the concurrent capture
 and mapping assertion as a single command.
 
-For a disposable L6 1.10 guest, the same persistent session exposes
+For a disposable L6 1.20 guest, the same persistent session exposes
 `l6-meter-guard`, `l6-meter-skip-startup`, `l6-meter-activate`,
 `l6-meter-seed` and `l6-meter-finish`. Each takes `timeout_ms` (1–60000);
 `l6-meter-seed` also takes a `value` as an unsigned 32-bit integer. The
@@ -428,7 +428,7 @@ session lifetime. These are debugger operations; they do not run the l6test
 panel sampling windows or evaluate their PWM assertions.
 
 For in-process L6 recorder diagnostics, `l6_recorder_reader_before` checks
-three immutable L6 1.10 code spans and provides typed event, selection and
+three immutable L6 1.20 code spans and provides typed event, selection and
 SAI DMA observations. The caller must keep MAIN stopped, supply an absolute
 deadline and cancellation check, and recreate the reader after guest restart
 or firmware changes. Pointer reads require an entire non-wrapping span in a
@@ -461,11 +461,11 @@ budget; failed partial wire transfers close the transport. Call `abort` for
 bounded best-effort file cleanup after failure. This session is not exposed on
 the control socket or CLI.
 
-The L6 scratch operations verify the supported L6 1.10 MIDI code before using
+The L6 scratch operations verify the supported L6 1.20 MIDI code before using
 the legacy emulator probe page at `0x841ff000`. This is a scoped diagnostic
 buffer, not evidence that physical firmware reserves that address.
 
-The L6 1.10 MIDI hook probe additionally provides `l6-midi-inject`
+The L6 1.20 MIDI hook probe additionally provides `l6-midi-inject`
 (`expected_hook`, a firmware or SD `binding`, `timeout_ms`, and explicit
 `leave_stopped: true`),
 `l6-midi-sender` (`timeout_ms`), and `l6-midi-finish` (`timeout_ms`). The
@@ -539,7 +539,7 @@ The in-process `OwnedControl` API offers USB SysEx send and poll against an alre
 
 `l6ctl midi send-bytes ENDPOINT HEX_BYTE...` sends raw MIDI to a native endpoint; bytes are two hexadecimal digits. In-process callers can also reserve USB with `l6ctl::midi::RawUsbReceiver`, enumerate it with their own timeout policy, and poll complete USB transfers with cable and packet boundaries preserved. The raw USB receiver is unavailable through the control socket.
 
-`l6ctl sound-pad-assignment PAD [PATH]` reads the L6 1.10 saved-assignment pending byte for a zero-based pad index (0–3). For pad 0, an optional card-relative path also compares the firmware's raw UTF-16 path. The assignment-worker fingerprint guards the observation; the path and pending reads are non-atomic.
+`l6ctl sound-pad-assignment PAD [PATH]` reads the L6 1.20 saved-assignment pending byte for a zero-based pad index (0–3). For pad 0, an optional card-relative path also compares the firmware's raw UTF-16 path. The assignment-worker fingerprint guards the observation; the path and pending reads are non-atomic.
 
 `l6ctl symbol-read SYMBOL LENGTH` resolves a symbol from the selected model's
 firmware API catalog and reads 1–4096 bytes from MAIN. This includes symbols

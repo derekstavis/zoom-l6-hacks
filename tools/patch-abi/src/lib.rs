@@ -16,11 +16,10 @@ extern crate std;
 /// stock value, which never points at the registry magic, so every dispatch
 /// takes the stock path.
 pub mod registry {
-    /// The registry root on L6 1.10. The L6 scatter table places `.data` at
-    /// 0x801f5400, and the firmware never references the RAM below it from
-    /// 0x801f0000. An earlier fixed registry at 0x801f8000 overwrote live
-    /// `.data`, and the L6 then never started its USB controller.
-    pub const L6_POINTER: u32 = 0x801f_0000;
+    /// The registry root on L6 1.20. The L6 scatter table places `.data` at
+    /// 0x800e2400, and the firmware never references the RAM below it from
+    /// 0x800e0000.
+    pub const L6_POINTER: u32 = 0x800e_0000;
     /// The root's value before the loader publishes a registry on L6. Reset
     /// does not reinitialize this word, so the loader's reset hook restores it.
     pub const L6_POINTER_STOCK: u32 = 0;

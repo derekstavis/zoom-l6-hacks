@@ -2,7 +2,7 @@
 
 [User guide](../README.md)
 
-A firmware-compiled patch for L6 and L6max MAIN 1.10.
+A firmware-compiled patch for L6 MAIN 1.20 and L6max MAIN 1.10.
 It cannot load from SD because it changes audio initialization. In **Exclusive 44.1 kHz** mode it selects the stock
 44.1 kHz audio PLL at boot and exposes only 44.1 kHz over USB. The mixer
 and USB use stock handoffs with no added real-time sample-rate converter.
@@ -88,7 +88,7 @@ physical Akai MPC compatibility are outside this emulator evidence.
 
 ## Build and check
 
-Use an unpacked stock MAIN 1.10 update and an empty destination path.
+Use an unpacked L6 1.20 or L6max 1.10 update and an empty destination path.
 The legacy `--patch rate-select` spelling is an alias for
 `--patch rate-44k1hz+selectable-native`.
 
@@ -129,7 +129,7 @@ emulator clock model, not a physical clock measurement.
 
 These names describe stock functions, not functions added to the original
 firmware by the patch. The per-model API files are the canonical address
-declarations for MAIN 1.10.
+declarations for the maintained MAIN revision of each model.
 
 | Firmware API name | Scope | What the patch uses it for |
 | --- | --- | --- |

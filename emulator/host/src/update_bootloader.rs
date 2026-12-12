@@ -83,9 +83,29 @@ fn install_l6_package(package: &[u8], nor: &mut [u8]) -> io::Result<Vec<u8>> {
     nor[0x1f6ff8..0x1f7000].copy_from_slice(panel_trailer);
     nor[0x1f7fc0..0x1f8000].copy_from_slice(package_footer);
 
-    let mut resource_flash = vec![0xff; L6_RESOURCE_SIZE];
-    resource_flash[..resource.len()].copy_from_slice(resource);
-    Ok(resource_flash)
+    Ok(resource.to_vec())
+}
+
+fn install_l6_resources(state: &Path, resource: &[u8]) -> io::Result<()> {
+    let mut flash = OpenOptions::new()
+        .write(true)
+        .create(true)
+        .truncate(false)
+        .open(state.join("resource-nor.bin"))?;
+    match flash.metadata()?.len() {
+        0 => {
+            let mut image = vec![0xff; L6_RESOURCE_SIZE];
+            image[..resource.len()].copy_from_slice(resource);
+            flash.write_all(&image)?;
+        }
+        size if size == L6_RESOURCE_SIZE as u64 => {
+            // The package covers only the beginning of this flash. Keep the
+            // installed settings banks and any other data beyond that region.
+            flash.write_all(resource)?;
+        }
+        _ => return Err(invalid("installed resource NOR must be exactly 4 MiB")),
+    }
+    flash.sync_all()
 }
 /// Replace only the application on an installed device, keeping its settings. A
 /// device with no NOR yet is seeded from the same images when it first boots.
@@ -184,14 +204,7 @@ pub fn install(state: &Path, card: Option<&Path>, model: l6fw::Model) -> io::Res
     };
     if outcome == Outcome::Installed {
         if let Some(resource) = resource_update {
-            let path = state.join("resource-nor.bin");
-            let mut resource_file = OpenOptions::new()
-                .write(true)
-                .create(true)
-                .truncate(true)
-                .open(path)?;
-            resource_file.write_all(&resource)?;
-            resource_file.sync_all()?;
+            install_l6_resources(state, &resource)?;
 
             // L6 application firmware does not consume the L6max update
             // record. The replacement installer owns this L6-only marker.
@@ -412,8 +425,10 @@ mod tests {
             assert_eq!(&nor[0x1f7ffc..0x1f8000], b"0111");
             assert_eq!(&nor[0x1f8000..], original_calibration);
             assert_eq!(&resource[..8], b"L6RESOUR");
-            assert!(resource[0x100fc0..].iter().all(|byte| *byte == 0xff));
-            fs::write(directory.join("resource-nor.bin"), &resource)?;
+            assert_eq!(resource.len(), 0xfffc0);
+            install_l6_resources(&directory, &resource)?;
+            let flash = fs::read(directory.join("resource-nor.bin"))?;
+            assert!(flash[resource.len()..].iter().all(|byte| *byte == 0xff));
             assert_eq!(
                 fs::metadata(directory.join("resource-nor.bin"))?.len(),
                 0x400000
@@ -444,6 +459,10 @@ mod tests {
             nor[MARKER..].fill(0xff);
             nor[MARKER..MARKER + 8].copy_from_slice(b"FW UPDT\0");
             fs::write(directory.join("main-nor.bin"), &nor)?;
+            let mut existing_resources = vec![0xff; L6_RESOURCE_SIZE];
+            existing_resources[0x3fb000..0x3fb008].copy_from_slice(b"SETTINGS");
+            let resource_path = directory.join("resource-nor.bin");
+            fs::write(&resource_path, &existing_resources)?;
             assert_eq!(
                 install(&directory, Some(&card), l6fw::Model::L6)?,
                 Outcome::Installed
@@ -456,9 +475,10 @@ mod tests {
                     .iter()
                     .all(|byte| *byte == 0xff)
             );
-            let resource = fs::read(directory.join("resource-nor.bin"))?;
+            let resource = fs::read(resource_path)?;
             assert_eq!(resource.len(), L6_RESOURCE_SIZE);
             assert_eq!(&resource[..8], b"L6RESOUR");
+            assert_eq!(&resource[0x3fb000..0x3fb008], b"SETTINGS");
             assert_eq!(fs::metadata(&card)?.len(), 16 * 1024 * 1024);
             Ok(())
         })();

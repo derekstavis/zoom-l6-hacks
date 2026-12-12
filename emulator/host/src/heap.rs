@@ -1,8 +1,8 @@
-//! FreeRTOS heap counters of a running 1.10 MAIN, stock or patched.
+//! FreeRTOS heap counters of a running supported MAIN, stock or patched.
 //!
 //! Patches change the MAIN image hash, so the counters are guarded by the
-//! allocator code itself: `pvPortMalloc` and `vPortFree` must match their
-//! 1.10 bytes in guest memory before the counter addresses are trusted.
+//! allocator code itself: `pvPortMalloc` and `vPortFree` must match the supported
+//! revision’s bytes in guest memory before the counter addresses are trusted.
 use crate::qmp::QmpClient;
 use firmware_api::{l6, l6max};
 use l6fw::Model;
@@ -29,13 +29,13 @@ const L6: Layout = Layout {
             "pvPortMalloc",
             l6::pvPortMalloc,
             0x1c8,
-            "a25462aa95a97b6f238b0aa8f51b2f612f54abb8965a965332e48113ac16bb8f",
+            "e04d955e682c83e2af311dac1fb9f2231b0aff9f13ec5a0c21005db9ac0cbb55",
         ),
         (
             "vPortFree",
             l6::vPortFree,
             0xd8,
-            "f95e7e19bcdde5d236cf123ecaa2e87f1b604a66d5ca32056696e17c9716eada",
+            "04c8b717598bd3d07b0a4ca10e8593a803339423e8a07e26aa3706fe59107427",
         ),
     ],
 };
@@ -66,7 +66,7 @@ fn layout(model: Model) -> &'static Layout {
     }
 }
 
-/// Usable heap bytes on a model's 1.10 MAIN.
+/// Usable heap bytes on a model's supported MAIN.
 pub fn size(model: Model) -> u32 {
     layout(model).size
 }
@@ -96,7 +96,11 @@ impl Counters {
         Ok(Self {
             model,
             atomic: false,
-            revision_guard: "1.10_pvPortMalloc_vPortFree".into(),
+            revision_guard: match model {
+                Model::L6 => "1.20_pvPortMalloc_vPortFree",
+                Model::L6max => "1.10_pvPortMalloc_vPortFree",
+            }
+            .into(),
             free: word(0)?,
             minimum_ever_free: word(4)?,
             allocations: word(8)?,
@@ -131,7 +135,7 @@ fn verify_allocator(
         let code = read(address, length)?;
         if format!("{:x}", Sha256::digest(&code)) != expected {
             return Err(format!(
-                "{name} at {address:#010x} differs from 1.10; heap counters are unknown for this image"
+                "{name} at {address:#010x} differs from the supported revision; heap counters are unknown for this image"
             ));
         }
     }
@@ -226,7 +230,7 @@ impl Heap {
     }
 }
 
-/// Verify the model's 1.10 allocator in guest memory, then read its counters.
+/// Verify the model's supported allocator in guest memory, then read its counters.
 /// A patch that replaces either allocator routine is refused.
 pub fn read(qmp: &QmpClient, model: Model) -> Result<Heap, String> {
     let layout = layout(model);
@@ -310,7 +314,7 @@ mod tests {
                 Ok(vec![0; length])
             })
             .unwrap_err();
-            assert!(error.contains("differs from 1.10"));
+            assert!(error.contains("differs from the supported revision"));
             assert_eq!(
                 reads,
                 vec![(layout(model).allocator[0].1, layout(model).allocator[0].2)]

@@ -10,7 +10,7 @@ is a separate workflow in the [knob patch guide](guides/knob-patch.md).
 - A source checkout of this repository.
 - Rust installed through rustup. `rust-toolchain.toml` selects
   `nightly-2026-08-05`; Cargo installs that toolchain through rustup as needed.
-- A locally obtained stock **L6 1.10** (`L6.BIN`) or **L6max 1.10** (`L6max.bin`) update package.
+- A locally obtained stock **L6 1.20** (`L6.BIN`) or **L6max 1.10** (`L6max.bin`) update package.
   Firmware is not included in this repository.
 - The pinned **QEMU 11.1.2** submodule, initialized with
   `git submodule update --init emulator/qemu/upstream`. The builder rejects
@@ -48,6 +48,11 @@ The tool creates a new directory with main and panel images, package records,
 and a manifest. It rejects unsupported layouts and never edits the input.
 See the [package guide](guides/firmware-packages.md) for supported hashes and
 repacking.
+
+Use a fresh `--state-dir` to seed a separate device when changing firmware
+revisions. An existing state directory contains its installed MAIN image.
+L6 1.20 requires a QEMU build with its
+[revision-specific RAM mapping](firmware/changelog.md#120-from-110).
 
 ## 2. The QEMU board
 
@@ -140,9 +145,10 @@ wrote itself. midi-sync can load from an L6 or L6max card, and knob-dialog from
 an L6max card.
 
 A run given `--firmware-dir` or `--firmware-package` ignores the configured patches;
-only `--patch` applies to it. Patches apply to the stock 1.10 package. A saved device keeps its settings. Its
-application changes when the selection does, and an SD card update is replaced
-at the next start while any patch is selected.
+only `--patch` applies to it. Patches require the stock package listed in
+[model compatibility](guides/model-compatibility.md). A saved device keeps its
+settings. Its application changes when the selection does, and an SD card
+update is replaced at the next start while any patch is selected.
 
 For a fresh disposable run without an SD card:
 

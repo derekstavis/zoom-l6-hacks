@@ -352,7 +352,7 @@ its TCB, creation sequence, mutex count, and validated event-list address.
 For machine-readable snapshots of a running emulator, start it with a control
 socket and use [`l6ctl rtos`](../development/tools/l6ctl.md#freertos-snapshots).
 
-Detailed decoding covers L6 and L6max MAIN 1.10, including patches that retain
+Detailed decoding covers L6 MAIN 1.20 and L6max MAIN 1.10, including patches that retain
 the guarded allocator and task-creation code. Unrecognized revisions report
 that the layout is unsupported. L6 has no notification semaphore, so its
 Objects tab is empty. Samples are

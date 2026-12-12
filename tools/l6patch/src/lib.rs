@@ -389,7 +389,7 @@ pub fn build(options: BuildRequest) -> Result<(), Box<dyn std::error::Error>> {
     let patches = plan.patches.clone();
     let version = match options.version {
         Some(version) => parse_version(&version)?,
-        None => l6fw::PATCHED_VERSION,
+        None => model.patched_version(),
     };
     verify_firmware_for(model, &firmware)?;
     let digest = format!("{:x}", Sha256::digest(&firmware));

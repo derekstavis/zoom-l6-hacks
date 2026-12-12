@@ -41,7 +41,7 @@ pub unsafe fn midi_recorder_mixer(data: *const u8, length: u32, cable: u32) {
 }
 
 /// Host MIDI from USB cable 0, on its way to the MIDI OUT queue.
-#[function_call_pre_hook(din_midi_queue_send, at = 0x8004_0c2a)]
+#[function_call_pre_hook(din_midi_queue_send, at = 0x8004_2132)]
 pub unsafe fn midi_recorder_host(data: *const u8, length: u32, route: u32) {
     if route == HOST_ROUTE && recorder::recording() {
         unsafe { recorder::capture(Source::Usb, data, length as usize) };

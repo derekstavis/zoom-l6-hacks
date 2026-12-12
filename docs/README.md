@@ -17,6 +17,7 @@ task at hand.
 
 ## Development references
 
+- [Firmware revision maintenance](development/firmware-revisions.md) covers L6 and L6max release migrations.
 - [CI and releases](development/ci.md): automated checks, app artifacts, and tag publishing.
 - [Tool index](development/tools.md): command references for emulator, firmware, and packaging tools.
 - [Rust patch payload API](development/patch-api.md): choose and use firmware binding, variable, entry-hook, offset-hook, and continuation macros.
@@ -43,7 +44,8 @@ task at hand.
 
 The [firmware overview](firmware/README.md) summarizes supported revisions,
 model differences, patch contracts, updates, and MIDI protocols. Focused pages
-cover [updates](firmware/updates.md), [MIDI protocols](firmware/protocols/editor-midi.md),
+cover [updates](firmware/updates.md), the [firmware changelog](firmware/changelog.md),
+[MIDI protocols](firmware/protocols/editor-midi.md),
 [GUI notifications](firmware/gui/notification-lifecycle.md), and
 [parameter values](firmware/gui/parameter-values.md).
 

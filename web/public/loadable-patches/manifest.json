@@ -1,5 +1,5 @@
 {
-  "accounting_assets_sha256": "77fc46a9526d2c9d47dacc6a0878842abb7c3382f1d19ebc55e98e918d5a5ea5",
+  "accounting_assets_sha256": "fbea32f90f404cad18496eb6ebed79f5af078929289514dd27748b241644c110",
   "effect_replacements": [
     {
       "file": "L6max/efx-loader-1.0.1-knob-dialog-1.0.0-efx-plateau-1.0.1-room-stock-spring-plateau.bin",
@@ -66,8 +66,8 @@
       "spring": "velvet"
     }
   ],
-  "generator_source_sha256": "da534bf1c9874519b3cd488e503cd73d3a40aea3ad29ca016fd5b16b300ad66e",
-  "l6_source_firmware_sha256": "827c7c5cb2a43cc3a011d4556462b8cb9539242f817ebeed7727d66a36c03799",
+  "generator_source_sha256": "a46d51bd6118f07ed85cc33108f71c783dba376d84d2b2e3e9fa0e20fbfa126d",
+  "l6_source_firmware_sha256": "23a81cc8b0a6bcf4497b50c95c6fcaa9fc9b4d4411b2faf08771029e7aada07d",
   "modules": [
     {
       "file": "L6max/knob-dialog-1.0.0.bin",
@@ -83,7 +83,7 @@
       "id": "midi-sync",
       "loader_abi": 1,
       "model": "L6",
-      "sha256": "18e830981b60e0f398da808185a82fdd674755196490e494e09853296f718a11"
+      "sha256": "5325ab38c92018a0617a54f3bd7b9c9f621988414e7cacc0d29dfafb5b5071f1"
     },
     {
       "file": "L6max/midi-sync-1.0.0.bin",
@@ -99,7 +99,7 @@
       "id": "midi-recorder",
       "loader_abi": 1,
       "model": "L6",
-      "sha256": "f848291475bd4151e54c388b86f14d637bd30ec7e1f1fe9ea2baa1dedc76ce90"
+      "sha256": "2828e133a00406925f784b4ced70e385ebf585b963d6405634a02c15f8ece93c"
     },
     {
       "file": "L6max/midi-recorder-1.0.0.bin",

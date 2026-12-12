@@ -609,7 +609,8 @@ fn run_l6_play_gpio_runtime_probe(
                 );
                 if pc != l6::main_event_submit {
                     return Err(format!(
-                        "GPIO2.25 Play probe stopped at {pc:#010x}, expected event submit 0x80020ca0"
+                        "GPIO2.25 Play probe stopped at {pc:#010x}, expected event submit {:#010x}",
+                        l6::main_event_submit
                     ));
                 }
                 // Other system events can reach this shared submitter while
@@ -647,9 +648,6 @@ fn run_l6_play_gpio_runtime_probe(
     let rows_at_submit = inputs.panel.snapshot().indicators;
     let state_at_submit = play_stop()?;
     let leds_at_submit = transport_leds()?;
-    let play_event_gate = qmp
-        .read_memory(0, 0x8060e4a4, 1)
-        .map_err(|error| error.to_string())?;
     let mut play_handler_argument = None;
     let mut play_handler_mode = None;
     let mut play_handler_guards = None;
@@ -667,7 +665,8 @@ fn run_l6_play_gpio_runtime_probe(
                     & !1;
                 if pc != l6::rec_play_handler {
                     return Err(format!(
-                        "Play event trace stopped at {pc:#010x}, expected l6_handle_play_button_event 0x80008a08"
+                        "Play event trace stopped at {pc:#010x}, expected Play handler {:#010x}",
+                        l6::rec_play_handler
                     ));
                 }
                 play_handler_argument = Some(
@@ -689,27 +688,18 @@ fn run_l6_play_gpio_runtime_probe(
                             .unwrap(),
                     ))
                 };
-                let recorder_state = read_u32(l6::rec_state)?;
+                let recorder_state =
+                    qmp.read_memory(0, l6::rec_state, 1)
+                        .map_err(|error| error.to_string())?[0] as i8;
                 let route_state = read_u32(l6::sd_card_reader_mode)?;
-                let recorder_option = qmp
-                    .read_memory(0, 0x801f8f5a, 1)
-                    .map_err(|error| error.to_string())?[0];
                 let play_gate = read_u32(l6::rec_play_ctl_word)?;
-                let media_state = qmp
-                    .read_memory(0, 0x801f8c74, 1)
-                    .map_err(|error| error.to_string())?[0];
                 let recorder_selection_key = qmp
                     .read_memory(0, l6::rec_selected_key, 8)
                     .map_err(|error| error.to_string())?;
                 play_callback_eligible = play_handler_mode == Some(0)
                     && recorder_selection_key.iter().any(|byte| *byte != 0);
-                play_handler_guards = Some((
-                    recorder_state,
-                    route_state,
-                    recorder_option,
-                    play_gate,
-                    media_state,
-                    recorder_selection_key,
+                play_handler_guards = Some(format!(
+                    "recorder state={recorder_state}, SD card reader mode={route_state}, Play control={play_gate:#010x}, selection key={recorder_selection_key:02x?}"
                 ));
             }
             Err(error)
@@ -743,7 +733,8 @@ fn run_l6_play_gpio_runtime_probe(
                         & !1;
                     if pc != l6::rec_playback_callback {
                         return Err(format!(
-                            "Play callback trace stopped at {pc:#010x}, expected mode-0 callback 0x8004b890"
+                            "Play callback trace stopped at {pc:#010x}, expected mode-0 callback {:#010x}",
+                            l6::rec_playback_callback
                         ));
                     }
                     play_callback_hit = Some(
@@ -772,14 +763,14 @@ fn run_l6_play_gpio_runtime_probe(
                 .breakpoint(l6::rec_playback_callback, false)
                 .map_err(|error| error.to_string())?;
         }
-        if play_callback_eligible {
+        if play_callback_hit.is_some() {
             println!("L6 mode-0 playback callback reached with r0={play_callback_hit:?}");
         }
     }
     let settle_ms = std::env::var("L6_PLAY_SETTLE_MS")
         .ok()
         .and_then(|value| value.parse::<u64>().ok())
-        .unwrap_or(1_500);
+        .unwrap_or(7_000);
     if settle_ms > 10_000 {
         return Err("L6_PLAY_SETTLE_MS must be between 0 and 10000".into());
     }
@@ -866,7 +857,7 @@ fn run_l6_play_gpio_runtime_probe(
         );
     }
     println!(
-        "L6 runtime Play target 4 (GPIO2.25) held for 5s: event submit={}; event gate={play_event_gate:02x?}; handler argument={play_handler_argument:?}; recorder mode={play_handler_mode:?}; handler guards (0x801f5f00, 0x80443108, option 0x41, 0x80578ec0, 0x801f8c74, recorder selection key 0x806101a8)={play_handler_guards:?}; settle={settle_ms}ms; panel rows={rows_before:06x?}->{rows_at_submit:06x?}->{rows_after_settle:06x?}; transport LEDs={leds_before:02x?}->{leds_at_submit:06x?}->{leds_after_settle:06x?}; PlayStop={state_before:02x?}->{state_at_submit:02x?}->{state_after_settle:02x?}; SAI1 TX sample signature changed after press={tx_sample_changed_after_press}",
+        "L6 runtime Play target 4 (GPIO2.25): event submit={}; handler argument={play_handler_argument:?}; recorder mode={play_handler_mode:?}; handler guards={play_handler_guards:?}; settle={settle_ms}ms; panel rows={rows_before:06x?}->{rows_at_submit:06x?}->{rows_after_settle:06x?}; transport LEDs={leds_before:02x?}->{leds_at_submit:06x?}->{leds_after_settle:06x?}; PlayStop={state_before:02x?}->{state_at_submit:02x?}->{state_after_settle:02x?}; SAI1 TX sample signature changed after press={tx_sample_changed_after_press}",
         dispatch
             .map(|(pc, lr, register_args, fifth_argument)| {
                 let kind = if pc == l6::main_event_submit {
@@ -878,7 +869,7 @@ fn run_l6_play_gpio_runtime_probe(
                     "{kind} pc={pc:#010x} lr={lr:#010x} args r0-r3={register_args:08x?}, arg4=[sp]={fifth_argument:#010x}"
                 )
             })
-            .unwrap_or_else(|| "no Play event-submit hit while held for 5s".to_owned())
+            .unwrap_or_else(|| "no Play event-submit hit within 5s".to_owned())
     );
     println!(
         "L6 playback peripheral snapshot after settle: SAI registers [TCSR,TCR1,TFR] [SAI1, SAI2]={sai_tx_state:08x?}; eDMA ERQ={edma_erq:08x?}; channels 12-15 TCD (channel, SADDR, NBYTES, DADDR, CITER, CSR, BITER, source words)={audio_tcds:?}"
@@ -2359,9 +2350,6 @@ fn trace_l6max_recorder_event_path(
                     .map_err(|error| format!("clearing recorder event-path breakpoint: {error}"))?;
             }
         }
-        let state = qmp
-            .read_memory(0, 0x8062_93c6, 4)
-            .map_err(|error| error.to_string())?;
         let refresh_gates = qmp
             .read_memory(0, 0x8051_e588, 0x20)
             .map_err(|error| error.to_string())?;
@@ -2375,7 +2363,7 @@ fn trace_l6max_recorder_event_path(
             .read_memory(0, 0x8020_a9e8, 0x0c)
             .map_err(|error| error.to_string())?;
         println!(
-            "L6max recorder event-path diagnostic {phase}: tap_ms=1000; breakpoint_hit={breakpoint_hit}; RecStart/RecStop={state:02x?}; reader-slot-2 state/count={scanner_state:02x?}/{scanner_stable_count:02x?}; recorder action state={record_action_state:02x?}; refresh globals={refresh_gates:02x?}; PC/LR/registers={hits:?}"
+            "L6max recorder event-path diagnostic {phase}: tap_ms=1000; breakpoint_hit={breakpoint_hit}; reader-slot-2 state/count={scanner_state:02x?}/{scanner_stable_count:02x?}; recorder action state={record_action_state:02x?}; refresh globals={refresh_gates:02x?}; PC/LR/registers={hits:?}"
         );
         // A GDB timeout is ended with Ctrl-C, which leaves the guest paused.
         // Resume before waiting for the host's scheduled key release to land.
@@ -2845,7 +2833,6 @@ fn trace_l6_gpio_event_submit(
     timeout: Duration,
 ) -> Result<Option<[u32; 4]>, String> {
     const SUBMIT: u32 = l6::main_event_submit;
-    const STAGE: u32 = 0x8006e4b8;
     debugger
         .breakpoint(SUBMIT, true)
         .map_err(|error| error.to_string())?;
@@ -2887,114 +2874,14 @@ fn trace_l6_gpio_event_submit(
                     expected = Some(args);
                     debugger
                         .breakpoint(SUBMIT, false)
-                        .and_then(|()| debugger.breakpoint(STAGE, true))
                         .map_err(|error| error.to_string())?;
                     submit_breakpoint_enabled = false;
-                    let mut stage_breakpoint_enabled = true;
-                    match debugger.continue_until_stop(Duration::from_secs(2)) {
-                        Ok(_) => {
-                            let stage_pc = debugger
-                                .read_register(15)
-                                .map_err(|error| error.to_string())?
-                                & !1;
-                            if stage_pc == STAGE {
-                                let stage_args = (0..4)
-                                    .map(|register| debugger.read_register(register))
-                                    .collect::<Result<Vec<_>, _>>()
-                                    .map_err(|error| error.to_string())?;
-                                let caller = debugger
-                                    .read_register(14)
-                                    .map_err(|error| error.to_string())?
-                                    & !1;
-                                println!(
-                                    "L6 GPIO target {target} staged event args={stage_args:08x?} caller={caller:#010x}"
-                                );
-                                debugger
-                                    .breakpoint(STAGE, false)
-                                    .and_then(|()| debugger.breakpoint(caller, true))
-                                    .map_err(|error| error.to_string())?;
-                                stage_breakpoint_enabled = false;
-                                match debugger.continue_until_stop(Duration::from_secs(2)) {
-                                    Ok(_) => {
-                                        let return_pc = debugger
-                                            .read_register(15)
-                                            .map_err(|error| error.to_string())?
-                                            & !1;
-                                        let return_value = debugger
-                                            .read_register(0)
-                                            .map_err(|error| error.to_string())?;
-                                        println!(
-                                            "L6 GPIO target {target} l6_stage_system_event return pc={return_pc:#010x} r0={return_value:#010x}"
-                                        );
-                                        debugger
-                                            .breakpoint(caller, false)
-                                            .map_err(|error| error.to_string())?;
-                                        let triggered = trace_l6_class0_event_dispatch(
-                                            debugger,
-                                            qmp,
-                                            target,
-                                            expected_code,
-                                        )?;
-                                        println!(
-                                            "L6 GPIO target {target} sound-pad trigger reached={triggered}"
-                                        );
-                                        if !triggered {
-                                            return Err(format!(
-                                                "L6 GPIO target {target} event reached no sound-pad trigger"
-                                            ));
-                                        }
-                                    }
-                                    Err(error)
-                                        if matches!(
-                                            error.kind(),
-                                            std::io::ErrorKind::WouldBlock
-                                                | std::io::ErrorKind::TimedOut
-                                        ) =>
-                                    {
-                                        debugger.interrupt().map_err(|interrupt| {
-                                            format!(
-                                                "L6 stage-return wait timed out ({error}); GDB interrupt failed: {interrupt}"
-                                            )
-                                        })?;
-                                        debugger
-                                            .breakpoint(caller, false)
-                                            .map_err(|error| error.to_string())?;
-                                        println!(
-                                            "L6 GPIO target {target} did not reach the stage return breakpoint"
-                                        );
-                                    }
-                                    Err(error) => {
-                                        return Err(format!(
-                                            "waiting for L6 stage return: {error}"
-                                        ));
-                                    }
-                                }
-                            }
-                        }
-                        Err(error)
-                            if matches!(
-                                error.kind(),
-                                std::io::ErrorKind::WouldBlock | std::io::ErrorKind::TimedOut
-                            ) =>
-                        {
-                            debugger.interrupt().map_err(|interrupt| {
-                                format!(
-                                    "L6 event-stage wait timed out ({error}); GDB interrupt failed: {interrupt}"
-                                )
-                            })?;
-                            println!(
-                                "L6 GPIO target {target} submit did not reach l6_stage_system_event"
-                            );
-                        }
-                        Err(error) => {
-                            return Err(format!("waiting for L6 event stage: {error}"));
-                        }
+                    if !trace_l6_class0_event_dispatch(debugger, qmp, target, expected_code)? {
+                        return Err(format!(
+                            "L6 GPIO target {target} event reached no sound-pad trigger"
+                        ));
                     }
-                    if stage_breakpoint_enabled {
-                        debugger
-                            .breakpoint(STAGE, false)
-                            .map_err(|error| error.to_string())?;
-                    }
+                    println!("L6 GPIO target {target} reached the sound-pad trigger");
                     break;
                 }
                 debugger
@@ -3087,15 +2974,14 @@ fn trace_l6_class0_event_dispatch(
                                 .collect::<Result<Vec<_>, _>>()
                                 .map_err(|error| error.to_string())?;
                             println!("L6 GPIO target {target} sound-pad trigger args={args:08x?}");
-                            for (name, address) in [
-                                ("current pad", l6::rec_state),
-                                ("busy", l6::sd_card_reader_mode),
-                                ("assignment", l6::sound_pad_assignments),
-                                ("stream", 0x80441d88),
-                                ("status", l6::sound_pad1_play_mode),
+                            for (name, address, length) in [
+                                ("recorder state", l6::rec_state, 1),
+                                ("SD card reader mode", l6::sd_card_reader_mode, 4),
+                                ("assignments", l6::sound_pad_assignments, 4),
+                                ("pad 1 play mode", l6::sound_pad1_play_mode, 1),
                             ] {
                                 let value = qmp
-                                    .read_memory(0, address, 4)
+                                    .read_memory(0, address, length)
                                     .map_err(|error| error.to_string())?;
                                 println!(
                                     "L6 GPIO target {target} sound-pad {name} state at {address:#010x}={value:02x?}"
@@ -3298,28 +3184,37 @@ fn probe_l6_editor(
         }
         Ok(messages)
     };
-    let _ = receive_for(Duration::from_millis(500))?;
-    let request = encoder.push(2, &[0xf0, 0x52, 0, 0, 0x2b, 0xf7]);
-    usb.send(endpoints.output, &request)
-        .map_err(|error| error.to_string())?;
-    let _ = receive_for(Duration::from_millis(500))?;
-    let keep_alive = encoder.push(2, &[0xf0, 0x52, 0, 0, 0x31, 0x0b, 0xf7]);
-    usb.send(endpoints.output, &keep_alive)
-        .map_err(|error| error.to_string())?;
-    let _ = receive_for(Duration::from_millis(100))?;
-    let app_version = encoder.push(
-        2,
-        &[
-            0xf0, 0x52, 0, 0, 0x45, 0x05, 0x02, 0, 0, 0, 0, 0, 0x27, 0, 0xf7,
-        ],
-    );
-    usb.send(endpoints.output, &app_version)
-        .map_err(|error| error.to_string())?;
-    let _ = receive_for(Duration::from_millis(250))?;
-    let sd_info = encoder.push(2, &[0xf0, 0x52, 0, 0, 0x67, 0x01, 0xf7]);
-    usb.send(endpoints.output, &sd_info)
-        .map_err(|error| error.to_string())?;
-    let _ = receive_for(Duration::from_millis(500))?;
+    use l6max_host::editor::Request;
+    let expect_reply = |label, prefix: &[u8]| {
+        let replies = receive_for(Duration::from_secs(2))?;
+        if replies.iter().any(|reply| reply.starts_with(prefix)) {
+            Ok(())
+        } else {
+            Err(format!("L6 Editor {label} reply missing: {replies:02x?}"))
+        }
+    };
+    expect_reply("identity", &[0xf0, 0x7e, 0, 0x06, 0x02, 0x52, 0x72, 0])?;
+    for (message, label, prefix) in [
+        (
+            Request::GlobalSettings.encode(),
+            "global settings",
+            &[0xf0, 0x52, 0, 0, 0x2a][..],
+        ),
+        (
+            Request::application_version(l6fw::Model::L6),
+            "application version",
+            &[0xf0, 0x52, 0, 0, 0, 0x11][..],
+        ),
+        (
+            Request::SdInfo.encode(),
+            "SD card information",
+            &[0xf0, 0x52, 0, 0, 0x67, 0][..],
+        ),
+    ] {
+        usb.send(endpoints.output, &encoder.push(2, &message))
+            .map_err(|error| error.to_string())?;
+        expect_reply(label, prefix)?;
+    }
     // Ask the firmware's SD browser for each pad's file count and first name.
     // This both verifies that the demo card is visible and gives assignment
     // messages the exact filename/index the firmware expects.
@@ -4206,7 +4101,7 @@ pub(crate) fn run(args: Vec<std::ffi::OsString>) -> Result<(), String> {
                         let mut pending_pads = Vec::new();
                         for pad in &pads {
                             let pending = engine.management[0]
-                                .read_memory(0, 0x8044_337f + pad, 1)
+                                .read_memory(0, l6::sound_pad_assignments + pad, 1)
                                 .map_err(|error| error.to_string())?[0];
                             if pending != 0 {
                                 pending_pads.push((*pad, pending));

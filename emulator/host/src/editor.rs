@@ -1,5 +1,7 @@
 //! Typed observations of Editor protocol messages.
 
+use l6fw::Model;
+
 /// Requests used by the Editor's pad-assignment and playback protocol.
 /// Pad and file fields are the protocol's zero-based values; the caller owns
 /// model-specific validation and sequencing.
@@ -20,13 +22,26 @@ pub enum Request {
 }
 
 impl Request {
+    /// Encode the application version accepted by the supported firmware's
+    /// Editor handshake.
+    pub fn application_version(model: Model) -> Vec<u8> {
+        let fields: [u16; 4] = match model {
+            Model::L6 => [2, 1, 0, 0],
+            Model::L6max => [2, 0, 0, 39],
+        };
+        let mut request = vec![0xf0, 0x52, 0, 0, 0x45, 0x05];
+        for field in fields {
+            request.extend_from_slice(&[(field & 0x7f) as u8, (field >> 7) as u8]);
+        }
+        request.push(0xf7);
+        request
+    }
+
     pub fn encode(&self) -> Vec<u8> {
         match self {
             Self::Identity => vec![0xf0, 0x7e, 0, 0x06, 0x01, 0xf7],
             Self::GlobalSettings => vec![0xf0, 0x52, 0, 0, 0x2b, 0xf7],
-            Self::ApplicationVersion => vec![
-                0xf0, 0x52, 0, 0, 0x45, 0x05, 0x02, 0, 0, 0, 0, 0, 0x27, 0, 0xf7,
-            ],
+            Self::ApplicationVersion => Self::application_version(Model::L6max),
             Self::SdInfo => vec![0xf0, 0x52, 0, 0, 0x67, 0x01, 0xf7],
             Self::KeepAlive => vec![0xf0, 0x52, 0, 0, 0x31, 0x0b, 0xf7],
             Self::PadFileCount { pad } => vec![0xf0, 0x52, 0, 0, 0x46, 0, *pad, 0xf7],
@@ -99,6 +114,10 @@ mod tests {
 
     #[test]
     fn request_encodings_match_editor_wire_protocol() {
+        assert_eq!(
+            Request::application_version(Model::L6),
+            [0xf0, 0x52, 0, 0, 0x45, 0x05, 2, 0, 1, 0, 0, 0, 0, 0, 0xf7]
+        );
         let requests = [
             (Request::Identity, vec![0xf0, 0x7e, 0, 6, 1, 0xf7]),
             (Request::GlobalSettings, vec![0xf0, 0x52, 0, 0, 0x2b, 0xf7]),

@@ -147,7 +147,7 @@ fn input_snapshot_client_and_cli_use_the_same_typed_wire_contract() {
 #[test]
 fn sd_loader_status_and_site_use_typed_socket_and_cli() {
     let path = socket_path();
-    let status = json!({"revision_guard":"l6_1_10","atomic":false,"registry":null,"stage":null,"claim":null,"module_base":null,"module_len":null,"site_count":null});
+    let status = json!({"revision_guard":"l6_1_20","atomic":false,"registry":null,"stage":null,"claim":null,"module_base":null,"module_len":null,"site_count":null});
     let site = json!({"atomic":false,"registry":2155876352u64,"index":1,"record":2155876624u64,"handler":0,"first":0,"last":0,"count":0,"links":[]});
     let server = server(
         &path,
@@ -381,7 +381,7 @@ fn heap_counters_cli_and_client_use_typed_guarded_snapshot() {
 #[test]
 fn midi_config_cli_and_client_use_typed_snapshot() {
     let path = socket_path();
-    let sample = json!({"atomic":false,"revision_guard":"l6_1_10_midi_routines","channel":2,"cc_map":vec![255; 54]});
+    let sample = json!({"atomic":false,"revision_guard":"l6_1_20_midi_routines","channel":2,"cc_map":vec![255; 54]});
     let server = server(
         &path,
         vec![
@@ -428,7 +428,7 @@ fn midi_config_cli_and_client_use_typed_snapshot() {
 #[test]
 fn mixer_level_client_and_cli_preserve_guard_and_value() {
     let path = socket_path();
-    let sample = json!({"model":"l6","channel":1,"value":32,"getter_guard":"l6_1_10_mixer_getter","atomic":false});
+    let sample = json!({"model":"l6","channel":1,"value":32,"getter_guard":"l6_1_20_mixer_getter","atomic":false});
     let server = server(
         &path,
         vec![
@@ -1264,7 +1264,7 @@ fn usb_enumerate_cli_uses_reserved_controller_and_returns_endpoints() {
 #[test]
 fn sound_pad_assignment_client_and_cli_use_typed_wire_contract() {
     let path = socket_path();
-    let value = json!({"revision_guard":"l6_1_10_sound_pad_assignment_worker","atomic":false,"pad":0,"pending":0,"path_matches":true});
+    let value = json!({"revision_guard":"l6_1_20_sound_pad_assignment_worker","atomic":false,"pad":0,"pending":0,"path_matches":true});
     let request = json!({"command":"sound-pad-assignment","pad":0,"path":"SOUND/x.wav"});
     let server = server(
         &path,

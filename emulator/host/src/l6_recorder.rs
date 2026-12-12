@@ -1,4 +1,4 @@
-//! L6 1.10 recorder observations for bounded, stopped-guest diagnostics.
+//! L6 1.20 recorder observations for bounded, stopped-guest diagnostics.
 use crate::qmp::QmpClient;
 use l6fw::Model;
 use serde::{Deserialize, Serialize};
@@ -8,15 +8,15 @@ use std::time::Instant;
 const GUARDS: [(u32, &str); 3] = [
     (
         firmware_api::l6::system_event_dispatcher,
-        "f1a8476c264ac8f3ffcbb07578ab238a9a4d04f35f8dcaedc5d56e24089f809f",
+        "505f1f938b182b10a2aa24cdb6c74a9f588bc9e745faad4e4403fba18af6ec69",
     ),
     (
         firmware_api::l6::rec_play_handler,
-        "d548708cae77f27ea25fd85bb9ffca19f91dbac09d287a3ba4caa19825a28d03",
+        "8cba0870b340fb20c25599ff4463046f2f286760d83f377e5b9fe286101f8778",
     ),
     (
         firmware_api::l6::rec_playback_callback,
-        "9ba1dbc15b17a700faa56aefe56d5388c2fb17e8b4b53aece495d4d7347a585f",
+        "70ebc7dcd73e138af3448df9e5bbaace33c1a625bd8ae7ea50630cbaacf7bfca",
     ),
 ];
 const TX_TCD: u32 = 0x400e_91c0;
@@ -49,7 +49,7 @@ fn checked_ram(address: u32, length: usize) -> Result<(), String> {
         || ![
             (0x2000_0000, 0x2020_0000),
             (0x2020_0000, 0x2030_0000),
-            (0x801f_0000, 0x8020_0000),
+            (0x800e_0000, 0x8020_0000),
             (0x8020_0000, 0x8420_0000),
         ]
         .iter()
@@ -186,7 +186,7 @@ mod tests {
         for address in [
             0x2000_d4f0,
             0x2020_0000,
-            0x801f_0000,
+            0x800e_0000,
             0x8090_725c,
             0x841f_fff0,
         ] {
@@ -196,7 +196,7 @@ mod tests {
             0x1fff_ffff,
             0x201f_fff8,
             0x202f_fff8,
-            0x801e_fff8,
+            0x800d_fff8,
             0x801f_fff8,
             0x841f_fff8,
             0xffff_fff8,

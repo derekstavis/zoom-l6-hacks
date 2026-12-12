@@ -1284,7 +1284,9 @@ static void l6_indicator_tick(void *opaque)
     }
     int64_t now = qemu_clock_get_ns(QEMU_CLOCK_VIRTUAL);
     l6_indicators_advance(indicators, now);
-    if (now - s->indicator_heartbeat_ns >= L6_INDICATOR_HEARTBEAT_NS) {
+    /* A panel reset clears the generation before the next heartbeat is due. */
+    if (!indicators->generation ||
+        now - s->indicator_heartbeat_ns >= L6_INDICATOR_HEARTBEAT_NS) {
         s->indicator_heartbeat_ns = now;
         if (!++indicators->generation) {
             ++indicators->generation;

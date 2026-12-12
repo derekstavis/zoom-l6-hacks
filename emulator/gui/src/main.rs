@@ -1572,25 +1572,9 @@ fn lock_window_shape(window: &mut Window, device_width: f32, device_height: f32)
 #[cfg(not(target_os = "macos"))]
 fn lock_window_shape(_window: &mut Window, _device_width: f32, _device_height: f32) {}
 
-#[cfg(target_os = "macos")]
 fn configure_window(window: &mut Window, device_width: f32, device_height: f32) {
-    use objc2_app_kit::NSView;
-    use objc2_foundation::NSSize;
-    use raw_window_handle::{HasWindowHandle, RawWindowHandle};
-    let handle = HasWindowHandle::window_handle(window).expect("native window handle");
-    if let RawWindowHandle::AppKit(handle) = handle.as_raw() {
-        // SAFETY: GPUI supplies a live NSView handle, and this callback runs on
-        // the AppKit main thread. The borrow does not outlive the window.
-        let view = unsafe { &*handle.ns_view.as_ptr().cast::<NSView>() };
-        if let Some(window) = view.window() {
-            window.setContentAspectRatio(NSSize::new(device_width as f64, device_height as f64));
-            window.setContentSize(NSSize::new(device_width as f64, device_height as f64));
-        }
-    }
-}
-
-#[cfg(not(target_os = "macos"))]
-fn configure_window(window: &mut Window, device_width: f32, device_height: f32) {
+    lock_window_shape(window, device_width, device_height);
+    // GPUI schedules the native resize after the current window update.
     window.resize(size(px(device_width), px(device_height)));
 }
 
@@ -2054,10 +2038,7 @@ fn main() {
                                     panel.window_model = panel.model;
                                     let width = components::layout::window_width(panel.model);
                                     let height = width * panel.layout.height / panel.layout.width;
-                                    // Change the shape lock first, then resize through GPUI so
-                                    // that it lays out for the new size straight away.
-                                    lock_window_shape(window, width, height);
-                                    window.resize(size(px(width), px(height)));
+                                    configure_window(window, width, height);
                                     panel.window_settling_frames = 60;
                                     window.set_window_title(&format!(
                                         "{} Emulator",

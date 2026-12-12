@@ -713,6 +713,12 @@ compose the checks from each patch's test fragments. Hosted SD fixtures use the
 shipped binary. Effect assertions use a symbol report only after verifying byte
 identity with that binary.
 
+Prebuilt accounting includes `resident_free_bytes` from the firmware build.
+This is the space from the next aligned payload address to the allowed end
+of erased MAIN padding. The website uses the same field for builds composed
+in the browser. Each boot also records the fixture image and package slot
+sizes for diagnostics.
+
 Run focused cases while editing the matrix. Before pushing a change to prebuilt
 assets or workloads, reproduce both CI checks locally without booting a guest:
 

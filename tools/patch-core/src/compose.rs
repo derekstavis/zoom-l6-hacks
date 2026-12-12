@@ -55,8 +55,8 @@ pub struct Loader {
     pub hooks: Vec<LoaderHook>,
     /// The loader's identity record.
     pub identity: u32,
-    /// Start of the SD module region that static payloads must not reach.
-    pub module_base: u32,
+    /// Exclusive end of the resident patch area.
+    pub resident_limit: u32,
     /// End of the reserved region the image grows to.
     pub reserve_end: u32,
 }
@@ -82,16 +82,35 @@ pub struct Placed {
     pub installed: Vec<usize>,
 }
 
+#[derive(Debug)]
+pub struct Composition {
+    pub placed: Vec<Placed>,
+    pub resident_free_bytes: u32,
+}
+
+/// Bytes available to a payload starting at the next aligned address.
+pub fn resident_free_bytes(stock_end: u32, padding: &[u8], limit: u32, next_base: u32) -> u32 {
+    let allowed = limit.saturating_sub(stock_end) as usize;
+    let padding = &padding[..padding.len().min(allowed)];
+    let erased = padding
+        .iter()
+        .position(|&byte| byte != 0xff)
+        .unwrap_or(padding.len());
+    (stock_end + erased as u32).saturating_sub(next_base)
+}
+
 /// Place the loader, if any, chain shared hooks, place every unit in order,
 /// link the identity ring and, with a loader, grow the image to its reserve.
 pub fn compose(
     image: Image<'_>,
     loader: Option<&Loader>,
     mut units: Vec<Unit>,
-) -> Result<Vec<Placed>, String> {
+) -> Result<Composition, String> {
     // A patch hooking one of the loader's sites continues into the loader.
     let mut targets = BTreeMap::new();
     let mut loader_ranges = Vec::new();
+    let stock_end = image.firmware_base + image.original_length as u32;
+    let mut next_base = (stock_end + 15) & !15;
     if let Some(loader) = loader {
         let overlap = |a: &LoaderHook, b: &LoaderHook| {
             a.address < b.address + b.length as u32 && b.address < a.address + a.length as u32
@@ -122,7 +141,7 @@ pub fn compose(
                 })
                 .collect(),
         );
-        apply_patch_with_map(
+        let applied = apply_patch_with_map(
             image.firmware,
             image.original_length,
             loader.base,
@@ -130,9 +149,10 @@ pub fn compose(
             &edits,
             image.padding,
             image.firmware_base,
-            loader.module_base,
+            loader.resident_limit,
         )
         .map_err(|error| format!("Patch loader: {error}"))?;
+        next_base = applied.next_base;
     }
     chain(&mut units, loader.map(|_| &targets))?;
 
@@ -185,10 +205,10 @@ pub fn compose(
             image.slot_end,
         )?;
         if let Some(loader) = loader
-            && applied.next_base > loader.module_base
+            && applied.next_base > loader.resident_limit
         {
             return Err(format!(
-                "{} overlaps the Patch loader's module region",
+                "{} exceeds the Patch loader resident limit",
                 unit.name
             ));
         }
@@ -197,6 +217,7 @@ pub fn compose(
             payload_len: applied.payload_len,
             installed,
         });
+        next_base = applied.next_base;
     }
 
     let identities = loader
@@ -218,7 +239,13 @@ pub fn compose(
         }
         image.firmware.resize(reserve, 0xff);
     }
-    Ok(placed)
+    let limit = loader.map_or(image.slot_end, |loader| {
+        loader.resident_limit.min(image.slot_end)
+    });
+    Ok(Composition {
+        placed,
+        resident_free_bytes: resident_free_bytes(stock_end, image.padding, limit, next_base),
+    })
 }
 
 /// Hooks on one site form a chain in unit order: each continuation slot
@@ -316,7 +343,7 @@ mod tests {
                 dispatch: false,
             }],
             identity: BASE + 0x88,
-            module_base: BASE + 0x200,
+            resident_limit: BASE + 0x200,
             reserve_end: BASE + 0x220,
         };
         let units = vec![
@@ -338,7 +365,8 @@ mod tests {
             firmware_base: BASE,
             slot_end: BASE + 0x1000,
         };
-        let placed = compose(image, Some(&loader), units).unwrap();
+        let composition = compose(image, Some(&loader), units).unwrap();
+        let placed = composition.placed;
         assert_eq!(placed[0].installed, [0]);
         assert!(placed[1].installed.is_empty());
         // The first patch takes the loader's site over.
@@ -353,6 +381,37 @@ mod tests {
         assert_eq!(word(&firmware, BASE + 0xbc), BASE + 0xc8);
         assert_eq!(word(&firmware, BASE + 0xdc), BASE + 0x88);
         assert_eq!(firmware.len(), 0x220);
+        assert_eq!(composition.resident_free_bytes, 0x120);
+    }
+
+    #[test]
+    fn resident_space_uses_the_aligned_end_before_loader_padding() {
+        let build = |limit| {
+            let mut firmware = vec![0; 0x80];
+            let loader = Loader {
+                base: BASE + 0x80,
+                payload: vec![0; 0x20],
+                hooks: vec![],
+                identity: BASE + 0x88,
+                resident_limit: BASE + limit,
+                reserve_end: BASE + 0x120,
+            };
+            let image = Image {
+                firmware: &mut firmware,
+                original_length: 0x80,
+                padding: &[0xff; 0x180],
+                firmware_base: BASE,
+                slot_end: BASE + 0x200,
+            };
+            let mut patch = unit("resident", BASE + 0xa0, vec![]);
+            patch.payload.push(0);
+            let composition = compose(image, Some(&loader), vec![patch])?;
+            assert_eq!(firmware.len(), 0x120);
+            Ok::<_, String>(composition.resident_free_bytes)
+        };
+        assert_eq!(build(0xe0).unwrap(), 0x10);
+        assert_eq!(build(0xd0).unwrap(), 0);
+        assert!(build(0xc0).unwrap_err().contains("resident limit"));
     }
 
     #[test]

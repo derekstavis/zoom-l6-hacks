@@ -642,21 +642,19 @@ pub fn panel(
     panel
 }
 
-// Rounded per-segment endpoint averages from two L6 1.10 captures with all
-// six controls at 127. Normalize each physical ring segment against its
-// observed full-load endpoint because the matrix pins report different duty.
+// Rounded per-segment duty from two L6 1.20 captures in Level mode with all
+// six rings lit through segment 9. Three pairs sample slightly higher.
 const RING_FULL_SCALE: [[u8; 9]; 6] = [
-    [60, 60, 61, 61, 62, 62, 62, 62, 61],
-    [61, 60, 60, 60, 60, 60, 60, 61, 60],
-    [60, 60, 61, 61, 62, 62, 62, 62, 61],
-    [60, 60, 60, 60, 60, 60, 60, 61, 57],
-    [62, 62, 62, 62, 61, 61, 60, 60, 57],
-    [60, 60, 60, 60, 60, 61, 61, 62, 30],
+    [65, 65, 65, 65, 65, 65, 65, 65, 65],
+    [65, 65, 65, 65, 65, 68, 68, 65, 65],
+    [65, 65, 65, 65, 65, 65, 65, 65, 65],
+    [65, 65, 65, 68, 68, 65, 65, 65, 65],
+    [65, 65, 65, 65, 65, 65, 65, 65, 65],
+    [65, 68, 68, 65, 65, 65, 65, 65, 65],
 ];
 
-// Full-scale SIGNAL duty sampled on L6 1.10 with full-scale and clipping tone
-// inputs; quieter tones sampled 17 and 32. Every common gets the same output
-// pulse, so a fully lit lamp samples this too.
+// Full-scale green SIGNAL duty sampled on L6 1.20 with a full-scale tone.
+// Fully lit lamps also use this endpoint for on/off detection.
 const SIGNAL_FULL_SCALE: u8 = 65;
 
 /// Row masks of the on/off lamps that are lit. A lamp's sampled level ramps

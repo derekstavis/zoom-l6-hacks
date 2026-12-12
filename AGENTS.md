@@ -6,6 +6,8 @@ also traverses and validates the full heap and has different costs and semantics
 
 This repository owns the simulator, package/patch tools and executable tests.
 Keep changes on a feature branch until the user approves a merge.
+Follow the [pull request conventions](CONTRIBUTING.md#pull-requests)
+for squash messages and validation comments.
 
 Read `docs/development/current-status.md`, then `docs/development/testing.md`
 for where tests live, suites, and how to add a case or a patch's checks. Use the
@@ -62,8 +64,8 @@ local accounting checks in [Generated patch matrix](docs/development/testing.md#
 Refresh stale measurements by rerunning the prebuilt cases, not by editing the report.
 
 Read `report.json`, not the exit code alone: BLOCKED cases did not run, and
-FLAKY is a timing flake to report, never a pass. Quote identities from
-`manifest.json` and each result's `identity` when claiming a pass.
+FLAKY is a timing flake to report, never a pass. Use short hashes from
+`manifest.json` and each result's `identity` in validation comments.
 
 Before suites, use execution permissions that allow POSIX shared memory and
 inherited sockets. Shared Git worktrees need access to their parent Git metadata.
@@ -101,7 +103,7 @@ Never merge or squash history implicitly.
 Follow [firmware revision maintenance](docs/development/firmware-revisions.md)
 for L6 and L6max releases. Keep firmware facts in the subsystem docs and
 release differences in [the firmware changelog](docs/firmware/changelog.md).
-Record run-specific results and unresolved failures in the PR.
+Record run-specific results and unresolved failures in PR comments.
 
 Keep this file to rules and pointers; details belong in `docs/`. When a change
 makes a line here stale, update it in the same PR.

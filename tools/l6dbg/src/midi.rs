@@ -560,9 +560,9 @@ mod imp {
                         .map(|hits| hits.load(Ordering::Relaxed))
                         .unwrap_or(0);
                     inputs
-                        .encoder(encoder, -24)
+                        .encoder(encoder, -6)
                         .map_err(|error| error.to_string())?;
-                    guest.wait(400).map_err(|error| error.to_string())?;
+                    guest.wait(1_000).map_err(|error| error.to_string())?;
                     let queue_items = l6_event_queue_items(&guest)?;
                     let reader_hits = event_queue_reader_hits
                         .as_ref()

@@ -3203,7 +3203,7 @@ fn probe_l6_editor(
         (
             Request::application_version(l6fw::Model::L6),
             "application version",
-            &[0xf0, 0x52, 0, 0, 0x11][..],
+            &[0xf0, 0x52, 0, 0, 0, 0x11][..],
         ),
         (
             Request::SdInfo.encode(),

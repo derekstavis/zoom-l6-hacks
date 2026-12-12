@@ -45,3 +45,22 @@ same runner and QEMU binary were used for the complete
 Follow the [test strategy](testing.md#test-strategy) when changing one of
 these predicates. Retain the full positive or negative observation window
 where it contributes to the assertion.
+
+## Packaged application checks
+
+The Capela deep run had no packaged application, so `gui-bundle` and
+`gui-menu` were BLOCKED. The separate Capela Linux AppDir check reached
+the L6 window resize and failed its aspect-ratio assertion. It used the
+same runner and pinned QEMU as the deep run.
+
+A separate macOS run on tooling `837bc711` passed both packaged cases
+with the maintained stock packages listed above. These legacy case reports
+omit the scenario identity rows. The manifest and built application provide
+the following executable digests.
+
+| Executable | SHA-256 |
+| --- | --- |
+| macOS test driver | `a1539ac66d04d7db3241938fa0291abd718629b6250523028faf1cecd29cf02c` |
+| macOS manifest's external QEMU | `ada3a5ef0f155ce0631a531e83767d045fa8d89b94ddac4ab5f473478173e471` |
+| macOS QEMU inside the tested bundle | `4b38796dde5f76233f87c6aab3e20f5775e5955155d2cdeb410b40b6f1e73db2` |
+| macOS GUI inside the tested bundle | `17b12a7ca4edb4bcd49172f6dc8ca0a01f85bd92c492d13b3b2ffe5d2b3b376d` |

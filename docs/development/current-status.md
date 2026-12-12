@@ -23,16 +23,20 @@ analog audio behavior, and physical jack routing remain unverified.
 
 ## Qualification and limits
 
-- The [Capela checkpoint](test-readiness-results.md) records current stock
-  L6 1.20 and L6max 1.10 headless passes for Editor, panel, MIDI, and audio
-  scenarios. All 819 [prebuilt accounting workloads](../../web/public/loadable-patches/accounting.json)
-  passed with measured heap data. Consult the final suite report for total
-  qualification results.
+- Capela deep qualification on tooling `fd5a1f48` completed with 6,545 PASS,
+  nine FAIL, and two BLOCKED. All 112 L6 cases passed, including the
+  dedicated GUI input case. Eight L6max failures occurred while building
+  oversized fixtures, and one L6max Date/Time failure passed on an isolated
+  rerun. All 819 [prebuilt accounting workloads](../../web/public/loadable-patches/accounting.json)
+  passed with measured heap data. See [test identities](test-readiness-results.md)
+  and the [follow-up catalog](firmware-revision-followups.md).
 - L6 renderer calibration and exact encoder reversal need new 1.20
   observations. L6 scene-save GUI coverage and startup-key parity also
   need further validation.
-- Packaged GUI behavior needs a dedicated run with an app bundle. Menu
-  coverage requires macOS.
+- The dedicated Linux AppDir check reproduced the L6 window sizing
+  failure. The deep run had no app bundle and reported both packaged GUI
+  cases as BLOCKED. Both cases subsequently passed with a local macOS
+  bundle.
 - Recorder capture and playback use prepared media and state. Audio input
   comes from assigned files in the emulator. Physical wiring,
   ADC/DAC behavior, and MIDI timing remain unverified.

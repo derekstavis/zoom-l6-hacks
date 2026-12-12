@@ -21,16 +21,41 @@ The isolated `l6ctl` control tests passed all 34 cases. The `l6nor` unit
 tests had 19 passes and two firmware-input-dependent skips. The failed
 `firmware-api` check is separate from the Capela guest outcomes.
 
-## L6max fixture capacity exposed by the deep suite
+## L6max fixtures and startup
 
-The Capela run reported a fixture-phase failure for
-`patches-l6max_menu-loader.fw_config-loader.fw_dump-rom.fw_knob-dialog.fw_midi-sync.sd_midi-recorder.fw_rate-44k1hz.usb-host.fw`.
-The native builder refused the USB-host rate patch because the resident image
-would extend into the loader's L6max module region at `0x80110000`.
-No guest was started for that row. The same native fixture build with stock
-L6max package SHA-256 `4e20f92c9c5131ed082c0feec2b2d7d0445fb576296f11f6dace56a4fc0c9b47`
-failed on both the `65535b3f` base and the current firmware branch.
+Eight Capela deep cases failed before boot because the L6max resident image
+would overlap the loader's module region at `0x80110000`. The shared
+resident selection was Menu Loader, Config Loader, Dump ROM, Knob Dialog,
+MIDI Recorder, and USB-host 44.1 kHz. The rows varied firmware MIDI Sync,
+DIN Mixer Control, and the SD selections. Each of the four resident builds
+also failed on the `65535b3f` base with the current stock L6max package.
+The 11,104-byte USB-host payload extends 368–1,232 bytes into the reserve
+in those four baseline builds.
 
 Resolve and verify the advertised combination against the native build and
 browser catalog. Follow the [matrix workflow](testing.md#generated-patch-matrix)
 if the supported cases, build inputs, or workloads change.
+
+One additional L6max case reached the guest and failed the recorder-home
+reference check. The OLED still displayed Date/Time after the prepared
+startup. The same case passed when rerun alone. The initial failure and
+isolated pass used identical QEMU, runner, firmware, state, card and audio
+digests. The case combines SD Knob Dialog and MIDI Recorder, firmware DIN
+Mixer Control and USB-host 44.1 kHz, Config Example, and the Room effect
+assignment identified by the case suffix `room.velvet_spring.plateau`. Patched
+package SHA-256
+`c1367c81d0a4362a814ad37cd3de9d871821cbaa19ef312c3557f8f7eff5a027`.
+Investigate prepared-state loading and Date/Time entry under suite load
+before changing the screen reference or its timeout.
+
+## Linux packaged application sizing
+
+The Capela AppDir imported stock L6 1.20 and started QEMU. Its separately
+run `gui-bundle` check then failed on the L6 window shape (2.589 measured,
+2.027 expected). This matches the earlier Linux failure with older L6 firmware.
+Recheck model switching and window sizing with a freshly built AppDir after
+a renderer fix.
+
+The macOS `gui-bundle` and `gui-menu` cases passed using a locally built
+bundle. GPUI logged a resize borrow error during window creation and the
+cases completed. See [the packaged-app identities](test-readiness-results.md#packaged-application-checks).

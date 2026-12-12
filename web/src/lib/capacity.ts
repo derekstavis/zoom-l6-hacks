@@ -33,7 +33,7 @@ function loadMeasurements(): Promise<MeasurementTable | null> {
 }
 
 function isRomCapacityError(error: unknown) {
-  return /exceeds observed application slot|overlaps the Patch loader's module region|overlap.*non-erased|overwrite non-erased/i.test(String(error))
+  return /exceeds observed application slot|exceeds the Patch loader resident limit|overlap.*non-erased|overwrite non-erased/i.test(String(error))
 }
 
 export function usePatchCapacity(file: File | null, model: FirmwareModel | null, profile: Profile, loader: boolean) {

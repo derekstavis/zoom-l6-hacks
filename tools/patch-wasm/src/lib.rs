@@ -56,7 +56,7 @@ struct LoaderSite {
 struct LoaderUnit {
     model: Model,
     base: u32,
-    module_base: u32,
+    resident_limit: u32,
     reserve_end: u32,
     static_patches: Vec<String>,
     template: Vec<u8>,
@@ -236,7 +236,7 @@ fn parse_loader(payload: &[u8], metadata_json: &str) -> Result<LoaderUnit, Strin
     Ok(LoaderUnit {
         model,
         base: parse_hex(&meta["base"])?,
-        module_base: parse_hex(&meta["module_base"])?,
+        resident_limit: parse_hex(&meta["resident_limit"])?,
         reserve_end: parse_hex(&meta["reserve_end"])?,
         static_patches: meta["static_patches"]
             .as_array()
@@ -449,7 +449,7 @@ pub fn apply_patches_with_loader(
             payload,
             hooks,
             identity: loader_base + unit.patch_info_offset,
-            module_base: unit.module_base,
+            resident_limit: unit.resident_limit,
             reserve_end: unit.reserve_end,
         });
     }

@@ -136,18 +136,18 @@ fn compare_callback_metadata(native_path: &Path, browser: &Value) -> Result<(), 
     Ok(())
 }
 
-fn validate_overlap_rejection(
+fn validate_resident_limit_rejection(
     patches: &[String],
     native: &str,
     browser: Result<(Vec<u8>, Value), String>,
 ) -> Result<(), String> {
     match browser {
-        Err(error) if error.contains("overlap the Patch loader module reserve") => Ok(()),
+        Err(error) if error.contains("exceeds the Patch loader resident limit") => Ok(()),
         Err(error) => Err(format!(
             "native and WASM reject {patches:?} for different reasons: {native} / {error}"
         )),
         Ok(_) => Err(format!(
-            "WASM accepted {patches:?}, which native rejects because its static payload overlaps the SD module region"
+            "WASM accepted {patches:?}, which native rejects because its static payload exceeds the loader resident limit"
         )),
     }
 }
@@ -214,8 +214,8 @@ impl Parity {
         let browser = patch_wasm::apply_patches_with_loader(&self.stock, &selected, true);
         let native = match native {
             Ok(bytes) => bytes,
-            Err(n) if n.contains("installed patch payloads overlap the SD module region") => {
-                return validate_overlap_rejection(patches, &n, browser);
+            Err(n) if n.contains("exceeds the Patch loader resident limit") => {
+                return validate_resident_limit_rejection(patches, &n, browser);
             }
             Err(error) => {
                 return Err(format!(
@@ -406,27 +406,31 @@ mod tests {
     }
 
     #[test]
-    fn loader_rejection_requires_matching_overlap_class() {
+    fn loader_rejection_requires_matching_resident_limit_error() {
         let profiles = vec!["knob-dialog".into()];
         assert!(
-            validate_overlap_rejection(
+            validate_resident_limit_rejection(
                 &profiles,
-                "native overlap",
-                Err("overlap the Patch loader module reserve".into())
+                "native resident limit",
+                Err("exceeds the Patch loader resident limit".into())
             )
             .is_ok()
         );
         assert!(
-            validate_overlap_rejection(
+            validate_resident_limit_rejection(
                 &profiles,
-                "native overlap",
+                "native resident limit",
                 Err("different failure".into())
             )
             .is_err()
         );
         assert!(
-            validate_overlap_rejection(&profiles, "native overlap", Ok((vec![], Value::Null)))
-                .is_err()
+            validate_resident_limit_rejection(
+                &profiles,
+                "native resident limit",
+                Ok((vec![], Value::Null))
+            )
+            .is_err()
         );
     }
 

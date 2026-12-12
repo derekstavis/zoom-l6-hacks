@@ -55,8 +55,8 @@ pub struct Loader {
     pub hooks: Vec<LoaderHook>,
     /// The loader's identity record.
     pub identity: u32,
-    /// Start of the SD module region that static payloads must not reach.
-    pub module_base: u32,
+    /// Exclusive end of the resident patch area.
+    pub resident_limit: u32,
     /// End of the reserved region the image grows to.
     pub reserve_end: u32,
 }
@@ -130,7 +130,7 @@ pub fn compose(
             &edits,
             image.padding,
             image.firmware_base,
-            loader.module_base,
+            loader.resident_limit,
         )
         .map_err(|error| format!("Patch loader: {error}"))?;
     }
@@ -185,10 +185,10 @@ pub fn compose(
             image.slot_end,
         )?;
         if let Some(loader) = loader
-            && applied.next_base > loader.module_base
+            && applied.next_base > loader.resident_limit
         {
             return Err(format!(
-                "{} overlaps the Patch loader's module region",
+                "{} exceeds the Patch loader resident limit",
                 unit.name
             ));
         }
@@ -316,7 +316,7 @@ mod tests {
                 dispatch: false,
             }],
             identity: BASE + 0x88,
-            module_base: BASE + 0x200,
+            resident_limit: BASE + 0x200,
             reserve_end: BASE + 0x220,
         };
         let units = vec![

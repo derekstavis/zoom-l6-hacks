@@ -372,8 +372,7 @@ pub fn build(options: BuildRequest) -> Result<(), Box<dyn std::error::Error>> {
     let original_length = firmware.len();
     let model = l6fw::model_from_main(&firmware)?;
     let (firmware_base, slot_end) = (model.main_base(), model.slot_end());
-    let modules = model.sd_module_region();
-    let (module_base, module_end) = (modules.start, modules.end);
+    let (resident_limit, reserve_end) = model.sd_loader_limits();
     let delivery = if options.mode == BuildMode::Module {
         patch_core::Delivery::SdCard
     } else {
@@ -637,8 +636,8 @@ pub fn build(options: BuildRequest) -> Result<(), Box<dyn std::error::Error>> {
             payload,
             hooks: loader_hooks,
             identity: symbol(&symbols, patch_compile::PATCH_INFO_SYMBOL)?,
-            module_base,
-            reserve_end: module_end,
+            resident_limit,
+            reserve_end,
         });
     }
     let mut units = Vec::new();

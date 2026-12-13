@@ -6,63 +6,96 @@ mod math;
 mod plateau;
 
 #[cfg(test)]
+#[path = "../../efx-loader/tests/reference.rs"]
+mod reference;
+
+#[cfg(test)]
 mod regression_tests {
     use super::*;
 
-    #[test]
-    fn plateau_lowpass_has_minus_three_db_at_its_cutoff() {
-        for cutoff in [20.0_f64, 1000.0, 6500.0, 16000.0] {
-            let mut filter = plateau::OnePoleLP::new();
-            filter.set_cutoff(cutoff as f32);
-            let mut input_energy = 0.0;
-            let mut output_energy = 0.0;
-            for frame in 0..(48_000 + 16_384) {
-                let phase = std::f64::consts::TAU * cutoff * frame as f64 / 48_000.0;
-                let input = phase.sin() as f32;
-                let output = filter.process(input);
-                if frame >= 16_384 {
-                    input_energy += (input as f64).powi(2);
-                    output_energy += (output as f64).powi(2);
-                }
-            }
-            let gain = (output_energy / input_energy).sqrt();
-            assert!(
-                (gain - std::f64::consts::FRAC_1_SQRT_2).abs() < 0.015,
-                "cutoff {cutoff} Hz has gain {gain}"
-            );
+    fn stereo_stimulus(frame: usize) -> [f32; 2] {
+        // Separate impulses, a broadband stereo burst and an uninterrupted
+        // tail. All stimulus values are exactly representable in binary32.
+        match frame {
+            0 => [0.25, 0.0],
+            1536 => [0.0, -0.125],
+            20480..45056 => [
+                ((frame * 7919 % 127) as f32 - 63.0) / 1024.0,
+                ((frame * 2851 % 263) as f32 - 131.0) / 2048.0,
+            ],
+            _ => [0.0, 0.0],
         }
     }
 
     #[test]
-    fn plateau_highpass_has_unity_passband_and_minus_three_db_cutoff() {
-        for cutoff in [13.75_f64, 20.0, 1000.0, 6500.0, 16000.0, 23520.0] {
-            let mut filter = plateau::OnePoleHP::new();
-            filter.set_cutoff(cutoff as f32);
-            let mut input_energy = 0.0;
-            let mut output_energy = 0.0;
-            for frame in 0..(48_000 + 16_384) {
-                let phase = std::f64::consts::TAU * cutoff * frame as f64 / 48_000.0;
-                let input = phase.sin() as f32;
-                let output = filter.process(input);
-                if frame >= 16_384 {
-                    input_energy += (input as f64).powi(2);
-                    output_energy += (output as f64).powi(2);
+    fn plateau_stereo_render_matches_plateau_ne_versio() {
+        // FNV-1a over each half-second captured from tests/reference.cpp.
+        // An optional fresh render also reports the first mismatching sample.
+        let expected = [
+            0xe265_b0c9_8b0c_e332,
+            0x6805_74ac_2202_b79a,
+            0xd3e0_82ce_6531_737e,
+            0x7428_7adb_aad8_1da5,
+        ];
+        let mut engine = Box::new(plateau::PlateauReverb::new());
+        engine.init(plateau::PlateauParameters::default());
+        reference::check_stereo_render(
+            "L6_PLATEAU_REFERENCE",
+            &[],
+            24_000,
+            &expected,
+            stereo_stimulus,
+            |_, left, right| engine.process_sample(left, right),
+        );
+    }
+
+    #[test]
+    fn plateau_stereo_render_matches_upstream_after_live_predelay_edit() {
+        let mut engine = Box::new(plateau::PlateauReverb::new());
+        engine.init(plateau::PlateauParameters::default());
+        // Use two upstream half-second fingerprints at 12 ms Predelay.
+        // Silence spans the predelay crossfade without resetting modulation.
+        reference::check_stereo_render(
+            "L6_PLATEAU_REFERENCE",
+            &["--predelay-ms", "12"],
+            24_000,
+            &[0xc153_08eb_285d_6a12, 0x2740_e482_2cce_23ce],
+            |frame| frame.checked_sub(128).map_or([0.0; 2], stereo_stimulus),
+            |frame, left, right| {
+                if frame == 64 {
+                    engine.set_predelay_live(12.0);
                 }
+                engine.process_sample(left, right)
+            },
+        );
+    }
+
+    #[test]
+    fn plateau_filters_match_upstream_exponential_poles() {
+        // OnePoleFilters.hpp uses expf for both low- and high-pass poles.
+        let frequencies = (20..=1000).step_by(20).chain((1000..=16000).step_by(250));
+        for cutoff in frequencies.map(|f| f as f32).chain([13.75, 14_080.0]) {
+            let exponent = (cutoff as f64 * (-std::f64::consts::TAU / 48_000.0)) as f32;
+            let pole = (exponent as f64).exp() as f32 as f64;
+            let mut lp = plateau::OnePoleLP::new();
+            lp.set_cutoff(cutoff);
+            if cutoff >= 20.0 {
+                assert_eq!(lp.process(1.0), 1.0 - pole, "LP {cutoff}");
+                assert_eq!(lp.process(0.0), (1.0 - pole) * pole, "LP {cutoff}");
             }
-            let gain = (output_energy / input_energy).sqrt();
-            assert!(
-                (gain - std::f64::consts::FRAC_1_SQRT_2).abs() < 0.015,
-                "cutoff {cutoff} Hz has gain {gain}"
-            );
-            filter.clear();
+            let mut hp = plateau::OnePoleHP::new();
+            hp.set_cutoff(cutoff);
+            let gain = (1.0 + pole) / 2.0;
+            assert_eq!(hp.process(1.0), gain, "HP {cutoff}");
+            assert_eq!(hp.process(0.0), -gain + pole * gain, "HP {cutoff}");
+            hp.clear();
             for frame in 0..10_000 {
                 let input = if frame % 2 == 0 { 1.0 } else { -1.0 };
-                let output = filter.process(input);
+                let output = hp.process(input);
                 if frame == 9_999 {
                     assert!(
                         (output.abs() - 1.0).abs() < 0.001,
-                        "Nyquist passband at {cutoff} Hz has gain {}",
-                        output.abs()
+                        "Nyquist gain at {cutoff} Hz"
                     );
                 }
             }
@@ -240,7 +273,7 @@ mod regression_tests {
         let mut params = plateau::PlateauParameters::default();
         reverb.init(params);
         let initial = reverb.l_apf2.gain;
-        assert_eq!(initial, 0.7 * params.diffusion);
+        assert_eq!(initial, 0.7 * params.diffusion as f64);
         assert_eq!(reverb.l_apf1.gain, -initial);
         assert_eq!(reverb.r_apf1.gain, -initial);
         assert_eq!(reverb.r_apf2.gain, initial);
@@ -381,7 +414,7 @@ mod regression_tests {
             let (left, right) = reverb.process_sample(0.0, 0.0);
             let mut dc = plateau::OnePoleHP::new();
             dc.set_cutoff(20.0);
-            let expected = math::soft_clip(dc.process(sign * 0.5) * 0.5);
+            let expected = (dc.process(sign * 0.5) * 0.5) as f32;
             let (actual, other) = if right_channel {
                 (right, left)
             } else {
@@ -418,8 +451,8 @@ mod regression_tests {
         right_hp.set_cutoff(20.0);
         let wet = reverb.params.wet;
         let expected = (
-            math::soft_clip(left_hp.process(0.35) * 0.5) * wet,
-            math::soft_clip(right_hp.process(-0.175) * 0.5) * wet,
+            (left_hp.process(0.35) * 0.5) as f32 * wet,
+            (right_hp.process(-0.175) * 0.5) as f32 * wet,
         );
         let actual = reverb.process_sample(0.0, 0.0);
         assert!(
@@ -495,20 +528,20 @@ mod regression_tests {
         let mut hp = plateau::OnePoleHP::new();
         hp.set_cutoff(13.75);
         reverb.process_sample(1.0, 1.0);
-        assert_eq!(diffuser_input(&reverb), hp.process(dc.process(1.0)));
+        assert_eq!(diffuser_input(&reverb), hp.process(dc.process(2.0)) as f32);
 
         reverb.set_predelay_live(10.0);
         reverb.process_sample(1.0, 1.0);
-        let filtered = hp.process(dc.process(1.0));
+        let filtered = hp.process(dc.process(2.0)) as f32;
         assert!((diffuser_input(&reverb) - (filtered + (-1.0 - filtered) / 64.0)).abs() < 1e-6);
         for _ in 0..15 {
             reverb.process_sample(1.0, 1.0);
-            hp.process(dc.process(1.0));
+            hp.process(dc.process(2.0));
         }
         let before_reverse = diffuser_input(&reverb);
         reverb.set_predelay_live(0.0);
         reverb.process_sample(1.0, 1.0);
-        let filtered = hp.process(dc.process(1.0));
+        let filtered = hp.process(dc.process(2.0)) as f32;
         let after_reverse = diffuser_input(&reverb);
         assert!(
             (after_reverse - (before_reverse + (filtered - before_reverse) / 64.0)).abs() < 1e-6
@@ -518,7 +551,7 @@ mod regression_tests {
         let mut filtered = 0.0;
         for _ in 0..63 {
             reverb.process_sample(1.0, 1.0);
-            filtered = hp.process(dc.process(1.0));
+            filtered = hp.process(dc.process(2.0)) as f32;
         }
         assert_eq!(diffuser_input(&reverb), filtered);
     }
@@ -790,20 +823,24 @@ mod regression_tests {
 
     #[test]
     fn test_plateau_freeze() {
-        let mut plat = plateau::PlateauReverb::new();
+        let mut plat = Box::new(plateau::PlateauReverb::new());
+        let mut quiet = Box::new(plateau::PlateauReverb::new());
         let mut params = plateau::PlateauParameters::default();
         plat.init(params);
+        quiet.init(params);
 
         // Fill the tank before freezing; a short input mostly exercises its
         // initial transient rather than sustained feedback.
         for i in 0..96_000 {
             let s = ((i as f32) * 0.057595866).sin() * 0.25;
             plat.process_sample(s, s);
+            quiet.process_sample(s * 0.25, s * 0.25);
         }
 
         // Turn on Freeze
         params.freeze = true;
         plat.set_parameters(params);
+        quiet.set_parameters(params);
 
         // Compare successive five-second windows rather than relying on one
         // short energy measurement, and check the output remains bounded.
@@ -812,7 +849,11 @@ mod regression_tests {
             for _ in 0..240_000 {
                 let (l, r) = plat.process_sample(0.0, 0.0);
                 assert!(l.is_finite() && r.is_finite());
-                assert!(l.abs() <= 1.0 && r.abs() <= 1.0);
+                // The original wet return stays linear above unity. Compare
+                // against the same tank driven 12 dB lower throughout.
+                let (quiet_l, quiet_r) = quiet.process_sample(0.0, 0.0);
+                assert!(quiet_l.abs() <= 1.0 && quiet_r.abs() <= 1.0);
+                assert_eq!((l, r), (4.0 * quiet_l, 4.0 * quiet_r));
                 *window += (l as f64) * (l as f64) + (r as f64) * (r as f64);
             }
         }
@@ -1022,11 +1063,12 @@ mod regression_tests {
                 params.freeze = false;
                 reverb.set_parameters(params);
             }
-            let l = if frame % 17 == 0 { 0.75 } else { -0.1 };
-            let r = if frame % 23 == 0 { -0.5 } else { 0.2 };
+            let l: f32 = if frame % 17 == 0 { 0.75 } else { -0.1 };
+            let r: f32 = if frame % 23 == 0 { -0.5 } else { 0.2 };
             let (input_l, input_r) = if params.freeze { (0.0, 0.0) } else { (l, r) };
-            let expected =
-                hp.process(lp.process(0.5 * (left.process(input_l) + right.process(input_r))));
+            let expected = hp
+                .process(lp.process(left.process(input_l as f64) + right.process(input_r as f64)))
+                as f32;
             let pos = reverb.predelay.write_pos;
             reverb.process_sample(l, r);
             let expected = if params.freeze { 0.0 } else { expected };
@@ -1044,7 +1086,7 @@ mod regression_tests {
         hp.clear();
         assert_eq!(
             reverb.predelay.buffer[pos],
-            hp.process(lp.process(fresh.process(0.5)))
+            hp.process(lp.process(fresh.process(1.0))) as f32
         );
     }
 

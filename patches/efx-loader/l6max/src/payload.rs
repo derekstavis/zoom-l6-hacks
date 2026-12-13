@@ -15,7 +15,6 @@ const ROOM_CALLBACK: u32 = 0x2028_0ab9;
 const SPRING_CALLBACK: u32 = 0x2028_2221;
 const ACTIVE_CALLBACK: *mut u32 = 0x202a_6f20 as *mut u32;
 const BLOCK_SIZE: usize = 64;
-const MAX_CHANNELS: usize = 12;
 
 fn callback_address() -> u32 {
     dual_effect_callback as *const () as usize as u32 | 1
@@ -220,6 +219,9 @@ fn initialize_effect(slot: u32) -> bool {
 }
 
 fn finish_effect_selection(slot: u32) {
+    // A stock refresh can select the already-active slot. Hold the callback
+    // gate while rebuilding its state, including a refresh of the same slot.
+    close_and_drain();
     if initialize_effect(slot) {
         let id = replacement_for(slot).unwrap_or("");
         DUAL_EFFECT_ACTIVE_EFFECT.store(id.as_ptr() as u32, Ordering::Relaxed);
@@ -487,7 +489,7 @@ pub unsafe extern "C" fn dual_effect_callback(context: *mut u8, descriptor: *mut
     } else {
         unsafe { mixer_get_efx_type(0) }
     };
-    if !callback_enter() || replacement_for(slot).is_none() {
+    if replacement_for(slot).is_none() || !callback_enter() {
         unsafe { clear_callback_output(descriptor) };
         return;
     }
@@ -516,37 +518,20 @@ unsafe fn process_effect_block(slot: u32, descriptor: *mut u8) -> bool {
     }
     process_control_event(slot);
     for frame in 0..BLOCK_SIZE {
-        let mut input = 0.0f32;
-        for channel in 0..MAX_CHANNELS {
-            let ramp_descriptor = (0x2001_61d0usize + 16 * channel) as *const u32;
-            let ramped = unsafe { core::ptr::read_volatile(ramp_descriptor) } != 0;
-            let gain = if ramped {
-                let ramp_base = unsafe { core::ptr::read_volatile(ramp_descriptor.add(1)) };
-                if ramp_base < 256 {
-                    0.0
-                } else {
-                    let ramp = (ramp_base - 256) as *const f32;
-                    unsafe { core::ptr::read_volatile(ramp.add(frame)) }
-                }
-            } else {
-                unsafe {
-                    core::ptr::read_volatile((0x2001_6170usize + 8 * channel) as *const f32)
-                }
-            };
-            let smoothed = unsafe {
-                core::ptr::read_volatile((0x2001_6140usize + 4 * channel) as *const f32)
-            };
-            let sample = unsafe {
-                core::ptr::read_volatile((0x2000_e410usize + 256 * channel) as *const f32)
-            } * (1.0 / 2_147_483_648.0);
-            let contribution = math::audio_input((sample * gain) * smoothed);
-            input += contribution;
-            if contribution != 0.0 {
-                DUAL_EFFECT_INPUT_NONZERO.fetch_add(1, Ordering::Relaxed);
-            }
+        // Room and Spring receive the mixed send in the same planar buffer
+        // where they return the stereo wet signal.
+        let (send_left, send_right) = unsafe {
+            (
+                core::ptr::read_volatile(buffer.add(frame)),
+                core::ptr::read_volatile(buffer.add(frame + BLOCK_SIZE)),
+            )
+        };
+        if send_left != 0.0 || send_right != 0.0 {
+            DUAL_EFFECT_INPUT_NONZERO.fetch_add(1, Ordering::Relaxed);
         }
-        input = math::audio_input(input);
-        if input != 0.0 {
+        let input_left = math::audio_input(send_left);
+        let input_right = math::audio_input(send_right);
+        if input_left != 0.0 || input_right != 0.0 {
             DUAL_EFFECT_SEND_NONZERO.fetch_add(1, Ordering::Relaxed);
         }
         unsafe {
@@ -556,11 +541,15 @@ unsafe fn process_effect_block(slot: u32, descriptor: *mut u8) -> bool {
             );
         }
         let Some((left, right)) = (unsafe {
-            effect_replacement_config::process_sample(slot, EFFECT_STATE as *mut u8, input)
+            effect_replacement_config::process_sample(
+                slot,
+                EFFECT_STATE as *mut u8,
+                input_left,
+                input_right,
+            )
         }) else {
             return false;
         };
-        let (left, right) = (math::soft_clip(left), math::soft_clip(right));
         if left.is_finite() && right.is_finite() {
             if left != 0.0 || right != 0.0 {
                 DUAL_EFFECT_OUTPUT_NONZERO.fetch_add(1, Ordering::Relaxed);

@@ -1,12 +1,12 @@
 {
-  "accounting_assets_sha256": "1456d01567b8103fbcab3d095ce1ac4a82176d309b984cd9bd0069a89b6abf98",
+  "accounting_assets_sha256": "2a07bf578e1f148d6044edcef6947f23194f64fa9609407b7ba3ab740cf2bdfd",
   "effect_replacements": [
     {
       "file": "L6max/efx-loader-1.0.1-knob-dialog-1.0.0-efx-plateau-1.0.1-room-stock-spring-plateau.bin",
       "format_version": 1,
       "loader_abi": 1,
       "room": "stock",
-      "sha256": "cc150792f041fa19a465647e60338f774c53d0ca9dac173ce3489d15e9c7ff4d",
+      "sha256": "a4d3ef1ecb6a8bc3e5eef90828bc05e6a989e619f54abc5c4a85ccca268ba423",
       "spring": "plateau"
     },
     {
@@ -14,7 +14,7 @@
       "format_version": 1,
       "loader_abi": 1,
       "room": "stock",
-      "sha256": "8f164c52c0cfe7e6e8d86b68330eac96dcc83bda3f673d1cefb5d5576c1fd8ec",
+      "sha256": "4be65716f119a0044c76685c25ba12c44264024d4083cf47fed6965515bb4c09",
       "spring": "velvet"
     },
     {
@@ -22,7 +22,7 @@
       "format_version": 1,
       "loader_abi": 1,
       "room": "plateau",
-      "sha256": "d15d3984c95e3f8eda623f8a2e0745e75f0c53fd34f9f4f5d16d44b6a746ecf1",
+      "sha256": "94d67a5889328d74ea85c6fdba9617e6f2ba8fe62a2f32da2d300b1236b73956",
       "spring": "stock"
     },
     {
@@ -30,7 +30,7 @@
       "format_version": 1,
       "loader_abi": 1,
       "room": "plateau",
-      "sha256": "2fc893ea9a66aeaa114b25f9f7611e095f29057e151fe97a413f13f8193055f7",
+      "sha256": "08c48271b0ed5206600f1ec52ca87c7520e2e12e3f6d2b3a0e123b4b164168ec",
       "spring": "plateau"
     },
     {
@@ -38,7 +38,7 @@
       "format_version": 1,
       "loader_abi": 1,
       "room": "plateau",
-      "sha256": "70d2d5060db656762b8292a39a553e8ac95fd24ae8baa8518ba577f2b503cccc",
+      "sha256": "b2c7f8d563990eae7e12fe6a05a714d20b5797a9c3cbaf677ad1afce34eeab8b",
       "spring": "velvet"
     },
     {
@@ -46,7 +46,7 @@
       "format_version": 1,
       "loader_abi": 1,
       "room": "velvet",
-      "sha256": "2a3b4428fbc98eed372b6783334a94a8fc297517ba3c63f4c82b728d0423f21d",
+      "sha256": "b89b9b44eefcc13265d2caf117e59fcc997d51b5cca1ee1e9f2388afba3b80b5",
       "spring": "stock"
     },
     {
@@ -54,7 +54,7 @@
       "format_version": 1,
       "loader_abi": 1,
       "room": "velvet",
-      "sha256": "ba363352e7fe15b41dbe56a5e0a9e6b59bd48c6d9607400e0c9e4c70b4929852",
+      "sha256": "0dbf59dbfd285810a5ec6fd0e19025ccbc225634d253835b389fa59ab8f0be7f",
       "spring": "plateau"
     },
     {
@@ -62,11 +62,11 @@
       "format_version": 1,
       "loader_abi": 1,
       "room": "velvet",
-      "sha256": "9cacc90a09a45de0ecfd8df4774a6711876a8dd537d88a6e537788854f3483dc",
+      "sha256": "5ac935059252a89a07878320875fb6e8aa0bfe3779a989a351c80e3a0c5ecf6a",
       "spring": "velvet"
     }
   ],
-  "generator_source_sha256": "13ceb99b833058ee8efa5a71f7636bdeb882cd32d69dad9f4f79b9d496214f3b",
+  "generator_source_sha256": "b95677f0f7da0502676a7569fae16737efd36a84849727315b92bc644a4c4f0b",
   "l6_source_firmware_sha256": "23a81cc8b0a6bcf4497b50c95c6fcaa9fc9b4d4411b2faf08771029e7aada07d",
   "modules": [
     {

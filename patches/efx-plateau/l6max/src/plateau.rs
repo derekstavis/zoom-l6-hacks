@@ -19,8 +19,9 @@ const OUTPUT_FADE_SAMPLES: u32 = 64;
 const PREDELAY_FADE_SAMPLES: u32 = 64;
 const DIFFUSION_BYPASS_FADE_SAMPLES: u32 = 256;
 const DAMPING_FADE_SAMPLES: u32 = 64;
-const DATTORRO_SR: f32 = 29761.0;
-const SR_SCALE: f32 = SAMPLE_RATE / DATTORRO_SR;
+// Match PlateauNEVersio's mixed precision. Arithmetic and modulation use
+// doubles, but each delay write rounds to a single-precision SDRAM sample.
+const SR_SCALE: f64 = SAMPLE_RATE as f64 / 29_761.0;
 // Fixed input-filter defaults in the Multistomp Plateau control mapping.
 const INPUT_HIGH_CUT_HZ: f32 = 14_080.0;
 const INPUT_LOW_CUT_HZ: f32 = 13.75;
@@ -102,44 +103,39 @@ impl<const N: usize> Delay<N> {
     }
 
     #[inline(always)]
-    pub fn read_interpolated(&self, delay: f32) -> f32 {
-        let d = clamp(delay, 0.0, (self.length - 2) as f32);
-        let d_int = d as usize;
-        let frac = d - d_int as f32;
-
-        let r1 = if self.write_pos >= d_int {
-            self.write_pos - d_int
-        } else {
-            self.write_pos + N - d_int
-        };
-        let r2 = if r1 == 0 { N - 1 } else { r1 - 1 };
-
-        let s1 = self.buffer[r1];
-        let s2 = self.buffer[r2];
-        s1 + frac * (s2 - s1)
+    fn process_interpolated(&mut self, input: f64, delay: f64) -> f64 {
+        // Versio's InterpDelay writes before reading. Even a zero-delay
+        // sample goes through float storage before interpolation.
+        self.write(input as f32);
+        let delay = delay.clamp(0.0, (self.length - 2) as f64);
+        let whole = delay as usize;
+        let fraction = delay - whole as f64;
+        let newer = self.read_history(whole + 1) as f64;
+        let older = self.read_history(whole + 2) as f64;
+        newer + fraction * (older - newer)
     }
 
     #[inline(always)]
-    pub fn tap(&self, offset: usize) -> f32 {
+    pub fn tap(&self, offset: usize) -> f64 {
         // Output taps read the backing history independently of the
         // feedback delay's current length.
-        self.read_history(offset.min(N - 1))
+        self.read_history(offset.min(N - 1)) as f64
     }
 
     // Keep one extra history sample for fractional interpolation.
-    fn set_tank_time(&mut self, samples: f32) -> f32 {
-        let samples = clamp(samples, 10.0, (N - 1) as f32);
+    fn set_tank_time(&mut self, samples: f64) -> f64 {
+        let samples = samples.clamp(10.0, (N - 1) as f64);
         self.length = samples as usize;
-        samples - self.length as f32
+        samples - self.length as f64
     }
 
     #[inline(always)]
-    fn read_tank(&self, fraction: f32) -> f32 {
-        let newer = self.read_history(self.length);
+    fn read_tank(&self, fraction: f64) -> f64 {
+        let newer = self.read_history(self.length) as f64;
         if fraction == 0.0 {
             newer
         } else {
-            let older = self.read_history(self.length + 1);
+            let older = self.read_history(self.length + 1) as f64;
             newer + fraction * (older - newer)
         }
     }
@@ -147,15 +143,15 @@ impl<const N: usize> Delay<N> {
 
 pub struct Allpass<const N: usize> {
     pub delay: Delay<N>,
-    pub gain: f32,
+    pub gain: f64,
     pub delay_time: usize,
-    delay_fraction: f32,
+    delay_fraction: f64,
     // The reference allpass consumes the delay output from the prior frame.
-    delayed: f32,
+    delayed: f64,
 }
 
 impl<const N: usize> Allpass<N> {
-    pub const fn new(gain: f32, delay_time: usize) -> Self {
+    pub const fn new(gain: f64, delay_time: usize) -> Self {
         Self {
             delay: Delay::new(),
             gain,
@@ -170,38 +166,48 @@ impl<const N: usize> Allpass<N> {
         self.delayed = 0.0;
     }
 
-    fn set_delay_samples(&mut self, samples: f32, max: usize) {
-        let samples = clamp(samples, 1.0, max as f32);
+    fn set_delay_samples(&mut self, samples: f64, max: usize) {
+        let samples = samples.clamp(1.0, max as f64);
         self.delay_time = samples as usize;
-        self.delay_fraction = samples - self.delay_time as f32;
+        self.delay_fraction = samples - self.delay_time as f64;
     }
 
     #[inline(always)]
-    pub fn process(&mut self, input: f32) -> f32 {
-        self.process_modulated(input, self.delay_time as f32 + self.delay_fraction)
+    pub fn process(&mut self, input: f64) -> f64 {
+        self.process_modulated(input, self.delay_time as f64 + self.delay_fraction)
     }
 
     #[inline(always)]
-    pub fn process_modulated(&mut self, input: f32, mod_delay: f32) -> f32 {
+    pub fn process_modulated(&mut self, input: f64, mod_delay: f64) -> f64 {
         let delayed = self.delayed;
         let in_sum = input + delayed * self.gain;
         let output = delayed - in_sum * self.gain;
-        let d = clamp(mod_delay, 0.0, (self.delay.length - 2) as f32);
-        self.delayed = if d < 1.0 {
-            in_sum + d * (self.delay.read_history(1) - in_sum)
-        } else {
-            self.delay.read_interpolated(d)
-        };
-        self.delay.write(in_sum);
+        self.delayed = self.delay.process_interpolated(in_sum, mod_delay);
         output
     }
 }
 
+// OnePoleFilters.hpp rounds the exponent and result of expf to f32.
+// Reduce the exponent to [-0.193, 0] and square back after a short Taylor
+// expansion. Coefficients are computed only at setup or when a knob moves.
+fn filter_pole(cutoff: f32) -> f64 {
+    let exponent = (cutoff as f64 * (-core::f64::consts::TAU / SAMPLE_RATE as f64)) as f32;
+    let x = exponent as f64 / 16.0;
+    let mut exp = 1.0;
+    for order in (1..=10).rev() {
+        exp = 1.0 + x * exp / order as f64;
+    }
+    for _ in 0..4 {
+        exp *= exp;
+    }
+    exp as f32 as f64
+}
+
 #[derive(Clone, Copy)]
 pub struct OnePoleLP {
-    pub z: f32,
-    pub a: f32,
-    pub b: f32,
+    pub z: f64,
+    pub a: f64,
+    pub b: f64,
 }
 
 impl OnePoleLP {
@@ -215,17 +221,12 @@ impl OnePoleLP {
 
     pub fn set_cutoff(&mut self, cutoff_hz: f32) {
         let c = clamp(cutoff_hz, 20.0, SAMPLE_RATE * 0.49);
-        // For H(z) = a / (1 - b z^-1), a = 1 - b. Solve the
-        // digital -3 dB condition at c, using sin(w/2) to avoid
-        // cancellation near zero and a rationalized positive root.
-        let s = sin(PI * c / SAMPLE_RATE);
-        let a = (2.0 * s) / (sqrt(1.0 + s * s) + s);
-        self.a = a;
-        self.b = 1.0 - a;
+        self.b = filter_pole(c);
+        self.a = 1.0 - self.b;
     }
 
     #[inline(always)]
-    pub fn process(&mut self, x: f32) -> f32 {
+    pub fn process(&mut self, x: f64) -> f64 {
         self.z = self.a * x + self.b * self.z;
         self.z
     }
@@ -237,10 +238,10 @@ impl OnePoleLP {
 
 #[derive(Clone, Copy)]
 pub struct OnePoleHP {
-    previous_input: f32,
-    previous_output: f32,
-    pole: f32,
-    gain: f32,
+    previous_input: f64,
+    previous_output: f64,
+    pole: f64,
+    gain: f64,
 }
 
 impl OnePoleHP {
@@ -255,18 +256,14 @@ impl OnePoleHP {
 
     pub fn set_cutoff(&mut self, cutoff_hz: f32) {
         let c = clamp(cutoff_hz, INPUT_LOW_CUT_HZ, SAMPLE_RATE * 0.49);
-        // Bilinear one-pole high-pass with a prewarped cutoff. This keeps
-        // the Nyquist passband at unity and the cutoff at -3 dB.
-        let angle = PI * c / SAMPLE_RATE;
-        let s = sin(angle);
-        let c = cos(angle);
-        self.pole = (c - s) / (c + s);
+        self.pole = filter_pole(c);
         self.gain = (1.0 + self.pole) * 0.5;
     }
 
     #[inline(always)]
-    pub fn process(&mut self, x: f32) -> f32 {
-        let output = self.gain * (x - self.previous_input) + self.pole * self.previous_output;
+    pub fn process(&mut self, x: f64) -> f64 {
+        let output =
+            self.gain * x - self.gain * self.previous_input + self.pole * self.previous_output;
         self.previous_input = x;
         self.previous_output = output;
         output
@@ -279,25 +276,25 @@ impl OnePoleHP {
 }
 
 pub struct TriangleLFO {
-    pub phase: f32,
-    pub phase_inc: f32,
+    pub phase: f64,
+    pub phase_inc: f64,
 }
 
 impl TriangleLFO {
-    pub const fn new(freq: f32) -> Self {
+    pub const fn new(freq: f64) -> Self {
         Self {
             phase: 0.0,
-            phase_inc: freq / SAMPLE_RATE,
+            phase_inc: freq * (1.0 / SAMPLE_RATE as f64),
         }
     }
 
     #[inline(always)]
-    pub fn step(&mut self) -> f32 {
+    pub fn step(&mut self) -> f64 {
         // The reference emits the current phase before advancing it.
         let output = if self.phase < 0.5 {
             4.0 * self.phase - 1.0
         } else {
-            3.0 - 4.0 * self.phase
+            (2.0 - 2.0 * self.phase) * 2.0 - 1.0
         };
         self.phase += self.phase_inc;
         if self.phase >= 1.0 {
@@ -338,7 +335,7 @@ impl Default for PlateauParameters {
 
 pub struct PlateauReverb {
     // Predelay
-    input_dc: OnePoleHP,
+    input_dc: [OnePoleHP; 2],
     pub predelay: Delay<PREDELAY_MAX>,
     pub predelay_samples: usize,
     predelay_from_samples: usize,
@@ -358,24 +355,24 @@ pub struct PlateauReverb {
     // Left tank loop
     pub l_apf1: Allpass<L_APF1_MAX>,
     pub l_del1: Delay<L_DEL1_MAX>,
-    l_del1_fraction: f32,
+    l_del1_fraction: f64,
     pub l_lp: OnePoleLP,
     pub l_hp: OnePoleHP,
     pub l_apf2: Allpass<L_APF2_MAX>,
     pub l_del2: Delay<L_DEL2_MAX>,
-    l_del2_fraction: f32,
-    pub l_sum: f32,
+    l_del2_fraction: f64,
+    pub l_sum: f64,
 
     // Right tank loop
     pub r_apf1: Allpass<R_APF1_MAX>,
     pub r_del1: Delay<R_DEL1_MAX>,
-    r_del1_fraction: f32,
+    r_del1_fraction: f64,
     pub r_lp: OnePoleLP,
     pub r_hp: OnePoleHP,
     pub r_apf2: Allpass<R_APF2_MAX>,
     pub r_del2: Delay<R_DEL2_MAX>,
-    r_del2_fraction: f32,
-    pub r_sum: f32,
+    r_del2_fraction: f64,
+    pub r_sum: f64,
 
     // Modulation
     pub lfo1: TriangleLFO,
@@ -396,10 +393,10 @@ pub struct PlateauReverb {
     diffusion_current: f32,
     diffusion_gain_step: f32,
     diffusion_remaining: u32,
-    damping_lp_target: f32,
-    damping_hp_target: f32,
-    damping_lp_step: f32,
-    damping_hp_step: f32,
+    damping_lp_target: f64,
+    damping_hp_target: f64,
+    damping_lp_step: f64,
+    damping_hp_step: f64,
     damping_remaining: u32,
     pub params: PlateauParameters,
 }
@@ -407,7 +404,7 @@ pub struct PlateauReverb {
 impl PlateauReverb {
     pub const fn new() -> Self {
         Self {
-            input_dc: OnePoleHP::new(),
+            input_dc: [OnePoleHP::new(); 2],
             predelay: Delay::new(),
             predelay_samples: 480,
             predelay_from_samples: 480,
@@ -497,7 +494,9 @@ impl PlateauReverb {
         self.lfo2 = TriangleLFO::new(0.15);
         self.lfo3 = TriangleLFO::new(0.12);
         self.lfo4 = TriangleLFO::new(0.18);
-        self.input_dc.set_cutoff(20.0);
+        for filter in &mut self.input_dc {
+            filter.set_cutoff(20.0);
+        }
         self.in_lp.set_cutoff(INPUT_HIGH_CUT_HZ);
         self.in_hp.set_cutoff(INPUT_LOW_CUT_HZ);
         self.out_hp_l.set_cutoff(20.0);
@@ -536,7 +535,9 @@ impl PlateauReverb {
     }
 
     fn clear_input_filters(&mut self) {
-        self.input_dc.clear();
+        for filter in &mut self.input_dc {
+            filter.clear();
+        }
         self.in_lp.clear();
         self.in_hp.clear();
     }
@@ -618,14 +619,14 @@ impl PlateauReverb {
         if lp.a != self.damping_lp_target || hp.pole != self.damping_hp_target {
             self.damping_lp_target = lp.a;
             self.damping_hp_target = hp.pole;
-            self.damping_lp_step = (lp.a - self.l_lp.a) / DAMPING_FADE_SAMPLES as f32;
-            self.damping_hp_step = (hp.pole - self.l_hp.pole) / DAMPING_FADE_SAMPLES as f32;
+            self.damping_lp_step = (lp.a - self.l_lp.a) / DAMPING_FADE_SAMPLES as f64;
+            self.damping_hp_step = (hp.pole - self.l_hp.pole) / DAMPING_FADE_SAMPLES as f64;
             self.damping_remaining = DAMPING_FADE_SAMPLES;
         }
     }
 
     #[inline(always)]
-    fn apply_damping(&mut self, lp: f32, hp: f32) {
+    fn apply_damping(&mut self, lp: f64, hp: f64) {
         self.l_lp.a = lp;
         self.l_lp.b = 1.0 - lp;
         self.r_lp.a = lp;
@@ -663,7 +664,7 @@ impl PlateauReverb {
     }
 
     fn apply_tank_size(&mut self, size: f32) {
-        let scale = SR_SCALE * size;
+        let scale = SR_SCALE * size as f64;
         self.l_apf1
             .set_delay_samples(672.0 * scale, L_APF1_MAX - 32);
         self.l_del1_fraction = self.l_del1.set_tank_time(4453.0 * scale);
@@ -686,7 +687,7 @@ impl PlateauReverb {
     }
 
     fn retarget_predelay(&mut self, milliseconds: f32) {
-        let samples = ((milliseconds / 1000.0) * SAMPLE_RATE) as usize;
+        let samples = (milliseconds * (SAMPLE_RATE / 1000.0)) as usize;
         if samples == self.predelay_samples {
             return;
         }
@@ -729,7 +730,7 @@ impl PlateauReverb {
 
     #[inline(always)]
     fn apply_diffusion_gain(&mut self) {
-        let gain = 0.7 * self.diffusion_current;
+        let gain = 0.7 * self.diffusion_current as f64;
         self.l_apf1.gain = -gain;
         self.l_apf2.gain = gain;
         self.r_apf1.gain = -gain;
@@ -830,23 +831,19 @@ impl PlateauReverb {
         {
             return (0.0, 0.0);
         }
-        // Do not let corrupt samples poison the feedback tank.
-        let in_l = audio_input(in_l);
-        let in_r = audio_input(in_r);
-        // The reference blocks DC on both channels before summing. Their
-        // identical linear filters can share one history after the sum.
-        // Discard frozen input before filtering so it cannot leak on release.
-        let input = if self.params.freeze {
-            0.0
+        // Match Dattorro::process and sum the two DC-blocked channels at
+        // unity gain. Gate before each filter so frozen input cannot leak.
+        let (left, right) = if self.params.freeze {
+            (0.0, 0.0)
         } else {
-            0.5 * in_l + 0.5 * in_r
+            (audio_input(in_l) as f64, audio_input(in_r) as f64)
         };
-        let filtered = self.input_dc.process(input);
+        let filtered = self.input_dc[0].process(left) + self.input_dc[1].process(right);
         let filtered = self.in_hp.process(self.in_lp.process(filtered));
-        let tank_in = self.process_predelay(filtered);
+        let tank_in = self.process_predelay(filtered as f32) as f64;
 
         // 2. Input Diffusers
-        let mix = self.advance_diffusion_mix();
+        let mix = self.advance_diffusion_mix() as f64;
         let diff1 = self.in_apf1.process(tank_in);
         let diff2 = self.in_apf2.process(diff1);
         let diff3 = self.in_apf3.process(diff2);
@@ -873,21 +870,25 @@ impl PlateauReverb {
         // loop. Hold it at an integer delay during freeze while advancing the
         // LFOs, so the tank sustains and modulation resumes on release.
         let frozen = self.params.freeze;
-        let depth = if frozen { 0.0 } else { self.params.mod_depth };
+        let depth = if frozen {
+            0.0
+        } else {
+            self.params.mod_depth as f64
+        };
         let fraction = |value| if frozen { 0.0 } else { value };
         let l_mod =
-            self.l_apf1.delay_time as f32 + fraction(self.l_apf1.delay_fraction) + lfo1_val * depth;
+            self.l_apf1.delay_time as f64 + fraction(self.l_apf1.delay_fraction) + lfo1_val * depth;
         let l_mod2 =
-            self.l_apf2.delay_time as f32 + fraction(self.l_apf2.delay_fraction) + lfo2_val * depth;
+            self.l_apf2.delay_time as f64 + fraction(self.l_apf2.delay_fraction) + lfo2_val * depth;
         let r_mod =
-            self.r_apf1.delay_time as f32 + fraction(self.r_apf1.delay_fraction) + lfo3_val * depth;
+            self.r_apf1.delay_time as f64 + fraction(self.r_apf1.delay_fraction) + lfo3_val * depth;
         let r_mod2 =
-            self.r_apf2.delay_time as f32 + fraction(self.r_apf2.delay_fraction) + lfo4_val * depth;
+            self.r_apf2.delay_time as f64 + fraction(self.r_apf2.delay_fraction) + lfo4_val * depth;
 
         let decay = if self.params.freeze {
             1.0
         } else {
-            self.params.decay
+            self.params.decay as f64
         };
         self.advance_damping();
 
@@ -896,7 +897,7 @@ impl PlateauReverb {
         let l_ap1_out = self.l_apf1.process_modulated(self.l_sum, l_mod);
         // Read the configured delay from continuously advancing history.
         let l_del1_out = self.l_del1.read_tank(fraction(self.l_del1_fraction));
-        self.l_del1.write(l_ap1_out);
+        self.l_del1.write(l_ap1_out as f32);
 
         // Keep damping history current while bypassed so releasing freeze
         // does not reintroduce samples from before it was engaged.
@@ -909,13 +910,13 @@ impl PlateauReverb {
 
         let l_ap2_out = self.l_apf2.process_modulated(l_filtered * decay, l_mod2);
         let l_del2_out = self.l_del2.read_tank(fraction(self.l_del2_fraction));
-        self.l_del2.write(l_ap2_out);
+        self.l_del2.write(l_ap2_out as f32);
 
         // 5. Right Tank Loop
         self.r_sum += diff_in;
         let r_ap1_out = self.r_apf1.process_modulated(self.r_sum, r_mod);
         let r_del1_out = self.r_del1.read_tank(fraction(self.r_del1_fraction));
-        self.r_del1.write(r_ap1_out);
+        self.r_del1.write(r_ap1_out as f32);
 
         let r_damped = self.r_hp.process(self.r_lp.process(r_del1_out));
         let r_filtered = if self.params.freeze {
@@ -926,23 +927,23 @@ impl PlateauReverb {
 
         let r_ap2_out = self.r_apf2.process_modulated(r_filtered * decay, r_mod2);
         let r_del2_out = self.r_del2.read_tank(fraction(self.r_del2_fraction));
-        self.r_del2.write(r_ap2_out);
+        self.r_del2.write(r_ap2_out as f32);
 
         // Cross feedback
         self.l_sum = r_del2_out * decay;
         self.r_sum = l_del2_out * decay;
 
         // Plateau's output tap times scale with sample rate, not tank size.
-        let tap = |val: f32| (val * SR_SCALE) as usize;
+        let tap = |val: f64| (val * SR_SCALE) as usize;
 
-        let mut out_l = l_ap1_out + self.l_del1.tap(tap(266.0)) + self.l_del1.tap(tap(2974.0))
+        let out_l = l_ap1_out + self.l_del1.tap(tap(266.0)) + self.l_del1.tap(tap(2974.0))
             - self.l_apf2.delay.tap(tap(1913.0))
             + self.l_del2.tap(tap(1996.0))
             - self.r_del1.tap(tap(1990.0))
             - self.r_apf2.delay.tap(tap(187.0))
             - self.r_del2.tap(tap(1066.0));
 
-        let mut out_r = r_ap1_out + self.r_del1.tap(tap(266.0)) + self.r_del1.tap(tap(2974.0))
+        let out_r = r_ap1_out + self.r_del1.tap(tap(266.0)) + self.r_del1.tap(tap(2974.0))
             - self.r_apf2.delay.tap(tap(1913.0))
             + self.r_del2.tap(tap(1996.0))
             - self.l_del1.tap(tap(1990.0))
@@ -950,12 +951,8 @@ impl PlateauReverb {
             - self.l_del2.tap(tap(1066.0));
 
         // Plateau's tank output is halved after the DC-blocking filters.
-        out_l = self.out_hp_l.process(out_l) * 0.5;
-        out_r = self.out_hp_r.process(out_r) * 0.5;
-
-        // Continuous cubic soft clipper to prevent harsh digital clipping
-        out_l = soft_clip(out_l);
-        out_r = soft_clip(out_r);
+        let mut out_l = (self.out_hp_l.process(out_l) * 0.5) as f32;
+        let mut out_r = (self.out_hp_r.process(out_r) * 0.5) as f32;
         if self.transition_remaining != 0 {
             let fade = (OUTPUT_FADE_SAMPLES - self.transition_remaining + 1) as f32
                 / OUTPUT_FADE_SAMPLES as f32;
@@ -1025,7 +1022,7 @@ mod tests {
     fn triangle_modulation_starts_at_reference_phase() {
         // TriSawLFO at the equivalent 1/8-cycle increment in the supplied
         // Multistomp core, sampled across its first wrap.
-        let mut lfo = TriangleLFO::new(SAMPLE_RATE / 8.0);
+        let mut lfo = TriangleLFO::new(SAMPLE_RATE as f64 / 8.0);
         let expected = [-1.0, -0.5, 0.0, 0.5, 1.0, 0.5, 0.0, -0.5, -1.0, -0.5];
         for value in expected {
             assert_eq!(lfo.step(), value);
@@ -1089,7 +1086,7 @@ mod tests {
         }
         assert_eq!(output[10], 0.5);
         assert_eq!(output[11], 0.5);
-        assert_eq!(output.iter().sum::<f32>(), 1.0);
+        assert_eq!(output.iter().sum::<f64>(), 1.0);
         let fraction = delay.set_tank_time(1000.0);
         assert_eq!((delay.length, fraction), (15, 0.0));
     }
@@ -1104,52 +1101,52 @@ mod tests {
         reverb.init(params);
         let expected = 4453.0 * SR_SCALE;
         assert_eq!(
-            reverb.l_del1.length as f32 + reverb.l_del1_fraction,
+            reverb.l_del1.length as f64 + reverb.l_del1_fraction,
             expected
         );
         let expected_apf = 141.0 * SR_SCALE;
         assert_eq!(
-            reverb.in_apf1.delay_time as f32 + reverb.in_apf1.delay_fraction,
+            reverb.in_apf1.delay_time as f64 + reverb.in_apf1.delay_fraction,
             expected_apf
         );
         let expected_mod_apf = 2656.0 * SR_SCALE;
         assert_eq!(
-            reverb.r_apf2.delay_time as f32 + reverb.r_apf2.delay_fraction,
+            reverb.r_apf2.delay_time as f64 + reverb.r_apf2.delay_fraction,
             expected_mod_apf
         );
         reverb.set_size_live(MAX_SIZE);
-        let scale = SR_SCALE * MAX_SIZE;
+        let scale = SR_SCALE * MAX_SIZE as f64;
         for (actual, expected) in [
             (
-                reverb.l_apf1.delay_time as f32 + reverb.l_apf1.delay_fraction,
+                reverb.l_apf1.delay_time as f64 + reverb.l_apf1.delay_fraction,
                 672.0 * scale,
             ),
             (
-                reverb.l_apf2.delay_time as f32 + reverb.l_apf2.delay_fraction,
+                reverb.l_apf2.delay_time as f64 + reverb.l_apf2.delay_fraction,
                 1800.0 * scale,
             ),
             (
-                reverb.r_apf1.delay_time as f32 + reverb.r_apf1.delay_fraction,
+                reverb.r_apf1.delay_time as f64 + reverb.r_apf1.delay_fraction,
                 908.0 * scale,
             ),
             (
-                reverb.r_apf2.delay_time as f32 + reverb.r_apf2.delay_fraction,
+                reverb.r_apf2.delay_time as f64 + reverb.r_apf2.delay_fraction,
                 2656.0 * scale,
             ),
             (
-                reverb.l_del1.length as f32 + reverb.l_del1_fraction,
+                reverb.l_del1.length as f64 + reverb.l_del1_fraction,
                 4453.0 * scale,
             ),
             (
-                reverb.l_del2.length as f32 + reverb.l_del2_fraction,
+                reverb.l_del2.length as f64 + reverb.l_del2_fraction,
                 3720.0 * scale,
             ),
             (
-                reverb.r_del1.length as f32 + reverb.r_del1_fraction,
+                reverb.r_del1.length as f64 + reverb.r_del1_fraction,
                 4217.0 * scale,
             ),
             (
-                reverb.r_del2.length as f32 + reverb.r_del2_fraction,
+                reverb.r_del2.length as f64 + reverb.r_del2_fraction,
                 3163.0 * scale,
             ),
         ] {
@@ -1194,7 +1191,7 @@ mod tests {
             ),
         ] {
             assert!(delay > params.mod_depth as usize);
-            assert!(delay as f32 + fraction + params.mod_depth <= (capacity - 2) as f32);
+            assert!(delay as f64 + fraction + params.mod_depth as f64 <= (capacity - 2) as f64);
         }
         for (tap, capacity) in [
             (2974.0, reverb.l_del1.buffer.len()),

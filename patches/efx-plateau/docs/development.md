@@ -17,3 +17,43 @@ Run the host-side DSP unit tests with:
 ```sh
 cargo test --manifest-path patches/efx-plateau/tests/Cargo.toml
 ```
+
+## Reference audio
+
+The stereo regression renders two seconds of separate impulses, a broadband
+burst and the reverb tail. It checks four half-second fingerprints from
+[PlateauNEVersio](https://github.com/digitalartifactmusic/PlateauNEVersio/tree/4218b072e7420dd788cd3c98c36b3eba445f8886).
+To compare every sample against a fresh render, run these commands from the
+repository root with Clang installed.
+
+```sh
+scratch=$(mktemp -d)
+src="$scratch/PlateauNEVersio"
+git clone https://github.com/digitalartifactmusic/PlateauNEVersio.git "$src"
+git -C "$src" checkout --detach 4218b072e7420dd788cd3c98c36b3eba445f8886
+printf '#define DSY_SDRAM_BSS\n' > "$scratch/daisy_versio.h"
+touch "$scratch/daisysp.h"
+clang++ -std=c++17 -O2 -ffp-contract=off -I"$src" -I"$scratch" \
+  patches/efx-plateau/tests/reference.cpp "$src/Dattorro.cpp" \
+  "$src/dsp/delays/InterpDelay.cpp" -o "$scratch/plateau"
+L6_PLATEAU_REFERENCE="$scratch/plateau" cargo test \
+  --manifest-path patches/efx-plateau/tests/Cargo.toml plateau_stereo_render
+```
+
+The host adapter runs the original Dattorro engine at the L6max defaults.
+It sets the tank, filters and modulation clocks to 48 kHz, uses the mixer's
+9,121-sample predelay ring, and opens the Versio startup mute on cleared
+memory. Its wet output includes the engine's 0.5 gain. The mixer handles
+the dry signal and return level. The port retains the mixer's live control
+ramps and freeze behavior.
+
+For a captured send, start at processor initialization and include leading
+silence to preserve the modulation phase. The renderer reads and writes raw
+little-endian float32 audio on a little-endian host. Use `--stereo` for
+interleaved left and right inputs or omit it to feed one mono signal to both
+inputs. Output is interleaved stereo.
+
+```sh
+"$scratch/plateau" --stereo < send.f32 > expected.f32
+cmp expected.f32 wet.f32
+```

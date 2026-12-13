@@ -76,7 +76,10 @@ callback in place of the stock one. With no configured replacement for the
 selected slot, stock processing continues.
 
 Every effect module provides `EFFECT_STATE_BYTES`, `initialize_effect`, and
-`process_sample`. The optional `controls` entries add a small module interface:
+`process_sample`. On L6max MAIN 1.10, the mixer prepares 64 frames of
+stereo send audio in a planar float buffer. The router reads both inputs
+for each frame and writes the effect's finite wet outputs into the same
+buffer. The optional `controls` entries declare the following interfaces.
 
 - `encoder-parameters` requires `CONTROLS`, an
   `efx_loader::controls::Effect`: a table of the effect's parameters (title,
@@ -102,6 +105,13 @@ parameter names, units, or values. Velvet exposes seven controls.
 
 ## Validation
 
+- The [Velvet](../../patches/efx-velvet/docs/development.md#reference-audio)
+  and [Plateau](../../patches/efx-plateau/docs/development.md#reference-audio)
+  DSP tests compare stereo renders with their upstream implementations at
+  the L6max defaults. For an emulator comparison, capture the stereo buffer
+  at callback entry and again at return. Start a fresh reference render at
+  the first callback after each processor initialization, with leading
+  silence included, to match the clock and delay history.
 - Catalog tests validate effect IDs, supported slots, AINR exclusion, package
   deduplication, and generated filenames.
 - The `sd-effect-replacement-map` smoke case composes and loads a Velvet-only

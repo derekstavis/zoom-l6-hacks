@@ -525,12 +525,12 @@ pub fn compile_sd_relocatable_composed(
     }
     source_text.push_str("_ => false, } }\n");
     source_text.push_str(
-        "pub unsafe fn process_sample(slot: u32, state: *mut u8, input: f32) -> Option<(f32, f32)> { match slot {\n",
+        "pub unsafe fn process_sample(slot: u32, state: *mut u8, left: f32, right: f32) -> Option<(f32, f32)> { match slot {\n",
     );
     for (slot, _, module_name, _, _, _) in &selected_effects {
         let stock_type = if *slot == "room" { 1 } else { 2 };
         source_text.push_str(&format!(
-            "{stock_type} => Some(unsafe {{ crate::{module_name}::process_sample(state, input) }}),\n"
+            "{stock_type} => Some(unsafe {{ crate::{module_name}::process_sample(state, left, right) }}),\n"
         ));
     }
     source_text.push_str("_ => None, } }\n");
@@ -870,6 +870,13 @@ fn compile_inner_with_payload(
     let blob = output.join(format!("{name}.payload.bin"));
     let libc = firmware_libc::Bindings::for_firmware(stock_model(&firmware), &firmware);
     let hook_macro = patch_hook_macro_library()?;
+    // Stock L6max Spring uses FP64 instructions. Match that FPU for effect
+    // bundles so the upstream double-precision DSP runs without software FP64
+    // helpers in the audio callback.
+    let effect_fpu = stock_model(&firmware) == Some(l6fw::Model::L6max)
+        && identity.iter().any(|(name, _)| {
+            patch_core::patch_package(name).is_some_and(|package| !package.effects.is_empty())
+        });
     fs::write(
         generated.join("continuations.rs"),
         "pub fn address(_: &str) -> usize { 0 }\n",
@@ -892,6 +899,7 @@ fn compile_inner_with_payload(
         &hook_macro,
         &libc.symbols,
         payload,
+        effect_fpu,
         true,
     )?;
 
@@ -929,6 +937,7 @@ fn compile_inner_with_payload(
         &hook_macro,
         &libc.symbols,
         payload,
+        effect_fpu,
         false,
     )?;
     if let Some(text) = diagnostic_text(&bytes) {
@@ -1000,6 +1009,7 @@ fn compile_payload_pass(
     hook_macro: &Path,
     libc_symbols: &[&str],
     payload: &Path,
+    effect_fpu: bool,
     discovery: bool,
 ) -> Result<(Vec<u8>, String), Box<dyn std::error::Error>> {
     let firmware = fs::read(source.join("main_firmware.bin"))?;
@@ -1055,6 +1065,9 @@ fn compile_payload_pass(
         ))
         .arg("-o")
         .arg(&elf);
+    if effect_fpu {
+        command.args(["-C", "target-cpu=cortex-m7"]);
+    }
     for symbol in libc_symbols {
         command.args(["-C", &format!("link-arg=--wrap={symbol}")]);
     }

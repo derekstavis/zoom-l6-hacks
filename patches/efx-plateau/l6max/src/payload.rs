@@ -16,7 +16,7 @@ pub unsafe fn initialize_effect(state: *mut u8) {
     unsafe { controls::initialize(state) };
 }
 
-/// Process one mono stock send and return the wet stereo effect output.
-pub unsafe fn process_sample(state: *mut u8, input: f32) -> (f32, f32) {
-    unsafe { &mut *state.cast::<plateau::PlateauReverb>() }.process_sample(input, input)
+/// Process one stereo send frame and return the wet stereo effect output.
+pub unsafe fn process_sample(state: *mut u8, left: f32, right: f32) -> (f32, f32) {
+    unsafe { &mut *state.cast::<plateau::PlateauReverb>() }.process_sample(left, right)
 }

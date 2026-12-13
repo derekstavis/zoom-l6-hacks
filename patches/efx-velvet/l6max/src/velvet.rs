@@ -7,7 +7,86 @@
 //! Generates a sparse, unit-energy FIR sequence of pseudo-random impulses
 //! to decorrelate stereo audio channels without comb filtering or transient smearing.
 
-use super::math::*;
+use super::math::{audio_input, clamp, clamp_usize};
+use core::f64::consts::{FRAC_PI_2, FRAC_PI_4, LN_2, LOG2_10};
+
+// The bare-metal target has no system libm. Its general purpose software
+// implementations exceed the combined effect bundle's heap budget. Velvet
+// only needs these three bounded domains. Keep all intermediates in f64 so
+// the float processor rounds once at the output, like the original VST3.
+const fn reciprocal_factorial(n: usize) -> f64 {
+    let mut value = 1.0;
+    let mut i = 2;
+    while i <= n {
+        value *= i as f64;
+        i += 1;
+    }
+    1.0 / value
+}
+
+fn envelope(exponent: f64) -> f64 {
+    // 10^x for -6 <= x <= 0. Split at the nearest power of two so the
+    // Taylor series for exp(r) has |r| <= ln(2)/2.
+    const COEFFICIENTS: [f64; 13] = {
+        let mut values = [0.0; 13];
+        let mut i = 0;
+        while i < values.len() {
+            values[i] = reciprocal_factorial(i);
+            i += 1;
+        }
+        values
+    };
+    let log2_gain = exponent * LOG2_10;
+    let power = (log2_gain - 0.5) as i32;
+    let r = (log2_gain - power as f64) * LN_2;
+    let scale = f64::from_bits(((power + 1023) as u64) << 52);
+    let mut value = 0.0;
+    for &coefficient in COEFFICIENTS.iter().rev() {
+        value = coefficient + r * value;
+    }
+    scale * value
+}
+
+fn normalization(energy: f64) -> f64 {
+    // The first tap has unit gain, so 1 <= energy <= MAX_TAPS. The
+    // exponent-halving estimate is within 7% before Newton refinement.
+    let mut root = f64::from_bits((energy.to_bits() >> 1) + 0x1ff8_0000_0000_0000);
+    for _ in 0..4 {
+        root = 0.5 * (root + energy / root);
+    }
+    1.0 / root
+}
+
+fn fade_weights(phase: f64) -> (f64, f64) {
+    // Reduce the first quadrant to [0, pi/4]. Include the low part of pi/2
+    // so the last old-bank weight matches cos(pi/2) even on sparse impulses.
+    const COEFFICIENTS: [(f64, f64); 9] = {
+        let mut pairs = [(0.0, 0.0); 9];
+        let mut i = 0;
+        while i < pairs.len() {
+            pairs[i] = (reciprocal_factorial(2 * i), reciprocal_factorial(2 * i + 1));
+            i += 1;
+        }
+        pairs
+    };
+    let swap = phase > FRAC_PI_4;
+    let x = if swap {
+        FRAC_PI_2 - phase + 6.123233995736766e-17
+    } else {
+        phase
+    };
+    let square = x * x;
+    let (mut cosine, mut sine) = (0.0, 0.0);
+    for &(even, odd) in COEFFICIENTS.iter().rev() {
+        cosine = even - square * cosine;
+        sine = odd - square * sine;
+    }
+    if swap {
+        (x * sine, cosine)
+    } else {
+        (cosine, x * sine)
+    }
+}
 
 pub const SAMPLE_RATE: f32 = 48000.0;
 pub const MAX_DELAY_SAMPLES: usize = 4802; // Up to 100 ms at 48 kHz
@@ -33,7 +112,7 @@ fn history_index(write_position: usize, delay: usize) -> usize {
 #[derive(Clone, Copy)]
 pub struct Tap {
     pub delay: u32,
-    pub gain: f32,
+    pub gain: f64,
 }
 
 impl Tap {
@@ -128,10 +207,10 @@ struct BankBuild {
     phase: u8, // 0 = ready, 1 = generate, 2 = normalize
     random: [u64; 2],
     previous: [u32; 2],
-    energy: [f32; 2],
-    scale: [f32; 2],
-    grid: f32,
-    decay_db: f32,
+    energy: [f64; 2],
+    scale: [f64; 2],
+    grid: f64,
+    decay_db: f64,
 }
 
 impl BankBuild {
@@ -200,11 +279,9 @@ pub fn splitmix64(state: &mut u64) -> u64 {
 }
 
 /// Generates a signed uniform float in [-1.0, 1.0].
-pub fn uniform_signed(state: &mut u64) -> f32 {
+pub fn uniform_signed(state: &mut u64) -> f64 {
     let bits = splitmix64(state) >> 11;
-    // The centered integer is exact in f64. Round it once to f32 and scale
-    // by a power of two, avoiding software double arithmetic on Cortex-M7.
-    ((bits as i64 - (1i64 << 52)) as f32) * (1.0 / 4503599627370496.0)
+    bits as f64 * (1.0 / 4503599627370496.0) - 1.0
 }
 
 /// Mixes base seed with channel index and generation count.
@@ -231,7 +308,6 @@ pub struct VelvetDecorrelator {
     // A filter edit during a crossfade is applied after that crossfade ends.
     pub filter_update_pending: bool,
     pub active_transition_samples: usize,
-    transition_phase_step: f32,
     amount_current: f32,
     amount_step: f32,
     amount_remaining: u32,
@@ -263,7 +339,6 @@ impl VelvetDecorrelator {
             transitioning: false,
             filter_update_pending: false,
             active_transition_samples: 12000,
-            transition_phase_step: 0.0,
             amount_current: 1.0,
             amount_step: 0.0,
             amount_remaining: 0,
@@ -288,7 +363,7 @@ impl VelvetDecorrelator {
         }
         params.amount = clamp(params.amount, 0.0, 1.0);
         params.length_ms = clamp(params.length_ms, 1.0, 100.0);
-        params.density = clamp(params.density, 10.0, 4000.0);
+        params.density = clamp(params.density, 1.0, 4000.0);
         params.refresh_seconds = clamp(params.refresh_seconds, 0.1, 60.0);
         params.transition_ms = clamp(
             params.transition_ms,
@@ -307,20 +382,14 @@ impl VelvetDecorrelator {
         }
         self.current = params;
         self.current_tail_samples = clamp_usize(
-            (SAMPLE_RATE * params.length_ms / 1000.0) as usize,
+            (SAMPLE_RATE as f64 * params.length_ms as f64 / 1000.0 + 0.5) as usize,
             1,
             MAX_DELAY_SAMPLES - 2,
         );
 
-        self.refresh_samples = (SAMPLE_RATE * params.refresh_seconds) as usize;
-        if self.refresh_samples == 0 {
-            self.refresh_samples = 1;
-        }
-
-        self.transition_samples = (SAMPLE_RATE * (params.transition_ms / 1000.0)) as usize;
-        if self.transition_samples == 0 {
-            self.transition_samples = 1;
-        }
+        self.refresh_samples = (SAMPLE_RATE as f64 * params.refresh_seconds as f64 + 0.5) as usize;
+        self.transition_samples =
+            (SAMPLE_RATE as f64 * (params.transition_ms as f64 / 1000.0) + 0.5) as usize;
 
         self.samples_until_transition = self.samples_until_transition.min(self.refresh_samples);
         if initialized && filter_changed {
@@ -365,12 +434,11 @@ impl VelvetDecorrelator {
         self.pending_bank = 1;
         self.filter_update_pending = false;
         self.active_transition_samples = self.transition_samples;
-        self.transition_phase_step = 0.0;
     }
 
     pub(crate) fn tap_count(&self, density: f32) -> usize {
         clamp_usize(
-            (self.current.length_ms / 1000.0 * density + 0.5) as usize,
+            (self.current.length_ms as f64 / 1000.0 * density as f64 + 0.5) as usize,
             2,
             MAX_TAPS.min(self.current_tail_samples + 1),
         )
@@ -397,8 +465,8 @@ impl VelvetDecorrelator {
             previous: [0; 2],
             energy: [0.0; 2],
             scale: [0.0; 2],
-            grid: self.current_tail_samples as f32 / (count - 1) as f32,
-            decay_db: self.current.decay_db,
+            grid: self.current_tail_samples as f64 / (count - 1) as f64,
+            decay_db: self.current.decay_db as f64,
         };
         for channel in &mut self.channels {
             channel.banks[bank].count = count;
@@ -417,7 +485,7 @@ impl VelvetDecorrelator {
                 let delay = if i == 0 {
                     0
                 } else {
-                    let centre = build.grid * i as f32;
+                    let centre = build.grid * i as f64;
                     let jitter = uniform_signed(&mut build.random[c]) * build.grid * 0.45;
                     let lower = build.previous[c] + 1;
                     let upper = (build.tail - (build.count - 1 - i)) as u32;
@@ -431,8 +499,8 @@ impl VelvetDecorrelator {
                     }
                 };
                 build.previous[c] = delay;
-                let progress = delay as f32 / build.tail as f32;
-                let envelope = pow10(build.decay_db * progress / 20.0);
+                let progress = delay as f64 / build.tail as f64;
+                let envelope = envelope(build.decay_db * progress / 20.0);
                 let sign = if i == 0 || splitmix64(&mut build.random[c]) & 1 != 0 {
                     1.0
                 } else {
@@ -445,11 +513,7 @@ impl VelvetDecorrelator {
             build.index += 1;
             if build.index == build.count {
                 for c in 0..2 {
-                    build.scale[c] = if build.energy[c] > 1e-12 {
-                        1.0 / sqrt(build.energy[c])
-                    } else {
-                        1.0
-                    };
+                    build.scale[c] = normalization(build.energy[c]);
                 }
                 build.index = 0;
                 build.phase = 2;
@@ -469,8 +533,8 @@ impl VelvetDecorrelator {
     }
 
     #[inline(always)]
-    fn convolve(bank: &Bank, delay_line: &[f32; MAX_DELAY_SAMPLES], wp: usize) -> f32 {
-        let mut result = 0.0f32;
+    fn convolve(bank: &Bank, delay_line: &[f32; MAX_DELAY_SAMPLES], wp: usize) -> f64 {
+        let mut result = 0.0f64;
         let size = MAX_DELAY_SAMPLES;
         // A malformed count must not panic inside an audio callback. Silence
         // this bank rather than convolving an incomplete or unrelated table.
@@ -489,30 +553,31 @@ impl VelvetDecorrelator {
             let read = history_index(wp, d);
             // SAFETY: wp is in range and d is normalized to the ring
             // length, so their wrapped difference indexes delay_line.
-            result += tap.gain * unsafe { delay_line.get_unchecked(read) };
+            result += tap.gain * unsafe { *delay_line.get_unchecked(read) } as f64;
         }
         result
     }
 
     #[inline(always)]
-    fn transition_weights(&self) -> (f32, f32) {
+    fn transition_weights(&self) -> (f64, f64) {
         if self.transitioning {
             let phase = if self.active_transition_samples <= 1 {
-                PI_2
+                FRAC_PI_2
             } else {
-                self.transition_position as f32 * self.transition_phase_step
+                FRAC_PI_2 * self.transition_position as f64
+                    / (self.active_transition_samples - 1) as f64
             };
-            (cos(phase), sin(phase))
+            fade_weights(phase)
         } else {
             (1.0, 0.0)
         }
     }
 
     #[inline(always)]
-    fn convolve_pair(ca: &Channel, history: &MonoHistory, bank: usize) -> (f32, f32) {
+    fn convolve_pair(ca: &Channel, history: &MonoHistory, bank: usize) -> (f64, f64) {
         let wp = ca.write_position;
-        let mut sum_a = 0.0f32;
-        let mut sum_b = 0.0f32;
+        let mut sum_a = 0.0f64;
+        let mut sum_b = 0.0f64;
         let taps = ca.banks[bank]
             .storage
             .get(..ca.banks[bank].count)
@@ -534,8 +599,8 @@ impl VelvetDecorrelator {
                 // ring length. Their wrapped difference is therefore less
                 // than MAX_DELAY_SAMPLES, the length of both arrays.
                 unsafe {
-                    sum_a += tap.gain * ca.delay_line.get_unchecked(read);
-                    sum_b += tap.gain * history.delay_line.get_unchecked(read);
+                    sum_a += tap.gain * *ca.delay_line.get_unchecked(read) as f64;
+                    sum_b += tap.gain * *history.delay_line.get_unchecked(read) as f64;
                 }
             }
         } else if ca.nonzero_samples != 0 && history.nonzero_samples != 0 {
@@ -548,8 +613,8 @@ impl VelvetDecorrelator {
                 };
                 let ra = history_index(wp, d);
                 let rb = history_index(history.write_position, d);
-                sum_a += tap.gain * ca.delay_line[ra];
-                sum_b += tap.gain * history.delay_line[rb];
+                sum_a += tap.gain * ca.delay_line[ra] as f64;
+                sum_b += tap.gain * history.delay_line[rb] as f64;
             }
         } else if ca.nonzero_samples != 0 {
             sum_a = Self::convolve(&ca.banks[bank], &ca.delay_line, wp);
@@ -607,8 +672,7 @@ impl VelvetDecorrelator {
                 wet
             };
 
-            // In an Aux Send bus effect, return pure wet scaled by amount, soft-clipped to [-1.0, 1.0].
-            outputs[c] = soft_clip(wet * amount);
+            outputs[c] = Self::mix(dry, wet, amount);
         }
 
         for c in 0..2 {
@@ -660,8 +724,8 @@ impl VelvetDecorrelator {
                 wa = old_weight * wa + new_weight * na;
                 wb = old_weight * wb + new_weight * nb;
             }
-            out_a[c] = soft_clip(wa * amount);
-            out_b[c] = soft_clip(wb * amount);
+            out_a[c] = Self::mix(input_a, wa, amount);
+            out_b[c] = Self::mix(input_b, wb, amount);
             ca.write_position = if wp + 1 >= MAX_DELAY_SAMPLES {
                 0
             } else {
@@ -671,6 +735,13 @@ impl VelvetDecorrelator {
         history.advance();
         self.advance_filter();
         ((out_a[0], out_a[1]), (out_b[0], out_b[1]))
+    }
+
+    // The upstream float processor rounds only after convolution and mixing.
+    #[inline(always)]
+    fn mix(dry: f32, wet: f64, amount: f32) -> f32 {
+        let dry = dry as f64;
+        (dry + amount as f64 * (wet - dry)) as f32
     }
 
     #[inline(always)]
@@ -705,10 +776,6 @@ impl VelvetDecorrelator {
                 self.transitioning = true;
                 self.transition_position = 0;
                 self.active_transition_samples = self.transition_samples;
-                // Compute once per fade, with a nonzero divisor even if a
-                // future caller allows a one-sample transition.
-                self.transition_phase_step =
-                    PI_2 / self.active_transition_samples.saturating_sub(1).max(1) as f32;
             }
         }
 
@@ -747,6 +814,18 @@ impl VelvetDecorrelator {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn bank_math_tracks_the_reference_over_the_full_control_range() {
+        for i in 0..=48_000 {
+            let progress = i as f64 / 48_000.0;
+            let exponent = -6.0 * progress;
+            let expected = 10.0_f64.powf(exponent);
+            assert!((envelope(exponent) / expected - 1.0).abs() < 3e-15);
+            let energy = 1.0 + progress * (MAX_TAPS - 1) as f64;
+            assert!((normalization(energy) * energy.sqrt() - 1.0).abs() < 5e-16);
+        }
+    }
 
     #[test]
     fn dynamic_stereo_bank_seeds_follow_the_upstream_sequence() {
@@ -1094,15 +1173,15 @@ mod tests {
             for i in 0..bank.count {
                 bank.storage[i] = Tap {
                     delay: delays[i % delays.len()],
-                    gain: (i as f32 + 1.0) / 16.0,
+                    gain: (i as f64 + 1.0) / 16.0,
                 };
             }
-            let mut expected = (0.0f32, 0.0f32);
+            let mut expected = (0.0f64, 0.0f64);
             for tap in &bank.storage[..bank.count] {
                 let d = tap.delay as usize % MAX_DELAY_SAMPLES;
                 let read = (wp + MAX_DELAY_SAMPLES - d) % MAX_DELAY_SAMPLES;
-                expected.0 += tap.gain * channel.delay_line[read];
-                expected.1 += tap.gain * history.delay_line[read];
+                expected.0 += tap.gain * channel.delay_line[read] as f64;
+                expected.1 += tap.gain * history.delay_line[read] as f64;
             }
             assert_eq!(
                 VelvetDecorrelator::convolve_pair(&channel, &history, 0),
@@ -1149,14 +1228,14 @@ mod tests {
             for step in 0..=1024 {
                 let position = (length - 1) * step / 1024;
                 effect.transition_position = position;
-                let phase = PI_2 * position as f32 / (length - 1) as f32;
+                let phase = FRAC_PI_2 * position as f64 / (length - 1) as f64;
                 let (old, new) = effect.transition_weights();
                 assert!(
-                    (old - cos(phase)).abs() < 2e-6,
+                    (old - phase.cos()).abs() < 3e-16,
                     "duration={duration_ms} position={position}"
                 );
                 assert!(
-                    (new - sin(phase)).abs() < 2e-6,
+                    (new - phase.sin()).abs() < 3e-16,
                     "duration={duration_ms} position={position}"
                 );
             }

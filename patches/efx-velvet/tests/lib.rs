@@ -2,12 +2,50 @@
 
 #[path = "../../efx-loader/l6max/src/math.rs"]
 mod math;
+#[cfg(test)]
+#[path = "../../efx-loader/tests/reference.rs"]
+mod reference;
 #[path = "../l6max/src/velvet.rs"]
 mod velvet;
 
 #[cfg(test)]
 mod regression_tests {
     use super::*;
+
+    #[test]
+    fn velvet_stereo_render_matches_upstream() {
+        // Isolate each impulse, then exercise two bank changes with independent
+        // stereo signals. Every input is exactly representable as a float.
+        let input = |frame: usize| match frame {
+            0 => [0.75, 0.0],
+            1536 => [0.0, -0.625],
+            4096..523200 => [
+                ((frame * 7919 % 127) as f32 - 63.0) / 128.0,
+                ((frame * 2851 % 263) as f32 - 131.0) / 256.0,
+            ],
+            _ => [0.0, 0.0],
+        };
+        // One-second windows rendered by tests/reference.cpp with upstream
+        // a391a12a0b96b190a05cd7cefa25becf4f31660c at 48 kHz, default settings.
+        let expected = [
+            0x18ec_e467_5676_e2ca,
+            0x42b8_8caa_47b2_e4be,
+            0xa1c4_8a9b_2426_1915,
+            0xda0f_beec_efcf_53c6,
+            0x6c50_30e5_0f4d_30e6,
+            0x706b_e187_02d5_4689,
+            0xcf04_01e0_ffa9_fb4e,
+            0x3c8e_7d92_5e6d_014f,
+            0x6949_7e5f_d5f6_3483,
+            0xa8c5_1e68_c489_655d,
+            0x4bef_5301_3874_0902,
+        ];
+        let mut engine = Box::new(velvet::VelvetDecorrelator::new());
+        engine.init(velvet::Parameters::default());
+        reference::check_stereo_render("L6_VELVET_REFERENCE", 48_000, &expected, input, |l, r| {
+            engine.process_sample(l, r)
+        });
+    }
 
     #[test]
     fn test_math_functions() {
@@ -32,7 +70,7 @@ mod regression_tests {
         for _ in 0..200_000 {
             let actual = velvet::uniform_signed(&mut actual_state);
             let bits = velvet::splitmix64(&mut reference_state) >> 11;
-            let expected = (bits as f64 * (1.0 / 9007199254740992.0) * 2.0 - 1.0) as f32;
+            let expected = bits as f64 * (1.0 / 9007199254740992.0) * 2.0 - 1.0;
             assert_eq!(actual.to_bits(), expected.to_bits());
         }
         // Exercise rounding boundaries and both endpoints of the 53-bit domain.
@@ -47,7 +85,7 @@ mod regression_tests {
                 state = state.wrapping_mul(0x96de_1b17_3f11_9089);
                 state ^= state >> 30 ^ state >> 60;
                 state = state.wrapping_sub(0x9e37_79b9_7f4a_7c15);
-                let expected = (bits as f64 * (1.0 / 9007199254740992.0) * 2.0 - 1.0) as f32;
+                let expected = bits as f64 * (1.0 / 9007199254740992.0) * 2.0 - 1.0;
                 let actual = velvet::uniform_signed(&mut state);
                 assert_eq!(actual.to_bits(), expected.to_bits(), "bits={bits}");
             }
@@ -95,11 +133,7 @@ mod regression_tests {
                 engine.process_sample(0.0, 0.0);
             }
             let (left, _) = engine.process_sample(0.0, 0.0);
-            assert_eq!(
-                left.to_bits(),
-                math::soft_clip(0.125).to_bits(),
-                "delay={delay}"
-            );
+            assert_eq!(left.to_bits(), (0.125f32).to_bits(), "delay={delay}");
 
             // The aligned two-history path must apply the same wrap to both
             // the direct and cascaded sends, including malformed tap values.
@@ -115,12 +149,12 @@ mod regression_tests {
             let ((direct, _), (cascaded, _)) = engine.process_shared_mono(&mut cascade, 0.0, 0.0);
             assert_eq!(
                 direct.to_bits(),
-                math::soft_clip(0.125).to_bits(),
+                (0.125f32).to_bits(),
                 "direct delay={delay}"
             );
             assert_eq!(
                 cascaded.to_bits(),
-                math::soft_clip(-0.25).to_bits(),
+                (-0.25f32).to_bits(),
                 "cascade delay={delay}"
             );
         }
@@ -144,8 +178,8 @@ mod regression_tests {
             assert_eq!(engine.process_sample(0.0, 0.0), (0.0, 0.0));
         }
         let (left, right) = engine.process_sample(0.0, 0.0);
-        assert_eq!(left.to_bits(), math::soft_clip(0.5).to_bits());
-        assert_eq!(right.to_bits(), math::soft_clip(-0.5).to_bits());
+        assert_eq!(left.to_bits(), (0.5f32).to_bits());
+        assert_eq!(right.to_bits(), (-0.5f32).to_bits());
         assert_eq!(engine.process_sample(0.0, 0.0), (0.0, 0.0));
     }
 
@@ -493,7 +527,7 @@ mod regression_tests {
                     assert!(taps[0].gain > 0.0);
                     assert!(taps.windows(2).all(|pair| pair[0].delay < pair[1].delay));
                     assert!(taps.last().unwrap().delay <= 4800);
-                    let energy: f32 = taps.iter().map(|tap| tap.gain * tap.gain).sum();
+                    let energy: f64 = taps.iter().map(|tap| tap.gain * tap.gain).sum();
                     assert!((energy - 1.0).abs() < 0.0001, "energy {energy}");
                 }
             }

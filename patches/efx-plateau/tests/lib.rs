@@ -13,11 +13,10 @@ mod reference;
 mod regression_tests {
     use super::*;
 
-    #[test]
-    fn plateau_stereo_render_matches_plateau_ne_versio() {
+    fn stereo_stimulus(frame: usize) -> [f32; 2] {
         // Separate impulses, a broadband stereo burst and an uninterrupted
         // tail. All stimulus values are exactly representable in binary32.
-        let input = |frame: usize| match frame {
+        match frame {
             0 => [0.25, 0.0],
             1536 => [0.0, -0.125],
             20480..45056 => [
@@ -25,7 +24,11 @@ mod regression_tests {
                 ((frame * 2851 % 263) as f32 - 131.0) / 2048.0,
             ],
             _ => [0.0, 0.0],
-        };
+        }
+    }
+
+    #[test]
+    fn plateau_stereo_render_matches_plateau_ne_versio() {
         // FNV-1a over each half-second captured from tests/reference.cpp.
         // An optional fresh render also reports the first mismatching sample.
         let expected = [
@@ -38,10 +41,32 @@ mod regression_tests {
         engine.init(plateau::PlateauParameters::default());
         reference::check_stereo_render(
             "L6_PLATEAU_REFERENCE",
+            &[],
             24_000,
             &expected,
-            input,
-            |left, right| engine.process_sample(left, right),
+            stereo_stimulus,
+            |_, left, right| engine.process_sample(left, right),
+        );
+    }
+
+    #[test]
+    fn plateau_stereo_render_matches_upstream_after_live_predelay_edit() {
+        let mut engine = Box::new(plateau::PlateauReverb::new());
+        engine.init(plateau::PlateauParameters::default());
+        // Use two upstream half-second fingerprints at 12 ms Predelay.
+        // Silence spans the predelay crossfade without resetting modulation.
+        reference::check_stereo_render(
+            "L6_PLATEAU_REFERENCE",
+            &["--predelay-ms", "12"],
+            24_000,
+            &[0xc153_08eb_285d_6a12, 0x2740_e482_2cce_23ce],
+            |frame| frame.checked_sub(128).map_or([0.0; 2], stereo_stimulus),
+            |frame, left, right| {
+                if frame == 64 {
+                    engine.set_predelay_live(12.0);
+                }
+                engine.process_sample(left, right)
+            },
         );
     }
 

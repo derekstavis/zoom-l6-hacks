@@ -12,11 +12,10 @@ mod velvet;
 mod regression_tests {
     use super::*;
 
-    #[test]
-    fn velvet_stereo_render_matches_upstream() {
+    fn stereo_stimulus(frame: usize) -> [f32; 2] {
         // Isolate each impulse, then exercise two bank changes with independent
         // stereo signals. Every input is exactly representable as a float.
-        let input = |frame: usize| match frame {
+        match frame {
             0 => [0.75, 0.0],
             1536 => [0.0, -0.625],
             4096..523200 => [
@@ -24,7 +23,11 @@ mod regression_tests {
                 ((frame * 2851 % 263) as f32 - 131.0) / 256.0,
             ],
             _ => [0.0, 0.0],
-        };
+        }
+    }
+
+    #[test]
+    fn velvet_stereo_render_matches_upstream() {
         // One-second windows rendered by tests/reference.cpp with upstream
         // a391a12a0b96b190a05cd7cefa25becf4f31660c at 48 kHz, default settings.
         let expected = [
@@ -42,9 +45,37 @@ mod regression_tests {
         ];
         let mut engine = Box::new(velvet::VelvetDecorrelator::new());
         engine.init(velvet::Parameters::default());
-        reference::check_stereo_render("L6_VELVET_REFERENCE", 48_000, &expected, input, |l, r| {
-            engine.process_sample(l, r)
-        });
+        reference::check_stereo_render(
+            "L6_VELVET_REFERENCE",
+            &[],
+            48_000,
+            &expected,
+            stereo_stimulus,
+            |_, l, r| engine.process_sample(l, r),
+        );
+    }
+
+    #[test]
+    fn velvet_stereo_render_matches_upstream_after_live_amount_edit() {
+        let mut engine = Box::new(velvet::VelvetDecorrelator::new());
+        let mut params = velvet::Parameters::default();
+        engine.init(params);
+        // Use two upstream half-second fingerprints at 98% Amount. Silence
+        // spans the live ramp and keeps the upstream filter clock aligned.
+        reference::check_stereo_render(
+            "L6_VELVET_REFERENCE",
+            &["--amount", "0.98"],
+            24_000,
+            &[0x8d53_ed40_17d3_1b12, 0x808c_a5b0_471e_5a04],
+            |frame| frame.checked_sub(128).map_or([0.0; 2], stereo_stimulus),
+            |frame, l, r| {
+                if frame == 64 {
+                    params.amount = 0.98;
+                    engine.set_parameters(params);
+                }
+                engine.process_sample(l, r)
+            },
+        );
     }
 
     #[test]

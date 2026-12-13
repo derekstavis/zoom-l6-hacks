@@ -23,6 +23,8 @@ cargo test --manifest-path patches/efx-plateau/tests/Cargo.toml
 The stereo regression renders two seconds of separate impulses, a broadband
 burst and the reverb tail. It checks four half-second fingerprints from
 [PlateauNEVersio](https://github.com/digitalartifactmusic/PlateauNEVersio/tree/4218b072e7420dd788cd3c98c36b3eba445f8886).
+The live Predelay regression advances the control from 10 ms to 12 ms
+during silence and compares the stereo response after the crossfade.
 To compare every sample against a fresh render, run these commands from the
 repository root with Clang installed.
 
@@ -47,13 +49,23 @@ memory. Its wet output includes the engine's 0.5 gain. The mixer handles
 the dry signal and return level. The port retains the mixer's live control
 ramps and freeze behavior.
 
-For a captured send, start at processor initialization and include leading
-silence to preserve the modulation phase. The renderer reads and writes raw
-little-endian float32 audio on a little-endian host. Use `--stereo` for
+For a captured send, replay the blocks the DSP processed from initialization,
+including leading silence, to preserve the modulation phase. Restart the
+reference after every effect reinitialization. The renderer reads and writes
+raw little-endian float32 audio on a little-endian host. Use `--stereo` for
 interleaved left and right inputs or omit it to feed one mono signal to both
 inputs. Output is interleaved stereo.
 
 ```sh
 "$scratch/plateau" --stereo < send.f32 > expected.f32
+cmp expected.f32 wet.f32
+```
+
+For a live Predelay comparison, leave the send silent from initialization
+through the knob turn and the 64-frame crossfade. Use the applied value
+for the full upstream render to preserve the modulation phase.
+
+```sh
+"$scratch/plateau" --stereo --predelay-ms 12 < send.f32 > expected.f32
 cmp expected.f32 wet.f32
 ```

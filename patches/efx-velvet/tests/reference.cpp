@@ -1,15 +1,29 @@
 // Host adapter for Velvet-Noise-Decorrelator-VST3 at a391a12a0b96b190a05cd7cefa25becf4f31660c.
 #include "velvet/processor.h"
 #include <cstdio>
+#include <cstdlib>
 #include <cstring>
 
 int main(int argc, char** argv) {
-    const bool stereo_input = argc == 2 && std::strcmp(argv[1], "--stereo") == 0;
-    if (argc != 1 && !stereo_input)
-        return 2;
+    const bool stereo_input = argc > 1 && std::strcmp(argv[1], "--stereo") == 0;
+    const int first_option = stereo_input ? 2 : 1;
     velvet::Processor processor;
     if (!processor.prepare(48000.0, 2))
         return 1;
+    if (argc != first_option) {
+        if (argc != first_option + 2 || std::strcmp(argv[first_option], "--amount") != 0)
+            return 2;
+        char* end;
+        const char* value = argv[first_option + 1];
+        // Panel edits are stored as float32 before reaching the DSP.
+        const float amount = std::strtof(value, &end);
+        if (end == value || *end || !(amount >= 0 && amount <= 1))
+            return 2;
+        velvet::Parameters parameters;
+        parameters.amount = amount;
+        if (!processor.setParameters(parameters))
+            return 1;
+    }
 
     float left[64], right[64], stereo[128];
     const float* inputs[] = {left, right};

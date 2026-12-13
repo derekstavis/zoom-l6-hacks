@@ -5,15 +5,17 @@ use std::process::{Command, Stdio};
 
 pub fn check_stereo_render(
     reference_env: &str,
+    reference_args: &[&str],
     window_frames: usize,
     hashes: &[u64],
     input: fn(usize) -> [f32; 2],
-    mut process: impl FnMut(f32, f32) -> (f32, f32),
+    mut process: impl FnMut(usize, f32, f32) -> (f32, f32),
 ) {
     let frames = window_frames * hashes.len();
     let reference = std::env::var_os(reference_env).map(|path| {
         let mut child = Command::new(&path)
             .arg("--stereo")
+            .args(reference_args)
             .stdin(Stdio::piped())
             .stdout(Stdio::piped())
             .spawn()
@@ -41,7 +43,7 @@ pub fn check_stereo_render(
         let mut hash = 0xcbf2_9ce4_8422_2325_u64;
         for frame in window * window_frames..(window + 1) * window_frames {
             let [left, right] = input(frame);
-            let (left, right) = process(left, right);
+            let (left, right) = process(frame, left, right);
             for (channel, sample) in [left, right].into_iter().enumerate() {
                 let bytes = sample.to_le_bytes();
                 if let Some(reference) = &reference {

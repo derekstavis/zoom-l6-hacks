@@ -2,12 +2,22 @@
 // Feed the original Dattorro engine 48 kHz floats at the L6max defaults.
 #include <cstring>
 #include <cstdio>
+#include <cstdlib>
 #include "Dattorro.hpp"
 
 int main(int argc, char** argv) {
-    const bool stereo = argc == 2 && std::strcmp(argv[1], "--stereo") == 0;
-    if (argc != 1 && !stereo)
-        return 2;
+    const bool stereo = argc > 1 && std::strcmp(argv[1], "--stereo") == 0;
+    const int first_option = stereo ? 2 : 1;
+    float predelay_ms = 10;
+    if (argc != first_option) {
+        if (argc != first_option + 2 || std::strcmp(argv[first_option], "--predelay-ms") != 0)
+            return 2;
+        char* end;
+        const char* value = argv[first_option + 1];
+        predelay_ms = std::strtof(value, &end);
+        if (end == value || *end || !(predelay_ms >= 0 && predelay_ms <= 190))
+            return 2;
+    }
 
     // Versio caps the tank at 32 kHz and initializes its LFOs and damping
     // filters for that rate. Configure each explicitly at the mixer's rate.
@@ -38,7 +48,7 @@ int main(int argc, char** argv) {
     reverb.setInputFilterHighCutoffPitch(10);
     reverb.enableInputDiffusion(true);
     reverb.setTimeScale(1);
-    reverb.setPreDelay(0.01);
+    reverb.setPreDelay(static_cast<double>(predelay_ms) / 1000);
     reverb.setDecay(0.85f);
     reverb.setTankDiffusion(0.7 * 0.75);
     tank.setHighCutFrequency(6500);

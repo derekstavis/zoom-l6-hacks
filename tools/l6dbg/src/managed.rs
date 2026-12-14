@@ -1,5 +1,5 @@
 //! Resolve and stage inputs for a disposable diagnostic run.
-use crate::{Recipe, Step};
+use crate::{Recipe, default_logs};
 use l6max_host::{engine::Options, paths::repository_root};
 use sha2::{Digest, Sha256};
 use std::{
@@ -11,7 +11,7 @@ use std::{
     process::{Child, Command, Stdio},
     sync::atomic::{AtomicBool, Ordering},
     thread,
-    time::{Duration, Instant, SystemTime, UNIX_EPOCH},
+    time::{Duration, Instant},
 };
 
 const CATALOG: &[(&str, &str)] = &[
@@ -121,27 +121,6 @@ fn check(recipe: &Recipe, extra: &[String]) -> Result<(), String> {
     if !recipe.sd_patches.is_empty() && recipe.card.is_none() {
         return Err("SD patches require a card spec".into());
     }
-    let mut enumerated = false;
-    for (index, step) in recipe.step.iter().enumerate() {
-        match step {
-            Step::UsbDescriptors { .. } => enumerated = true,
-            Step::UsbMidi { .. } if !enumerated => {
-                return Err(format!(
-                    "step {} needs a preceding usb-descriptors step",
-                    index + 1
-                ));
-            }
-            Step::UsbControl { setup, .. }
-                if !enumerated || u16::from_le_bytes([setup[6], setup[7]]) > 16384 =>
-            {
-                return Err(format!(
-                    "step {} needs an enumerated USB device and a data stage of at most 16384 bytes",
-                    index + 1
-                ));
-            }
-            _ => {}
-        }
-    }
     Ok(())
 }
 
@@ -163,6 +142,30 @@ fn digest(path: &Path) -> Result<String, String> {
     )
     .map_err(|error| error.to_string())?;
     Ok(format!("{:x}", hash.finalize()))
+}
+
+fn file_digests(
+    dir: &Path,
+    include: impl Fn(&Path) -> bool,
+) -> Result<std::collections::BTreeMap<String, String>, String> {
+    let mut digests = std::collections::BTreeMap::new();
+    for entry in fs::read_dir(dir).map_err(|error| format!("{}: {error}", dir.display()))? {
+        let entry = entry.map_err(|error| error.to_string())?;
+        let path = entry.path();
+        if entry
+            .file_type()
+            .map_err(|error| error.to_string())?
+            .is_file()
+            && include(&path)
+        {
+            let name = entry
+                .file_name()
+                .into_string()
+                .map_err(|_| format!("input filename is not UTF-8: {}", path.display()))?;
+            digests.insert(name, digest(&path)?);
+        }
+    }
+    Ok(digests)
 }
 
 fn build_patch(
@@ -368,6 +371,9 @@ fn prepare(recipe: &Recipe, launch: Launch, logs: &Path) -> Result<Options, Stri
             "qemu": qemu, "qemu_sha256": digest(&pinned_qemu)?, "qemu_source_attested": false,
             "package_sha256": package.as_deref().map(digest).transpose()?,
             "prepared_main_sha256": digest(&firmware.join("main_firmware.bin"))?,
+            "firmware_segments_sha256": file_digests(&firmware, |path| path.extension().is_some_and(|ext| ext == "bin"))?,
+            "audio_input_sha256": file_digests(&audio, |_| true)?,
+            "trace_source": if launch.trace_sd { "sdhci.trace" } else { "engine.trace" },
             "state_spec_sha256": recipe.state.as_ref().map(|p| digest(&root.join(p))).transpose()?,
             "initial_main_nor_sha256": state.as_ref().map(|p| digest(&p.join("main-nor.bin"))).transpose()?,
             "card_spec_sha256": recipe.card.as_ref().map(|p| digest(&root.join(p))).transpose()?,
@@ -549,15 +555,7 @@ pub(crate) fn execute(command: &Path, args: Vec<OsString>) -> Result<(), String>
     }
     let launch = Launch::parse(args)?;
     check(&recipe, &launch.patches)?;
-    let logs = launch.logs.unwrap_or_else(|| {
-        let now = SystemTime::now()
-            .duration_since(UNIX_EPOCH)
-            .unwrap_or_default()
-            .as_nanos();
-        repository_root()
-            .join("emulator/logs")
-            .join(format!("l6dbg-{now}-{}", std::process::id()))
-    });
+    let logs = launch.logs.unwrap_or_else(default_logs);
     crate::create_logs(&logs)?;
     let logs = logs.canonicalize().map_err(|error| error.to_string())?;
     eprintln!("l6dbg artifacts: {}", logs.display());
@@ -576,13 +574,5 @@ mod tests {
             let recipe = Recipe::load(&path).unwrap();
             check(&recipe, &[]).unwrap_or_else(|error| panic!("{name}: {error}"));
         }
-    }
-
-    #[test]
-    fn managed_usb_control_requires_an_enumeration() {
-        let recipe = Recipe::parse(
-            "version=1\nmodel='l6max'\n[[step]]\naction='usb-control'\nname='read'\nsetup=[128,6,0,1,0,0,18,0]",
-        ).unwrap();
-        assert!(check(&recipe, &[]).unwrap_err().contains("enumerated"));
     }
 }

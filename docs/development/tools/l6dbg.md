@@ -31,7 +31,8 @@ The run prints progress to stderr and writes the completed report to stdout.
 It saves `recipe.toml`, `inputs.json`, `diagnostic.json`, and guest artifacts
 in a new directory under `emulator/logs/`. Use `--logs NEW_DIR` to choose the
 directory. The input manifest records the firmware, fixtures and executable
-used. A failed run keeps completed observations. Callers can inspect the
+used, including staged firmware segment and audio-file hashes and the trace
+source. A failed run keeps completed observations. Callers can inspect the
 checkpointed report while the guest runs.
 
 | Recipe | Observations |
@@ -103,6 +104,10 @@ only letters, digits, `_`, and `-`. Recipe output includes `diagnostic.json`,
 per-observation artifacts, and raw QEMU logs in the new log directory.
 If a recipe action fails, the report retains completed observations and the
 error. Validation or startup errors can occur before the report is written.
+`press`, `button`, and `encoder` each record an `input_ack` after their
+guest-time observation window. It contains the channel, sequence, state, and
+guest application time when available. Pending, rejected, and unknown
+states are observations.
 The `display_available` flag identifies a valid frame, including a retained one.
 For an available display, `display_raw` names a 1,024-byte `.oled` file with
 the same native 128×64 packed frame used by `PanelData`; it is null when no
@@ -139,12 +144,15 @@ the bounded MAIN window in the table. Use disposable inputs for intrusive action
 
 ## Focused probes
 
-The same binary retains low-level probes that do not use recipe reporting:
+The low-level probes write their own evidence. They default to volatile state,
+no SD card, and a new directory under `emulator/logs/`. Pass `--state-dir`
+or `--sd-image` when a workflow needs saved state or media. Pass `--logs` to
+choose the output directory and use each probe's `--help` to see its modes.
 
 ```sh
-cargo run --offline --locked -p l6dbg -- input --volatile --qemu /path/to/qemu-system-arm --logs /tmp/l6-input-probe
-cargo run --offline --locked -p l6dbg -- midi --volatile --qemu /path/to/qemu-system-arm --logs /tmp/l6-midi-probe
-cargo run --offline --locked -p l6dbg -- popup-trigger --volatile --qemu /path/to/qemu-system-arm --firmware-dir /path/to/patched-l6max --logs /tmp/l6-popup-probe
+cargo l6dbg input --help
+cargo l6dbg midi --help
+cargo l6dbg popup-trigger --firmware-dir /path/to/patched-l6max
 ```
 
 `input` selects recorder, sound-pad, GPIO, and audio probes through its

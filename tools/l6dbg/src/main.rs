@@ -6,7 +6,9 @@ mod popup_trigger;
 #[cfg(test)]
 mod probes;
 mod usb;
-use l6ctl::{AudioTransport, InputAckState, InputObserver, InputSource, OwnedControl};
+use l6ctl::{
+    AudioTransport, InputAckState, InputObserver, InputSource, OwnedControl, button_source,
+};
 use l6max_host::{
     engine::{Engine, Options},
     indicators::rings,
@@ -16,11 +18,13 @@ use serde::Deserialize;
 use serde_json::{Value, json};
 use std::{
     collections::BTreeSet,
-    env, fs,
+    env,
+    ffi::OsString,
+    fs,
     io::{Read, Seek, SeekFrom},
     path::{Path, PathBuf},
     thread,
-    time::{Duration, Instant},
+    time::{Duration, Instant, SystemTime, UNIX_EPOCH},
 };
 
 #[derive(Deserialize)]
@@ -188,7 +192,8 @@ impl Recipe {
         }
         let mut names = BTreeSet::new();
         let mut held_targets = BTreeSet::new();
-        for step in &recipe.step {
+        let mut usb_enumerated = false;
+        for (index, step) in recipe.step.iter().enumerate() {
             validate_input(step, model, &mut held_targets)?;
             if let Step::Snapshot { name }
             | Step::Memory { name, .. }
@@ -293,9 +298,25 @@ impl Recipe {
                             "usb-descriptors timeout must be 1..600000 guest milliseconds".into(),
                         );
                     }
+                    usb_enumerated = true;
                 }
                 Step::UsbControl { name, setup } => {
                     validate_name(name)?;
+                    if !usb_enumerated {
+                        return Err(format!(
+                            "step {} usb-control needs a preceding usb-descriptors step",
+                            index + 1
+                        ));
+                    }
+                    if usize::from(u16::from_le_bytes([setup[6], setup[7]]))
+                        > l6max_host::usb::CONTROL_MAX_DATA
+                    {
+                        return Err(format!(
+                            "step {} usb-control data stage exceeds {} bytes",
+                            index + 1,
+                            l6max_host::usb::CONTROL_MAX_DATA
+                        ));
+                    }
                     if setup[0] & 0x80 == 0 && (setup[6] != 0 || setup[7] != 0) {
                         return Err(
                             "usb-control supports IN requests and OUT requests without data".into(),
@@ -309,6 +330,12 @@ impl Recipe {
                     listen_ms,
                 } => {
                     validate_name(name)?;
+                    if !usb_enumerated {
+                        return Err(format!(
+                            "step {} usb-midi needs a preceding usb-descriptors step",
+                            index + 1
+                        ));
+                    }
                     if *cable > 15 || send.len() > 4096 || *listen_ms > 60_000 {
                         return Err("usb-midi needs cable 0..15, at most 4096 bytes and listen_ms up to 60000".into());
                     }
@@ -538,10 +565,6 @@ impl Recipe {
     }
 }
 
-fn run(recipe_path: &Path, options: Options) -> Result<Value, String> {
-    run_recipe(recipe_path, Recipe::load(recipe_path)?, options, false)
-}
-
 fn run_recipe(
     recipe_path: &Path,
     recipe: Recipe,
@@ -636,30 +659,45 @@ fn run_recipe(
                     hold_ms,
                     ..
                 } => {
-                    control.tap(*target, *hold_ms).map_err(|e| e.to_string())?;
+                    let receipt = control.tap(*target, *hold_ms).map_err(|e| e.to_string())?;
                     wait(&guest, hold_ms.saturating_add(100), deadline)?;
-                    json!({"action":"press","target":target,"hold_ms":hold_ms})
+                    let ack = control
+                        .input_ack(
+                            button_source(*target).expect("validated button target"),
+                            receipt.sequence,
+                        )
+                        .map_err(|error| error.to_string())?;
+                    json!({"action":"press","target":target,"hold_ms":hold_ms,"input_ack":ack})
                 }
                 Step::Button {
                     target: Some(target),
                     pressed,
                     ..
                 } => {
-                    if *pressed {
+                    let receipt = if *pressed {
                         control.down(*target, 50)
                     } else {
                         control.up(*target)
                     }
                     .map_err(|e| e.to_string())?;
                     wait(&guest, 200, deadline)?;
-                    json!({"action":"button","target":target,"pressed":pressed})
+                    let ack = control
+                        .input_ack(
+                            button_source(*target).expect("validated button target"),
+                            receipt.sequence,
+                        )
+                        .map_err(|error| error.to_string())?;
+                    json!({"action":"button","target":target,"pressed":pressed,"input_ack":ack})
                 }
                 Step::Encoder { channel, steps } => {
-                    control
+                    let receipt = control
                         .panel_knob(*channel as u32, *steps)
                         .map_err(|e| e.to_string())?;
                     wait(&guest, 200, deadline)?;
-                    json!({"action":"encoder","channel":channel,"steps":steps})
+                    let ack = control
+                        .input_ack(InputSource::Panel, receipt.sequence)
+                        .map_err(|error| error.to_string())?;
+                    json!({"action":"encoder","channel":channel,"steps":steps,"input_ack":ack})
                 }
                 Step::Snapshot { name } => {
                     guest.sample_display()?;
@@ -913,14 +951,19 @@ fn execute() -> Result<(), String> {
     if matches!(recipe.to_str(), Some("list" | "check" | "run" | "_managed")) {
         return managed::execute(&recipe, args.collect());
     }
-    if recipe == Path::new("input") {
-        return input::run(args.collect());
-    }
-    if recipe == Path::new("midi") {
-        return midi::run(args.collect());
-    }
-    if recipe == Path::new("popup-trigger") {
-        return popup_trigger::run(args.collect()).map_err(|error| error.to_string());
+    if matches!(recipe.to_str(), Some("input" | "midi" | "popup-trigger")) {
+        let rest: Vec<_> = args.collect();
+        if rest.iter().any(|arg| arg == "--help" || arg == "-h") {
+            print_probe_help(&recipe);
+            // The engine parser prints the shared flags and exits before opening a guest.
+            Options::parse_args(["--help".into()])?;
+            return Ok(());
+        }
+        return match recipe.to_str() {
+            Some("input") => input::run(rest),
+            Some("midi") => midi::run(rest),
+            _ => popup_trigger::run(rest).map_err(|error| error.to_string()),
+        };
     }
     if recipe == Path::new("--help") || recipe == Path::new("-h") {
         println!(
@@ -935,16 +978,75 @@ fn execute() -> Result<(), String> {
     if !rest.iter().any(|a| a == "--logs") {
         return Err("specify --logs with a new artifact directory".into());
     }
+    let parsed = Recipe::load(&recipe)?;
     let mut options = Options::parse_args(rest)?;
     if options.auto_setup {
         options.prepare()?;
         options.auto_setup = false;
     }
     create_logs(&options.logs)?;
-    let report = run(&recipe, options.clone())?;
+    let report = run_recipe(&recipe, parsed, options, false)?;
     let text = serde_json::to_string_pretty(&report).map_err(|e| e.to_string())?;
     println!("{text}");
     Ok(())
+}
+
+fn print_probe_help(probe: &Path) {
+    println!("Usage: l6dbg {} [engine options]", probe.display());
+    match probe.to_str() {
+        Some("input") => println!(
+            "Observe recorder, sound-pad, GPIO and panel behavior.\n  L6_RECORDER_RECORD_STOP=1       L6 record and stop\n  L6MAX_RECORDER_PLAYBACK_PROBE=1 L6max playback\n  L6_SOUND_PAD_PLAYBACK_PROBE=N   Inspect zero-based sound pad N\n  L6_MAIN_BUTTON_LED_TRACE=1     Trace button and LED activity"
+        ),
+        Some("midi") => println!(
+            "Observe DIN routing and Editor MIDI with CoreMIDI on macOS.\n  L6_DIN_TRACE_DISPATCH=1 Inspect L6 DIN dispatch\n  L6_DIN_USB_FORWARDING=1 Observe L6 DIN-to-USB traffic\n  L6_EDITOR_DUMP_PROBE=1  Capture Editor identity and settings data"
+        ),
+        _ => println!(
+            "Observe the recorder refresh callback and knob popup on a volatile L6max guest."
+        ),
+    }
+    println!(
+        "Defaults: volatile state, no SD card, and a new directory under emulator/logs/.\nSee docs/development/tools/l6dbg.md#focused-probes for probe options.\n"
+    );
+}
+
+fn default_logs() -> PathBuf {
+    let now = SystemTime::now()
+        .duration_since(UNIX_EPOCH)
+        .unwrap_or_default()
+        .as_nanos();
+    l6max_host::paths::repository_root()
+        .join("emulator/logs")
+        .join(format!("l6dbg-{now}-{}", std::process::id()))
+}
+
+fn probe_options(args: Vec<OsString>) -> Result<Options, String> {
+    let default = default_logs();
+    let mut options = Options::parse_args(
+        [
+            "--volatile".into(),
+            "--logs".into(),
+            default.clone().into_os_string(),
+        ]
+        .into_iter()
+        .chain(args),
+    )?;
+    // Implicit GUI media can be writable. A probe uses a card only when the caller selects it.
+    if options.sd_image.is_none() {
+        options.no_sd = true;
+        options.sd_patches.get_or_insert_default();
+        options.effect_replacements.get_or_insert_default();
+    }
+    if options.logs == default {
+        create_logs(&options.logs)?;
+    } else {
+        fs::create_dir_all(&options.logs).map_err(|error| error.to_string())?;
+    }
+    options.logs = options
+        .logs
+        .canonicalize()
+        .map_err(|error| error.to_string())?;
+    eprintln!("l6dbg artifacts: {}", options.logs.display());
+    Ok(options)
 }
 
 fn create_logs(logs: &Path) -> Result<(), String> {
@@ -986,6 +1088,35 @@ impl Step {
 #[cfg(test)]
 mod tests {
     use super::Recipe;
+
+    #[test]
+    fn legacy_probes_only_use_state_and_media_when_supplied() {
+        let scratch = tempfile::tempdir().unwrap();
+        let logs = scratch.path().join("logs");
+        let args = [
+            "--no-auto-setup".into(),
+            "--logs".into(),
+            logs.into_os_string(),
+        ];
+        let options = super::probe_options(args.to_vec()).unwrap();
+        assert!(options.state_dir.is_none() && options.no_sd);
+        let state = scratch.path().join("state");
+        let card = scratch.path().join("card.img");
+        let options = super::probe_options(
+            args.into_iter()
+                .chain([
+                    "--state-dir".into(),
+                    state.clone().into_os_string(),
+                    "--sd-image".into(),
+                    card.clone().into_os_string(),
+                ])
+                .collect(),
+        )
+        .unwrap();
+        assert_eq!(options.state_dir, Some(state));
+        assert_eq!(options.sd_image, Some(card));
+        assert!(!options.no_sd);
+    }
 
     #[test]
     fn audio_input_transport_validates_commands_and_positions() {
@@ -1078,7 +1209,27 @@ mod tests {
 
     #[test]
     fn usb_steps_validate_requests() {
-        let header = "version=1\nmodel='l6max'\n[[step]]\n";
+        let base = "version=1\nmodel='l6max'\n";
+        let header =
+            format!("{base}[[step]]\naction='usb-descriptors'\nname='enumerate'\n[[step]]\n");
+        assert!(
+            Recipe::parse(&format!(
+                "{base}[[step]]\naction='usb-midi'\nname='early'\n"
+            ))
+            .is_err()
+        );
+        assert!(
+            Recipe::parse(&format!(
+                "{base}[[step]]\naction='usb-control'\nname='early'\nsetup=[128,6,0,6,0,0,10,0]\n"
+            ))
+            .is_err()
+        );
+        assert!(
+            Recipe::parse(&format!(
+                "{header}action='usb-control'\nname='large'\nsetup=[128,6,0,6,0,0,1,64]\n"
+            ))
+            .is_err()
+        );
         assert!(
             Recipe::parse(&format!(
                 "{header}action='usb-descriptors'\nname='normal'\n"

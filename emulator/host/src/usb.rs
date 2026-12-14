@@ -13,6 +13,8 @@ use std::{
 };
 const MAGIC: u32 = 0x4c365553;
 const MAX: usize = 16384;
+/// Largest control data stage the host transport accepts.
+pub const CONTROL_MAX_DATA: usize = MAX;
 const ISO_MAX: usize = 512 * 1024;
 const TIMED_ISO: u32 = 6;
 
@@ -298,7 +300,10 @@ impl Controller {
     ) -> io::Result<Vec<u8>> {
         let input = setup[0] & 0x80 != 0;
         let length = u16::from_le_bytes([setup[6], setup[7]]) as usize;
-        if length > MAX || (input && !output.is_empty()) || (!input && output.len() != length) {
+        if length > CONTROL_MAX_DATA
+            || (input && !output.is_empty())
+            || (!input && output.len() != length)
+        {
             return Err(io::Error::new(
                 io::ErrorKind::InvalidInput,
                 "invalid USB control data stage",

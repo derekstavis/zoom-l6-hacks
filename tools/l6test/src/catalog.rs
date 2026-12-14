@@ -609,9 +609,70 @@ pub fn matrix(catalog: &Catalog) -> Result<Vec<Row>, String> {
     Ok(rows)
 }
 
+pub(crate) fn selected_row(
+    catalog: &Catalog,
+    case: &Case,
+    model: Model,
+    backend: Backend,
+) -> Result<Row, String> {
+    let definition = definition(case, catalog.scenarios.get(&case.id), model)
+        .map_err(|error| format!("{}: {error}", case.id))?;
+    Ok(Row {
+        case: case.id.clone(),
+        model,
+        backend,
+        suites: case.suites.clone(),
+        definition,
+    })
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn job_selection_keeps_failed_gui_jobs_and_rejects_impossible_model() {
+        let root = l6max_host::paths::repository_root();
+        let (case, scenario) = load_case(
+            root,
+            Path::new("tests/emulator/cases/panel/ui-input-l6.toml"),
+        )
+        .unwrap();
+        let catalog = Catalog {
+            scenarios: BTreeMap::from([(case.id.clone(), scenario.unwrap())]),
+            cases: vec![case],
+            suites: Suites::load(root).unwrap(),
+            generated: Vec::new(),
+        };
+        let path =
+            std::env::temp_dir().join(format!("l6test-job-selection-{}.json", std::process::id()));
+        fs::write(&path, r#"{"schema":1,"outcome":"FAIL","results":[
+          {"case":"ui-input-l6","model":"l6","backend":"headless","outcome":"FAIL","detail":"","artifacts":"/x"},
+          {"case":"ui-input-l6","model":"l6","backend":"gui","outcome":"FAIL","detail":"","artifacts":"/x"}
+        ]}"#).unwrap();
+        let rerun = crate::select::Rerun::load(&path, crate::select::RERUN_DEFAULT).unwrap();
+        fs::remove_file(path).unwrap();
+        let args =
+            |flags: &[&str]| crate::parse_args(flags.iter().map(|flag| flag.to_string())).unwrap();
+        let run = args(&["run", "--rerun", "unused"]);
+        let jobs = crate::select_jobs(&catalog, &run, Some(&rerun)).unwrap();
+        assert_eq!(
+            jobs,
+            [
+                (0, Model::L6, Backend::Headless),
+                (0, Model::L6, Backend::Gui)
+            ]
+        );
+        let gui = args(&["list", "--rerun", "unused", "--backend", "gui"]);
+        assert_eq!(
+            crate::select_jobs(&catalog, &gui, Some(&rerun)).unwrap(),
+            [(0, Model::L6, Backend::Gui)]
+        );
+        for command in ["list", "check", "run"] {
+            let impossible = args(&[command, "--case", "ui-input-l6", "--model", "l6max"]);
+            assert!(crate::select_jobs(&catalog, &impossible, None).is_err());
+        }
+    }
 
     #[test]
     fn recorder_active_din_cases_only_skip_redundant_prepared_boot_wait() {

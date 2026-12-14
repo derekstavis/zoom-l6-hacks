@@ -45,9 +45,13 @@ check_push 'false false false false' web/src/App.tsx .github/workflows/web.yml
 check_push 'true true false true' NOTICE.md
 check_push 'false false true false' web/public/loadable-patches/accounting.json
 check_push 'true true true true' web/public/loadable-patches/L6max/patch.bin
-check_push 'true true false false' tools/macos-package/src/main.rs
+check_push 'true true true false' tools/macos-package/src/main.rs
+check_push 'true true false false' emulator/qemu/pgo/macos-arm64.profdata.gz
 check_push 'false false true true' emulator/qemu/pgo/linux-x86_64.profdata.gz
-check_push 'true false true false' tools/l6test/src/lib.rs tests/emulator/cases/boot/test.toml
+check_push 'false false false true' emulator/qemu/tests/panel-qtest.py
+check_push 'true false true false' tools/l6test/src/cache.rs
+check_push 'true false true false' tools/l6dbg/src/midi.rs
+check_push 'false false true false' tools/qemu-run/src/main.rs tests/emulator/cases/boot/test.toml
 check_push 'true true true true' docs/guides/install/models.json
 check_push 'true true true true' emulator/host/src/lib.rs web/README.md
 check_push 'true true true true' new-component/source.rs

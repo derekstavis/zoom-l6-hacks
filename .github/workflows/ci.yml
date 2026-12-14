@@ -81,47 +81,19 @@ jobs:
         uses: ./.github/actions/rust-cache/restore
       - name: Fetch locked Rust dependencies
         run: cargo fetch --locked
-      - name: Check Rust formatting
+      - name: Check native Rust targets
         run: |
-          cargo fmt --all --check
-          cargo fmt --manifest-path patches/efx-plateau/tests/Cargo.toml -- --check
-          cargo fmt --manifest-path patches/efx-velvet/tests/Cargo.toml -- --check
-      - name: Check all Rust targets
-        run: cargo check --locked --workspace --all-targets
-      - name: Test Rust workspace
+          cargo check --locked --all-targets \
+            -p l6max-gui -p l6max-host -p l6ctl -p l6dbg -p l6test -p macos-package
+      - name: Test macOS behavior
         run: |
-          cargo test --locked --workspace
-          cargo test --locked --manifest-path patches/efx-plateau/tests/Cargo.toml
-          cargo test --locked --manifest-path patches/efx-velvet/tests/Cargo.toml
-      - name: Test the sample-rate FIR
-        run: |
-          rustc --edition=2024 --test patches/rate-44k1hz/src/usb_host/fir.rs -o "$RUNNER_TEMP/l6-sample-rate-fir-tests"
-          "$RUNNER_TEMP/l6-sample-rate-fir-tests"
-      - name: Test GPIO indicator decoder
-        if: needs.pre-check.outputs.macos_bundle != 'false'
-        run: |
-          cc -std=c11 -Wall -Wextra -Werror emulator/qemu/tests/indicators.c -o "$RUNNER_TEMP/l6-indicators"
-          "$RUNNER_TEMP/l6-indicators"
-      - name: Test STM32 panel GPIO data registers
-        if: needs.pre-check.outputs.macos_bundle != 'false'
-        run: |
-          cc -std=c11 -Wall -Wextra -Werror emulator/qemu/tests/panel-gpio.c -o "$RUNNER_TEMP/l6-panel-gpio"
-          "$RUNNER_TEMP/l6-panel-gpio"
-      - name: Test STM32 panel timer status
-        if: needs.pre-check.outputs.macos_bundle != 'false'
-        run: |
-          cc -std=c11 -Wall -Wextra -Werror emulator/qemu/tests/panel-timer.c -o "$RUNNER_TEMP/l6-panel-timer"
-          "$RUNNER_TEMP/l6-panel-timer"
-      - name: Test RT SAI register and FIFO model
-        if: needs.pre-check.outputs.macos_bundle != 'false'
-        run: |
-          cc -std=c11 -Wall -Wextra -Werror emulator/qemu/tests/sai.c -o "$RUNNER_TEMP/l6-sai"
-          "$RUNNER_TEMP/l6-sai"
-      - name: Test RT eDMA TCD executor
-        if: needs.pre-check.outputs.macos_bundle != 'false'
-        run: |
-          cc -std=c11 -Wall -Wextra -Werror emulator/qemu/tests/edma.c -o "$RUNNER_TEMP/l6-edma"
-          "$RUNNER_TEMP/l6-edma"
+          cargo test --locked -p l6max-gui -p l6max-host -p l6max-diagnostics -p l6test --lib --bins -- \
+            audio_window_has_a_platform_shortcut \
+            shared_memory::tests::descriptor_and_separate_mapping_share_bytes \
+            gdb_connections_share_exclusive_process_safe_lease \
+            bounded_connect_times_out_on_a_stalled_gdb_handshake \
+            copies_are_independent_of_the_cached_tree \
+            the_temporary_directory_clones_on_apfs
       - id: qemu-cache-key
         name: Fingerprint the QEMU build environment
         if: ${{ !inputs.release && needs.pre-check.outputs.macos_bundle != 'false' }}
@@ -142,12 +114,6 @@ jobs:
         env:
           QEMU_CACHE_ARCHIVE: ${{ github.ref != 'refs/heads/main' && steps.qemu-cache-key.outputs.archive || '' }}
         run: bash .github/scripts/ci-qemu.sh build
-      - name: Test panel flash and timer MMIO
-        if: needs.pre-check.outputs.macos_bundle != 'false'
-        run: python3 emulator/qemu/tests/panel-qtest.py emulator/qemu/build-source/build/qemu-system-arm
-      - name: Test MAIN image copy and bounds
-        if: needs.pre-check.outputs.macos_bundle != 'false'
-        run: python3 emulator/qemu/tests/main-copy-qtest.py emulator/qemu/build-source/build/qemu-system-arm
       - name: Check CoreAudio backend
         if: needs.pre-check.outputs.macos_bundle != 'false'
         run: emulator/qemu/build-source/build/qemu-system-arm -audiodev help | grep -qx coreaudio
@@ -322,6 +288,26 @@ jobs:
           prefix: rust-jammy
       - name: Fetch locked Rust dependencies
         run: cargo fetch --locked
+      - name: Test GPIO indicator decoder
+        run: |
+          clang-21 -std=c11 -Wall -Wextra -Werror emulator/qemu/tests/indicators.c -o "$RUNNER_TEMP/l6-indicators"
+          "$RUNNER_TEMP/l6-indicators"
+      - name: Test STM32 panel GPIO data registers
+        run: |
+          clang-21 -std=c11 -Wall -Wextra -Werror emulator/qemu/tests/panel-gpio.c -o "$RUNNER_TEMP/l6-panel-gpio"
+          "$RUNNER_TEMP/l6-panel-gpio"
+      - name: Test STM32 panel timer status
+        run: |
+          clang-21 -std=c11 -Wall -Wextra -Werror emulator/qemu/tests/panel-timer.c -o "$RUNNER_TEMP/l6-panel-timer"
+          "$RUNNER_TEMP/l6-panel-timer"
+      - name: Test RT SAI register and FIFO model
+        run: |
+          clang-21 -std=c11 -Wall -Wextra -Werror emulator/qemu/tests/sai.c -o "$RUNNER_TEMP/l6-sai"
+          "$RUNNER_TEMP/l6-sai"
+      - name: Test RT eDMA TCD executor
+        run: |
+          clang-21 -std=c11 -Wall -Wextra -Werror emulator/qemu/tests/edma.c -o "$RUNNER_TEMP/l6-edma"
+          "$RUNNER_TEMP/l6-edma"
       - id: qemu-cache-key
         name: Fingerprint the QEMU build environment
         if: ${{ !inputs.release }}
@@ -341,6 +327,10 @@ jobs:
         env:
           QEMU_CACHE_ARCHIVE: ${{ github.ref != 'refs/heads/main' && steps.qemu-cache-key.outputs.archive || '' }}
         run: bash .github/scripts/ci-qemu.sh build
+      - name: Test panel flash and timer MMIO
+        run: python3 emulator/qemu/tests/panel-qtest.py emulator/qemu/build-source/build/qemu-system-arm
+      - name: Test MAIN image copy and bounds
+        run: python3 emulator/qemu/tests/main-copy-qtest.py emulator/qemu/build-source/build/qemu-system-arm
       - name: Fetch pinned AppImage tools
         run: |
           curl -fsSL --retry 3 -o "$RUNNER_TEMP/appimagetool" "$APPIMAGETOOL_URL"

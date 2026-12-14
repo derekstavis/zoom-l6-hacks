@@ -37,13 +37,19 @@ classify() {
         macos=true macos_bundle=true linux=true linux_appimage=true ;;
       .github/workflows/web.yml|web/*|*.md|docs/images/*.png|docs/images/*.svg)
         ;;
-      tools/macos-package/*|emulator/qemu/pgo/macos-arm64.*)
+      tools/macos-package/*)
+        macos=true macos_bundle=true linux=true ;;
+      emulator/qemu/pgo/macos-arm64.*)
         macos=true macos_bundle=true ;;
       tools/linux-package/*|emulator/qemu/pgo/linux-x86_64.*)
         linux=true linux_appimage=true ;;
-      # Standalone developer tools and fixtures are checked by the workspaces.
-      tests/*|tools/cpu-profile/*|tools/l6dbg/*|tools/l6fs/*|tools/l6test/*|tools/qemu-run/*)
+      emulator/qemu/tests/*)
+        linux_appimage=true ;;
+      # l6dbg has a native MIDI backend and l6test exercises APFS.
+      tools/l6dbg/*|tools/l6test/*)
         macos=true linux=true ;;
+      tests/*|tools/cpu-profile/*|tools/l6fs/*|tools/qemu-run/*)
+        linux=true ;;
       *)
         # Shared and unfamiliar paths keep the complete native checks.
         macos=true macos_bundle=true linux=true linux_appimage=true ;;

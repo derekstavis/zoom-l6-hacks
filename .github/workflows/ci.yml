@@ -128,18 +128,19 @@ jobs:
         continue-on-error: true
         run: bash .github/scripts/ci-qemu.sh key >> "$GITHUB_OUTPUT"
       - id: qemu-cache
-        name: Restore the QEMU build tree
+        name: Check or restore the QEMU build cache
         if: steps.qemu-cache-key.outputs.key != ''
         continue-on-error: true
         uses: actions/cache/restore@0057852bfaa89a56745cba8c7296529d2fc39830 # v4
         with:
           path: ${{ steps.qemu-cache-key.outputs.archive }}
           key: ${{ steps.qemu-cache-key.outputs.key }}
-          restore-keys: ${{ steps.qemu-cache-key.outputs.prefix }}
+          lookup-only: ${{ github.ref == 'refs/heads/main' }}
+          restore-keys: ${{ github.ref != 'refs/heads/main' && steps.qemu-cache-key.outputs.prefix || '' }}
       - name: Build custom QEMU
         if: needs.pre-check.outputs.macos_bundle != 'false'
         env:
-          QEMU_CACHE_ARCHIVE: ${{ steps.qemu-cache-key.outputs.archive }}
+          QEMU_CACHE_ARCHIVE: ${{ github.ref != 'refs/heads/main' && steps.qemu-cache-key.outputs.archive || '' }}
         run: bash .github/scripts/ci-qemu.sh build
       - name: Test panel flash and timer MMIO
         if: needs.pre-check.outputs.macos_bundle != 'false'
@@ -187,11 +188,7 @@ jobs:
           retention-days: 14
       - id: qemu-cache-archive
         name: Archive the QEMU build tree
-        if: >-
-          ${{ steps.qemu-cache-key.outputs.key != '' && steps.qemu-cache.outputs.cache-hit != 'true' &&
-              (github.ref == 'refs/heads/main' ||
-               (github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository &&
-                steps.qemu-cache.outputs.cache-matched-key == '')) }}
+        if: ${{ github.ref == 'refs/heads/main' && steps.qemu-cache-key.outputs.key != '' && steps.qemu-cache.outputs.cache-hit != 'true' }}
         continue-on-error: true
         env:
           QEMU_CACHE_ARCHIVE: ${{ steps.qemu-cache-key.outputs.archive }}
@@ -331,17 +328,18 @@ jobs:
         continue-on-error: true
         run: bash .github/scripts/ci-qemu.sh key >> "$GITHUB_OUTPUT"
       - id: qemu-cache
-        name: Restore the QEMU build tree
+        name: Check or restore the QEMU build cache
         if: steps.qemu-cache-key.outputs.key != ''
         continue-on-error: true
         uses: actions/cache/restore@0057852bfaa89a56745cba8c7296529d2fc39830 # v4
         with:
           path: ${{ steps.qemu-cache-key.outputs.archive }}
           key: ${{ steps.qemu-cache-key.outputs.key }}
-          restore-keys: ${{ steps.qemu-cache-key.outputs.prefix }}
+          lookup-only: ${{ github.ref == 'refs/heads/main' }}
+          restore-keys: ${{ github.ref != 'refs/heads/main' && steps.qemu-cache-key.outputs.prefix || '' }}
       - name: Build custom QEMU
         env:
-          QEMU_CACHE_ARCHIVE: ${{ steps.qemu-cache-key.outputs.archive }}
+          QEMU_CACHE_ARCHIVE: ${{ github.ref != 'refs/heads/main' && steps.qemu-cache-key.outputs.archive || '' }}
         run: bash .github/scripts/ci-qemu.sh build
       - name: Fetch pinned AppImage tools
         run: |
@@ -381,11 +379,7 @@ jobs:
           compression-level: 0
       - id: qemu-cache-archive
         name: Archive the QEMU build tree
-        if: >-
-          ${{ steps.qemu-cache-key.outputs.key != '' && steps.qemu-cache.outputs.cache-hit != 'true' &&
-              (github.ref == 'refs/heads/main' ||
-               (github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository &&
-                steps.qemu-cache.outputs.cache-matched-key == '')) }}
+        if: ${{ github.ref == 'refs/heads/main' && steps.qemu-cache-key.outputs.key != '' && steps.qemu-cache.outputs.cache-hit != 'true' }}
         continue-on-error: true
         env:
           QEMU_CACHE_ARCHIVE: ${{ steps.qemu-cache-key.outputs.archive }}

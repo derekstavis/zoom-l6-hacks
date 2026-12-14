@@ -60,7 +60,7 @@ cache_key() {
     cache_inputs | git hash-object --stdin
   )
   board=$(git rev-parse HEAD:emulator/qemu/hw)
-  printf 'prefix=qemu-ninja-%s-%s-%s-\nkey=qemu-ninja-%s-%s-%s-%s\narchive=%s/qemu-build.pax\n' \
+  printf 'prefix=qemu-ninja-v2-%s-%s-%s-\nkey=qemu-ninja-v2-%s-%s-%s-%s\narchive=%s/qemu-build.pax\n' \
     "$RUNNER_OS" "$RUNNER_ARCH" "$fingerprint" "$RUNNER_OS" "$RUNNER_ARCH" "$fingerprint" "$board" "$RUNNER_TEMP"
 }
 

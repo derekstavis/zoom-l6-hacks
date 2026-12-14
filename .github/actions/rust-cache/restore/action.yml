@@ -14,8 +14,8 @@ outputs:
 runs:
   using: composite
   steps:
-    # Only pull requests fall back to a cache for other dependencies. On main a miss
-    # means a clean build, so what it saves is one build's output and cannot grow.
+    # Main looks up the exact key so each saved target starts from a clean build.
+    # Other branches can fall back to a cache for earlier dependency versions.
     - id: restore
       uses: actions/cache/restore@0057852bfaa89a56745cba8c7296529d2fc39830 # v4
       with:
@@ -24,4 +24,5 @@ runs:
           ~/.cargo/git
           target
         key: ${{ inputs.prefix }}-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('Cargo.lock', 'Cargo.toml', 'rust-toolchain.toml') }}
+        lookup-only: ${{ github.ref == 'refs/heads/main' }}
         restore-keys: ${{ github.ref != 'refs/heads/main' && format('{0}-{1}-{2}-', inputs.prefix, runner.os, runner.arch) || '' }}

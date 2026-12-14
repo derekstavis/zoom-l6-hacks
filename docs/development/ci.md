@@ -51,11 +51,11 @@ sources; the submodule stays at its pinned commit. QEMU's configure step fetches
 its own pinned build dependencies. Builds are locked to `Cargo.lock`.
 
 Each job caches Cargo sources and compiled dependencies under a key from
-`Cargo.lock`, `Cargo.toml` and `rust-toolchain.toml`. Only `main` saves. When it
-has no cache for those files it builds from an empty `target/`, then saves without
-the workspace's own crates, so the cache holds one build's output and doesn't grow.
-A pull request restores the exact cache or the newest for its platform and never
-saves. Release builds neither restore nor save.
+`Cargo.lock`, `Cargo.toml` and `rust-toolchain.toml`. Main looks up the exact
+key without downloading the cache and always builds from an empty `target/`.
+It saves on a miss after removing the workspace's own crates, so each cache
+holds one clean build's dependency output. A pull request can restore the
+exact cache or the newest one for its platform. Release builds run without caches.
 
 The packaging jobs also cache the configured QEMU tree, including Ninja's
 object files and dependency data. A compatible restore stages the current board
@@ -63,9 +63,10 @@ sources, preserving timestamps for identical files, then runs Ninja. The cache
 key separates the two platforms and fingerprints the checkout path, QEMU pin,
 patches, profile, builder, and native toolchain. A board-only edit can restore
 the previous compatible tree and rebuild the affected objects. On a miss or a
-failed restore, CI configures and builds a clean tree. Successful packaging jobs
-on `main` save the QEMU cache. A pull request from this repository can save a
-cache on a complete miss for its own reruns. Release builds start clean.
+failed restore, CI configures and builds a clean tree. Main always configures
+from scratch and saves a new cache after successful packaging when the exact
+key is missing. Pull requests only restore from the shared caches, and release
+builds start clean.
 
 Warnings are errors, through `[workspace.lints.rust]` in `Cargo.toml`, in every
 build of a workspace crate. A new crate needs `[lints] workspace = true`. The

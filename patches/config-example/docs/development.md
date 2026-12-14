@@ -1,4 +1,4 @@
-# SD configuration example — development notes
+# SD config demo — development notes
 
 [User guide](../README.md)
 

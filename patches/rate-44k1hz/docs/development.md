@@ -1,4 +1,4 @@
-# Audio sample rate — development notes
+# 44.1 kHz audio — development notes
 
 [User guide](../README.md)
 

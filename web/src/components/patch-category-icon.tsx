@@ -1,14 +1,7 @@
-import { AudioLines, Monitor, Plug, SlidersHorizontal, Wrench } from 'lucide-react'
-
-const icons = {
-  audio: AudioLines,
-  display: Monitor,
-  midi: Plug,
-  effects: SlidersHorizontal,
-} as const
+import { patchCategoryIcons } from '@/lib/patch-category-icons'
 
 export function PatchCategoryIcon({ category, className }: { category: string; className?: string }) {
-  const Icon = icons[category as keyof typeof icons] ?? Wrench
+  const Icon = patchCategoryIcons[category as keyof typeof patchCategoryIcons] ?? patchCategoryIcons.other
   return <Icon aria-hidden="true" className={className} />
 }
 

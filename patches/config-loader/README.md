@@ -1,7 +1,7 @@
 # Config loader
 
 Lets other patches save preferences that survive a restart. For example,
-the configurable [Audio sample rate](../rate-44k1hz/README.md) mode uses it
+the configurable [44.1 kHz audio](../rate-44k1hz/README.md) mode uses it
 to remember the rate you choose.
 
 **Works on** L6max. Patches that need Config loader bring it in automatically.

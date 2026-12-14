@@ -33,6 +33,12 @@ npm run build
 Output goes to `dist/`, rooted at `/` (see `vite.config.ts`) for GitHub
 Pages, served from the custom domain `l6-patches.stavis.me`.
 
+The build gives each catalog patch and effect a `/patch/<id>/` page with
+Open Graph and Twitter Card metadata and a PNG made from its demo or category
+icon. These pages load the same patcher and open the linked dialog. Older
+`/?patch=<id>` links still open the dialog in the browser. Use the dialog's copy
+link action for the URL that supports social previews.
+
 ## Loading patches from an SD card
 
 The site also distributes individual version-8 dynamic modules under

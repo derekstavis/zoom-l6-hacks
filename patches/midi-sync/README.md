@@ -1,4 +1,4 @@
-# Read mixer values over MIDI
+# MIDI mixer state
 
 Sync a MIDI controller to the mixer's current settings when it connects.
 A motorized fader or an encoder ring can show where a control already is
@@ -19,7 +19,7 @@ without anyone having to move that control on the mixer first.
 On L6max, **System → Send MIDI State** does the same thing when
 the [Custom menus](../menu-loader/README.md) patch is installed. To control an L6max
 through the physical MIDI jack, see
-[Mixer control over MIDI jack](../din-mixer-control/README.md).
+[Mixer MIDI control](../din-mixer-control/README.md).
 
 L6 reports up to 54 mapped values. L6max reports up to 94, including global
 switches. If a motorized controller echoes movements back to the mixer,

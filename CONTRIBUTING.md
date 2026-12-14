@@ -65,8 +65,8 @@ Keep raw firmware, RAM dumps, and derived binary exports local.
   `emulator/state/`. Keep generated investigation artifacts local and ignored.
 - Use new ignored `firmware-<patch-name>-<revision>/` output directories for
   patch builds; preserve input files and record source/output hashes.
-- Follow the [patch conventions](patches/README.md): guard hooks, placement,
-  supported revision, resource ownership, and validation before adding a patch.
+- Follow the [patch authoring guide](docs/development/creating-a-patch.md) for
+  supported revisions, guarded hooks, resource use, and validation.
 - Keep public documentation and patch bindings consistent. Use reviewed
   upstream FreeRTOS names for established matches.
 - Distinguish compatibility findings, emulator behavior, hardware observations, and

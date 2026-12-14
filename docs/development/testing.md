@@ -756,9 +756,29 @@ for workflows the scenarios do not run.
 
 Patch, factory, and update cases need explicit local configuration and matching
 firmware. Use `knob-dialog`, `patched-update`,
-the managed update campaigns, and `wasm-patch` as appropriate. `l6-patch-heap` and
-`l6max-patch-heap` check heap headroom for the patch selections declared in
-each case; they do not cover every available patch or SD-loaded module.
+the managed update campaigns, and `wasm-patch` as appropriate.
+
+### Patch resource checks
+
+See [MAIN growth](../emulator/storage.md#l6max-110-main-growth) for static
+firmware placement and the SD loader's heap allocation. The
+[published accounting report](../../web/public/loadable-patches/accounting.json)
+records observed usage and the firmware, fixture, and executable identities for
+each measured workload.
+
+- [`l6-patch-heap`](../../tests/emulator/cases/patching/l6-patch-heap.toml)
+  and [`l6max-patch-heap`](../../tests/emulator/cases/patching/l6max-patch-heap.toml)
+  qualify the patch selections and thresholds in those cases. Use
+  [`expect-heap`](scenario-format.md#step-operations) to assert a minimum for
+  another workload.
+- The [`l6dbg` recipe reference](tools/l6dbg.md#recipe-command) links to idle,
+  recording, and playback observations for each model. Run a recipe with
+  `--patch NAME` to measure a static patch.
+- Use [`l6ctl heap-counters`](tools/l6ctl.md#rust-api) to sample a running
+  guest. Use the [FreeRTOS snapshots](tools/l6ctl.md#freertos-snapshots)
+  for a heap block inventory and estimated task-stack headroom.
+
+### Generated firmware and SD artifacts
 
 The committed browser templates and the SD modules the web page and emulator
 serve are generated, and their manifests record a fingerprint of the sources

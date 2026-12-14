@@ -19,14 +19,8 @@ cargo l6patch new shared-action --model l6 --delivery both
 cargo l6patch new efx-room-demo --effect --author YOUR_GITHUB_USER
 ```
 
-The default is firmware delivery on both models. The effect option targets
-an L6max SD module and uses the package name without the optional `efx-`
-prefix as its effect ID. The scaffold creates `package.toml`, a README,
-development notes with build commands, and separate payload directories for
-the selected models. Firmware builds also get a linker script. Supply a
-GitHub author before publishing. A normal scaffold has no hooks. An effect
-scaffold has the required callbacks and emits a silent wet signal until you
-implement its DSP.
+See the [scaffold command reference](tools/l6patch.md#scaffold-a-patch) for
+the defaults and starter files. Supply a GitHub author before publishing.
 
 Use firmware delivery for a firmware-only hook or a patch that needs to
 change firmware layout. Use module delivery for a patch that fits the
@@ -44,23 +38,9 @@ workspace, or implementing callbacks.
 | What happens in a fresh guest when I replay a short sequence? | Run an [`l6dbg` recipe](tools/l6dbg.md) with disposable state and a new log directory. |
 | Can I assert this behavior after every change? | Use a named [`l6test` scenario](tools/l6test.md) with a state spec, card spec, and typed assertions. |
 
-For example, start stock or patched firmware with a disposable GUI session.
-Pick a fresh socket path and run the second command from another process.
-
-```sh
-cargo run --offline --locked -p l6max-gui -- --volatile --model l6max --control-socket /tmp/l6-patch-dev.sock
-cargo l6ctl --socket /tmp/l6-patch-dev.sock info
-```
-
-For a repeatable stock observation, the example recipe captures the L6
-startup panel state and a short trace. Use the repository's QEMU build,
-an unpacked L6 stock package, and a fresh log directory.
-
-```sh
-cargo run --offline --locked -p l6dbg -- tools/l6dbg/example.toml \
-  --volatile --qemu /path/to/qemu-system-arm \
-  --firmware-dir /path/to/unpacked-l6 --logs /tmp/l6-patch-stock
-```
+Follow the diagnostic walkthrough to [inspect a running emulator](diagnostics.md#inspect-a-running-emulator)
+or [record a fresh L6 startup](diagnostics.md#toml-observation-recipes).
+Run the same observation before and after the change, using disposable state.
 
 Use `--patch NAME` for a local static build when testing compatible stock
 firmware. For unpublished SD work, build the module with `l6patch module`,
@@ -76,9 +56,12 @@ and start from an existing case for that delivery path.
    Declare newly verified addresses once in `patches/api/firmware/` for the
    applicable model and revision. Record the evidence behind a hook and
    preserve the stock continuation where the hook contract calls for it.
-2. Build the patch with [`l6patch`](tools/l6patch.md) and review `patch.json` for
-   the selected members, firmware identity, placement, hook guards, and memory
-   usage. A successful build proves that the checked layout and guards matched.
+2. Build the patch with [`l6patch`](tools/l6patch.md#firmware-and-sd-modules)
+   and review `patch.json` for the selected members, firmware identity,
+   placement, hook guards, and memory usage. Before combining patches, check
+   shared resources such as RAM, heap, locks, and callbacks. See
+   [patch resource checks](testing.md#patch-resource-checks) for measuring
+   heap use under the intended workload.
 3. Add a named case under the patch's `tests/emulator/cases/`. Reuse fragments,
    isolate persistent state, and use a meaningful assertion after readiness.
    If the feature changes the OLED, compare the rendered image with
@@ -91,8 +74,14 @@ and start from an existing case for that delivery path.
    and outcomes in the PR validation comment. A diagnostic observation and an
    emulator pass carry different evidence from a physical-device check.
 
-Scaffolds are experimental with firmware browser and package publication
-disabled. Keep unfinished work local while collecting evidence. Registering an
-effect also adds it to the catalog's effect assignment matrix.
-Use the [prebuilt and accounting workflow](testing.md#generated-patch-matrix)
-before publishing changes that affect shipped artifacts or measured workloads.
+## Document and publish
+
+Describe the patch's behavior, supported mixers, usage, and user-facing limits
+in its `README.md`. Link to `docs/development.md` for the matching firmware
+hashes, build steps, resource use, persistence, and validation. Record emulator
+and physical-device results with their respective scope.
+
+Review the [catalog metadata](../../patches/README.md#catalog-metadata) before
+publishing. Registering an effect also adds it to the catalog's effect assignment
+matrix. Follow the [prebuilt and accounting workflow](testing.md#generated-patch-matrix)
+for changes to shipped artifacts or measured workloads.

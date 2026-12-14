@@ -108,5 +108,11 @@ for L6 and L6max releases. Keep firmware facts in the subsystem docs and
 release differences in [the firmware changelog](docs/firmware/changelog.md).
 Record run-specific results and unresolved failures in PR comments.
 
-Keep this file to rules and pointers; details belong in `docs/`. When a change
-makes a line here stale, update it in the same PR.
+Before finishing any change, sweep the related documentation, including README
+files, user guides, tool references, and agent instructions. Check commands and
+claims against the implementation, manifests, or test cases. Update stale text
+in the same PR. Keep one authoritative home for each instruction or fact and
+link to it from other pages. Link to generated data for measurements, and
+verify links and anchors when moving content.
+
+Keep this file to rules and pointers; details belong in `docs/`.

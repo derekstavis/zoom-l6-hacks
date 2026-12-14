@@ -18,7 +18,7 @@ that documentation cites, such as
 for the [L6max USB modes](../../emulator/usb.md#l6max-usb-modes) and
 [`heap-load-l6.toml`](../../../tools/l6dbg/recipes/heap-load-l6.toml) and
 [`heap-load-l6max.toml`](../../../tools/l6dbg/recipes/heap-load-l6max.toml)
-for [heap headroom](../../../patches/README.md#heap-headroom), and
+for [heap headroom](../testing.md#patch-resource-checks), and
 [`menu-loader-l6max.toml`](../../../tools/l6dbg/recipes/menu-loader-l6max.toml)
 for [menu-loader](../../../patches/menu-loader/README.md). A
 first-boot recipe confirms setup with two `recorder.confirm` presses before
@@ -58,7 +58,7 @@ the action’s fields are strict; unknown fields fail parsing.
 | `button` | `target` or `control`, `pressed` | Hold (`true`) or release (`false`) the input across subsequent steps. A release requires an earlier hold in the same recipe; a hold may remain active until the guest exits. |
 | `encoder` | `channel`, `steps` | One-based channel (L6 `1..6`, L6max `1..8`); signed steps `-1000..1000`, excluding zero. |
 | `snapshot` | `name` | Save guest time, indicator rows/rings and sampled duty, the MAIN GPIO1–5 output latches, a compact display preview and the full display frame when available. |
-| `trace` | `name`, `contains`, optional `limit` (default `100`) | Record up to `limit` matching trace lines; `contains` is a nonempty substring. |
+| `trace` | `name`, `contains`, optional `limit` (default `100`) | Record up to `limit` matching lines from the last 2 MiB of the active trace. `contains` is a nonempty substring. |
 | `memory` | `name`, `address`, `length` | Read MAIN memory; requires `main_sha256`, length `1..4096`, and a non-overflowing address range. |
 | `memory-write` | `name`, `address`, `bytes` | Write `1..256` bytes to MAIN RAM (`0x80000000..0x82000000`), verify the readback, and report both values. Requires `main_sha256` and `--gdb-socket`; use only with a disposable guest. |
 | `heap` | `name` | Report the FreeRTOS heap's usable size, free bytes, lowest free bytes since boot, and allocation and free counts on L6 1.20 and L6max 1.10. The check uses the allocator code in guest memory and also works on patched firmware selected with `--patch`. |
@@ -76,6 +76,8 @@ Observation names (`snapshot`, `trace`, `memory`, `memory-write`, `heap` and
 the USB actions) must be unique and contain
 only letters, digits, `_`, and `-`. Recipe output includes `diagnostic.json`,
 per-observation artifacts, and raw QEMU logs in the new log directory.
+If a recipe action fails, the report retains completed observations and the error.
+The `display_available` flag identifies a valid frame, including a retained one.
 For an available display, `display_raw` names a 1,024-byte `.oled` file with
 the same native 128×64 packed frame used by `PanelData`; it is null when no
 display frame has been published. The existing `.txt` file remains a 64×32

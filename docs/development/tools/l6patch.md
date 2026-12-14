@@ -16,14 +16,26 @@ cargo l6patch prebuilt [--config PATH | --l6max DIR --l6 DIR] [--check]
 `cargo l6patch` runs the workspace build offline and locked; outside a
 prepared checkout, use `cargo run -p l6patch -- …`.
 
+## Build prerequisites
+
+The repository pins the Rust toolchain, `rust-src`, and `llvm-tools`.
+Install the firmware target with `rustup target add thumbv7em-none-eabihf`.
+For the linker, symbol reader, and object copier, the builder checks the
+`L6_LD_LLD`, `L6_LLVM_NM`, and `L6_LLVM_OBJCOPY` overrides, then Homebrew LLVM
+when available, then the active Rust toolchain. Use the same toolchain when
+comparing payload bytes.
+
 ## Scaffold a patch
 
 `cargo l6patch new NAME` creates an experimental package under `patches/` with
-a manifest, model-specific payload directories, and development notes.
-`--model` defaults to `both` and `--delivery` to `firmware`.
-`--effect` targets L6max with SD-module delivery. `--author` sets the GitHub
-author, and `--category` selects `display`, `midi`, `effects`, `audio`, or
-`system`. Existing directories are preserved. The
+a manifest, README, build notes, and a payload directory per selected model.
+Firmware delivery also gets a linker script. `--model` defaults to `both`
+and `--delivery` to `firmware`. Normal starters have no hooks.
+
+`--effect` creates an L6max SD module in the `effects` category. It removes an
+optional `efx-` prefix from the effect ID and supplies callbacks with silent wet
+output. `--author` sets the GitHub author, and `--category` selects `display`,
+`midi`, `effects`, `audio`, or `system`. Existing directories are preserved. The
 [patch authoring guide](../creating-a-patch.md) describes the workflow from
 scaffold through emulator qualification.
 
@@ -35,15 +47,12 @@ startup. `module` writes one composed SD module under `PATCHES/`; `--effect
 room=velvet` assigns a custom effect to a stock effect slot. Both write a
 `patch.json` report.
 
-`cargo l6patch catalog` lists every package and how it can be installed;
-`--format json` prints the catalog the website build reads.
-Without `--patch`, the defaults are `knob-dialog` for L6max and `midi-sync` for
-L6. Repeat `--patch` to combine compatible patches. Use
-`cargo l6patch catalog --model l6` or `--model l6max` to see which packages
-and profiles a model supports. The output directory must not exist. Every
-patched package carries the model’s patched version (`0125` for L6 and `0115` for L6max). `--version` overrides it with exactly
-four digits. `l6fw repack` preserves the payload checksum
-by default; explicitly request `--recompute-checksum` after payload edits.
+A plain `firmware` build without `--patch` selects `knob-dialog` on L6max
+and `midi-sync` on L6. A `firmware --loader` build without `--patch` selects
+only the loader. Repeat `--patch` to combine compatible patches. Use a new
+output directory. The firmware package version defaults to `0125` on L6 and
+`0115` on L6max. Override it with `--version` and exactly four digits. For
+manual repacking after a payload edit, see [`l6fw repack`](l6fw.md).
 
 The tool checks package model and revision guards before writing. Read the
 individual patch guide for model support, behavior, and validation commands.
@@ -57,8 +66,17 @@ Patch loader.
 both hand the results to `patch_core::compose`. It chains hooks that share a
 site in patch order, ending in the Patch loader's handler when there is one;
 places each payload; links the identity ring; and grows the image to the
-loader's reserve. `l6fw::replace_main` then writes the longer MAIN into the
-package. The two patchers therefore build the same image from the same patches.
+loader's reserve when present. Static payloads take `PAYLOAD_BASE` from the
+builder. On L6, placement starts at the stock MAIN end rounded up to a 16-byte
+boundary and consumes erased package padding. See the [L6max layout](../../emulator/storage.md#l6max-110-main-growth)
+for its fixed starting address. `l6fw::replace_main` writes the longer MAIN
+into the package.
+
+## Catalog
+
+`cargo l6patch catalog` lists packages and installation methods. Use
+`--model l6` or `--model l6max` to filter packages and profiles.
+`--format json` exports the catalog used by the website.
 
 ## Prebuilt files
 
@@ -75,8 +93,5 @@ from the package the user uploads. For every template, `prebuilt` checks that
 filling it from the real firmware rebuilds the native payload byte for byte, so
 no Zoom bytes are committed.
 
-Both manifests record a fingerprint of the sources that produce the files: the
-patch sources, `rust-toolchain.toml`, and the crates `l6patch` is built from,
-with registry crates by exact version. `cargo test -p l6patch` and `cargo
-l6patch prebuilt --check` fail while the committed files are stale, without
-needing firmware.
+See the [prebuilt artifact workflow](../testing.md#generated-firmware-and-sd-artifacts)
+for source fingerprints and validation.

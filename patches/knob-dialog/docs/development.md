@@ -50,15 +50,12 @@ See the [patch conventions](../../README.md) before adding another modification.
 
 ## Build and run
 
-Commands below run from the repository root. The patcher requires the project's
-pinned Rust toolchain with `thumbv7em-none-eabihf` installed. Homebrew LLVM at
-`/opt/homebrew` is used when present; otherwise the toolchain's own `rust-lld`,
-`llvm-nm` and `llvm-objcopy` (`llvm-tools` component) are used. It rejects any main image whose SHA-256 differs from
+Install the [patch build prerequisites](../../../docs/development/tools/l6patch.md#build-prerequisites)
+and run from the repository root. The supported MAIN image has SHA-256
 `980d92272c1f84bed200b4d2f83575202f6a00082c928d99b9e8b53af8d44461`.
 
 ```sh
-rustup target add thumbv7em-none-eabihf
-cargo run --offline -p l6patch -- firmware unpacked firmware-knob-dialog-recorder-fix
+cargo l6patch firmware unpacked firmware-knob-dialog-recorder-fix --patch knob-dialog
 cargo run --offline -p l6max-gui -- --qemu /path/to/qemu-system-arm --firmware-dir firmware-knob-dialog-recorder-fix --volatile
 ```
 
@@ -97,7 +94,6 @@ startup update prompt over stock 1.10. `--version FOUR_DIGITS` overrides it;
 Firmware → Firmware Update** menu:
 
 ```sh
-cargo run --offline -p l6patch -- firmware unpacked firmware-knob-dialog-recorder-fix
 cargo run --offline -p l6fs -- card demo emulator/state/sd-card-knob-synchronized.img --firmware-package firmware-knob-dialog-recorder-fix/L6max.bin
 cargo run --offline -p l6max-gui -- --state-dir emulator/state/knob-synchronized-demo --sd-image emulator/state/sd-card-knob-synchronized.img
 ```

@@ -2,18 +2,14 @@
 
 [User guide](../README.md)
 
-MIDI sync lets a controller request the mixer's current settings with Control
-Change 127 and a value of 64 or higher on the configured MIDI channel. The
-patch sends the values through the model's existing mapped Control Change
-path, so the configured channel and CC map continue to apply.
-
 The patch provides separate profiles for L6 1.20 and L6max 1.10:
 
 - [L6max](l6max.md): eight strips and six global settings.
 - [L6](l6.md): six strips and nine mapped groups.
 
-The profile directories contain their own firmware bindings, hook metadata,
-payload, linker script, and CPU simulator. The request predicate and volatile
+Each profile has its own payload, linker script, and CPU simulator. Its
+firmware declarations and guarded entry site come from the matching
+[shared firmware profile](../../api/README.md). The request predicate and volatile
 message reader are shared in [`common/sync_request.rs`](../common/sync_request.rs).
 The builder selects the profile from the firmware image.
 

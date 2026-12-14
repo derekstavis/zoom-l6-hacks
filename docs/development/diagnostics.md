@@ -36,43 +36,16 @@ an existing emulator. Neither observation alone qualifies a test case.
 
 ## TOML observation recipes
 
-The `l6dbg` recipe runner starts a headless emulator and performs ordered
-observations from TOML. Begin with the checked-in example:
-
-```sh
-cargo run --offline --locked -p l6dbg -- tools/l6dbg/example.toml \
-  --volatile --qemu /path/to/qemu-system-arm \
-  --firmware-dir /path/to/unpacked-firmware --logs /tmp/l6-diagnostic
-```
-
-The recipe chooses its model and records waits, button presses, encoder turns,
-snapshots, trace excerpts, or hash-guarded MAIN memory reads and writes. Results go to
-`diagnostic.json`; raw engine logs and display artifacts are written to the
-selected log directory. Memory reads require the recipe's expected MAIN image
-hash. See the complete [`l6dbg` reference](tools/l6dbg.md), including every
-TOML recipe block and action.
-
-Use the recipe runner for targeted observations that can be expressed as a
-short, reusable sequence. Do not use its successful exit as a substitute for
-test-driver assertions.
+Use the [`l6dbg` example recipe](tools/l6dbg.md#recipe-command) to capture a
+fresh L6 startup panel snapshot and trace. Start with an unpacked stock L6
+package and a new log directory, then inspect `diagnostic.json` and the
+recorded observations. The tool reference describes the available actions.
 
 ## Focused input and MIDI probes
 
-The same binary retains lower-level `input` and `midi` subcommands:
-
-```sh
-cargo run --offline --locked -p l6dbg -- input \
-  --volatile --qemu /path/to/qemu-system-arm
-
-cargo run --offline --locked -p l6dbg -- midi \
-  --volatile --qemu /path/to/qemu-system-arm
-```
-
-`input` provides opt-in recorder, sound-pad, GPIO, audio, and debugger probes.
-`midi` provides focused DIN/editor forwarding and dispatch probes and currently
-requires macOS with CoreMIDI. These probes preserve their own output formats and
-are not qualification tests; use the corresponding driver cases for standard
-regression assertions.
+Use the [`l6dbg` focused probes](tools/l6dbg.md#focused-probes) for low-level
+input, audio, debugger, and MIDI observations. Use the corresponding driver
+cases for repeatable assertions.
 
 ## Other focused tools
 

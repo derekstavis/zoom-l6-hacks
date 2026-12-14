@@ -545,4 +545,41 @@ impl RawReceiver {
     pub fn poll(&mut self) -> io::Result<Option<Vec<(u8, Vec<u8>)>>> {
         Ok(self.poll_transfer()?.map(|(_, messages)| messages))
     }
+
+    pub fn send_bytes_before(
+        &mut self,
+        cable: u8,
+        bytes: &[u8],
+        budget: &crate::usb::Budget,
+    ) -> io::Result<()> {
+        if cable > 15 || bytes.len() > 4096 {
+            return Err(io::Error::new(
+                io::ErrorKind::InvalidInput,
+                "invalid USB MIDI request",
+            ));
+        }
+        let output = self
+            .output
+            .ok_or_else(|| io::Error::other("USB MIDI is not enumerated"))?;
+        let packets = Encoder::default().push(cable, bytes);
+        if !packets.is_empty() {
+            self.host.send_before(output, &packets, budget)?;
+        }
+        Ok(())
+    }
+
+    /// Poll one queued transfer or send a single IN token without retrying a NAK.
+    pub fn poll_bytes_before(
+        &mut self,
+        budget: &crate::usb::Budget,
+    ) -> io::Result<Option<Vec<u8>>> {
+        let input = self
+            .input
+            .ok_or_else(|| io::Error::other("USB MIDI is not enumerated"))?;
+        match self.host.try_receive_before(input, 16_384, budget) {
+            Ok(bytes) => Ok(Some(bytes)),
+            Err(error) if error.raw_os_error() == Some(libc::EAGAIN) => Ok(None),
+            Err(error) => Err(error),
+        }
+    }
 }

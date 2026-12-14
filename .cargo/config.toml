@@ -6,5 +6,7 @@ rustflags = ["-Zthreads=8"]
 l6test = "run --offline --locked -p l6test --"
 # The running-emulator control tool.
 l6ctl = "run --offline --locked -p l6ctl --"
+# Disposable diagnostic recipes.
+l6dbg = "run --offline --locked -p l6dbg --"
 # The patch tool: `cargo l6patch catalog`, `cargo l6patch prebuilt`.
 l6patch = "run --offline --locked -p l6patch --"

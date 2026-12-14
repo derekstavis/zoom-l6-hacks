@@ -8,6 +8,12 @@ license.workspace = true
 [dependencies]
 l6max-host.workspace = true
 l6fw.workspace = true
+l6nor.workspace = true
+l6ctl = { path = "../l6ctl" }
+l6patch = { path = "../l6patch" }
+patch-core.workspace = true
+qemu-build.workspace = true
+sd-image.workspace = true
 firmware-api.workspace = true
 l6max-diagnostics.workspace = true
 libc.workspace = true
@@ -16,6 +22,7 @@ serde = { version = "1", features = ["derive"] }
 serde_json.workspace = true
 sha2.workspace = true
 toml = "0.8.23"
+tempfile = "3"
 
 [target.'cfg(target_os = "macos")'.dependencies]
 coremidi = "0.9"

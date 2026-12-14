@@ -306,6 +306,9 @@ impl QmpClient {
     pub fn quit(&self) -> io::Result<()> {
         self.execute(&qmp::quit {}).map(|_| ())
     }
+    pub(crate) fn quit_before(&self, deadline: Instant) -> io::Result<()> {
+        self.execute_before(&qmp::quit {}, deadline).map(|_| ())
+    }
     /// Remove the attached SD medium through QEMU's block layer and SDBus.
     #[allow(deprecated)]
     pub fn eject_sd(&self) -> io::Result<()> {

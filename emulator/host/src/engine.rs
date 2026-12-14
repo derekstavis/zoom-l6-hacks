@@ -400,6 +400,7 @@ pub struct Engine {
     debugger: Option<crate::debug::Controller>,
     resource_monitor: Option<QmpClient>,
     main_fixture_bytes: Option<u64>,
+    guarded_diagnostic_image: bool,
 }
 
 impl Engine {
@@ -421,6 +422,89 @@ impl Engine {
     }
 
     pub fn start(options: &Options) -> Result<Self, String> {
+        Self::start_with_preflight(options, |_, _, _| Ok(()))
+    }
+
+    /// Flush diagnostic evidence and verify that both owned guests exited.
+    /// Drop still reaps children if a graceful shutdown fails.
+    pub fn shutdown_diagnostic(mut self, deadline: std::time::Instant) -> Result<(), String> {
+        drop(self.control_server.take());
+        drop(self.midi.take());
+        let mut errors = Vec::new();
+        for management in &self.management {
+            if let Err(error) = management.quit_before(deadline) {
+                errors.push(format!("QMP quit: {error}"));
+            }
+        }
+        for child in &mut self.children {
+            loop {
+                match child.try_wait().map_err(|error| error.to_string())? {
+                    Some(status) => {
+                        if !status.success() {
+                            errors.push(format!("QEMU {} exited with {status}", child.id()));
+                        }
+                        break;
+                    }
+                    None if std::time::Instant::now() >= deadline => {
+                        return Err(format!(
+                            "diagnostic QEMU shutdown timed out: {}",
+                            errors.join(", ")
+                        ));
+                    }
+                    None => std::thread::sleep(Duration::from_millis(10)),
+                }
+            }
+        }
+        self.management.clear();
+        self.children.clear();
+        if errors.is_empty() {
+            Ok(())
+        } else {
+            Err(errors.join(", "))
+        }
+    }
+
+    /// Bind a diagnostic's image guard to the firmware selected after installation.
+    pub fn start_diagnostic(
+        options: &Options,
+        model: l6fw::Model,
+        expected_sha256: Option<&str>,
+    ) -> Result<(Self, String), String> {
+        use sha2::{Digest, Sha256};
+        let mut identity = None;
+        let mut engine =
+            Self::start_with_preflight(options, |firmware, state, effective_model| {
+                if model != effective_model {
+                    return Err("recipe model differs from effective firmware".into());
+                }
+                let main =
+                    fs::read(firmware.join("main_firmware.bin")).map_err(|e| e.to_string())?;
+                if let Some(path) = state.map(|state| state.join("main-nor.bin")) {
+                    match fs::read(path) {
+                        Ok(nor) => verify_diagnostic_nor(model, &nor, &main)?,
+                        Err(error) if error.kind() == io::ErrorKind::NotFound => {}
+                        Err(error) => return Err(error.to_string()),
+                    }
+                }
+                let hash = format!("{:x}", Sha256::digest(&main));
+                if expected_sha256.is_some_and(|expected| !hash.eq_ignore_ascii_case(expected)) {
+                    return Err("effective MAIN firmware does not match recipe guard".into());
+                }
+                identity = Some(hash);
+                Ok(())
+            })?;
+        engine.guarded_diagnostic_image = expected_sha256.is_some();
+        Ok((engine, identity.ok_or("diagnostic requires QEMU")?))
+    }
+
+    fn start_with_preflight(
+        options: &Options,
+        preflight: impl FnOnce(
+            &std::path::Path,
+            Option<&std::path::Path>,
+            l6fw::Model,
+        ) -> Result<(), String>,
+    ) -> Result<Self, String> {
         let mut prepared;
         let options = if options.auto_setup {
             prepared = options.clone();
@@ -443,6 +527,7 @@ impl Engine {
             debugger: None,
             resource_monitor: None,
             main_fixture_bytes: None,
+            guarded_diagnostic_image: false,
         };
         let Some(qemu) = &options.qemu else {
             return Ok(engine);
@@ -511,6 +596,7 @@ impl Engine {
         let firmware = crate::firmware_patches::prepare(options, &firmware, model, sd.as_deref())?
             .canonicalize()
             .map_err(|e| e.to_string())?;
+        preflight(&firmware, options.state_dir.as_deref(), model)?;
         let resource_socket = if options.resource_monitor {
             engine.main_fixture_bytes = fs::metadata(firmware.join("main_firmware.bin"))
                 .ok()
@@ -854,6 +940,22 @@ impl Engine {
         self.debugger.as_ref()
     }
 
+    /// Acquire the decoder's guarded debugger capability for this disposable boot.
+    pub fn diagnostic_debugger_before(
+        &self,
+        deadline: std::time::Instant,
+    ) -> Result<crate::debug::Session, String> {
+        if !self.guarded_diagnostic_image {
+            return Err("diagnostic debugger requires a verified MAIN image guard".into());
+        }
+        let mut session = self
+            .debugger()
+            .ok_or("diagnostic debugger socket unavailable")?
+            .begin_before(deadline)?;
+        session.allow_diagnostic_application_writes();
+        Ok(session)
+    }
+
     /// Controller operations use the same host socket and respect bridge ownership.
     pub fn usb_controller(&self) -> Option<crate::usb::Controller> {
         self.usb
@@ -1002,6 +1104,54 @@ impl Engine {
             }
             std::thread::sleep(Duration::from_millis(10));
         }
+    }
+}
+
+fn verify_diagnostic_nor(model: l6fw::Model, nor: &[u8], main: &[u8]) -> Result<(), String> {
+    let installed = nor
+        .get(0x50000..0x1f2ff8)
+        .ok_or("cannot identify MAIN in installed NOR")?;
+    let Some((prefix, tail)) = installed.split_at_checked(main.len()) else {
+        return Err("selected MAIN exceeds installed application slot".into());
+    };
+    let matches = prefix == main
+        && match model {
+            l6fw::Model::L6 => tail.iter().all(|byte| *byte == 0xff),
+            l6fw::Model::L6max => {
+                nor.get(0x1f7ff8..0x1f7ffc) == Some(&(main.len() as u32).to_le_bytes())
+            }
+        };
+    if matches {
+        Ok(())
+    } else {
+        Err("installed MAIN differs from the selected firmware; use matching state".into())
+    }
+}
+
+#[cfg(test)]
+mod diagnostic_image_tests {
+    use super::*;
+
+    #[test]
+    fn ignores_no_mapped_application_tail_on_l6() {
+        let main = [1, 2, 3, 4];
+        let mut nor = vec![0xff; 0x200000];
+        nor[0x50000..0x50004].copy_from_slice(&main);
+        assert!(verify_diagnostic_nor(l6fw::Model::L6, &nor, &main).is_ok());
+        nor[0x50004] = 0;
+        assert!(verify_diagnostic_nor(l6fw::Model::L6, &nor, &main).is_err());
+    }
+
+    #[test]
+    fn installed_l6max_length_must_match_the_guarded_extent() {
+        let main = [0x12; 8];
+        let mut nor = vec![0xff; 0x200000];
+        nor[0x50000..0x50008].copy_from_slice(&main);
+        assert!(verify_diagnostic_nor(l6fw::Model::L6max, &nor, &main).is_err());
+        nor[0x1f7ff8..0x1f7ffc].copy_from_slice(&8u32.to_le_bytes());
+        assert!(verify_diagnostic_nor(l6fw::Model::L6max, &nor, &main).is_ok());
+        nor[0x50000] ^= 1;
+        assert!(verify_diagnostic_nor(l6fw::Model::L6max, &nor, &main).is_err());
     }
 }
 

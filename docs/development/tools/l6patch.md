@@ -9,11 +9,23 @@ cargo l6patch firmware STOCK_DIR OUTPUT_DIR [--patch NAME]... [--version DIGITS]
 cargo l6patch firmware STOCK_DIR OUTPUT_DIR --loader [--patch NAME]...
 cargo l6patch module STOCK_DIR OUTPUT_DIR [--patch NAME]... [--effect SLOT=ID]...
 cargo l6patch catalog [--model l6|l6max] [--format text|json]
+cargo l6patch new NAME [--model l6|l6max|both] [--delivery firmware|module|both] [--effect]
 cargo l6patch prebuilt [--config PATH | --l6max DIR --l6 DIR] [--check]
 ```
 
 `cargo l6patch` runs the workspace build offline and locked; outside a
 prepared checkout, use `cargo run -p l6patch -- …`.
+
+## Scaffold a patch
+
+`cargo l6patch new NAME` creates an experimental package under `patches/` with
+a manifest, model-specific payload directories, and development notes.
+`--model` defaults to `both` and `--delivery` to `firmware`.
+`--effect` targets L6max with SD-module delivery. `--author` sets the GitHub
+author, and `--category` selects `display`, `midi`, `effects`, `audio`, or
+`system`. Existing directories are preserved. The
+[patch authoring guide](../creating-a-patch.md) describes the workflow from
+scaffold through emulator qualification.
 
 ## Firmware and SD modules
 

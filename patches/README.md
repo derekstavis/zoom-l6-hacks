@@ -117,8 +117,8 @@ links for SD loading and effect replacement automatically.
 
 ## Adding a patch
 
-1. Create `patches/<patch-name>/package.toml` with its identity, version,
-   GitHub author, supported models, and installation methods. Write a
+1. Follow the [patch authoring guide](../docs/development/creating-a-patch.md)
+   and scaffold the package with `cargo l6patch new NAME`. Write a
    user-facing `README.md` explaining what the patch does, which mixers it
    supports, how to use it, and any limits that affect users. Only document
    installation requirements that are specific to the patch. Put firmware

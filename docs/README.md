@@ -21,6 +21,7 @@ command-line work with firmware, SD cards, and running guests.
 - [Firmware revision maintenance](development/firmware-revisions.md) covers L6 and L6max release migrations.
 - [CI and releases](development/ci.md): automated checks, app artifacts, and tag publishing.
 - [Tool index](development/tools.md): command references for emulator, firmware, and packaging tools.
+- [Create a firmware patch](development/creating-a-patch.md): scaffold a package, observe the stock behavior, and qualify a change.
 - [Rust patch payload API](development/patch-api.md): choose and use firmware binding, variable, entry-hook, offset-hook, and continuation macros.
 - [Contributing](../CONTRIBUTING.md): conventions, review, and evidence standards.
 - [Patch conventions](../patches/README.md): layout, hook guards, and adding patches.

@@ -24,9 +24,9 @@ the SD card. See [firmware packages](docs/guides/firmware-packages.md) for
 supported stock versions and [`l6patch`](docs/development/tools/l6patch.md) for
 the native build commands.
 
-For a new patch, start with the [Rust patch API](docs/development/patch-api.md),
-then use [`l6test`](docs/development/testing.md) to check it against the matching
-firmware. The [firmware reference](docs/firmware/README.md) describes patch
+For a new patch, follow the [patch authoring guide](docs/development/creating-a-patch.md)
+to scaffold it with `l6patch new` and check it against the matching firmware.
+The [firmware reference](docs/firmware/README.md) describes patch
 contracts, update behavior, and MIDI protocols.
 
 ## Emulator

@@ -44,9 +44,9 @@ link action for the URL that supports social previews.
 The site also distributes individual version-8 dynamic modules under
 `public/loadable-patches/`. These are patch code only; no Zoom firmware image
 is included. `manifest.json` records each module's model, format version,
-loader ABI, and SHA-256. Current modules are MIDI Sync for L6 and L6max, and
-Knob Dialog for L6max. The download name starts with `01-` so it has an
-explicit position in the loader's filename ordering.
+loader ABI, and SHA-256. The website offers SD installation only for patch
+and model combinations it can supply. The download's numeric filename prefix
+sets the module's position in the loader's order.
 
 Choose **Temporary** as the installation method for each patch you want on the
 SD card. The site creates one ZIP containing the model-named firmware update

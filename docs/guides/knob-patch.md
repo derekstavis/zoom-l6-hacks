@@ -67,7 +67,7 @@ heap, synchronization, and placement details.
 
 Useful background:
 
-- [Patch bindings](../../patches/knob-dialog/src/firmware.rs): original routines reused.
+- [L6max firmware bindings](../../patches/api/firmware/l6max/): original routines reused.
 - [Parameter values](../firmware/gui/parameter-values.md): units and formatting.
 - [Notification lifetime](../firmware/gui/notification-lifecycle.md): resource
   ownership, expiry, and nonblocking mixer handling.

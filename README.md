@@ -1,122 +1,73 @@
-# L6 / L6max Emulator
+# Zoom LiveTrak L6 / L6max Toolkit
 
-An independently written emulator, firmware toolkit, and MIDI editor for the ZOOM
-LiveTrak L6 and L6max. Run either model's original firmware in a native mixer
-UI, investigate its hardware interfaces, and build reproducible firmware patches.
+Build and install firmware patches, run the original firmware in an emulator,
+and inspect how the Zoom LiveTrak L6 and L6max work. The toolkit includes a
+browser patcher, Rust command-line tools, and a native mixer interface for
+macOS and Linux.
+
+| Start here | What you can do |
+| --- | --- |
+| [Browser patcher](https://l6-patches.stavis.me/) | Choose patches for your model and build an update or SD card bundle in your browser. The firmware stays on your computer. |
+| [Patch catalog and developer guide](patches/README.md) | Explore available patches, author a patch with the shared Rust API, and build it into firmware or a loadable SD module. |
+| [Emulator downloads](https://github.com/derekstavis/zoom-l6-hacks/releases) | Get the native app for macOS or Linux. |
+| [Tool index](docs/development/tools.md) | Inspect and repack firmware, create SD card images, work with saved settings, and control or inspect a running emulator. |
+
+## Firmware patching
+
+The [patch catalog](patches/README.md) documents model support and installation
+methods. Patches include [MIDI mixer state](patches/midi-sync/README.md),
+[MIDI recording](patches/midi-recorder/README.md),
+[44.1 kHz audio](patches/rate-44k1hz/README.md), and
+[Knobs on display](patches/knob-dialog/README.md) for L6max. The
+[Patch loader](patches/patch-loader/README.md) loads compatible modules from
+the SD card. See [firmware packages](docs/guides/firmware-packages.md) for
+supported stock versions and [`l6patch`](docs/development/tools/l6patch.md) for
+the native build commands.
+
+For a new patch, start with the [Rust patch API](docs/development/patch-api.md),
+then use [`l6test`](docs/development/testing.md) to check it against the matching
+firmware. The [firmware reference](docs/firmware/README.md) describes patch
+contracts, update behavior, and MIDI protocols.
+
+## Emulator
 
 ![Native emulator showing the firmware's Date/Time screen](docs/images/emulator.png)
 
-## What you can do
+The emulator runs both models' original firmware on a custom QEMU board, with
+native panel controls, firmware-rendered OLED output on L6max, and modeled
+indicators on both units. You can play assigned sound pads and SD recordings,
+feed WAV files into mixer channels, and record to a virtual SD card. Both
+models have direct USB audio tests with a diagnostic host. The app exposes
+the firmware's MIDI ports through CoreMIDI or the ALSA sequencer. See the [audio reference](docs/emulator/audio.md)
+and [USB coverage](docs/emulator/usb.md) for the supported paths and limits.
 
-- Run both firmware images in a custom QEMU machine, with GPIO controls,
-  firmware-rendered display output, and hardware-driven indicator LEDs.
-- Use persistent flash, RTC settings, and an SD card with generated sample WAVs.
-- Exercise firmware updates with a replacement installer for the unavailable
-  main bootloader.
-- Unpack and repack L6 and L6max firmware packages. Build the L6 `midi-sync`
-  patch or the supported L6max patches from the detected firmware model.
-- Explore the mapped MIDI protocols.
+For a packaged build, open the app and choose your own **L6 1.20** or
+**L6max 1.10** firmware update. The [macOS app guide](docs/guides/macos-app.md)
+covers the Apple silicon bundle. The [Linux guide](docs/guides/linux.md) covers
+the x86_64 AppImage, the Wayland UI, and headless operation.
 
-Audio processing and USB audio streaming are not implemented. USB MIDI uses
-CoreMIDI on macOS and the ALSA sequencer on Linux, both behind one interface; SD file access uses a CLI rather than Finder mounting.
-See [L6/L6max compatibility](docs/guides/model-compatibility.md),
-[current model limits](docs/emulator/board.md#limitations), and
-[USB coverage](docs/emulator/usb.md#current-limits).
-
-For development, start with [AGENTS.md](AGENTS.md), then check
-[current status](docs/development/current-status.md) and the
-[consolidated test driver](docs/development/testing.md). The repository
-instructions link the workflow and record rules for local firmware, fixtures,
-and evidence.
-
-Use the `l6test` driver for repeatable checks and qualification; use
-[`l6dbg`](docs/development/diagnostics.md) for focused observations while
-investigating behavior. The [tool index](docs/development/tools.md) links to
-other package and emulator utilities.
-
-## Quick start
-
-For a packaged build, open the app and choose your firmware with **Select
-firmware…**. **File → Open Firmware…** switches packages. See the
-[macOS app guide](docs/guides/macos-app.md) for building the bundle and its
-current distribution status. Tagged releases publish an Apple silicon app ZIP
-and matching dependency sources through [GitHub Actions](docs/development/ci.md).
-
-The established development environment is macOS with Xcode and its Metal
-Toolchain, Rust through rustup, and QEMU build dependencies. Supply the stock
-L6 1.20 or L6max 1.10 firmware yourself; **QEMU 11.1.2** is pinned as a Git submodule.
-On Linux, follow the [Linux guide](docs/guides/linux.md) for packages, the
-verified scope and the x86_64 AppImage (headless host, tools, patches and live ALSA
-ports are verified; the native UI needs a Wayland session).
-The [getting started guide](docs/getting-started.md) explains prerequisites,
-setup, controls, persistent state, and troubleshooting.
-
-Put `L6.BIN` or `L6max.bin` in the repository root (both are git-ignored), then
-run from the repository root:
+For a source checkout, follow the [getting started guide](docs/getting-started.md).
+Put `L6.BIN` or `L6max.bin` in the repository root, then run:
 
 ```sh
 cargo run -p l6max-gui
 ```
 
-The first run fetches the pinned QEMU submodule, builds QEMU with the shared L6/L6max board
-(several minutes) and unpacks the package into `emulator/state/firmware/`. Later
-runs reuse both, and QEMU rebuilds itself when the board model changes. Every
-binary in the workspace does the same, so `cargo run -p l6max-host` and the
-  test tools need no setup commands. Use `--firmware-package FILE` or
-`L6_FIRMWARE=FILE` for a package elsewhere, `--qemu PATH` for your own build,
-and `--no-auto-setup` to disable all of this. **File → Open Firmware…** and
-**File → Use SD Card Folder…** also work in these runs; their imports and device
-state stay under the run's state directory (`emulator/state` by default). A
-`--volatile` run keeps both disabled.
+For a disposable headless run, use `cargo run -p l6max-host -- --volatile --seconds 10`.
+The first launch builds the pinned QEMU and unpacks the firmware. The
+[model compatibility guide](docs/guides/model-compatibility.md) covers
+differences in panel controls, firmware validation, and state.
 
-On first L6max launch, complete Date/Time and Battery Type setup using the
-panel buttons. The L6 UI has verified hit targets for its six mutes, MONO and
-USB source keys, channel modes, COMP, EFX SEL, phantom power, scenes, Record,
-TAP, and four sound pads. It also draws Play/Stop, mapped to active-low GPIO2.25
-and runtime event `0x20`; successful playback and physical lamp correlation
-remain unverified. The L6 has no screen, so first-boot setup and
-menu navigation remain incomplete; encoder changes have no LCD readback. Some
-unassigned panel matrix coordinates and downstream effects remain under
-investigation. Both models create and reuse model-specific demo SD cards and
-persistent device state in `emulator/state/`.
+## Diagnostics and development
 
-For a disposable headless run:
+- [`l6ctl`](docs/development/tools/l6ctl.md) controls a running emulator, reads FreeRTOS diagnostics, and can send or monitor native MIDI.
+- [`l6dbg`](docs/development/diagnostics.md) starts a disposable guest for focused observations.
+- [`l6test`](docs/development/testing.md) runs repeatable headless and GUI scenarios and records the firmware, binaries, and fixtures used.
+- [`l6fw`](docs/development/tools/l6fw.md), [`l6nor`](docs/development/tools/l6nor.md), and [`l6fs`](docs/development/tools/l6fs.md) work with firmware packages, saved state, and SD card files.
 
-```sh
-cargo run -p l6max-host -- --volatile --seconds 10
-```
-
-## Documentation
-
-| Start here | What it covers |
-| --- | --- |
-| [Agent and developer workflow](docs/README.md#repository-workflow) | Repository instructions, current status, testing, and diagnostics |
-| [Testing workflow](docs/development/testing.md) | Configure firmware paths, list cases, run suites, and interpret artifacts |
-| [Diagnostics](docs/development/diagnostics.md) | Inspect a running guest or run reproducible observation recipes |
-| [Tool index](docs/development/tools.md) | Per-command usage for emulator, firmware, and packaging tools |
-| [macOS app](docs/guides/macos-app.md) | Firmware selection and app packaging |
-| [Linux](docs/guides/linux.md) | Packages, build, ALSA MIDI ports, verified scope |
-| [Getting started](docs/getting-started.md) | Build and run the emulator |
-| [Firmware packages](docs/guides/firmware-packages.md) | Unpack, repack, supported revisions, checksums |
-| [L6/L6max compatibility](docs/guides/model-compatibility.md) | Automatic model selection, simulator support, patch/update limits |
-| [Knob value patch](docs/guides/knob-patch.md) | Build and try the knob value patch |
-| [MIDI state sync patch](docs/guides/midi-sync-patch.md) | Let MIDI controllers request the full mixer state |
-| [Firmware behavior](docs/firmware/README.md) | Chip roles, patch contracts, updates, MIDI protocols |
-| [Architecture](docs/emulator/architecture.md) | Host, GUI, QEMU, and tool boundaries |
-| [Contributing](CONTRIBUTING.md) | Development workflow, tests, and evidence standards |
-
-The [documentation index](docs/README.md) links all guides and detailed
-reference material, including addresses, evidence, reproduction commands,
-and unresolved findings.
-
-## Repository layout
-
-```text
-emulator/   Rust host, GPUI frontend, and custom QEMU device model
-patches/    Firmware patch sources, bindings, and hook guards
-tools/      Separate Rust crates for package tools and diagnostics
-docs/       User guides, architecture, and firmware reference
-```
+See the [documentation index](docs/README.md), [current development status](docs/development/current-status.md),
+and [contribution guide](CONTRIBUTING.md) for design, evidence, and repository
+workflow.
 
 ## Firmware and licensing
 

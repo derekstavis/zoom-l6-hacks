@@ -22,15 +22,15 @@ is a separate workflow in the [knob patch guide](guides/knob-patch.md).
 - On Linux: the packages listed in the [Linux guide](guides/linux.md), including
   `libasound2-dev` for the ALSA MIDI bridge.
 
-macOS is the established development and validation environment. Linux builds
-the QEMU board, host, tools and patches and runs them headless; see the
-[Linux guide](guides/linux.md) for the verified scope. The QEMU builder adds `/opt/homebrew`
+macOS and Linux can build the QEMU board, host, tools, and patches. Linux also
+runs the native UI under Wayland. See the [Linux guide](guides/linux.md) for
+prerequisites and the verified scope. The QEMU builder adds `/opt/homebrew`
 include/library paths on macOS only. The patch builder uses Homebrew LLVM when
 present and otherwise the Rust toolchain's own `rust-lld`, `llvm-nm` and
 `llvm-objcopy` (the `llvm-tools` component pinned in `rust-toolchain.toml`).
 
-The first Cargo build needs network access for crates and the pinned GPUI
-Git dependency. Use `--offline` only after dependencies are cached.
+The first Cargo build needs network access for the locked dependencies,
+including the GPUI crates. Use `--offline` after dependencies are cached.
 
 ## 1. Provide the firmware
 
@@ -101,8 +101,9 @@ control effects remain under investigation.
 - Scroll or drag a channel encoder to change its selected setting.
 - On L6max, click the blue control-strip buttons to select LEVEL, PAN, EQ, or
   send mode, scroll or drag the five global knobs, and click switches.
-- Hold **Power** for about 3.5 seconds and release to request firmware shutdown;
-  click it again after the display goes blank to restart.
+- On L6max, hold **Power** to request firmware shutdown. On L6, a half-second
+  press triggers the emulator's virtual cutoff. Click **Power** again to
+  restart. See [power lifecycle](emulator/power.md).
 
 ## Device state and media
 
@@ -141,8 +142,8 @@ A patch can also load from the SD card, as the
 **SD card** for it in the Patches window, list it in `sd_patches`, or pass
 `--sd-patch NAME`. The emulator then installs the loader in the firmware and
 writes the patch's file to the card's `PATCHES/` folder; it removes only files it
-wrote itself. midi-sync can load from an L6 or L6max card, and knob-dialog from
-an L6max card.
+wrote itself. See the [patch catalog](../patches/README.md) for model support
+and installation methods.
 
 A run given `--firmware-dir` or `--firmware-package` ignores the configured patches;
 only `--patch` applies to it. Patches require the stock package listed in
@@ -185,14 +186,19 @@ The headless host does not automatically attach a demo card; pass
 - **QEMU build fails:** confirm the source version and native dependencies.
   On macOS, check the Homebrew paths assumed by the builder; on Linux, install
   the packages in the [Linux guide](guides/linux.md).
-- **`cargo` cannot resolve the workspace offline:** the GPUI Git dependency has
-  not been fetched yet. Run `cargo fetch --locked` once with network access.
+- **`cargo` cannot resolve the workspace offline:** run
+  `cargo fetch --locked` once with network access.
 - **State from another experiment affects startup:** use a new `--state-dir`
   or a `--volatile --no-sd` run.
 - **Controls feel slower than the host pointer:** input transitions and debounce
   use guest time. See [input and timing](emulator/frontend.md#input-and-timing).
-- **No audio or mounted USB disk:** these are current model limits. See
-  [SD and USB coverage](emulator/usb.md#current-limits).
+- **No audio:** headless runs need an output backend for audible playback.
+  In the GUI, check the host's audio device, then try an assigned sound pad
+  or play a WAV from **Audio Input → Channels and Playback…** with its channel
+  and MASTER levels raised. See [audio input](emulator/audio.md#input) and
+  [live output](emulator/audio.md#live-output).
+- **USB storage does not appear as a host drive:** use
+  [`l6fs usb`](emulator/usb.md#host-file-access) to access the card.
 
 ## Next steps
 

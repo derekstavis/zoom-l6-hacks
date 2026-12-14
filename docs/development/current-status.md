@@ -29,10 +29,13 @@ analog audio behavior, and physical jack routing remain unverified.
 | Boot readiness | Panel sweep and restored mixer indicators | Startup prompts and recorder-home screen |
 | Saved state | Settings in resource NOR | Settings and calibration in MAIN NOR |
 | Editor | USB pad assignment and assigned-file playback checks | USB pad assignment and rendered on-device navigation checks |
+| USB audio | Stock 48 kHz stereo and patched sample-rate cases | Stock 48 kHz stereo and patched sample-rate cases |
 
-Both models use prepared media and state for recorder capture and playback
-tests. Emulator audio input comes from assigned files. Physical wiring,
-ADC/DAC behavior, and MIDI timing remain unverified.
+Both models have recorder capture and playback cases with prepared media and
+state. Emulator channel inputs come from assigned files. Direct USB tests use
+a diagnostic host. See [audio emulation](../emulator/audio.md) for the
+digital waveform and host-output checks. Physical wiring, ADC/DAC behavior,
+and MIDI timing remain unverified.
 
 See [model compatibility](../guides/model-compatibility.md) for supported
 stock revisions and [firmware revision maintenance](firmware-revisions.md)

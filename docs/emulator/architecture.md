@@ -116,7 +116,7 @@ belongs to `l6fw`; demo card creation belongs to the `l6fs` CLI over the
 use the host library directly.
 
 ```sh
-cargo fetch --locked   # once, with network: pinned GPUI Git dependency
+cargo fetch --locked   # once, with network
 cargo check --offline --workspace --all-targets
 cargo test --offline --workspace
 cargo build --offline -p l6max-host

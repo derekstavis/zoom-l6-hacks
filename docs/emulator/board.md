@@ -35,15 +35,15 @@ ranges are registered as unimplemented devices, and there is no RT eDMA model
 in the tree. Those are not substitutes for the RT1041 audio path.
 An external QEMU fork has tested SAI FIFO/audio and 32-bit-TCD eDMA models,
 but its controller register maps differ from RT1041; see the
-[audio model](audio.md#modeling-direction-and-remaining-work).
+[audio model](audio.md).
 
 | RT1041 block in scope | Existing QEMU component | Reuse boundary |
 | --- | --- | --- |
 | LPI2C | Generic I²C bus and slave APIs; older `imx.i2c` controller | Keep the RT LPI2C register/FIFO controller; attach supported external devices through generic I²C. |
 | LPSPI | Generic SSI bus; `imx_spi` ECSPI controller | Generic bus can host devices, but the RT LPSPI MMIO/DMA controller still needs firmware-matched behavior. |
-| SAI + eDMA + DMAMUX | Generic audio backends and DMA helpers | The board models the observed SAI FIFO and eDMA request paths and can send SAI1 TX frames to a QEMU audio backend. Sound-pad playback and MASTER meters are exercised on both models. Recording, analog inputs, and physical jack routing remain incomplete; see [audio emulation](audio.md). |
+| SAI + eDMA + DMAMUX | Generic audio backends and DMA helpers | The board models observed SAI FIFO and eDMA request paths. Both models have scenarios for playback, recording from file-backed channel inputs, and MASTER meters. See [audio emulation](audio.md). |
 | USDHC / SD | `imx-usdhc`, SDHCI, and QEMU SD bus | Existing controller and card infrastructure is already used by the board. |
-| USB OTG | Generic QEMU USB device framework | The board supplies an RT device-controller adapter for USB MIDI and storage. |
+| USB OTG | Generic QEMU USB device framework | The board supplies an RT device-controller adapter for USB MIDI, storage, and diagnostic audio streaming. |
 | GPIO | i.MX GPIO controller and generic GPIO lines | Reuse GPIO primitives where register compatibility holds; board-specific pins and wiring remain profile data. |
 | LPUART | `imx.serial` (IMX31 UART) and STM32 LPUART models | Neither is an RT1041 LPUART register model. Keep the RT LPUART register behavior and firmware-specific UART routing in the board layer; use QEMU chardevs for byte-stream transport. The panel uses QEMU's STM32L4x5 USART as an approximation for the exercised registers, not as a complete STM32G031 USART model. |
 | Cortex-M7 / NVIC | QEMU `armv7m` device and ARM CPU models | The board reuses these CPU/NVIC blocks for both MAIN images, with profile-specific IRQ counts and priority bits. |
@@ -287,8 +287,9 @@ cargo run -p qemu-run -- --qemu /path/to/qemu-system-arm --seconds 48 \
 `--panel-key ROW:COL:START_MS:END_MS` and
 `--main-key NAME:START_MS:END_MS` select raw inputs. Main-key names are model
 specific: L6 accepts `play`, `tap`, and `sound-pad-1` through `sound-pad-4`.
-Hold L6 `play` after startup to exercise its GPIO2.25 runtime event path;
-playback remains unverified. L6max accepts `menu`, `play`, and
+Hold L6 `play` after startup to exercise its GPIO2.25 runtime event path.
+The [L6 recorder playback case](../../tests/emulator/cases/audio/l6-recorder-playback.toml)
+uses a prepared recording and checks for SAI output. L6max accepts `menu`, `play`, and
 `record`. The short
 `--button` form supports the same main-key names as well as the panel
 navigation controls.
@@ -317,11 +318,8 @@ and [current status](../development/current-status.md).
 - Instruction-count timing does not model hardware instruction cycle costs.
 - Physical encoder direction has not been verified on hardware.
 - The exact display controller remains unidentified.
-- Broader SD and audio behavior remains incomplete.
-- Audio capture and analog codec behavior are unmodeled. The queue service
-  remains a recorder-screen stand-in. Host output is verified for L6 and L6max
-  pad playback. Physical jack routing remains unverified. See the
-  [audio model](audio.md).
+- Channel inputs are file-backed. Live host input, analog conversion, and
+  physical jack routing remain outside the [audio model](audio.md).
 - Several peripherals use sparse register storage instead of full device
   models.
 

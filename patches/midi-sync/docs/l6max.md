@@ -96,7 +96,7 @@ channel mapper `0x800564b0` for the mixer channel, reads the stored value
 with the getter below, drops anything above 127, and calls
 `0x8003f9b0(identifier, value)`.
 
-| Setting | Getter (as in the [knob patch](../../knob-dialog/src/firmware.rs)) | Identifier base |
+| Setting | Getter (see [L6max mixer bindings](../../api/firmware/l6max/mixer.rs)) | Identifier base |
 | --- | --- | --- |
 | HIGH / MID / LOW | `0x8000b140`, band 0 / 1 / 2 | `0x00` / `0x10` / `0x18` |
 | FREQ | `0x8000b120`, band 1 | `0x08` |

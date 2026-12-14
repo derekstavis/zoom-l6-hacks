@@ -101,10 +101,11 @@ cargo run --offline --locked -p l6test -- run --config config.toml \
 
 The driver cases run the editor's identity request, global-setting dump, and
 `mixerControlViaMidi` parameter change before testing the USB reference route,
-DIN input, and mute-echo suppression. Configure a `din-mixer-patched` fixture
-for the patched case; the stock case uses the regular prepared L6max fixture.
-Both cases still need live qualification. The separate `patched-update` case
-validates package installation and its configured post-install behavior.
+DIN input, and mute-echo suppression. Supply the stock package in
+`config.toml`; the [patched case](../tests/emulator/cases/l6max-din-mixer-control-patched.toml)
+selects the patch. See the [testing workflow](../../../docs/development/testing.md#one-entry-point)
+for state and card defaults, and the [firmware patch checks](../../../docs/development/testing.md#firmware-patch)
+for update installation.
 
 Confirmed on L6max, both alone and combined with `knob-dialog` and `midi-sync`:
 

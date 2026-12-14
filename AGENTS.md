@@ -9,6 +9,9 @@ Keep changes on a feature branch until the user approves a merge.
 Follow the [pull request conventions](CONTRIBUTING.md#pull-requests)
 for squash messages and validation comments.
 
+For new patches, use the [local patch-authoring skill](.agents/skills/l6-patch-authoring/SKILL.md)
+and the [patch authoring guide](docs/development/creating-a-patch.md).
+
 Read `docs/development/current-status.md`, then `docs/development/testing.md`
 for where tests live, suites, and how to add a case or a patch's checks. Use the
 suite driver: `cargo l6test list`, `cargo l6test run`. Paths in scenarios,
@@ -105,5 +108,11 @@ for L6 and L6max releases. Keep firmware facts in the subsystem docs and
 release differences in [the firmware changelog](docs/firmware/changelog.md).
 Record run-specific results and unresolved failures in PR comments.
 
-Keep this file to rules and pointers; details belong in `docs/`. When a change
-makes a line here stale, update it in the same PR.
+Before finishing any change, sweep the related documentation, including README
+files, user guides, tool references, and agent instructions. Check commands and
+claims against the implementation, manifests, or test cases. Update stale text
+in the same PR. Keep one authoritative home for each instruction or fact and
+link to it from other pages. Link to generated data for measurements, and
+verify links and anchors when moving content.
+
+Keep this file to rules and pointers; details belong in `docs/`.

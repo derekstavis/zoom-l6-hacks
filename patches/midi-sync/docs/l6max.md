@@ -1,38 +1,15 @@
 # MIDI mixer state — development notes
 
-[User guide](../l6max/README.md)
-
-A MIDI controller — a motorized-fader surface, for example — only finds out
-about settings it's there to see change live. The stock firmware never
-tells a newly connected controller what the mixer's values already were, so
-the controller's faders and knobs start blank or out of sync until someone
-touches every control by hand. This patch adds a request a controller can
-send to get the mixer's entire state in one go.
-
-**To request it:** send Control Change **127** with a value of 64 or higher,
-on the MIDI channel the mixer is already configured to use. The selected
-firmware profile replies with its mapped Control Change messages, so a
-controller can use the same live-change protocol to synchronize its state.
-L6max sends 94 values across its eight strips and global controls. L6 sends 54
-values across its six strips and nine mapped groups. The L6 uses a separate
-hook and payload; see the [L6 implementation notes](l6.md). The builder
-detects the model from the MAIN image and selects the matching profile.
-
-On L6max with [menu-loader](../../menu-loader/README.md) installed, the same
-state can be sent from the device: **System > Send MIDI State** sends the 94
-values without a request. The item is declared with `menu_items!` and needs
-no extra hook; without menu-loader it does not appear.
+[User guide](../README.md)
 
 ## How it works
 
-The stock firmware already sends a Control Change for each live change; it
-never sends values that existed before the controller connected. This patch
-adds that missing request. The panel image stays original.
+The entry handler recognizes the request from the [user guide](../README.md)
+and sends settings through the stock Control Change sender. Other messages
+continue to the stock handler. The panel image stays original.
 
-A Control Change **127** with a value of 64 or more, on the configured MIDI
-channel, makes the firmware send every channel setting through its own Control
-Change sender. The user's CC map, MIDI channel and output settings therefore
-apply unchanged. Anything else is passed to the stock handler.
+The [Custom menus](../../menu-loader/README.md) integration declares the
+**Send MIDI State** item with `menu_items!`.
 
 ## Source layout
 
@@ -43,7 +20,7 @@ apply unchanged. Anything else is passed to the stock handler.
 - `../common/sync_request.rs`: shared request predicate and volatile message
   reader used by both firmware models.
 - `src/parameters.rs`: L6max parameter identifier layout and getter table.
-- `src/firmware.rs`: bindings to original functions.
+- [Shared L6max declarations](../../api/firmware/l6max/): original functions and guarded entry metadata.
 - `linker/link.ld`: payload placement (`PAYLOAD_BASE` comes from the builder) and
   prohibition on reserved mutable RAM.
 - The shared function-hook catalog stores the entry address guard and
@@ -56,27 +33,18 @@ The builder is [`l6patch`](../../../docs/development/tools/l6patch.md). See the
 
 ## Build
 
-The supported MAIN images are L6max 1.10
-(`980d92272c1f84bed200b4d2f83575202f6a00082c928d99b9e8b53af8d44461`) and L6 1.20
-(`23a81cc8b0a6bcf4497b50c95c6fcaa9fc9b4d4411b2faf08771029e7aada07d`). From
-the repository root, unpack each local package and build the matching profile:
+The L6max 1.10 MAIN image has SHA-256
+`980d92272c1f84bed200b4d2f83575202f6a00082c928d99b9e8b53af8d44461`.
+Install the [patch build prerequisites](../../../docs/development/tools/l6patch.md#build-prerequisites)
+before running from the repository root.
 
 ```sh
-rustup target add thumbv7em-none-eabihf
 cargo run -p l6fw -- unpack /path/to/L6max.bin unpacked-l6max
-cargo run -p l6patch -- firmware unpacked-l6max firmware-midi-sync --patch midi-sync
-# The separate L6 hook and payload are selected from its MAIN reset vector.
-cargo run -p l6fw -- unpack /path/to/L6.BIN unpacked-l6
-cargo run -p l6patch -- firmware unpacked-l6 firmware-midi-sync-l6 --patch midi-sync
-# Both patches in one image:
-cargo run -p l6patch -- firmware unpacked-l6max firmware-knob-midi --patch knob-dialog --patch midi-sync
+cargo l6patch firmware unpacked-l6max firmware-midi-sync --patch midi-sync
+cargo l6patch firmware unpacked-l6max firmware-knob-midi --patch knob-dialog --patch midi-sync
 ```
 
-Patched packages default to `0115` on L6max and `0125` on L6.
-Use `--version FOUR_DIGITS` to override the default. The output
-directory must be new. Without Homebrew LLVM the builder uses the Rust toolchain's own `rust-lld`,
-`llvm-nm` and `llvm-objcopy` (`llvm-tools` component). `L6_LD_LLD`,
-`L6_LLVM_NM` and `L6_LLVM_OBJCOPY` override each tool.
+See the [L6 build](l6.md#build-and-checks) for the other profile.
 
 ## Hook
 
@@ -165,14 +133,11 @@ python3 -m pip install unicorn
 python3 patches/midi-sync/l6max/tests/cpu_sim.py firmware-midi-sync/main_firmware.bin
 cargo run -p l6test -- run --config config.toml --case host-midi-sync --model l6max
 cargo run -p l6test -- run --config config.toml --case l6max-direct-midi-sync --model l6max
-python3 patches/midi-sync/l6/tests/cpu_sim.py firmware-midi-sync-l6/main_firmware.bin
-cargo run -p l6test -- run --config config.toml --case l6-midi-sync --model l6
-cargo run -p l6test -- run --config config.toml --case l6-direct-midi-sync --model l6
 ```
 
-Configure the model's `prepared` fixture with its stock package and
-`patches = ["midi-sync"]`, plus suitable state if needed. See the
-[testing workflow](../../../docs/development/testing.md). `cpu_sim.py` executes the L6max patched hook, veneer and displaced prologue. It
+Supply the L6max stock package in `config.toml`. The cases declare their own
+[patches and fixtures](../../../docs/development/testing.md#one-entry-point).
+`cpu_sim.py` executes the L6max patched hook, veneer and displaced prologue. It
 stubs only the getters, the channel mapper, the stock sender and the stock
 handler body. It checks that a request sends 94 distinct identifiers — the 88
 per-channel values (ten original settings plus MUTE) plus the 6 globals below
@@ -183,13 +148,10 @@ fails, as it should.
 
 Use the shared driver for live validation. `host-midi-sync` verifies 94
 L6max replies on the configured native host endpoint; `l6max-direct-midi-sync`
-checks the direct USB route. L6 uses `l6-midi-sync` for the paused-guest hook
-path and `l6-direct-midi-sync` for direct USB, with 54 mapped sends/replies.
-The DIN mixer scenarios are `l6max-din-mixer-control` and
-`l6max-din-mixer-control-patched`; their new driver implementations still need
-live qualification. A prior DIN mixer run exercised the combined
-build, but that result has not yet been reproduced by the driver. The
-`patched-update` case separately validates the SD-card update-install flow.
+checks the direct USB route.
+See the [DIN mixer validation](../../din-mixer-control/docs/development.md#validation)
+for the combined build evidence and the [firmware patch checks](../../../docs/development/testing.md#firmware-patch)
+for SD update installation.
 The two MIDI-sync profiles use different firmware hooks and have separate CPU simulations and
 runtime checks; see the [L6 notes](l6.md) for its scope.
 

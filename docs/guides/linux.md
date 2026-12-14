@@ -70,15 +70,8 @@ must have been built with PulseAudio support; rebuild it after installing
 
 ## Patch builder
 
-`l6patch` needs no LLVM installation or environment variables on Linux.
-It links with `rust-lld` and extracts symbols and the flat binary with
-`llvm-nm` and `llvm-objcopy`, all from the active Rust toolchain (the
-`llvm-tools` component, which `rust-toolchain.toml` requests). Resolution order
-for each tool is the `L6_LD_LLD`, `L6_LLVM_NM` or `L6_LLVM_OBJCOPY` variable, an
-existing Homebrew LLVM path, then the toolchain's copy. The linker affects the
-payload bytes: knob-dialog is 8,012 bytes with Homebrew LLVM and 8,004 with
-`rust-lld`; both pass the same checks, but outputs are only byte-comparable
-within one toolchain.
+See the [`l6patch` prerequisites](../development/tools/l6patch.md#build-prerequisites)
+for the Rust target and LLVM tool selection.
 
 ## MIDI ports
 
@@ -168,7 +161,7 @@ Verified on Ubuntu 26.04 x86_64 unless otherwise noted:
 - A live ALSA check on an L6max image with the knob and MIDI sync patches
   exercised knob CC messages, the host-to-mixer LED ring response, the state
   request, and port cleanup on shutdown. See the
-  [MIDI mixer state guide](midi-sync-patch.md) for the model-specific reply
+  [MIDI mixer state guide](../../patches/midi-sync/README.md) for the model-specific reply
   counts in the current direct USB cases.
 - `linux-package` builds the AppDir and an AppImage with pinned tools. Its checks
   show the bundled QEMU runs with only bundled and host libraries and lists

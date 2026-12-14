@@ -39,10 +39,8 @@ Model startup routines live in `sys.rs`; recorder callbacks and state live in
 callback declarations live in `dsp.rs`. File-service functions use the `fs_`
 prefix, matching their `fs.rs` module.
 
-Each model's `hooks.rs` is the single catalog of guarded function entries.
-The compiler reads the full catalog from the ELF. The resident Patch loader
-uses only the dynamic entries in catalog order. Call-site addresses and
-guarded offset windows remain on the patch's own registrations.
+The [hook catalog reference](../../docs/development/patch-api.md#shared-hook-catalog)
+covers the generated ELF metadata and the loader's dynamic site ordering.
 
 Every payload, in firmware or on the SD card, is built with the immediate-abort
 panic strategy against a `core` the builder compiles once from the `rust-src`
@@ -58,37 +56,9 @@ that is not inlined, such as `copy_from_slice` with a length known only at run
 time, still passes a location record; copy element-wise or through a
 fixed-size array instead.
 
-`firmware_functions!` declares typed, unsafe calls. It adds the Thumb bit and
-converts the address to the declared C ABI signature in one place:
-
-```rust
-firmware_functions! {
-    pub unsafe fn mixer_get_level(channel: u32) -> u32, at 0x8000_b0b0;
-    pub unsafe fn midi_send_cc(parameter: u32, value: u32) at 0x8003_f9b0;
-}
-```
-
-The comma before `at` is required after a return type by the `macro_rules!`
-grammar. Calls remain unsafe because the address, signature, firmware revision,
-and task context must all be valid.
-
-`firmware_variables!` creates typed volatile variable descriptors. Read-only
-bindings use the default form; `mut` marks a binding writable:
-
-```rust
-firmware_variables! {
-    pub message_length: u16, at 0x805e_5d4a;
-    pub mut status_word: u32, at 0x805e_5d50;
-}
-
-let length = unsafe { message_length.read() };
-unsafe { status_word.write(1) };
-```
-
-The descriptors expose their address for APIs that need a pointer rather than a
-scalar read. Reads and writes remain unsafe and use volatile operations. A
-`mut` binding means firmware memory may be written; it does not create a Rust
-mutable reference or guarantee synchronization with firmware tasks.
+See [firmware declarations](../../docs/development/patch-api.md#firmware-declarations)
+for typed functions and volatile variables. Variable descriptors expose their
+address for firmware APIs that accept a pointer.
 
 The L6max GUI bindings include the widget/background descriptor tables, the
 localized text pointer and capacity roots, the DisplayCycle2 callback table,
@@ -106,8 +76,5 @@ belong to [menu-loader](../menu-loader/README.md) once it is installed,
 because it moves the tables to add text IDs, and the language 6 pointer entry
 holds the [Patch loader](../patch-loader/README.md)'s registry root.
 
-The function-hook attributes are re-exported from `rust/mod.rs` and
-implemented in the `patch-hook-macros` proc-macro crate. `define_function_hooks!`
-takes entry addresses from `crate::firmware`. For typed entry handlers,
-declare the C ABI with `firmware_functions!`. Entry, offset, and call-site hook behavior is documented in the
-[patch API guide](../../docs/development/patch-api.md).
+The function-hook attributes are re-exported from `rust/mod.rs` and implemented
+in the `patch-hook-macros` proc-macro crate.

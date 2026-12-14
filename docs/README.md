@@ -1,7 +1,7 @@
 # Documentation
 
 Use these guides to build firmware patches, run the emulator, or inspect
-firmware and device behavior. The [patch catalog](../patches/README.md) explains
+firmware and device behavior. The [patch directory](../patches/README.md) links to
 model support and installation. The [tool index](development/tools.md) covers
 command-line work with firmware, SD cards, and running guests.
 
@@ -21,9 +21,10 @@ command-line work with firmware, SD cards, and running guests.
 - [Firmware revision maintenance](development/firmware-revisions.md) covers L6 and L6max release migrations.
 - [CI and releases](development/ci.md): automated checks, app artifacts, and tag publishing.
 - [Tool index](development/tools.md): command references for emulator, firmware, and packaging tools.
+- [Create a firmware patch](development/creating-a-patch.md): scaffold a package, observe the stock behavior, and qualify a change.
 - [Rust patch payload API](development/patch-api.md): choose and use firmware binding, variable, entry-hook, offset-hook, and continuation macros.
 - [Contributing](../CONTRIBUTING.md): conventions, review, and evidence standards.
-- [Patch conventions](../patches/README.md): layout, hook guards, and adding patches.
+- [Patch directory](../patches/README.md): package layout and catalog metadata.
 - [MIDI sync implementation](../patches/midi-sync/docs/development.md): hook, getters, combining, validation.
 - [Knob patch implementation](../patches/knob-dialog/docs/development.md): payload design, synchronization, placement, and validation.
 
@@ -60,8 +61,8 @@ companion tools:
 - [Linux](guides/linux.md): packages, build, ALSA MIDI ports, and verified scope.
 - [L6 and L6max compatibility](guides/model-compatibility.md): model detection, simulator coverage, and current patch/update limits.
 - [Firmware packages](guides/firmware-packages.md): supported input, extraction, lossless repacking, and checksum regeneration.
-- [Knob value patch](guides/knob-patch.md): build, run, and validate the patch.
-- [MIDI state sync patch](guides/midi-sync-patch.md): request model-specific mixer state over MIDI.
+- [Knobs on display](../patches/knob-dialog/README.md): show a setting as a channel knob turns.
+- [MIDI mixer state](../patches/midi-sync/README.md): request model-specific mixer state over MIDI.
 
 ## Reading behavior claims
 

@@ -2,8 +2,8 @@
 
 [Documentation index](README.md)
 
-This guide runs the stock firmware in the native emulator. Building a patch
-is a separate workflow in the [knob patch guide](guides/knob-patch.md).
+This guide runs stock firmware in the native emulator. See the
+[patch authoring guide](development/creating-a-patch.md) to create a patch.
 
 ## Prerequisites
 
@@ -25,9 +25,7 @@ is a separate workflow in the [knob patch guide](guides/knob-patch.md).
 macOS and Linux can build the QEMU board, host, tools, and patches. Linux also
 runs the native UI under Wayland. See the [Linux guide](guides/linux.md) for
 prerequisites and the verified scope. The QEMU builder adds `/opt/homebrew`
-include/library paths on macOS only. The patch builder uses Homebrew LLVM when
-present and otherwise the Rust toolchain's own `rust-lld`, `llvm-nm` and
-`llvm-objcopy` (the `llvm-tools` component pinned in `rust-toolchain.toml`).
+include/library paths on macOS only.
 
 The first Cargo build needs network access for the locked dependencies,
 including the GPUI crates. Use `--offline` after dependencies are cached.
@@ -202,6 +200,6 @@ The headless host does not automatically attach a demo card; pass
 
 ## Next steps
 
-Try the [knob value patch](guides/knob-patch.md), explore
+Try [Knobs on display](../patches/knob-dialog/README.md), explore
 [firmware internals](firmware/README.md), or read
 [contributing](../CONTRIBUTING.md) to work on the model or UI.

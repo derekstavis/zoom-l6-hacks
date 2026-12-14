@@ -189,7 +189,8 @@ registers around the helper, then resumes the stock function. `hook_continue()`
 replays the displaced instructions before resuming. `hook_done()` skips those
 displaced instructions and resumes after them; use it only when the hook
 replaces their behavior.
-Offset hooks are static-only because their correctness depends on the exact
+The static builder rejects overlapping offset hooks. Offset hooks are
+static-only because their correctness depends on the exact
 instruction sequence and live register state:
 
 ```rust
@@ -261,51 +262,10 @@ patch runtime, firmware catalog, and allocation. Hook handlers for the same
 function keep separate continuation slots and follow dependency order, then
 the user's requested patch order.
 
-The same package record is the source for patch names, versions, model and
-installation support, dependency resolution, and the web and emulator catalogs:
-
-For the build-time effect replacement composition, see
-[`effect-replacements.md`](effect-replacements.md). Its slot map is composition
-configuration rather than a runtime patch dependency.
-
-```toml
-[package]
-name = "efx-plateau"
-version = "1.0.0"
-kind = "patch"
-order = 52
-title = "Plateau Plate"
-author = "VegaDeftwing"
-summary = "Replace a stock effect with a plate reverb."
-description = "A lush, dense plate reverb inspired by the Valley Plateau design."
-models = ["L6max"]
-firmware_models = []
-sd_card_models = ["L6max"]
-wasm_models = []
-visible = false
-website_order = 52
-website_sd_models = []
-emulator_gui = false
-emulator_order = 52
-emulator_sd_models = []
-readme = "README.md"
-requires = [{ name = "knob-dialog", version = "1.0.0" }]
-
-[[effects]]
-id = "plateau"
-title = "Plateau Plate"
-based_on = { title = "Valley Plateau", url = "https://github.com/digitalartifactmusic/PlateauNEVersio" }
-learn_more = { title = "Plate reverb", url = "https://en.wikipedia.org/wiki/Reverb_effect#Plate_reverb" }
-controls = ["encoder-parameters"]
-tap_action = "toggle-editor"
-```
-
-`patch-core` reads these files into typed records (`src/catalog.rs`) and
-enumerates them through `patch_catalog()`. Its build script compiles the same
-module, so the build rejects an unknown field, an unsupported model, a missing
-or mismatched dependency or an inconsistent effect, and names each package's
-SD module file with the same code `l6patch` uses. The web build exports that
-API as JSON instead of maintaining a second patch list.
+See the [catalog metadata guide](../../patches/README.md#catalog-metadata) for
+manifest fields and the [Plateau package](../../patches/efx-plateau/package.toml)
+for a dependency declaration. The [effect replacement contract](effect-replacements.md)
+describes how the builder selects effects for slots.
 
 Every builder selects patches through `patch_core::Plan` (`src/plan.rs`). A plan
 takes the model, the delivery (firmware, the browser patcher or an SD card
@@ -316,7 +276,7 @@ checks all build one, so they accept and order patches the same way.
 
 Composition is a build-time operation. It creates one BIN file named from the
 requested patch names and versions followed by dependency-only patch names and
-versions, such as `efx-plateau-1.0.0-knob-dialog-1.0.0.bin`. A dependency shared
+versions. A dependency shared
 by multiple requested patches is included once in that combined file. Separate
 builds each contain their own dependency copy. Removing the file removes all
 included features together. No runtime patch registry, initializer, or

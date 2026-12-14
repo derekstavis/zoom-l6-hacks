@@ -4,6 +4,7 @@
 mod catalog_output;
 pub mod hook_report;
 pub mod prebuilt;
+mod scaffold;
 use patch_compile::{
     FunctionHookSiteMetadata, HookRegistration, compile, compile_l6_patch_loader,
     compile_sd_relocatable_composed, compile_with_continuations, decode_thumb_bl_target,
@@ -23,6 +24,7 @@ Usage:
   l6patch firmware STOCK_DIR OUTPUT_DIR [--patch NAME]... [--version DIGITS] [--loader]
   l6patch module STOCK_DIR OUTPUT_DIR [--patch NAME]... [--effect SLOT=ID]...
   l6patch catalog [--model l6|l6max] [--format text|json]
+  l6patch new NAME [--model l6|l6max|both] [--delivery firmware|module|both] [--effect] [--requires PACKAGE]...
   l6patch prebuilt [--config PATH | --l6max DIR --l6 DIR] [--check | --skip-accounting]
 
 STOCK_DIR is an unpacked stock update package (`l6fw unpack`). Patch names come
@@ -214,6 +216,10 @@ pub fn run_cli() -> Result<(), Box<dyn std::error::Error>> {
         Some("catalog") => {
             args.next();
             catalog(args)
+        }
+        Some("new") => {
+            args.next();
+            scaffold::run(args)
         }
         Some("prebuilt") => {
             args.next();

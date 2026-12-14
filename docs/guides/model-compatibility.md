@@ -32,7 +32,7 @@ The native patch builder selects `midi-sync` by default for L6 and `knob-dialog`
 for L6max. Explicit patch selections are checked against the detected model
 and supported firmware revision. L6 `knob-dialog` is unavailable because L6
 has no LCD notification display. The browser patcher selects compatible firmware profiles for either model. See the [patch index](../../patches/README.md)
-and [MIDI sync guide](midi-sync-patch.md) for support and usage.
+and [MIDI mixer state](../../patches/midi-sync/README.md) for support and usage.
 
 The emulator's replacement installer selects the matching package name and
 flash layout. Its behavior does not establish acceptance by the physical

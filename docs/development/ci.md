@@ -6,13 +6,28 @@
 
 `.github/workflows/ci.yml` runs for pull requests, pushes to `main`, and manual
 dispatch. It also provides the reusable checks used by the release workflow.
-A lightweight Linux job checks the full diff for each pull request or push
-to `main`. It skips the macOS, Linux, and AppImage jobs when every changed
-path is Markdown or a PNG or SVG image under `docs/images/`.
-`NOTICE.md` counts as a packaging input. Other build inputs in `docs/`,
-such as `docs/guides/install/models.json`, also trigger the full checks.
-Manual runs, release builds, and runs without a usable diff take the full
-check path.
+A lightweight Linux job selects native checks from the full diff for each
+pull request or push to `main`. For changes that span several areas, it runs
+the union of their checks.
+
+| Changed inputs | Native checks |
+| --- | --- |
+| Markdown and documentation images, or website-only files | None |
+| Packaging notices and licenses | macOS bundle and Linux AppImage |
+| Platform packager or checked-in QEMU profile | The affected platform |
+| Standalone developer tools and scenario fixtures | macOS and Linux workspace checks |
+| Published patch accounting report | Linux checks |
+| Shared inputs, including shipped SD modules, or unfamiliar paths | All three jobs |
+
+The three existing required job names stay stable. The macOS workspace can run
+without building QEMU or assembling the app bundle. `NOTICE.md` is a packaging
+input, and `docs/guides/install/models.json` is compiled into the patch catalog.
+Manual runs, release builds, and runs without a usable diff run all native checks.
+
+The Pages workflow deploys after changes to website files, patch manifests and
+guides used by the site, and inputs to its patch catalog and WASM builds.
+On pull requests, the standalone website capacity job runs when its parser,
+tests, script configuration, or workflow changes.
 
 The Apple silicon `macos-26` runner uses Xcode 26.3, a macOS 15.0 deployment
 target and the repository's pinned
@@ -41,6 +56,16 @@ has no cache for those files it builds from an empty `target/`, then saves witho
 the workspace's own crates, so the cache holds one build's output and doesn't grow.
 A pull request restores the exact cache or the newest for its platform and never
 saves. Release builds neither restore nor save.
+
+The packaging jobs also cache the configured QEMU tree, including Ninja's
+object files and dependency data. A compatible restore stages the current board
+sources, preserving timestamps for identical files, then runs Ninja. The cache
+key separates the two platforms and fingerprints the checkout path, QEMU pin,
+patches, profile, builder, and native toolchain. A board-only edit can restore
+the previous compatible tree and rebuild the affected objects. On a miss or a
+failed restore, CI configures and builds a clean tree. Successful packaging jobs
+on `main` save the QEMU cache. A pull request from this repository can save a
+cache on a complete miss for its own reruns. Release builds start clean.
 
 Warnings are errors, through `[workspace.lints.rust]` in `Cargo.toml`, in every
 build of a workspace crate. A new crate needs `[lints] workspace = true`. The

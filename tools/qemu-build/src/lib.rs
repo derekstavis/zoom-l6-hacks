@@ -30,7 +30,8 @@ fn install_board_sources(repository: &Path, source: &Path) -> Result<(), String>
     let board_dir = repository.join("emulator/qemu/hw/arm");
     let target_dir = source.join("hw/arm");
     for name in BOARD_SOURCES {
-        fs::copy(board_dir.join(name), target_dir.join(name))
+        // Ninja uses timestamps to find changed inputs after CI restores the build tree.
+        copy_file_if_changed(&board_dir.join(name), &target_dir.join(name))
             .map_err(|error| format!("cannot install {name}: {error}"))?;
     }
     Ok(())
@@ -148,14 +149,15 @@ fn copy_source(source: &std::path::Path, target: &std::path::Path) -> Result<(),
         } else if kind.is_dir() {
             copy_source(&entry.path(), &destination)?;
         } else {
-            if destination.is_file()
-                && fs::read(entry.path()).map_err(|e| e.to_string())?
-                    == fs::read(&destination).map_err(|e| e.to_string())?
-            {
-                continue;
-            }
-            fs::copy(entry.path(), destination).map_err(|e| e.to_string())?;
+            copy_file_if_changed(&entry.path(), &destination).map_err(|e| e.to_string())?;
         }
+    }
+    Ok(())
+}
+
+fn copy_file_if_changed(source: &Path, destination: &Path) -> std::io::Result<()> {
+    if !destination.is_file() || fs::read(source)? != fs::read(destination)? {
+        fs::copy(source, destination)?;
     }
     Ok(())
 }
@@ -333,7 +335,30 @@ pub fn is_stale(repository: &Path, binary: &Path) -> bool {
 /// Build under an exclusive lock, so concurrent callers (for example two smoke
 /// tools started together) build once and the rest reuse the result.
 pub fn build_locked(request: &Request) -> Result<PathBuf, String> {
-    let lock_path = request.repository.join("emulator/qemu/.build.lock");
+    with_build_lock(&request.repository, || build(request))
+}
+
+/// Resume the staged build restored by CI. The cache key must attest that the
+/// upstream tree, applied patches, build flags, and toolchain still match.
+pub fn rebuild_cached_locked(repository: &Path) -> Result<PathBuf, String> {
+    with_build_lock(repository, || {
+        let source = repository.join("emulator/qemu/build-source");
+        let build_dir = source.join("build");
+        for file in ["build.ninja", ".ninja_log", ".ninja_deps"] {
+            if !build_dir.join(file).is_file() {
+                return Err(format!("restored QEMU build is missing {file}"));
+            }
+        }
+        install_board_sources(repository, &source)?;
+        run_ninja(&build_dir, clang_sdkroot()?.as_deref())
+    })
+}
+
+fn with_build_lock(
+    repository: &Path,
+    operation: impl FnOnce() -> Result<PathBuf, String>,
+) -> Result<PathBuf, String> {
+    let lock_path = repository.join("emulator/qemu/.build.lock");
     let lock = OpenOptions::new()
         .create(true)
         .write(true)
@@ -342,7 +367,7 @@ pub fn build_locked(request: &Request) -> Result<PathBuf, String> {
         .map_err(|e| format!("cannot open {}: {e}", lock_path.display()))?;
     lock.lock()
         .map_err(|e| format!("cannot lock the QEMU build: {e}"))?;
-    let result = build(request);
+    let result = operation();
     let _ = lock.unlock();
     result
 }
@@ -478,17 +503,11 @@ pub fn build(request: &Request) -> Result<PathBuf, String> {
             configure.arg(format!("--objcc={cc}"));
         }
     }
-    // Homebrew's Clang does not find Xcode's SDK on its own.
-    let sdkroot =
-        if cfg!(target_os = "macos") && compilers.is_some() && env::var_os("SDKROOT").is_none() {
-            let sdk = Command::new("xcrun")
-                .arg("--show-sdk-path")
-                .output()
-                .map_err(|error| format!("could not run xcrun: {error}"))?;
-            Some(String::from_utf8_lossy(&sdk.stdout).trim().to_owned())
-        } else {
-            None
-        };
+    let sdkroot = if compilers.is_some() {
+        clang_sdkroot()?
+    } else {
+        None
+    };
     if let Some(sdk) = &sdkroot {
         configure.env("SDKROOT", sdk);
     }
@@ -521,9 +540,26 @@ pub fn build(request: &Request) -> Result<PathBuf, String> {
     if !status.success() {
         return Err(format!("QEMU configure exited with {status}"));
     }
+    run_ninja(&build_dir, sdkroot.as_deref())
+}
+
+// Homebrew's Clang does not find Xcode's SDK on its own.
+fn clang_sdkroot() -> Result<Option<String>, String> {
+    if cfg!(target_os = "macos") && env::var_os("SDKROOT").is_none() {
+        let sdk = Command::new("xcrun")
+            .arg("--show-sdk-path")
+            .output()
+            .map_err(|error| format!("could not run xcrun: {error}"))?;
+        Ok(Some(String::from_utf8_lossy(&sdk.stdout).trim().to_owned()))
+    } else {
+        Ok(None)
+    }
+}
+
+fn run_ninja(build_dir: &Path, sdkroot: Option<&str>) -> Result<PathBuf, String> {
     let mut ninja = Command::new("ninja");
-    ninja.arg("-C").arg(&build_dir).arg("qemu-system-arm");
-    if let Some(sdk) = &sdkroot {
+    ninja.arg("-C").arg(build_dir).arg("qemu-system-arm");
+    if let Some(sdk) = sdkroot {
         ninja.env("SDKROOT", sdk);
     }
     let status = ninja
@@ -538,7 +574,10 @@ pub fn build(request: &Request) -> Result<PathBuf, String> {
 #[cfg(test)]
 mod tests {
     use super::{BOARD_SOURCES, install_board_sources};
-    use std::{fs, time::SystemTime};
+    use std::{
+        fs,
+        time::{Duration, SystemTime},
+    };
 
     #[test]
     fn stages_all_shared_board_sources_including_profile_header() {
@@ -567,6 +606,29 @@ mod tests {
         for name in BOARD_SOURCES {
             assert!(source_dir.join(name).is_file(), "missing staged {name}");
         }
+
+        let staged_header = source_dir.join("l6-profile.h");
+        let cached_mtime = SystemTime::UNIX_EPOCH + Duration::from_secs(1_000_000_000);
+        fs::File::open(&staged_header)
+            .unwrap()
+            .set_modified(cached_mtime)
+            .unwrap();
+        install_board_sources(&root.join("repository"), &root.join("qemu")).unwrap();
+        assert_eq!(
+            fs::metadata(&staged_header).unwrap().modified().unwrap(),
+            cached_mtime
+        );
+
+        fs::write(board_dir.join("l6-profile.h"), "updated header").unwrap();
+        install_board_sources(&root.join("repository"), &root.join("qemu")).unwrap();
+        assert_eq!(
+            fs::read_to_string(&staged_header).unwrap(),
+            "updated header"
+        );
+        assert_ne!(
+            fs::metadata(&staged_header).unwrap().modified().unwrap(),
+            cached_mtime
+        );
         fs::remove_dir_all(root).unwrap();
     }
 }

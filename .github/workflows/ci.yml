@@ -26,11 +26,14 @@ concurrency:
 
 jobs:
   pre-check:
-    name: Check for documentation-only changes
+    name: Select CI jobs
     runs-on: ubuntu-26.04
     timeout-minutes: 5
     outputs:
-      docs_only: ${{ steps.changes.outputs.docs_only }}
+      macos: ${{ steps.changes.outputs.macos }}
+      macos_bundle: ${{ steps.changes.outputs.macos_bundle }}
+      linux: ${{ steps.changes.outputs.linux }}
+      linux_appimage: ${{ steps.changes.outputs.linux_appimage }}
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
         with:
@@ -39,48 +42,14 @@ jobs:
       - id: changes
         name: Classify changed paths
         env:
-          BEFORE: ${{ github.event.before }}
-          RELEASE_BUILD: ${{ inputs.release || false }}
-        run: |
-          base=''
-          if [[ "$RELEASE_BUILD" != true ]]; then
-            case "$GITHUB_EVENT_NAME" in
-              pull_request)
-                # Compare the tested merge commit to its base-side parent.
-                if git rev-parse --verify HEAD^2 >/dev/null 2>&1; then
-                  base=HEAD^1
-                fi
-                ;;
-              push)
-                if [[ "$GITHUB_REF" == refs/heads/main && "$BEFORE" =~ ^[0-9a-f]{40}$ && "$BEFORE" != 0000000000000000000000000000000000000000 ]]; then
-                  base="$BEFORE"
-                  if ! git cat-file -e "$base^{commit}" 2>/dev/null &&
-                     ! git fetch --no-tags --depth=1 origin "$base"; then
-                    base=''
-                  fi
-                fi
-                ;;
-            esac
-          fi
-
-          docs_only=false
-          changed="$RUNNER_TEMP/ci-changed-paths"
-          # Compare both paths of a rename by treating it as a deletion and addition.
-          if [[ -n "$base" ]] && git diff --name-only -z --no-renames --ignore-submodules=none "$base" HEAD -- > "$changed"; then
-            while IFS= read -r -d '' path; do
-              case "$path" in
-                NOTICE.md) docs_only=false; break ;;
-                *.md|docs/images/*.png|docs/images/*.svg) docs_only=true ;;
-                *) docs_only=false; break ;;
-              esac
-            done < "$changed"
-          fi
-          printf 'docs_only=%s\n' "$docs_only" >> "$GITHUB_OUTPUT"
+          CI_BEFORE: ${{ github.event.before }}
+          CI_RELEASE_BUILD: ${{ inputs.release || false }}
+        run: bash .github/scripts/ci-jobs.sh >> "$GITHUB_OUTPUT"
 
   macos:
     name: macOS checks and app bundle
     needs: pre-check
-    if: ${{ !cancelled() && (needs.pre-check.result != 'success' || needs.pre-check.outputs.docs_only != 'true') }}
+    if: ${{ !cancelled() && (needs.pre-check.result != 'success' || needs.pre-check.outputs.macos != 'false') }}
     runs-on: macos-26
     timeout-minutes: 90
     env:
@@ -100,9 +69,12 @@ jobs:
           sudo xcode-select --switch /Applications/Xcode_26.3.app
           xcodebuild -downloadComponent MetalToolchain
           xcrun --sdk macosx metal --version
-          # Optimized QEMU builds use the same LLVM release as Linux and the profiles.
-          brew install dtc glib ninja pixman pkg-config python@3.14 llvm@21 lld@21
+          brew install pkg-config
           rustup show active-toolchain
+      - name: Prepare QEMU toolchain
+        if: needs.pre-check.outputs.macos_bundle != 'false'
+        # Optimized QEMU builds use the same LLVM release as Linux and the profiles.
+        run: brew install dtc glib ninja pixman python@3.14 llvm@21 lld@21
       # Published builds always start clean.
       - id: rust-cache
         if: ${{ !inputs.release }}
@@ -126,36 +98,60 @@ jobs:
           rustc --edition=2024 --test patches/rate-44k1hz/src/usb_host/fir.rs -o "$RUNNER_TEMP/l6-sample-rate-fir-tests"
           "$RUNNER_TEMP/l6-sample-rate-fir-tests"
       - name: Test GPIO indicator decoder
+        if: needs.pre-check.outputs.macos_bundle != 'false'
         run: |
           cc -std=c11 -Wall -Wextra -Werror emulator/qemu/tests/indicators.c -o "$RUNNER_TEMP/l6-indicators"
           "$RUNNER_TEMP/l6-indicators"
       - name: Test STM32 panel GPIO data registers
+        if: needs.pre-check.outputs.macos_bundle != 'false'
         run: |
           cc -std=c11 -Wall -Wextra -Werror emulator/qemu/tests/panel-gpio.c -o "$RUNNER_TEMP/l6-panel-gpio"
           "$RUNNER_TEMP/l6-panel-gpio"
       - name: Test STM32 panel timer status
+        if: needs.pre-check.outputs.macos_bundle != 'false'
         run: |
           cc -std=c11 -Wall -Wextra -Werror emulator/qemu/tests/panel-timer.c -o "$RUNNER_TEMP/l6-panel-timer"
           "$RUNNER_TEMP/l6-panel-timer"
       - name: Test RT SAI register and FIFO model
+        if: needs.pre-check.outputs.macos_bundle != 'false'
         run: |
           cc -std=c11 -Wall -Wextra -Werror emulator/qemu/tests/sai.c -o "$RUNNER_TEMP/l6-sai"
           "$RUNNER_TEMP/l6-sai"
       - name: Test RT eDMA TCD executor
+        if: needs.pre-check.outputs.macos_bundle != 'false'
         run: |
           cc -std=c11 -Wall -Wextra -Werror emulator/qemu/tests/edma.c -o "$RUNNER_TEMP/l6-edma"
           "$RUNNER_TEMP/l6-edma"
+      - id: qemu-cache-key
+        name: Fingerprint the QEMU build environment
+        if: ${{ !inputs.release && needs.pre-check.outputs.macos_bundle != 'false' }}
+        continue-on-error: true
+        run: bash .github/scripts/ci-qemu.sh key >> "$GITHUB_OUTPUT"
+      - id: qemu-cache
+        name: Restore the QEMU build tree
+        if: steps.qemu-cache-key.outputs.key != ''
+        continue-on-error: true
+        uses: actions/cache/restore@0057852bfaa89a56745cba8c7296529d2fc39830 # v4
+        with:
+          path: ${{ steps.qemu-cache-key.outputs.archive }}
+          key: ${{ steps.qemu-cache-key.outputs.key }}
+          restore-keys: ${{ steps.qemu-cache-key.outputs.prefix }}
       - name: Build custom QEMU
-        run: |
-          export PYTHON="$(brew --prefix python@3.14)/bin/python3.14"
-          cargo run --locked -p qemu-build -- --minimal --optimized
+        if: needs.pre-check.outputs.macos_bundle != 'false'
+        env:
+          QEMU_CACHE_ARCHIVE: ${{ steps.qemu-cache-key.outputs.archive }}
+        run: bash .github/scripts/ci-qemu.sh build
       - name: Test panel flash and timer MMIO
+        if: needs.pre-check.outputs.macos_bundle != 'false'
         run: python3 emulator/qemu/tests/panel-qtest.py emulator/qemu/build-source/build/qemu-system-arm
       - name: Test MAIN image copy and bounds
+        if: needs.pre-check.outputs.macos_bundle != 'false'
         run: python3 emulator/qemu/tests/main-copy-qtest.py emulator/qemu/build-source/build/qemu-system-arm
       - name: Check CoreAudio backend
+        if: needs.pre-check.outputs.macos_bundle != 'false'
         run: emulator/qemu/build-source/build/qemu-system-arm -audiodev help | grep -qx coreaudio
       - name: Package and verify app
+        if: needs.pre-check.outputs.macos_bundle != 'false'
         env:
           RELEASE_BUILD: ${{ inputs.release || false }}
           APP_VERSION: ${{ github.ref_type == 'tag' && github.ref_name || '0.1.0' }}
@@ -172,11 +168,13 @@ jobs:
         if: inputs.release
         run: bash .github/scripts/release-sources.sh
       - name: Generate checksums
+        if: needs.pre-check.outputs.macos_bundle != 'false'
         working-directory: emulator/dist
         run: shasum -a 256 ./*.zip ./*.tar.gz > SHA256SUMS
         # Non-release builds only contain a ZIP; Bash must ignore unmatched globs.
         shell: bash --noprofile --norc -O nullglob -eo pipefail {0}
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        if: needs.pre-check.outputs.macos_bundle != 'false'
         with:
           name: macos-arm64
           path: |
@@ -187,6 +185,24 @@ jobs:
           if-no-files-found: error
           compression-level: 0
           retention-days: 14
+      - id: qemu-cache-archive
+        name: Archive the QEMU build tree
+        if: >-
+          ${{ steps.qemu-cache-key.outputs.key != '' && steps.qemu-cache.outputs.cache-hit != 'true' &&
+              (github.ref == 'refs/heads/main' ||
+               (github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository &&
+                steps.qemu-cache.outputs.cache-matched-key == '')) }}
+        continue-on-error: true
+        env:
+          QEMU_CACHE_ARCHIVE: ${{ steps.qemu-cache-key.outputs.archive }}
+        run: bash .github/scripts/ci-qemu.sh archive
+      - name: Save the QEMU build tree
+        if: steps.qemu-cache-archive.outcome == 'success'
+        continue-on-error: true
+        uses: actions/cache/save@0057852bfaa89a56745cba8c7296529d2fc39830 # v4
+        with:
+          path: ${{ steps.qemu-cache-key.outputs.archive }}
+          key: ${{ steps.qemu-cache-key.outputs.key }}
       # Only main saves, so that every pull request reuses one cache, and only for
       # dependencies it has none for.
       - if: ${{ !inputs.release && github.ref == 'refs/heads/main' && steps.rust-cache.outputs.hit != 'true' }}
@@ -195,7 +211,7 @@ jobs:
   linux:
     name: Linux checks
     needs: pre-check
-    if: ${{ !cancelled() && (needs.pre-check.result != 'success' || needs.pre-check.outputs.docs_only != 'true') }}
+    if: ${{ !cancelled() && (needs.pre-check.result != 'success' || needs.pre-check.outputs.linux != 'false') }}
     runs-on: ubuntu-26.04
     timeout-minutes: 60
     env:
@@ -207,6 +223,8 @@ jobs:
         with:
           submodules: true
           persist-credentials: false
+      - name: Verify CI job selection
+        run: bash .github/scripts/test-ci-jobs.sh
       - name: Install build dependencies
         run: |
           # The hosted image's apt mirror drops lookups; retry instead of failing.
@@ -246,7 +264,7 @@ jobs:
   linux-appimage:
     name: Linux AppImage
     needs: pre-check
-    if: ${{ !cancelled() && (needs.pre-check.result != 'success' || needs.pre-check.outputs.docs_only != 'true') }}
+    if: ${{ !cancelled() && (needs.pre-check.result != 'success' || needs.pre-check.outputs.linux_appimage != 'false') }}
     runs-on: ubuntu-26.04
     # The AppImage needs the build system's C library or newer. Building in the
     # oldest supported Ubuntu keeps it running on older distributions.
@@ -307,12 +325,24 @@ jobs:
           prefix: rust-jammy
       - name: Fetch locked Rust dependencies
         run: cargo fetch --locked
+      - id: qemu-cache-key
+        name: Fingerprint the QEMU build environment
+        if: ${{ !inputs.release }}
+        continue-on-error: true
+        run: bash .github/scripts/ci-qemu.sh key >> "$GITHUB_OUTPUT"
+      - id: qemu-cache
+        name: Restore the QEMU build tree
+        if: steps.qemu-cache-key.outputs.key != ''
+        continue-on-error: true
+        uses: actions/cache/restore@0057852bfaa89a56745cba8c7296529d2fc39830 # v4
+        with:
+          path: ${{ steps.qemu-cache-key.outputs.archive }}
+          key: ${{ steps.qemu-cache-key.outputs.key }}
+          restore-keys: ${{ steps.qemu-cache-key.outputs.prefix }}
       - name: Build custom QEMU
         env:
-          CC: clang-21
-          CXX: clang++-21
-          LLD: /usr/bin/ld.lld-21
-        run: cargo run --locked -p qemu-build -- --minimal --optimized
+          QEMU_CACHE_ARCHIVE: ${{ steps.qemu-cache-key.outputs.archive }}
+        run: bash .github/scripts/ci-qemu.sh build
       - name: Fetch pinned AppImage tools
         run: |
           curl -fsSL --retry 3 -o "$RUNNER_TEMP/appimagetool" "$APPIMAGETOOL_URL"
@@ -349,6 +379,24 @@ jobs:
             emulator/dist/SHA256SUMS
           if-no-files-found: error
           compression-level: 0
+      - id: qemu-cache-archive
+        name: Archive the QEMU build tree
+        if: >-
+          ${{ steps.qemu-cache-key.outputs.key != '' && steps.qemu-cache.outputs.cache-hit != 'true' &&
+              (github.ref == 'refs/heads/main' ||
+               (github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository &&
+                steps.qemu-cache.outputs.cache-matched-key == '')) }}
+        continue-on-error: true
+        env:
+          QEMU_CACHE_ARCHIVE: ${{ steps.qemu-cache-key.outputs.archive }}
+        run: bash .github/scripts/ci-qemu.sh archive
+      - name: Save the QEMU build tree
+        if: steps.qemu-cache-archive.outcome == 'success'
+        continue-on-error: true
+        uses: actions/cache/save@0057852bfaa89a56745cba8c7296529d2fc39830 # v4
+        with:
+          path: ${{ steps.qemu-cache-key.outputs.archive }}
+          key: ${{ steps.qemu-cache-key.outputs.key }}
       - if: ${{ !inputs.release && github.ref == 'refs/heads/main' && steps.rust-cache.outputs.hit != 'true' }}
         uses: ./.github/actions/rust-cache/save
         with:

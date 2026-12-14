@@ -6,18 +6,28 @@ on:
     paths:
       - web/**
       - '!web/README.md'
-      - patches/**
+      - patches/*/package.toml
+      - patches/*/*.md
+      - patches/api/firmware/**
+      - docs/guides/install/models.json
+      - tools/firmware-api/**
+      - tools/l6fw/**
+      - tools/l6patch/**
+      - tools/patch-abi/**
+      - tools/patch-compile/**
       - tools/patch-wasm/**
       - tools/patch-core/**
-      - tools/l6patch/**
+      - tools/patch-hook-macros/**
       - .cargo/config.toml
-      - tools/l6fw/**
+      - Cargo.toml
       - Cargo.lock
+      - rust-toolchain.toml
       - .github/workflows/web.yml
   pull_request:
     paths:
-      - web/**
-      - '!web/README.md'
+      - web/src/lib/capacity-data.ts
+      - web/tests/capacity-data.test.mjs
+      - web/package.json
       - .github/workflows/web.yml
   workflow_dispatch:
 

@@ -1,4 +1,4 @@
-# Record MIDI with takes — development notes
+# MIDI recording — development notes
 
 [User guide](../README.md)
 

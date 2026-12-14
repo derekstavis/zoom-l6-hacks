@@ -1,4 +1,4 @@
-# Display knob values — development notes
+# Knobs on display — development notes
 
 [User guide](../README.md)
 

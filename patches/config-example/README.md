@@ -1,4 +1,4 @@
-# SD configuration example
+# SD config demo
 
 An experimental demonstration of a patch saving a setting from an SD card.
 It does not add a mixer or audio feature.

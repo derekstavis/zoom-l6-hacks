@@ -1,4 +1,4 @@
-# Read mixer values over MIDI — development notes
+# MIDI mixer state — development notes
 
 [User guide](../l6max/README.md)
 

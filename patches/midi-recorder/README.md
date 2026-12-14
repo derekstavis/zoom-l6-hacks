@@ -1,4 +1,4 @@
-# Record MIDI with takes
+# MIDI recording
 
 Save the MIDI that reaches your mixer while the recorder runs, next to the
 take's audio files, so you can line up a performance's notes and mixer moves

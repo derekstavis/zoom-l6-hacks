@@ -1,4 +1,4 @@
-# Audio sample rate
+# 44.1 kHz audio
 
 Choose 44.1 kHz for the whole mixer or just for USB audio. Which mode to use
 depends on whether you need to keep playing existing 48 kHz recordings and

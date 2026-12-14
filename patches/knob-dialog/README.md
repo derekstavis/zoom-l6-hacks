@@ -1,4 +1,4 @@
-# Display knob values
+# Knobs on display
 
 See the exact setting as you turn a channel knob. The L6max briefly shows
 EQ gain in dB, EQ frequency in Hz or kHz, level and send positions as

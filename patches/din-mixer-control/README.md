@@ -1,4 +1,4 @@
-# Mixer control over MIDI jack
+# Mixer MIDI control
 
 Control your L6max from a MIDI controller or sequencer through its physical
 MIDI IN jack, without a computer. This patch makes **Mixer Control via

@@ -1,14 +1,16 @@
 import { useEffect, useRef, useState } from 'react'
+import { patchIdFromUrl, patchPath } from './patch-paths'
 
 const entryKey = 'l6PatchDialog'
 
 function readPatchId() {
-  return new URLSearchParams(window.location.search).get('patch')
+  return patchIdFromUrl(new URL(window.location.href))
 }
 
 export function patchUrl(id: string) {
   const url = new URL(window.location.href)
-  url.searchParams.set('patch', id)
+  url.pathname = patchPath(id)
+  url.searchParams.delete('patch')
   return url
 }
 
@@ -45,6 +47,7 @@ export function usePatchLink() {
         window.history.back()
       } else {
         const url = new URL(window.location.href)
+        url.pathname = '/'
         url.searchParams.delete('patch')
         window.history.replaceState(window.history.state, '', url)
         setLink((previous) => ({ id: null, session: previous.session + 1 }))

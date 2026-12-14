@@ -1,4 +1,4 @@
-# Read mixer values over MIDI on L6
+# MIDI mixer state on L6
 
 See the [MIDI sync guide](../README.md) to set up the request. On L6, the
 mixer reports mapped EQ, aux send, effect send, pan, and level settings

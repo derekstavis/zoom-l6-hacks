@@ -9,9 +9,10 @@
     "predev": "npm run patch-catalog:build && npm run wasm:build",
     "dev": "vite",
     "prebuild": "npm run patch-catalog:build && npm run wasm:build",
-    "build": "tsc -b && vite build",
+    "build": "tsc -b && vite build && node --experimental-strip-types scripts/build-patch-previews.mjs",
     "lint": "oxlint",
     "test:capacity": "node --experimental-strip-types --test tests/capacity-data.test.mjs",
+    "test:patch-previews": "node --experimental-strip-types --test tests/patch-previews.test.mjs",
     "preview": "vite preview"
   },
   "dependencies": {
@@ -36,6 +37,7 @@
     "@types/react-dom": "^19.2.7",
     "@vitejs/plugin-react": "^6.1.1",
     "oxlint": "^1.81.0",
+    "sharp": "^0.35.6",
     "typescript": "~6.0.2",
     "vite": "^8.3.0"
   }

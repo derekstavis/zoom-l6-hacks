@@ -1,4 +1,4 @@
-# Read mixer values over MIDI on L6max
+# MIDI mixer state on L6max
 
 See the [MIDI sync guide](../README.md) to set up the request. The L6max
 reports channel settings and global switches. If the [Custom menus](../../menu-loader/README.md)

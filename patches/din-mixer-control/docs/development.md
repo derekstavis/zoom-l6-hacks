@@ -1,4 +1,4 @@
-# Mixer control over MIDI jack — development notes
+# Mixer MIDI control — development notes
 
 [User guide](../README.md)
 

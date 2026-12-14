@@ -1,9 +1,9 @@
 # Audio emulation
 
 The emulator models the SAI and eDMA activity needed by L6 and L6max firmware.
-The [current status](../development/current-status.md) describes qualified
-scenarios and unresolved playback behavior. Emulated samples do not establish
-physical jack routing, analog fidelity, or USB audio support.
+The [current status](../development/current-status.md) summarizes coverage
+and limits. The scenarios observe digital samples at the modeled peripherals.
+Physical jack routing and analog fidelity remain unverified.
 
 ## Observed firmware configuration
 
@@ -17,10 +17,12 @@ L6max configures SAI1.
 
 The modeled SAI FIFO and request-paced eDMA paths can deliver transmit samples
 to a configured QEMU audio backend. L6 and L6max use different DMA routes.
-The `audio-path` smoke case checks callbacks and SAI/eDMA traffic; it does not
-establish sample fidelity. Sound-pad and recorder playback require a prepared
-state and card. See [testing](../development/testing.md) and
-[current status](../development/current-status.md).
+The `audio-path` case checks callbacks and SAI/eDMA traffic. Dedicated
+sound-pad waveform cases compare captured samples with their source WAVs.
+The recorder playback cases start a prepared project and look for active
+SAI output. The recording cases feed tones to the input channels and inspect
+the WAVs written to the card. See the [testing workflow](../development/testing.md)
+for fixture setup and how to interpret the results.
 
 Mixer controls reach the audio path through a 16-slot ring. A control handler
 stores a destination, a word count and up to 16 words in the next slot and
@@ -91,6 +93,14 @@ needs a raised level: `mixer.current.level` in an L6max state spec (indices 0-3 
 and 4, 6, 8, 10 for stereo), or the channel encoder. These results describe the digital
 stream. Which physical jack or preamp setting produces these words is not established.
 
+## USB audio
+
+The direct USB test host schedules isochronous transfers against the emulated
+controller. Both stock models have a 48 kHz stereo round-trip case. Separate
+cases cover the [44.1 kHz audio patch](../../patches/rate-44k1hz/README.md).
+See [USB audio coverage](usb.md#usb-audio) for the boundary between the test
+host and the desktop audio backends.
+
 ## Live output
 
 The emulator runs MAIN and the panel in separate
@@ -113,8 +123,8 @@ MAIN has little real-time margin. Other host load, even two busy processes, can
 underrun live output, and the waveform comparison detects this where the test case
 outcome does not.
 
-The GUI opens CoreAudio at 48 kHz Float32 so QEMU's mixer does not resample the
-firmware stream. This also sets the output device to 48 kHz, and macOS keeps that
+The GUI opens CoreAudio at 48 kHz Float32 to match the stock firmware's stream.
+This also sets the output device to 48 kHz, and macOS keeps that
 rate after the emulator exits. Output is held until 200 ms is queued, which adds
 that latency. The `*-sound-pad-coreaudio` cases record the device callback through
 `L6_AUDIO_COREAUDIO_CAPTURE`; compare that capture with the source WAV.

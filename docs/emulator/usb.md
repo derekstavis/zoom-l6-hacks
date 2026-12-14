@@ -173,6 +173,16 @@ Endpoint numbers IN 1, 2, 4 and OUT 2, 3 are used in every mode, plus IN 5
 and OUT 6 as a card reader. IN 3, 6, 7 and OUT 1, 4, 5, 7 are unused in every
 mode. The RT1040 controller provides endpoint numbers 0–7 in each direction.
 
+## USB audio
+
+The direct USB test host schedules isochronous IN and OUT transfers in
+125 µs microframes. The [stock USB audio case](../../tests/emulator/cases/usb/usb-audio-stock.toml)
+exercises 48 kHz stereo on L6 and L6max and checks the change when the USB
+source is switched off or muted. The [44.1 kHz audio patch cases](../../patches/rate-44k1hz/tests/emulator/cases/)
+also exercise the patched sample-rate modes, including host-selected rates.
+The desktop app sends mixer output to its host audio backend. Direct USB
+streaming is available through the diagnostic test host.
+
 ## Native MIDI
 
 Run the native app with `--usb` to expose three CoreMIDI source/destination
@@ -243,12 +253,11 @@ Use `--midi` to expose the model's MIDI IN/OUT port independently of USB.
 The native app can connect or disconnect the port from **Connections** while
 the emulator is running. L6 uses MAIN LPUART2 and L6max uses LPUART3.
 
-The L6max MIDI input forwards messages to the USB MIDI I/O port. Stock
-L6max firmware does not route that input to mixer controls; the optional
-[DIN mixer-control patch](../../patches/din-mixer-control/README.md) adds that
-route. L6 forwards tested DIN messages to USB, but its DIN mixer-control and
-forwarding scenarios need further qualification. See
-[current status](../development/current-status.md) for the current limits.
+The L6max MIDI input forwards messages to the USB MIDI I/O port. The optional
+[Mixer MIDI control patch](../../patches/din-mixer-control/README.md) adds
+the mixer-control route on L6max. Stock L6 has separate cases for
+[DIN mixer control](../../tests/emulator/cases/midi/l6-din-sweep.toml) and
+[DIN-to-USB forwarding](../../tests/emulator/cases/midi/l6-din-usb-forwarding.toml).
 
 ## Host file access
 
@@ -302,19 +311,15 @@ captured screens are excluded from Git.
 
 - Finder/OS USB disk mounting is not implemented; host file access uses
   `l6fs usb`.
-- USB audio streaming is not modeled. After a host selects the L6max audio
-  alternate settings without sending isochronous data, Record does not start
-  a take. The mixer MIDI control port is
-  verified; complete L6 Editor compatibility is unverified. The physical
-  MIDI IN/OUT (DIN/TRS) jacks are modeled, including the receive/transmit
-  interrupt (see above); whether firmware applies mixer Control Change
-  received there is not yet confirmed.
+- The diagnostic USB audio host covers the transfers described in
+  [USB audio](#usb-audio). Complete compatibility with the L6 Editor and
+  physical USB and MIDI timing remain unverified.
 - Host MIDI bridging uses CoreMIDI on macOS and the ALSA sequencer on Linux;
   other platforms have no bridge (see the back-end table above). The USB link
   to QEMU is a Unix socket pair with inherited descriptors, so Windows is not
   supported.
-- USB transactions consume complete dTDs or short OUT stages, up to 16 KiB.
-  Full-packet partial dTD transfers and isochronous transfers are unsupported.
+- Ordinary USB transactions consume complete dTDs or short OUT stages, up to
+  16 KiB. Full-packet partial dTD transfers remain unsupported.
 - USDHC clock, initialization clocks, and regulator transitions are functional
   approximations rather than cycle-accurate electrical timing.
 - GPIO interrupt modeling here covers the SD detect input, not every GPIO pin.

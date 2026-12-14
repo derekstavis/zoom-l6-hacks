@@ -1,8 +1,9 @@
 # Documentation
 
-This repository is maintained for emulator developers and coding agents. Start
-with the repository workflow, then use the testing or diagnostics guide for the
-task at hand.
+Use these guides to build firmware patches, run the emulator, or inspect
+firmware and device behavior. The [patch catalog](../patches/README.md) explains
+model support and installation. The [tool index](development/tools.md) covers
+command-line work with firmware, SD cards, and running guests.
 
 ## Repository workflow
 
@@ -34,7 +35,7 @@ task at hand.
 | [Native frontend](emulator/frontend.md) | Shared display frames, components, input timing, LEDs, CPU use |
 | [Headless host](emulator/host.md) | Engine options, lifecycle, services |
 | [QEMU board](emulator/board.md) | Dual-chip model, peripheral coverage, diagnostics |
-| [Audio](emulator/audio.md) | SAI output, output fidelity, live two-process timing |
+| [Audio](emulator/audio.md) | WAV input, recorder and pad checks, USB streaming, and host playback |
 | [Controls and indicators](emulator/controls.md) | GPIO matrix, encoders, ADC knobs, LED wiring |
 | [Persistent storage](emulator/storage.md) | NOR regions, panel flash, version records, RTC |
 | [SD and USB](emulator/usb.md) | Card detection, CoreMIDI and ALSA MIDI, USB file transfers, limits |

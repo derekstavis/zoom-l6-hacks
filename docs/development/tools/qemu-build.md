@@ -22,6 +22,8 @@ QEMU use the default, so rebuild with `--plugins` after board-source changes
 while plugins are needed. The command prints the
 resulting executable path for use with `--qemu` or the local test-driver
 configuration. See [QEMU build setup](../../../emulator/qemu/README.md).
+The packaging jobs can resume a compatible configured build through the
+[CI QEMU cache](../ci.md#checks).
 
 ## Optimized builds
 

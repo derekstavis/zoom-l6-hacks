@@ -221,11 +221,10 @@ vision gain: the sampled duty already represents the LED's on-time fraction.
 The L6 and L6max MASTER meters use their model-specific panel outputs. Their
 left and right columns respond independently in the stereo playback scenarios.
 
-- L6 Play/Stop and TAP illumination, L6max Bounce illumination, and logical
-  LED 32 have no verified visual assignments. L6 sound-pad
-  playback lamps are mapped and verified in the [control wiring
-  findings](controls.md#main-gpio-controls).
-- Audio-driven SIGNAL transitions remain untested.
+The UI draws L6 Play/Stop and TAP and L6max Bounce from the mapped panel
+outputs. Audio-driven SIGNAL lamps follow sampled green PWM and red clip
+indications. See the [indicator matrix](controls.md#indicator-matrix) for
+the mappings and evidence.
 
 Control bounds come from the shared layout specification. All switches use the
 same physical dimensions, channel controls share row baselines, and all thirteen
@@ -234,8 +233,8 @@ pale blue tint. Encoder rings follow the GPIO indicator surface and render its
 PWM brightness. Status lamps with verified model-specific mappings follow
 their corresponding panel data.
 
-GPUI is pinned to a Zed revision; macOS builds require Xcode's Metal Toolchain
-component.
+The GUI uses the GPUI crates pinned in Cargo.lock. macOS builds require
+Xcode's Metal Toolchain component.
 
 ## Input and timing
 
@@ -330,8 +329,8 @@ limits. For offscreen panel images, see [`l6test capture gui`](../development/to
   its pixels. The display path is not zero copy through the GPU.
 - UART byte timing and SPI transfer timing are approximations.
 - Instruction-count timing does not model hardware instruction cycle costs.
-- Physical audio routing, analog input, and output fidelity remain unverified;
-  see [audio emulation](audio.md).
+- Physical audio routing and analog fidelity remain unverified. See
+  [audio emulation](audio.md) for the digital waveform and host-output checks.
 - Several peripherals remain incomplete; see the [board model](board.md).
 - QEMU's Rust crates are internal Meson device APIs rather than a complete
   system embedding interface. The board model remains C; the UI, lifecycle,

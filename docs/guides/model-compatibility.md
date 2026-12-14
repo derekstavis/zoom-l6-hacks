@@ -23,9 +23,10 @@ See the [board reference](../emulator/board.md) for the profile differences.
 
 L6 has six channel rings and no screen; L6max has eight rings and an OLED.
 The native interface selects matching controls and keeps separate default SD
-cards for the two models. Both models support assigned sound-pad playback and
-stereo MASTER meter output in the emulator. Recording, physical jack routing,
-and hardware fidelity remain incomplete; see [current status](../development/current-status.md).
+cards for the two models. Both have emulator coverage for assigned sound-pad
+playback, stereo MASTER meters, and recording and playback with prepared
+media. See [audio emulation](../emulator/audio.md) for the test scope and
+remaining analog and host-audio limits.
 
 The native patch builder selects `midi-sync` by default for L6 and `knob-dialog`
 for L6max. Explicit patch selections are checked against the detected model

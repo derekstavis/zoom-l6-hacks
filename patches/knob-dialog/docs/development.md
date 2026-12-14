@@ -238,7 +238,7 @@ matches every displayed value against mixer state, rejects a corrupted state
 signature, verifies that widget and background layer drift is rejected, and
 confirms that the scene performs no heap allocations.
 Both lines use the firmware's stock text renderer and font resources. See the
-[patch bindings](../src/firmware.rs) and
+[L6max GUI bindings](../../api/firmware/l6max/gui.rs) and
 [parameter display contract](../../../docs/firmware/gui/parameter-values.md).
 
 Screenshots come from firmware LCD transfers, without a host UI overlay.

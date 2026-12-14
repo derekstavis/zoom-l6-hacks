@@ -53,10 +53,9 @@ cargo run -p l6max-host -- --qemu emulator/qemu/build-source/build/qemu-system-a
   --volatile --seconds 10
 ```
 
-The first Cargo build needs the network: the workspace includes the GUI crate,
-whose pinned GPUI Git dependency must be fetched (`cargo fetch --locked`)
-before any `cargo` command, including ones for tools that do not use GPUI,
-resolves. After the fetch, `--offline` works. The default QEMU lookup of
+Run `cargo fetch --locked` with network access to cache the workspace's
+dependencies, including the GUI's GPUI crates. After the fetch, `--offline`
+works. The default QEMU lookup of
 `l6max-host` also checks `emulator/qemu/build-source/build/qemu-system-arm`,
 so `--qemu` may be omitted after `qemu-build`.
 
@@ -154,37 +153,30 @@ X11 backend is not enabled. GPUI also requires the compositor to advertise a
 with `WLR_BACKENDS=headless` works for automated checks. The build needs
 `libfontconfig-dev` and `libxkbcommon-dev`, as GPUI does everywhere.
 
-## Verified and not verified
+## Linux coverage
 
 Verified on Ubuntu 26.04 x86_64 unless otherwise noted:
 
 - QEMU 11.1.2 builds from the pinned submodule with the custom board.
 - `l6fw`, `l6patch`, `l6max-host` and the GUI crate build; the host test
   suite, including the MIDI bridge and FAT-volume tests, passes.
-- The macOS back end and shared smoke MIDI client type-check for `aarch64-apple-darwin`
-  from Linux (`cargo check`; not linked or run).
 - The headless host boots the stock firmware; the `knob-dialog` smoke case passes on a
   patched image.
 - On CachyOS x86_64, the GUI connected a 48 kHz stereo stream to PipeWire's
   PulseAudio service. This checked the connection, not audible playback, waveform
   fidelity or underruns.
-- The `l6test` driver through live ALSA ports passes on a knob+midi-sync image: knob CC,
-  host CC to the LED ring, 80 replies to CC 127, and the ports disappear on
-  shutdown. The same check passes in direct USB mode, and on the stock image
-  the sync check receives 0 replies.
+- A live ALSA check on an L6max image with the knob and MIDI sync patches
+  exercised knob CC messages, the host-to-mixer LED ring response, the state
+  request, and port cleanup on shutdown. See the
+  [MIDI mixer state guide](midi-sync-patch.md) for the model-specific reply
+  counts in the current direct USB cases.
 - `linux-package` builds the AppDir and an AppImage with pinned tools. Its checks
   show the bundled QEMU runs with only bundled and host libraries and lists
   `l6max-main`, in the AppDir and in the extracted AppImage.
 
-Not verified:
-
 - The native UI opens under a headless sway (wlroots) compositor with software
-  Vulkan, and shows the firmware screen on a real Wayland desktop. Not
-  exercised: mouse and keyboard input, scaling, the aspect-ratio constraint
-  (macOS-only code) and firmware import dialogs, and none of it from the
-  AppImage.
-- Publishing a release (the tag-triggered upload) has not run for the Linux
-  artifact; the build, AppImage and source collection have run on a hosted
-  runner.
-- Running the AppImage on other distributions, and X11-only sessions, which the Wayland-only build does not support.
-- macOS regressions: macOS code paths were only type-checked, not run.
+  Vulkan, and shows the firmware screen on a real Wayland desktop.
+
+Coverage from these runs is limited to the tested distributions and Wayland
+compositors. The AppImage checks verify packaging and QEMU startup. End-to-end
+native input, scaling, and firmware picker checks on Linux remain unverified.

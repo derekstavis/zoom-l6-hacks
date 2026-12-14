@@ -16,7 +16,7 @@ source checkout. They supply their own firmware.
    (`L6max.bin`) update package.
    The app validates its layout and checksum, extracts it into local storage,
    creates its demo SD card, and starts the firmware.
-4. Complete Date/Time and Battery Type setup with Up, Down, and Confirm.
+4. On L6max, complete Date/Time and Battery Type setup with Up, Down, and Confirm.
 
 Use **File → Open Firmware…** or **⌘O** to choose another package and restart
 the guest. Cancelling the picker or choosing an invalid package keeps the
@@ -32,14 +32,14 @@ the guest keeps running and the window reopens to explain why. The app
 saves the selection per model and applies it at each launch. Clear every patch
 to return to the stock firmware.
 
-L6max offers `knob-dialog`, `midi-sync` and `din-mixer-control`; L6 offers
-`midi-sync`. Patches require the stock package listed in
+The patch window lists the patches and effects available for the selected model.
+Patches require the stock package listed in
 [model compatibility](model-compatibility.md). If the selected firmware is
 incompatible, the window explains why. The patches ship in the app and need
 no compiler. See the [patch catalog](../../patches/README.md).
 
-Patches the web patcher hosts as SD card modules (`midi-sync` on both models,
-and `knob-dialog` on L6max) also have a **Firmware | SD card** switch. **SD card** loads the patch the way the
+Patches with compatible SD modules show a **Firmware | SD card** switch.
+Choose **SD card** to load them the way the
 [Patch loader](../../patches/patch-loader/README.md) does on a device: the app
 installs the loader in the firmware and copies the patch to the card's
 `PATCHES/` folder, removing only files it copied itself. It needs a card, and
@@ -67,8 +67,8 @@ Previously imported cards are retained in Application Support.
 - Nested directories and long Unicode filenames are preserved within FAT name limits.
 - Symbolic links, special files, invalid FAT names, and case-insensitive filename
   collisions are rejected before changing the running guest.
-- Audio playback remains unmodeled; the card still exercises firmware browsing,
-  assignment, and update-file checks.
+- The firmware can play assigned sound pads and prepared recorder projects,
+  and write new takes to the imported card.
 
 ## Audio input
 
@@ -129,10 +129,8 @@ native dependency sources. CI also provides a debug ZIP as a workflow artifact.
 
 ## Distribution status
 
-- The currently validated preview is Apple silicon and requires macOS 27,
-  reflecting the bundled native libraries’ deployment targets. Supporting an
-  earlier macOS release requires compatible QEMU and native dependency builds.
-
+- Published builds target Apple silicon. Check the minimum macOS version in
+  the release notes for the build you download.
 - Bundles have ad-hoc signatures and are not Developer ID signed or notarized.
   Downloaded builds may be blocked by Gatekeeper. Tagged release notes explain
   this; signing and notarization are not configured in CI.
@@ -142,8 +140,9 @@ native dependency sources. CI also provides a debug ZIP as a workflow artifact.
 - Tagged releases provide companion source archives for their exact builds.
   Locally built app bundles include model sources and notices but do not
   automatically collect the full source archive.
-- CoreMIDI support exists in the engine, but the bundle currently has no UI
-  toggle for USB services; CLI arguments still select them.
+- Use **Connections → Connect USB** for the firmware's CoreMIDI ports and
+  **Connections → Connect MIDI** for its separate MIDI IN/OUT connection.
+  See [USB and MIDI hotplug](../emulator/usb.md#hotplug).
 
 ## Validation
 

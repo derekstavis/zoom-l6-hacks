@@ -1,4 +1,4 @@
-# MIDI state sync patch
+# MIDI mixer state patch
 
 [Documentation index](../README.md)
 
@@ -16,9 +16,8 @@ basic MIDI IN/OUT, plus stock DIN-to-mixer behavior, also pass in QEMU.
 The `l6-direct-midi-sync` driver case also verifies all 54 mapped replies from
 the patched L6 image. Physical hardware remains unverified.
 
-The native builder selects the model from the unpacked MAIN reset vector. For
-L6 it currently supports only `midi-sync`; L6max keeps the existing patch
-profiles. The L6 uses a separate hook at `0x8002f868`, its own state getters,
+The native builder selects the model from the unpacked MAIN reset vector.
+The L6 uses a separate hook at `0x8002f868`, its own state getters,
 and the mapped-CC sender at `0x800083c0`. Its 54 replies cover six strips and
 nine mode groups. The L6 request hook and trampoline are tested with the real
 compiled firmware code, while the CPU simulator stubs the getters and sender.
@@ -30,13 +29,11 @@ L6 `knob-dialog` and `din-mixer-control` profiles remain unavailable.
 1. Enable MIDI mixer control in the L6 Editor
    and note the MIDI channel and CC map; the defaults are in
    [mixer MIDI](../firmware/protocols/mixer-midi.md#controller-numbers).
-2. Have the controller send Control Change **127**, value 127, on that channel
+2. Have the controller send Control Change **127**, with a value of **64 or higher**, on that channel
    when it connects, or from a button.
-3. The L6max replies with 94 Control Change messages: eight channels of eleven
-   settings each (the ten originals plus MUTE), then 6 global toggles (CH 5
-   MONO x2, CH 6 MONO x2, USB 1/2, USB 3/4, EFX TYPE, COMPRESSOR) — every
-   parameter the stock firmware has. Map them to fader travel, encoder rings,
-   LEDs or any combination.
+3. With all assignments enabled, L6max replies with 94 Control Change messages.
+   These cover 11 settings on each of eight channels and six global switches.
+   Map the replies to fader travel, encoder rings, or LEDs.
 
 On L6, the native profile replies with up to 54 mapped Control Changes: six
 strips across nine groups (HIGH, FREQ, MID, LOW, AUX1, AUX2, EFX, PAN, LEVEL).
@@ -99,8 +96,8 @@ Hook details, resources and limits are in the
 ## Limits
 
 - Supported stock MAIN images are L6 1.20 and L6max 1.10. The linked implementation reference gives the hashes.
-- All 94 parameter identifiers are synced: the 10 continuous settings, MUTE,
-  and all 6 button-type globals. Full coverage.
+- L6 reports up to 54 mapped controls and L6max up to 94. Disabled CC
+  assignments reduce the reply count.
 - The request must use the configured MIDI channel.
 - Fader surfaces that echo their own movement can feed back; enable their
   motor-feedback suppression.

@@ -166,9 +166,9 @@ these fields by name and commits them with the same bank sequence. Emulator beha
 L6 keeps its two settings banks in the external resource NOR at
 `0x3fb000` and `0x3fd000`, with a `0x17c4`-byte payload of five mixer blocks
 (scenes 0–2, current, scratch) and globals. The resource NOR model implements
-reads only, so the emulated L6 firmware loads defaults on every boot and cannot
-save settings. `l6nor` can write an L6 bank into `resource-nor.bin`, which the
-firmware then loads.
+reads only. The firmware can load a valid bank prepared by `l6nor` in
+`resource-nor.bin`, or use defaults if no valid bank is present. Guest
+writes to the resource NOR remain unsupported.
 
 The update-marker routines are `0x80035b50` (erase), `0x80035b60` (read and
 compare), and `0x80035b98` (erase and write). Its exact role in boot recovery

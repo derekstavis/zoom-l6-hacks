@@ -3,7 +3,7 @@
 //! `cargo run -p qemu-build -- --train-pgo --config FILE`: refresh this platform's profile.
 mod train;
 
-use qemu_build::{Optimization, Request, build_locked};
+use qemu_build::{Optimization, Request, build_locked, rebuild_cached_locked};
 use std::{env, path::PathBuf, process::ExitCode};
 
 fn run() -> Result<(), String> {
@@ -12,6 +12,7 @@ fn run() -> Result<(), String> {
     let mut plugins = false;
     let mut optimization = Optimization::Standard;
     let mut train_config = None;
+    let mut reuse_ci_build = false;
     let mut args = env::args_os().skip(1);
     while let Some(arg) = args.next() {
         if arg == "--minimal" {
@@ -22,6 +23,8 @@ fn run() -> Result<(), String> {
             optimization = Optimization::Pgo;
         } else if arg == "--train-pgo" {
             optimization = Optimization::Instrumented;
+        } else if arg == "--reuse-ci-build" {
+            reuse_ci_build = true;
         } else if arg == "--config" {
             train_config = Some(PathBuf::from(
                 args.next().ok_or("--config requires a file")?,
@@ -36,6 +39,18 @@ fn run() -> Result<(), String> {
         .join("../..")
         .canonicalize()
         .map_err(|e| e.to_string())?;
+    if reuse_ci_build {
+        if source.is_some()
+            || minimal
+            || plugins
+            || optimization != Optimization::Standard
+            || train_config.is_some()
+        {
+            return Err("--reuse-ci-build takes no other build options".into());
+        }
+        println!("{}", rebuild_cached_locked(&repository)?.display());
+        return Ok(());
+    }
     if optimization == Optimization::Instrumented {
         let config =
             train_config.ok_or("--train-pgo requires --config FILE with local firmware")?;

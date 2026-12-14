@@ -6,22 +6,40 @@
 
 `.github/workflows/ci.yml` runs for pull requests, pushes to `main`, and manual
 dispatch. It also provides the reusable checks used by the release workflow.
-A lightweight Linux job checks the full diff for each pull request or push
-to `main`. It skips the macOS, Linux, and AppImage jobs when every changed
-path is Markdown or a PNG or SVG image under `docs/images/`.
-`NOTICE.md` counts as a packaging input. Other build inputs in `docs/`,
-such as `docs/guides/install/models.json`, also trigger the full checks.
-Manual runs, release builds, and runs without a usable diff take the full
-check path.
+A lightweight Linux job selects native checks from the full diff for each
+pull request or push to `main`. For changes that span several areas, it runs
+the union of their checks.
+
+| Changed inputs | Native checks |
+| --- | --- |
+| Markdown and documentation images, or website-only files | None |
+| Packaging notices and licenses | macOS bundle and Linux AppImage |
+| Platform packager | Affected platform's package and Linux workspace checks |
+| Checked-in QEMU profile | The affected platform |
+| QEMU board test code | Linux AppImage |
+| Standalone developer tools and scenario fixtures | Linux workspace checks, plus macOS checks for `l6dbg` or `l6test` |
+| Published patch accounting report | Linux checks |
+| Shared inputs, including shipped SD modules, or unfamiliar paths | All three jobs |
+
+The three existing required job names stay stable. The macOS native checks can run
+without building QEMU or assembling the app bundle. `NOTICE.md` is a packaging
+input, and `docs/guides/install/models.json` is compiled into the patch catalog.
+Manual runs, release builds, and runs without a usable diff run all native checks.
+
+The Pages workflow deploys after changes to website files, patch manifests and
+guides used by the site, and inputs to its patch catalog and WASM builds.
+On pull requests, the standalone website capacity job runs when its parser,
+tests, script configuration, or workflow changes.
 
 The Apple silicon `macos-26` runner uses Xcode 26.3, a macOS 15.0 deployment
 target and the repository's pinned
 Rust toolchain. Official GitHub actions are pinned to commit IDs.
 
-- Rust formatting, all-target workspace checks, and workspace unit tests, including
-  the shared smoke scenario engine, fixture isolation and process cleanup.
-- The standalone C GPIO indicator decoder test.
+- Rust checks for the native GUI, host, MIDI and diagnostic tools, and macOS packager.
+- Tests for the platform keyboard shortcut, POSIX shared memory, Unix debugger
+  sockets, and APFS fixture cloning.
 - A build of QEMU 11.1.2 with the custom board and minimal optional dependencies.
+- A check that the built QEMU exposes CoreAudio.
 - App assembly, recursive dependency relocation, signature verification, and
   execution of the relocated QEMU machine-list command.
 - A downloadable debug app ZIP retained as a workflow artifact for 14 days.
@@ -36,11 +54,22 @@ sources; the submodule stays at its pinned commit. QEMU's configure step fetches
 its own pinned build dependencies. Builds are locked to `Cargo.lock`.
 
 Each job caches Cargo sources and compiled dependencies under a key from
-`Cargo.lock`, `Cargo.toml` and `rust-toolchain.toml`. Only `main` saves. When it
-has no cache for those files it builds from an empty `target/`, then saves without
-the workspace's own crates, so the cache holds one build's output and doesn't grow.
-A pull request restores the exact cache or the newest for its platform and never
-saves. Release builds neither restore nor save.
+`Cargo.lock`, `Cargo.toml` and `rust-toolchain.toml`. Main looks up the exact
+key without downloading the cache and always builds from an empty `target/`.
+It saves on a miss after removing the workspace's own crates, so each cache
+holds one clean build's dependency output. A pull request can restore the
+exact cache or the newest one for its platform. Release builds run without caches.
+
+The packaging jobs also cache the configured QEMU tree, including Ninja's
+object files and dependency data. A compatible restore stages the current board
+sources, preserving timestamps for identical files, then runs Ninja. The cache
+key separates the two platforms and fingerprints the checkout path, QEMU pin,
+patches, profile, builder, and native toolchain. A board-only edit can restore
+the previous compatible tree and rebuild the affected objects. On a miss or a
+failed restore, CI configures and builds a clean tree. Main always configures
+from scratch and saves a new cache after successful packaging when the exact
+key is missing. Pull requests only restore from the shared caches, and release
+builds start clean.
 
 Warnings are errors, through `[workspace.lints.rust]` in `Cargo.toml`, in every
 build of a workspace crate. A new crate needs `[lints] workspace = true`. The
@@ -54,7 +83,8 @@ Both Linux jobs use the `ubuntu-26.04` runner, and apt retries failed downloads.
 
 `linux` (*Linux checks*) installs the build packages from the
 [Linux guide](../guides/linux.md#prerequisites) that the Rust workspace needs,
-then runs the same Rust format, check and test steps as macOS.
+then runs formatting, all-target workspace checks, and the full Rust workspace
+suite. It also checks prebuilt patch assets and runs the effect and FIR tests.
 
 `linux-appimage` (*Linux AppImage*) runs in an `ubuntu:22.04` container. An
 AppImage needs the C library it was built against or a newer one, so building
@@ -63,14 +93,15 @@ the runner itself stays current. The container starts bare: the job installs
 the native packages, Clang 21 from apt.llvm.org (Jammy's own is too old to read
 profiles from current LLVM) and the pinned Rust toolchain through rustup. Its
 Cargo cache uses its own `rust-jammy` key, because build scripts compiled on
-the newer runner cannot run in the older container. It builds QEMU from the
-submodule and runs `linux-package` to produce `L6max-Emulator-x86_64.AppImage`.
+the newer runner cannot run in the older container. It runs the portable QEMU
+board tests, including the standalone C checks and the panel and MAIN qtests,
+and runs `linux-package` to produce `L6max-Emulator-x86_64.AppImage`.
 The packager
 verifies that the bundled QEMU starts with only bundled and host libraries and
 provides `l6max-main`, before and after AppImage assembly. `appimagetool` 1.9.1
 and the type 2 runtime 20251108 are downloaded by URL and verified against
 pinned SHA-256 values; the runtime is passed explicitly so the build never
-fetches a moving "continuous" build. Swift tests stay macOS-only.
+fetches a moving "continuous" build.
 
 Release builds additionally enable `deb-src` and run
 `.github/scripts/release-sources-linux.sh`, which publishes the project, QEMU,

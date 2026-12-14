@@ -13,9 +13,9 @@ Run from the repository root. Replace the names and GitHub author in these
 examples with your patch's identity.
 
 ```sh
-cargo l6patch new channel-action --model both --delivery firmware --author YOUR_GITHUB_USER
-cargo l6patch new card-action --model l6max --delivery module
-cargo l6patch new shared-action --model l6 --delivery both
+cargo l6patch new channel-action --author YOUR_GITHUB_USER
+cargo l6patch new card-action --delivery module --requires dialog
+cargo l6patch new preferences-menu --requires config --requires menu
 cargo l6patch new efx-room-demo --effect --author YOUR_GITHUB_USER
 ```
 
@@ -80,6 +80,10 @@ Describe the patch's behavior, supported mixers, usage, and user-facing limits
 in its `README.md`. Link to `docs/development.md` for the matching firmware
 hashes, build steps, resource use, persistence, and validation. Record emulator
 and physical-device results with their respective scope.
+
+Review the scaffold against the final implementation. Remove unused starter
+files, examples, and temporary generator output before submitting the patch.
+Keep the source and linker scripts used by the supported build modes.
 
 Review the [catalog metadata](../../patches/README.md#catalog-metadata) before
 publishing. Registering an effect also adds it to the catalog's effect assignment

@@ -13,20 +13,24 @@ use std::{
 const HELP: &str =
     "Usage: l6patch new NAME [--model l6|l6max|both] [--delivery firmware|module|both]
                         [--effect] [--category display|midi|effects|audio|system]
-                        [--author GITHUB_USER]
+                        [--author GITHUB_USER] [--requires PACKAGE]...
 
-Creates patches/NAME in this checkout. Defaults to both models and firmware
-delivery. --effect defaults to an L6max SD module and takes no other model or
-delivery. Use --author to set the package's GitHub attribution.";
+Creates a regular firmware patch by default. Without --model, it selects
+every model that supports the requested libraries and delivery mode.
+Use --effect to create an L6max SD effect replacement.
+Repeat --requires to bundle dependencies at their current catalog versions.
+Library aliases are dialog (knob-dialog), config (config-loader), and
+menu (menu-loader). Use --author to set GitHub attribution.";
 
 struct Options {
     name: String,
-    models: Vec<Model>,
+    models: Option<Vec<Model>>,
     firmware: bool,
     module: bool,
     effect: bool,
     category: PatchCategory,
     author: String,
+    requires: Vec<String>,
 }
 
 impl Options {
@@ -41,6 +45,7 @@ impl Options {
         let mut category = None;
         let mut author = "unassigned".to_owned();
         let mut effect = false;
+        let mut requires = Vec::new();
         while let Some(flag) = args.next() {
             let mut value = || args.next().ok_or_else(|| format!("{flag} needs a value"));
             match flag.as_str() {
@@ -50,15 +55,15 @@ impl Options {
                 "--category" => category = Some(value()?),
                 "--author" => author = value()?,
                 "--effect" => effect = true,
+                "--requires" => requires.push(value()?),
                 _ => return Err(format!("unknown l6patch new option {flag}\n\n{HELP}").into()),
             }
         }
-        let models = match model
-            .as_deref()
-            .unwrap_or(if effect { "l6max" } else { "both" })
-        {
-            "both" => Model::ALL.to_vec(),
-            value => vec![value.parse::<Model>()?],
+        let models = match model.as_deref() {
+            Some("both") => Some(Model::ALL.to_vec()),
+            Some(value) => Some(vec![value.parse::<Model>()?]),
+            None if effect => Some(vec![Model::L6max]),
+            None => None,
         };
         let (firmware, module) =
             match delivery
@@ -87,7 +92,11 @@ impl Options {
                 "system" => PatchCategory::System,
                 other => return Err(format!("unknown patch category {other:?}").into()),
             };
-        if effect && (models != [Model::L6max] || firmware || category != PatchCategory::Effects) {
+        if effect
+            && (models.as_deref() != Some(&[Model::L6max])
+                || firmware
+                || category != PatchCategory::Effects)
+        {
             return Err("--effect requires L6max, module delivery and the effects category".into());
         }
         if effect && effect_id(&first) == "stock" {
@@ -101,6 +110,7 @@ impl Options {
             effect,
             category,
             author,
+            requires,
         }))
     }
 }
@@ -142,6 +152,81 @@ pub(crate) fn run(args: impl Iterator<Item = String>) -> Result<(), Box<dyn Erro
     }
     println!("See docs/development.md in the new package for the build workflow.");
     Ok(())
+}
+
+fn library_dependencies(
+    packages: &[PatchPackage],
+    options: &Options,
+) -> Result<Vec<PatchDependency>, String> {
+    let mut requires = Vec::<PatchDependency>::new();
+    // The effect router uses the dialog display helpers with or without controls.
+    let built_in = options.effect.then_some("knob-dialog");
+    for name in built_in
+        .into_iter()
+        .chain(options.requires.iter().map(String::as_str))
+    {
+        let name = match name {
+            "dialog" => "knob-dialog",
+            "config" => "config-loader",
+            "menu" => "menu-loader",
+            name => name,
+        };
+        if requires.iter().any(|dependency| dependency.name == name) {
+            continue;
+        }
+        let package = packages
+            .iter()
+            .find(|package| package.name == name && package.kind == PackageKind::Patch)
+            .ok_or_else(|| format!("unknown patch dependency {name:?}; see l6patch catalog"))?;
+        requires.push(PatchDependency {
+            name: package.name.clone(),
+            version: package.version.clone(),
+        });
+    }
+    Ok(requires)
+}
+
+fn compatible_models(
+    packages: &[PatchPackage],
+    options: &Options,
+    requires: &[PatchDependency],
+) -> Result<Vec<Model>, String> {
+    let requested = requires
+        .iter()
+        .map(|dependency| dependency.name.clone())
+        .collect::<Vec<_>>();
+    let resolved = catalog::resolve_selections(packages, &requested)?;
+    let mut supported = Model::ALL.to_vec();
+    for selection in resolved {
+        let name = catalog::package_name(&selection);
+        let package = packages
+            .iter()
+            .find(|package| package.name == name)
+            .ok_or_else(|| format!("missing patch dependency {name:?}"))?;
+        let features = catalog::selection_features(package, &selection)?;
+        let supports = |model: &Model| {
+            (!options.firmware || package.firmware_models.contains(model))
+                && (!options.module || package.sd_card_models.contains(model))
+                && features
+                    .iter()
+                    .all(|feature| feature.models.is_empty() || feature.models.contains(model))
+        };
+        if let Some(models) = &options.models
+            && let Some(model) = models.iter().find(|model| !supports(model))
+        {
+            return Err(format!(
+                "dependency {name:?} does not support {} with the requested delivery",
+                model.label()
+            ));
+        }
+        supported.retain(supports);
+        if supported.is_empty() {
+            return Err(format!(
+                "dependency {name:?} leaves no compatible model for the requested delivery"
+            ));
+        }
+    }
+    Ok(options.models.clone().unwrap_or(supported))
 }
 
 fn create(root: &Path, options: &Options) -> Result<PathBuf, Box<dyn Error>> {
@@ -191,20 +276,8 @@ fn create(root: &Path, options: &Options) -> Result<PathBuf, Box<dyn Error>> {
     } else {
         vec![]
     };
-    let requires = if options.effect {
-        // The effect router shares Knob Dialog's display helpers, even for
-        // replacements without a parameter editor.
-        let dialog = packages
-            .iter()
-            .find(|package| package.name == "knob-dialog")
-            .ok_or("effect scaffolds need the knob-dialog package")?;
-        vec![PatchDependency {
-            name: dialog.name.clone(),
-            version: dialog.version.clone(),
-        }]
-    } else {
-        vec![]
-    };
+    let requires = library_dependencies(&packages, options)?;
+    let models = compatible_models(&packages, options, &requires)?;
     let package = PatchPackage {
         name: options.name.clone(),
         version: "0.1.0".into(),
@@ -216,14 +289,14 @@ fn create(root: &Path, options: &Options) -> Result<PathBuf, Box<dyn Error>> {
         author: options.author.clone(),
         summary: format!("Experimental {title} patch."),
         description: "Describe the intended behavior and any model-specific limitations.".into(),
-        models: options.models.clone(),
+        models: models.clone(),
         firmware_models: if options.firmware {
-            options.models.clone()
+            models.clone()
         } else {
             vec![]
         },
         sd_card_models: if options.module {
-            options.models.clone()
+            models.clone()
         } else {
             vec![]
         },
@@ -260,7 +333,7 @@ fn create(root: &Path, options: &Options) -> Result<PathBuf, Box<dyn Error>> {
     // create_dir reserves the name atomically. Write the manifest last so
     // catalog readers cannot see an incomplete package.
     fs::create_dir(&target).map_err(|error| format!("{}: {error}", target.display()))?;
-    if let Err(error) = write_package(&target, options, &title, &manifest) {
+    if let Err(error) = write_package(&target, options, &models, &title, &manifest) {
         let cleanup = fs::remove_dir_all(&target);
         return Err(match cleanup {
             Ok(()) => format!("{}: {error}", target.display()),
@@ -277,12 +350,13 @@ fn create(root: &Path, options: &Options) -> Result<PathBuf, Box<dyn Error>> {
 fn write_package(
     target: &Path,
     options: &Options,
+    models: &[Model],
     title: &str,
     manifest: &str,
 ) -> std::io::Result<()> {
     let name = &options.name;
     let entry = format!("l6_scaffold_{}", name.replace('-', "_"));
-    for model in &options.models {
+    for model in models {
         let model = target.join(model.name());
         fs::create_dir_all(model.join("src"))?;
         let payload = if options.effect {
@@ -301,8 +375,7 @@ fn write_package(
             fs::write(model.join("linker/link.ld"), linker)?;
         }
     }
-    let models = options
-        .models
+    let models = models
         .iter()
         .map(|model| model.label())
         .collect::<Vec<_>>()
@@ -356,12 +429,21 @@ mod tests {
                 NEXT.fetch_add(1, Ordering::Relaxed),
             ));
             fs::create_dir(&root).unwrap();
-            fs::create_dir_all(root.join("patches/knob-dialog")).unwrap();
-            fs::copy(
-                crate::prebuilt::repository().join("patches/knob-dialog/package.toml"),
-                root.join("patches/knob-dialog/package.toml"),
-            )
-            .unwrap();
+            for name in [
+                "knob-dialog",
+                "config-loader",
+                "menu-loader",
+                "patch-loader",
+            ] {
+                let directory = Path::new("patches").join(name);
+                fs::create_dir_all(root.join(&directory)).unwrap();
+                let manifest = directory.join("package.toml");
+                fs::copy(
+                    crate::prebuilt::repository().join(&manifest),
+                    root.join(&manifest),
+                )
+                .unwrap();
+            }
             Self(root)
         }
     }
@@ -413,16 +495,82 @@ mod tests {
     #[test]
     fn scaffolds_an_l6max_effect_with_its_router_dependency() {
         let checkout = Checkout::new();
-        let target = create(&checkout.0, &options(&["efx-sample", "--effect"])).unwrap();
+        let target = create(
+            &checkout.0,
+            &options(&["efx-sample", "--effect", "--requires", "dialog"]),
+        )
+        .unwrap();
         let package = manifest(&target);
         assert_eq!(package.sd_card_models, [Model::L6max]);
         assert!(package.firmware_models.is_empty());
         assert_eq!(package.effects[0].id, "sample");
+        assert_eq!(package.requires.len(), 1);
         assert_eq!(package.requires[0].name, "knob-dialog");
         assert!(target.join("l6max/src/payload.rs").is_file());
         assert!(!target.join("l6max/linker").exists());
         assert!(create(&checkout.0, &options(&["sample", "--effect"])).is_err());
         assert!(!checkout.0.join("patches/sample").exists());
+    }
+
+    #[test]
+    fn defaults_to_regular_firmware_even_with_an_effect_like_name() {
+        let checkout = Checkout::new();
+        let target = create(&checkout.0, &options(&["efx-demo"])).unwrap();
+        let package = manifest(&target);
+        assert_eq!(package.firmware_models, Model::ALL);
+        assert!(package.sd_card_models.is_empty());
+        assert!(package.effects.is_empty());
+        assert!(package.requires.is_empty());
+    }
+
+    #[test]
+    fn pins_libraries_and_uses_compatible_models() {
+        let checkout = Checkout::new();
+        let target = create(
+            &checkout.0,
+            &options(&[
+                "library-client",
+                "--requires",
+                "dialog",
+                "--requires",
+                "knob-dialog",
+                "--requires",
+                "config",
+                "--requires",
+                "menu",
+            ]),
+        )
+        .unwrap();
+        let package = manifest(&target);
+        assert_eq!(package.firmware_models, [Model::L6max]);
+        assert!(package.effects.is_empty());
+        assert!(!target.join("l6").exists());
+        let bundled: Vec<_> = package
+            .requires
+            .iter()
+            .map(|dep| dep.name.as_str())
+            .collect();
+        assert_eq!(bundled, ["knob-dialog", "config-loader", "menu-loader"]);
+        for dependency in package.requires {
+            let library = manifest(&checkout.0.join("patches").join(&dependency.name));
+            assert_eq!(dependency.version, library.version);
+        }
+    }
+
+    #[test]
+    fn rejects_incompatible_libraries_before_creating_files() {
+        let checkout = Checkout::new();
+        for flags in [
+            &["--model", "both", "--requires", "dialog"][..],
+            &["--delivery", "both", "--requires", "menu"],
+            &["--effect", "--requires", "config"],
+            &["--requires", "missing"],
+        ] {
+            let mut args = vec!["library-client"];
+            args.extend(flags);
+            assert!(create(&checkout.0, &options(&args)).is_err(), "{flags:?}");
+            assert!(!checkout.0.join("patches/library-client").exists());
+        }
     }
 
     #[test]

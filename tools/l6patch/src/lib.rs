@@ -24,7 +24,7 @@ Usage:
   l6patch firmware STOCK_DIR OUTPUT_DIR [--patch NAME]... [--version DIGITS] [--loader]
   l6patch module STOCK_DIR OUTPUT_DIR [--patch NAME]... [--effect SLOT=ID]...
   l6patch catalog [--model l6|l6max] [--format text|json]
-  l6patch new NAME [--model l6|l6max|both] [--delivery firmware|module|both] [--effect]
+  l6patch new NAME [--model l6|l6max|both] [--delivery firmware|module|both] [--effect] [--requires PACKAGE]...
   l6patch prebuilt [--config PATH | --l6max DIR --l6 DIR] [--check | --skip-accounting]
 
 STOCK_DIR is an unpacked stock update package (`l6fw unpack`). Patch names come

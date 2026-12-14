@@ -12,8 +12,8 @@ behavior. Reuse an existing patch, hook site, or fixture before adding one.
 
 - Use `cargo l6patch new NAME` for a new package. Set the model and delivery
   explicitly when the behavior is model- or loader-specific. Use `--effect`
-  for an L6max effect replacement. The starter payload does not implement the
-  requested feature.
+  for an L6max effect replacement and repeat `--requires PACKAGE` to bundle
+  patch libraries.
 - Use [l6ctl](../../../docs/development/tools/l6ctl.md) on an existing guest
   with a control socket. For an isolated observation, use a
   [l6dbg recipe](../../../docs/development/tools/l6dbg.md).
@@ -25,3 +25,7 @@ behavior. Reuse an existing patch, hook site, or fixture before adding one.
   For custom DSP, read the [effect contract](../../../docs/development/effect-replacements.md).
 - Keep firmware, SD images, state, and raw diagnostic output local. Scope
   claims to the cases, model, revision, and backend that actually ran.
+- Update the patch's `docs/` with technical details about implementation,
+  firmware compatibility, resource use, build commands, and validation. Remove
+  unused scaffolder-generated files and temporary generator output before
+  handing over the patch. See [Document and publish](../../../docs/development/creating-a-patch.md#document-and-publish).

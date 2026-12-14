@@ -9,7 +9,7 @@ cargo l6patch firmware STOCK_DIR OUTPUT_DIR [--patch NAME]... [--version DIGITS]
 cargo l6patch firmware STOCK_DIR OUTPUT_DIR --loader [--patch NAME]...
 cargo l6patch module STOCK_DIR OUTPUT_DIR [--patch NAME]... [--effect SLOT=ID]...
 cargo l6patch catalog [--model l6|l6max] [--format text|json]
-cargo l6patch new NAME [--model l6|l6max|both] [--delivery firmware|module|both] [--effect]
+cargo l6patch new NAME [--model l6|l6max|both] [--delivery firmware|module|both] [--effect] [--requires PACKAGE]...
 cargo l6patch prebuilt [--config PATH | --l6max DIR --l6 DIR] [--check]
 ```
 
@@ -29,12 +29,28 @@ comparing payload bytes.
 
 `cargo l6patch new NAME` creates an experimental package under `patches/` with
 a manifest, README, build notes, and a payload directory per selected model.
-Firmware delivery also gets a linker script. `--model` defaults to `both`
-and `--delivery` to `firmware`. Normal starters have no hooks.
+The default is a regular firmware patch with no hooks. Firmware delivery gets
+a linker script. Without `--model`, the scaffold targets every model that
+supports the selected delivery and dependencies.
 
 `--effect` creates an L6max SD module in the `effects` category. It removes an
 optional `efx-` prefix from the effect ID and supplies callbacks with silent wet
-output. `--author` sets the GitHub author, and `--category` selects `display`,
+output. The effect router's dialog dependency is included automatically.
+
+Repeat `--requires PACKAGE` to pin and bundle patches from the local catalog.
+Use the full package name or one of these library aliases.
+
+| Alias | Package | Supported delivery |
+| --- | --- | --- |
+| `dialog` | [Knobs on display](../../../patches/knob-dialog/README.md) (`knob-dialog`) | L6max firmware and SD module |
+| `config` | [Config loader](../../../patches/config-loader/README.md) (`config-loader`) | L6max firmware |
+| `menu` | [Custom menus](../../../patches/menu-loader/README.md) (`menu-loader`) | L6max firmware |
+
+The command checks transitive library requirements before creating files.
+An explicit model must support every selected dependency for every requested
+delivery mode.
+
+`--author` sets the GitHub author, and `--category` selects `display`,
 `midi`, `effects`, `audio`, or `system`. Existing directories are preserved. The
 [patch authoring guide](../creating-a-patch.md) describes the workflow from
 scaffold through emulator qualification.

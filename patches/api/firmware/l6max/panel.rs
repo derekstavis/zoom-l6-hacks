@@ -54,6 +54,10 @@ firmware_functions! {
     pub unsafe fn l6max_play_lamp_set(state: u32) at 0x8000_c680;
 }
 
+/// Route-0 events for the physical Scene A and Scene B buttons.
+pub const UI_EVENT_SCENE_A: u32 = 0x26;
+pub const UI_EVENT_SCENE_B: u32 = 0x27;
+
 /// Route-0 Play/Stop button event. Word 1 is zero on press.
 pub const UI_EVENT_PLAY_STOP: u32 = 44;
 /// Route-0 MENU button event.

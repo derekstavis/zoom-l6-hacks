@@ -173,6 +173,7 @@ struct State {
     pending_mute: u8,
     target: usize,
     in_settings: bool,
+    scene_keys: u8,
     transport: Transport,
     epoch: u32,
     last_lap: u32,
@@ -192,6 +193,7 @@ static mut STATE: State = State {
     pending_mute: 0,
     target: 0,
     in_settings: false,
+    scene_keys: 0,
     transport: Transport::Stopped,
     epoch: 0,
     last_lap: 0,
@@ -250,6 +252,7 @@ impl State {
                 Transport::Overdub => {
                     self.commit(length);
                     self.transport = Transport::Playing;
+                    self.status = b"";
                 }
                 _ => (),
             }
@@ -451,18 +454,71 @@ unsafe extern "C" fn looper_open() -> u32 {
     0
 }
 
-#[function_entry_hook(panel_handle_main_button_event)]
-unsafe extern "C" fn looper_refresh_event(event: *const u32, context: *mut u32) {
+unsafe fn scene_shortcut(index: usize, edge: u32, performance: bool, settings_open: bool) -> bool {
     unsafe {
-        // Buttons go through the native window handler table. This hook only
-        // recognizes the patch's private refresh event.
+        let state = &mut *addr_of_mut!(STATE);
+        let bit = 1 << index;
+        if edge != 0 {
+            let owned = state.scene_keys & bit != 0;
+            if edge == 1 {
+                state.scene_keys &= !bit;
+            }
+            return owned;
+        }
+
+        // The press owns its release and hold events, even if MENU or
+        // an exit changes the current window while the button is held.
+        state.scene_keys &= !bit;
+        if !performance && !settings_open {
+            return false;
+        }
+        state.scene_keys |= bit;
+        if notification_active.read() != 0 || notification_busy.read() != 0 {
+            return true;
+        }
+
+        state.tick(xTickCount.read());
+        if matches!(state.transport, Transport::Stopped | Transport::Playing) {
+            state.target = index;
+            state.status = b"";
+            if settings_open {
+                gui_push_window(window());
+                return true;
+            }
+        } else {
+            state.status = b"Finish pass first";
+        }
+        if performance {
+            paint(state);
+        }
+        true
+    }
+}
+
+#[function_entry_hook(panel_handle_main_button_event)]
+unsafe extern "C" fn looper_panel_event(event: *const u32, context: *mut u32) {
+    unsafe {
+        // Recorder controls normally go through the native key table.
+        // Scene keys, the timer event and settings-root shortcuts reach here.
         if *event == 0 {
             let key = *event.add(2);
             let is_settings = (*addr_of_mut!(STATE)).in_settings;
             let current = current_window.read();
+            let performance = current == window();
+            let settings_open = is_settings && current == GUI_MAIN_MENU_WINDOW;
+            if (UI_EVENT_SCENE_A..=UI_EVENT_SCENE_B).contains(&key)
+                && scene_shortcut(
+                    (key - UI_EVENT_SCENE_A) as usize,
+                    *event.add(1),
+                    performance,
+                    settings_open,
+                )
+            {
+                return hook_done();
+            }
             if key == UI_REFRESH {
                 let state = &mut *addr_of_mut!(STATE);
-                if current == window() {
+                if performance {
                     if state.tick(xTickCount.read()) {
                         paint(state);
                     }
@@ -474,7 +530,7 @@ unsafe extern "C" fn looper_refresh_event(event: *const u32, context: *mut u32) 
                 }
                 return hook_done();
             }
-            if is_settings && current == GUI_MAIN_MENU_WINDOW && key == UI_EVENT_MENU {
+            if settings_open && key == UI_EVENT_MENU {
                 let depth = (MENU_CONTROLLER as *const u8).add(MENU_CONTROLLER_DEPTHS);
                 if *event.add(1) == 0
                     && read_volatile(depth) == 0
@@ -487,7 +543,7 @@ unsafe extern "C" fn looper_refresh_event(event: *const u32, context: *mut u32) 
                     return hook_done();
                 }
             }
-            if is_settings && current == GUI_MAIN_MENU_WINDOW && key == UI_EVENT_PLAY_STOP {
+            if settings_open && key == UI_EVENT_PLAY_STOP {
                 if *event.add(1) == 0 {
                     (*addr_of_mut!(STATE)).stop();
                     gui_push_window(window());

@@ -59,6 +59,15 @@ control = "rec-record"
 action = "expect-display-image"
 image = "patches/looper/tests/emulator/references/recording.png"
 
+# Scene B cannot change the destination of a take already in progress.
+[[step]]
+action = "press"
+control = "scene-b"
+
+[[step]]
+action = "expect-display-image"
+image = "patches/looper/tests/emulator/references/target-locked.png"
+
 # Keep the first take and stop.
 [[step]]
 action = "press"
@@ -165,3 +174,24 @@ control = "recorder-function-1"
 [[step]]
 action = "expect-display-image"
 image = "patches/looper/tests/emulator/references/menu.png"
+
+# A Scene B hold selects B once and leaves the settings window. It must
+# never reach the stock scene-save gesture, even after the window changes.
+[[step]]
+action = "hold"
+control = "scene-b"
+duration_ms = 2500
+
+[[step]]
+action = "expect-display-image"
+image = "patches/looper/tests/emulator/references/target-b.png"
+settle_ms = 300
+
+# Scene A switches the recording target back in one press.
+[[step]]
+action = "press"
+control = "scene-a"
+
+[[step]]
+action = "expect-display-image"
+image = "patches/looper/tests/emulator/references/stopped.png"

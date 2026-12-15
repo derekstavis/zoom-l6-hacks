@@ -128,7 +128,7 @@ impl Display {
             state.status
         } else {
             match state.transport {
-                Transport::Stopped if state.take.length == 0 => b"REC Start  (UI test)",
+                Transport::Stopped if state.take.length == 0 => b"REC Start  SCENE A B",
                 Transport::Stopped => b"PLAY Start   REC Add",
                 Transport::Recording => b"REC Loop   STOP Keep",
                 Transport::Playing => b"REC Queue   UP DN Mute",

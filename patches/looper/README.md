@@ -4,7 +4,7 @@ Try the controls for a two-part live looper. The preview simulates recording, pl
 
 **Works on** L6max MAIN 1.10 in the emulator. The local firmware build includes [Custom menus](../menu-loader/README.md). See [build and emulator instructions](docs/development.md).
 
-![Annotated emulator mixer panel, with the seven recorder buttons and the sound pads highlighted, showing a real Looper OLED frame](docs/images/mixer-panel.png)
+![Annotated emulator mixer panel, with Scene A and B, the recorder controls, and the sound pads highlighted, showing a real Looper OLED frame](docs/images/mixer-panel.png)
 
 ## Start a loop
 
@@ -14,7 +14,7 @@ Try the controls for a two-part live looper. The preview simulates recording, pl
 
 ![Empty Looper performance screen with REC Start and Part A selected](tests/emulator/references/empty.png)
 
-The arrow marks the part that receives the next pass. Both parts use the same loop length. Part A starts on channel 1 and Part B on channel 2. The bar shows where you are in the phrase.
+A **part** is one independently recorded layer of the loop. Part A could be an audio drum rhythm and Part B a bass phrase played on a MIDI keyboard. Both parts repeat together and can be muted independently. Part A starts on channel 1 and Part B on channel 2. The arrow marks the destination of the next take, and the bar shows where you are in the loop.
 
 ## Add a pass
 
@@ -27,7 +27,11 @@ While playing, press **REC**. **WAIT** means the pass will start on the next rep
 
 ![The Looper performance screen during a simulated overdub](docs/images/dub.png)
 
-To add a pass from the beginning with the loop stopped, press **REC**. To add it to the other part, go to **MENU → Record Part**, highlight **Part A** or **Part B**, and press **Confirm**. The check mark shows the current choice. Confirm returns to the performance screen.
+To choose where the next pass goes, press **SCENE A** or **SCENE B**. The arrow moves immediately. You can do this while stopped or playing, including from the Looper settings menu. A pass that is queued or in progress stays on the part you already chose.
+
+![Part B selected with Scene B while the saved first take remains on Part A](tests/emulator/references/target-b.png)
+
+To start a pass from the beginning with the loop stopped, press **REC**. You can also choose the part through **MENU → Record Part**. In that list, the check mark shows the current choice. Confirm returns to the performance screen.
 
 ![The native Record Part list with Part A checked](tests/emulator/references/record-part.png)
 
@@ -54,7 +58,7 @@ To clear a phrase, stop playback and select **Clear A?**, **Clear B?**, or **Cle
 
 ![The native Clear All list with the safe Cancel row highlighted](docs/images/clear.png)
 
-Choose **MENU → Exit Looper? → Stop & Exit** to return to the recorder. **Stay** returns to the performance screen. The simulated parts stay in memory until power-off. The stock sound pads can still trigger assigned sounds in Looper mode. To use the stock recorder or **BOUNCE**, exit Looper first.
+Choose **MENU → Exit Looper? → Stop & Exit** to return to the recorder. **Stay** returns to the performance screen. The simulated parts stay in memory until power-off. Stock sound-pad playback and Scenes C and D remain available in Looper mode. Scene A and B select parts while Looper is open. Exit Looper to recall or save those mixer scenes, or to use the stock recorder or **BOUNCE**.
 
 ![The native Exit Looper list with the safe Stay row highlighted](tests/emulator/references/exit.png)
 

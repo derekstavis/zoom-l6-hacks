@@ -3,7 +3,7 @@ SECTIONS {
   . = PAYLOAD_BASE;
   .text : {
     KEEP(*(.text.looper_open))
-    KEEP(*(.text.looper_refresh_event))
+    KEEP(*(.text.looper_panel_event))
     KEEP(*(.text.patch_hook))
     KEEP(*(.text.generated_hook_*))
     KEEP(*(.rodata.l6_patch_info))

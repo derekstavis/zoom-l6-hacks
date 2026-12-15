@@ -431,7 +431,7 @@
     "suites": [
       "full"
     ],
-    "definition": "cc45de725b81d9c7cc2c09699b5a6c2f2fafeaa4ec0aa4d6450bcad06384f8b9"
+    "definition": "d7200b2b255d9ccde0a2e4fae5abda4ee50123ae877276f8d20182ecb00729e8"
   },
   {
     "case": "knob-dialog-menu",
@@ -905,7 +905,7 @@
     "suites": [
       "full"
     ],
-    "definition": "2879467254888594c0094b24da5c92845323146f010105363220706d1c5a548c"
+    "definition": "0a4ea4d468ccdee0c09dd668baacfdb771d03e12f731ec11b0a835ce26586c2d"
   },
   {
     "case": "l6max-update-patched-knob-midi",
@@ -914,7 +914,7 @@
     "suites": [
       "full"
     ],
-    "definition": "fd5f79d332d3d9cc46bc512bdcc765a4ade88849aaa4d1d8c7e6b843ca784fd0"
+    "definition": "55017510f3de96963a0260e05b908207c9e849f5940d982db3e334f329f5de37"
   },
   {
     "case": "l6max-update-patched-midi",
@@ -1056,7 +1056,7 @@
     "suites": [
       "full"
     ],
-    "definition": "c0644fa8f292b372e4cadb60dc6c6dfd7d770492447bf118b8b9e74bb21e1305"
+    "definition": "e6e852f6407d7f0b5b6ba6aaed41b4c43839029cada77da6d01b2373f747e877"
   },
   {
     "case": "patched-update-knob-midi",
@@ -1065,7 +1065,7 @@
     "suites": [
       "full"
     ],
-    "definition": "bb190ddcf662417ec16c850a44aa45c4a40e9e5718be3f16c247a8f3cf1d23c2"
+    "definition": "8130bda7623e41b345986c5dc93255a782765d9df8cff8aa4b3e175006b00ac2"
   },
   {
     "case": "patches-l6.prebuilt",
@@ -59073,7 +59073,7 @@
       "patches-single",
       "patches-stack"
     ],
-    "definition": "cfabab1b18444a8dacd8838b88f3cf8ebbd4d49ff30b565dfa6f4c964da38744"
+    "definition": "b0872735eaf45bf35a232b5680ecca90cf7549dcced9c3a49876dd16b73feb9a"
   },
   {
     "case": "patches-l6max_update_midi-recorder",
@@ -59442,7 +59442,7 @@
     "suites": [
       "sd-matrix"
     ],
-    "definition": "455f7ba8d4e490caf469dcda97c787e538c02cc1e8f30554b2bc0a0d680fb47e"
+    "definition": "4e2fd18be9828aa239dd88805f9307a104e3a736328495f0c973b927fbfebf91"
   },
   {
     "case": "sd-config-example",
@@ -59538,7 +59538,7 @@
     "suites": [
       "sd-matrix"
     ],
-    "definition": "c498b85e3a0117401d265cb5fc42218d2b4b14ae9d95e097f27840add40d2011"
+    "definition": "5d7e2c976b5dde4d645cd035cde164367b25ef9199a2840dbdafb487ef50a8d7"
   },
   {
     "case": "sd-knob-dialog-dynamic",
@@ -59547,7 +59547,7 @@
     "suites": [
       "sd-matrix"
     ],
-    "definition": "f654eaea073ee6e68f352297ad1b862fc8d61abf6181bc03e222ea713aab9ed7"
+    "definition": "0c6a2e2e516acfbf0a386cfe4a6a50cc255fb4335b3b9ec185fb9707c0777c93"
   },
   {
     "case": "sd-knob-midi",
@@ -59556,7 +59556,7 @@
     "suites": [
       "sd-matrix"
     ],
-    "definition": "641f8ae49373a91f79b2f333f2c8c1259d5dc580a4fd882512042547e681ffe1"
+    "definition": "bcb50f70ee8cdedd2caa53347eaac30b916181ac1b083593590bd483b5390eb1"
   },
   {
     "case": "sd-knob-midi-sync-dynamic",
@@ -59695,7 +59695,7 @@
     "suites": [
       "sd-matrix"
     ],
-    "definition": "cc07b85969afa74f2707076dbec4f0cf4fd54579afea153d8488ead13d911dcc"
+    "definition": "7b3a6e9bf37ea93913ae20904407ec159922ab32fc41d8a373181a47a03752a6"
   },
   {
     "case": "sd-warm-reset",

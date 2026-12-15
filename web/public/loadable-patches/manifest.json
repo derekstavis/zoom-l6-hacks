@@ -1,12 +1,12 @@
 {
-  "accounting_assets_sha256": "5e314395ffe797185b7232205fff6b9b689464323719bd8a67f47bbdac10ad9b",
+  "accounting_assets_sha256": "e19c1b7c0741d1cad6a842424ea8ad71929dc81137fecba0af9980139994c6f3",
   "effect_replacements": [
     {
       "file": "L6max/efx-loader-1.0.1-knob-dialog-1.0.0-efx-plateau-1.0.1-room-stock-spring-plateau.bin",
       "format_version": 1,
       "loader_abi": 1,
       "room": "stock",
-      "sha256": "a4d3ef1ecb6a8bc3e5eef90828bc05e6a989e619f54abc5c4a85ccca268ba423",
+      "sha256": "84b6c59e6441fcebfe6281e5de9efd59129f244bc16dae4d45952f803a526ac1",
       "spring": "plateau"
     },
     {
@@ -14,7 +14,7 @@
       "format_version": 1,
       "loader_abi": 1,
       "room": "stock",
-      "sha256": "4be65716f119a0044c76685c25ba12c44264024d4083cf47fed6965515bb4c09",
+      "sha256": "8073a94f466e4fdeb1fe90bb9a7dbeabec5ceb7dda9c502ab4f0b0b638994d28",
       "spring": "velvet"
     },
     {
@@ -22,7 +22,7 @@
       "format_version": 1,
       "loader_abi": 1,
       "room": "plateau",
-      "sha256": "94d67a5889328d74ea85c6fdba9617e6f2ba8fe62a2f32da2d300b1236b73956",
+      "sha256": "76dd85ee670bed9d5259f4d35809d74c8d3b443d51d2f9455793e10a81ed7852",
       "spring": "stock"
     },
     {
@@ -30,7 +30,7 @@
       "format_version": 1,
       "loader_abi": 1,
       "room": "plateau",
-      "sha256": "08c48271b0ed5206600f1ec52ca87c7520e2e12e3f6d2b3a0e123b4b164168ec",
+      "sha256": "1e60d86f53a0d1f79a9dc0f9a251c04d9674eb7bd5600eaf58b4c0ad53b09704",
       "spring": "plateau"
     },
     {
@@ -38,7 +38,7 @@
       "format_version": 1,
       "loader_abi": 1,
       "room": "plateau",
-      "sha256": "b2c7f8d563990eae7e12fe6a05a714d20b5797a9c3cbaf677ad1afce34eeab8b",
+      "sha256": "923745da387d3b5e7161a8bd2108c8d0015494247c0af17291899308626a9d14",
       "spring": "velvet"
     },
     {
@@ -46,7 +46,7 @@
       "format_version": 1,
       "loader_abi": 1,
       "room": "velvet",
-      "sha256": "b89b9b44eefcc13265d2caf117e59fcc997d51b5cca1ee1e9f2388afba3b80b5",
+      "sha256": "f56d04b65b2819d4dba91dfc453b0a1c0a5b2730fc5626ed4540ebc4611682e8",
       "spring": "stock"
     },
     {
@@ -54,7 +54,7 @@
       "format_version": 1,
       "loader_abi": 1,
       "room": "velvet",
-      "sha256": "0dbf59dbfd285810a5ec6fd0e19025ccbc225634d253835b389fa59ab8f0be7f",
+      "sha256": "73a5fef34b7833925335d47f6188ababcf67b9e81a89d98760bbdb8f54f21142",
       "spring": "plateau"
     },
     {
@@ -62,11 +62,11 @@
       "format_version": 1,
       "loader_abi": 1,
       "room": "velvet",
-      "sha256": "5ac935059252a89a07878320875fb6e8aa0bfe3779a989a351c80e3a0c5ecf6a",
+      "sha256": "fd7e65228aac3b4928fc3f752bd88df725ffd7e0dc630562bce1136716d1ebbe",
       "spring": "velvet"
     }
   ],
-  "generator_source_sha256": "0768dbe4e43368e5eedae8bee0e60aab3df2bca93f5327a54d41b208ac753590",
+  "generator_source_sha256": "8df3c0d7242e3eab2f80eab19680155962b7942533a4384bec0110982ed4f7fb",
   "l6_source_firmware_sha256": "23a81cc8b0a6bcf4497b50c95c6fcaa9fc9b4d4411b2faf08771029e7aada07d",
   "modules": [
     {
@@ -75,7 +75,7 @@
       "id": "knob-dialog",
       "loader_abi": 1,
       "model": "L6max",
-      "sha256": "791c8a0599686a78c44e62d261571635c6e3ec97c1cddaadd8e2cd59bf22ed7a"
+      "sha256": "a9d33ff658a6fda3e92eb22dff6027756be092af06607e8278e6e3626e545256"
     },
     {
       "file": "L6/midi-sync-1.0.0.bin",

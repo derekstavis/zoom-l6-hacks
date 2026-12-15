@@ -278,7 +278,9 @@ const DIALOG_TITLE_STYLE: WidgetStyle = WidgetStyle {
     scroll: 0,
 };
 const DIALOG_VALUE_STYLE: WidgetStyle = WidgetStyle {
-    y: 33,
+    y: 30,
+    // The stock 17-pixel font includes digits, signs, and unit suffixes.
+    font: 3,
     ..DIALOG_TITLE_STYLE
 };
 

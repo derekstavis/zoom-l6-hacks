@@ -1,9 +1,8 @@
 # Knobs on display
 
-See the exact setting as you turn a channel knob. The L6max briefly shows
+See large, centered values as you turn a channel knob. The L6max briefly shows
 EQ gain in dB, EQ frequency in Hz or kHz, level and send positions as
-percentages, and pan as center, left, or right. The patch changes the display,
-not how the knobs adjust your mix.
+percentages, and pan as center, left, or right.
 
 **Works on** L6max. The L6 has no display.
 

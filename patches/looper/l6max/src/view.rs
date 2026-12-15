@@ -24,6 +24,23 @@ struct Widget {
     scroll: u8,
 }
 
+impl Widget {
+    fn text(x: u16, y: u16, width: u16) -> Self {
+        Self {
+            layer: TEXT_LAYER as u8,
+            reserved: 0,
+            polarity: 0,
+            resource: 0,
+            x,
+            y,
+            width,
+            font: 0,
+            alignment: 0,
+            scroll: 0,
+        }
+    }
+}
+
 struct Display {
     resource: usize,
 }
@@ -48,7 +65,7 @@ impl Display {
         unsafe { gui_display_command(&command) }
     }
 
-    fn label(&self, x: u16, y: u16, value: &[u8], inverted: bool) {
+    fn label(&self, mut widget: Widget, value: &[u8]) {
         let mut text = [0u16; 32];
         for (dst, src) in text.iter_mut().take(31).zip(value) {
             *dst = u16::from(*src);
@@ -57,18 +74,7 @@ impl Display {
         // The window owns a private resource ID. Borrow the stock draw slot
         // for a synchronous draw, then restore both table entries before
         // another UI event can use the stock widget.
-        let widget = Widget {
-            layer: TEXT_LAYER as u8,
-            reserved: 0,
-            polarity: u16::from(inverted),
-            resource: self.resource as u16,
-            x,
-            y,
-            width: WIDTH as u16 - x,
-            font: if y == 52 { 0 } else { 1 },
-            alignment: 0,
-            scroll: 0,
-        };
+        widget.resource = self.resource as u16;
         unsafe {
             let widgets = gui_widget_table.address() as *mut *const Widget;
             let resources = gui_text_pointers_by_language.read() as *mut *const u16;
@@ -91,17 +97,44 @@ impl Display {
             Transport::Queued => b"WAIT",
             Transport::Overdub => b"DUB",
         };
-        self.label(4, 0, b"LOOPER", false);
-        self.label(80, 0, word, false);
+        self.label(
+            Widget {
+                font: 1,
+                ..Widget::text(4, 0, 76)
+            },
+            b"LOOPER",
+        );
+        self.label(
+            Widget {
+                font: 1,
+                ..Widget::text(80, 0, 48)
+            },
+            word,
+        );
         self.rect(0, 12, WIDTH, 1, true);
+
+        let column_width = WIDTH as u16 / PART_COUNT as u16;
         for (index, part) in state.take.parts.iter().enumerate() {
-            let top = index as u16 * 13 + 16;
-            let name: &[u8] = if index == 0 { b"A" } else { b"B" };
-            if state.target == index {
-                self.label(3, top, b">", false);
+            let x = index as u16 * column_width;
+            let selected = state.target == index;
+            if index > 0 {
+                self.rect(u32::from(x), 15, 1, 30, true);
             }
-            self.label(12, top, name, false);
-            self.label(28, top, source(part), false);
+            if selected {
+                self.rect(u32::from(x + 2), 15, u32::from(column_width - 4), 10, true);
+            }
+            let label = |y| Widget {
+                alignment: 1,
+                ..Widget::text(x + 2, y, column_width - 4)
+            };
+            self.label(
+                Widget {
+                    polarity: u16::from(selected),
+                    ..label(17)
+                },
+                PART_LABELS[index],
+            );
+            self.label(label(27), source(part));
             let pending = state.pending_mute & (1 << index) != 0;
             let status: &[u8] = match state.transport {
                 Transport::Recording if state.target == index => b"REC",
@@ -114,29 +147,29 @@ impl Display {
                 Transport::Stopped => b"READY",
                 _ => b"PLAY",
             };
-            self.label(86, top, status, false);
+            self.label(label(37), status);
         }
-        self.rect(4, 44, 120, 1, true);
-        self.rect(4, 49, 120, 1, true);
-        self.rect(4, 45, 1, 4, true);
-        self.rect(123, 45, 1, 4, true);
+        self.rect(4, 48, 120, 1, true);
+        self.rect(4, 53, 120, 1, true);
+        self.rect(4, 49, 1, 4, true);
+        self.rect(123, 49, 1, 4, true);
         if state.phase > 0 {
-            self.rect(6, 46, u32::from(state.phase) * 5 - 1, 2, true);
+            self.rect(6, 50, u32::from(state.phase) * 5 - 1, 2, true);
         }
 
         let status: &[u8] = if !state.status.is_empty() {
             state.status
         } else {
             match state.transport {
-                Transport::Stopped if state.take.length == 0 => b"REC Start  SCENE A B",
-                Transport::Stopped => b"PLAY Start   REC Add",
+                Transport::Stopped if state.take.length == 0 => b"REC Start   SCENE A-D",
+                Transport::Stopped => b"PLAY Start   UP Mute",
                 Transport::Recording => b"REC Loop   STOP Keep",
-                Transport::Playing => b"REC Queue   UP DN Mute",
+                Transport::Playing => b"REC Queue   UP Mute",
                 Transport::Queued => b"REC Cancel",
                 Transport::Overdub => b"REC Keep   STOP Drop",
             }
         };
-        self.label(4, 52, status, false);
+        self.label(Widget::text(4, 56, 120), status);
     }
 }
 

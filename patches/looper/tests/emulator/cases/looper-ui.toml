@@ -68,6 +68,11 @@ control = "scene-b"
 action = "expect-display-image"
 image = "patches/looper/tests/emulator/references/target-locked.png"
 
+# Establish a loop long enough to finish subsequent passes by pressing REC.
+[[step]]
+action = "delay"
+guest_ms = 1600
+
 # Keep the first take and stop.
 [[step]]
 action = "press"
@@ -195,3 +200,92 @@ control = "scene-a"
 [[step]]
 action = "expect-display-image"
 image = "patches/looper/tests/emulator/references/stopped.png"
+
+# Record an independent pass on each remaining Scene button.
+[[step]]
+action = "press"
+control = "scene-b"
+
+[[step]]
+action = "include"
+path = "patches/looper/tests/emulator/fragments/add-part.toml"
+
+[[step]]
+action = "press"
+control = "scene-c"
+
+[[step]]
+action = "include"
+path = "patches/looper/tests/emulator/fragments/add-part.toml"
+
+[[step]]
+action = "press"
+control = "scene-d"
+
+[[step]]
+action = "include"
+path = "patches/looper/tests/emulator/fragments/add-part.toml"
+
+# All four parts are visible together with D selected.
+[[step]]
+action = "expect-display-image"
+image = "patches/looper/tests/emulator/references/four-parts.png"
+
+# Undo and redo on D preserve the other three passes.
+[[step]]
+action = "press"
+control = "recorder-function-4"
+
+[[step]]
+action = "expect-display-image"
+image = "patches/looper/tests/emulator/references/undo-d.png"
+
+[[step]]
+action = "press"
+control = "recorder-function-4"
+
+# UP mutes the selected part, not the first part.
+[[step]]
+action = "press"
+control = "recorder-function-2"
+
+[[step]]
+action = "expect-display-image"
+image = "patches/looper/tests/emulator/references/mute-d.png"
+
+# Reach the native Clear D list by wrapping back past Exit and Clear All.
+[[step]]
+action = "press"
+control = "recorder-function-1"
+
+[[step]]
+action = "press"
+control = "recorder-function-2"
+
+[[step]]
+action = "press"
+control = "recorder-function-2"
+
+[[step]]
+action = "press"
+control = "recorder-function-2"
+
+[[step]]
+action = "press"
+control = "recorder-function-4"
+
+[[step]]
+action = "expect-display-image"
+image = "patches/looper/tests/emulator/references/clear-d-prompt.png"
+
+[[step]]
+action = "press"
+control = "recorder-function-3"
+
+[[step]]
+action = "press"
+control = "recorder-function-4"
+
+[[step]]
+action = "expect-display-image"
+image = "patches/looper/tests/emulator/references/clear-d.png"

@@ -1,7 +1,7 @@
 [package]
 author = "derekstavis"
 category = "audio"
-description = "Prototype the L6max Looper screen, recorder controls and two-part transport without audio or MIDI processing."
+description = "Prototype the L6max Looper screen, recorder controls and four-part transport without audio or MIDI processing."
 emulator_gui = false
 emulator_order = 84
 emulator_sd_models = []

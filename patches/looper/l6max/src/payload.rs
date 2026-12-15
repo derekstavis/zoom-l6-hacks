@@ -15,19 +15,23 @@ menu_items! {
     TEXT => "Record Part" => info;
     TEXT => "Setup A" => info;
     TEXT => "Setup B" => info;
+    TEXT => "Setup C" => info;
+    TEXT => "Setup D" => info;
     TEXT => "Clear A?" => info;
     TEXT => "Clear B?" => info;
+    TEXT => "Clear C?" => info;
+    TEXT => "Clear D?" => info;
     TEXT => "Clear All?" => info;
     TEXT => "Exit Looper?" => info;
     TEXT => "Source" => info;
-    TEXT => "Level" => info;
     TEXT => "Input Port" => info;
     TEXT => "Input Channel" => info;
     TEXT => "Output Port" => info;
     TEXT => "Output Channel" => info;
     TEXT => "Part A" => info;
     TEXT => "Part B" => info;
-    TEXT => "Cancel" => info;
+    TEXT => "Part C" => info;
+    TEXT => "Part D" => info;
     TEXT => "Clear" => info;
     TEXT => "Stay" => info;
     TEXT => "Stop & Exit" => info;
@@ -71,6 +75,11 @@ menu_items! {
     TEXT => "16" => info;
 }
 
+// Menu-loader installs up to 64 items from one payload group.
+const _: () = assert!(__L6_MENU_ITEMS.len() <= 64);
+const PART_COUNT: usize = 4;
+const PART_LABELS: [&[u8]; PART_COUNT] = [b"A", b"B", b"C", b"D"];
+
 // Bits 1 and 2 mark the initialized window. Bit 8 enables the stock key table.
 const WINDOW_ACTIVE: u32 = 0x106;
 // The recorder owns this slot while its window is active and releases it
@@ -98,7 +107,7 @@ static KEYS: [KeyCallback; 8] = [
     key::<{ RecorderKey::Bounce as u8 }>,
     key::<{ RecorderKey::Menu as u8 }>,
     key::<{ RecorderKey::Up as u8 }>,
-    key::<{ RecorderKey::Down as u8 }>,
+    ignore_key,
     key::<{ RecorderKey::Confirm as u8 }>,
 ];
 
@@ -151,14 +160,14 @@ impl Part {
 
 #[derive(Clone, Copy)]
 struct Take {
-    parts: [Part; 2],
+    parts: [Part; PART_COUNT],
     length: u32,
 }
 
 impl Take {
     const fn new() -> Self {
         Self {
-            parts: [Part::new(1), Part::new(2)],
+            parts: [Part::new(1), Part::new(2), Part::new(3), Part::new(4)],
             length: 0,
         }
     }
@@ -317,12 +326,9 @@ impl State {
                 self.stop();
             }
             self.redo = !self.redo;
-            self.status = match (self.redo, part) {
-                (true, 0) => b"Undo A",
-                (true, _) => b"Undo B",
-                (false, 0) => b"Redo A",
-                (false, _) => b"Redo B",
-            };
+            const UNDO: [&[u8]; PART_COUNT] = [b"Undo A", b"Undo B", b"Undo C", b"Undo D"];
+            const REDO: [&[u8]; PART_COUNT] = [b"Redo A", b"Redo B", b"Redo C", b"Redo D"];
+            self.status = if self.redo { UNDO[part] } else { REDO[part] };
         }
     }
 
@@ -368,8 +374,7 @@ extern "C" fn key<const KEY: u8>(edge: u32, _: u32, _: u32) -> u32 {
                 }
                 state.status = b"Finish or stop first";
             }
-            key if key == RecorderKey::Up as u8 => state.mute(0),
-            key if key == RecorderKey::Down as u8 => state.mute(1),
+            key if key == RecorderKey::Up as u8 => state.mute(state.target),
             key if key == RecorderKey::Confirm as u8 => state.undo(),
             key if key == RecorderKey::Bounce as u8 => state.status = b"Exit Looper to bounce",
             _ => (),
@@ -506,7 +511,7 @@ unsafe extern "C" fn looper_panel_event(event: *const u32, context: *mut u32) {
             let current = current_window.read();
             let performance = current == window();
             let settings_open = is_settings && current == GUI_MAIN_MENU_WINDOW;
-            if (UI_EVENT_SCENE_A..=UI_EVENT_SCENE_B).contains(&key)
+            if (UI_EVENT_SCENE_A..UI_EVENT_SCENE_A + PART_COUNT as u32).contains(&key)
                 && scene_shortcut(
                     (key - UI_EVENT_SCENE_A) as usize,
                     *event.add(1),

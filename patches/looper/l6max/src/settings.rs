@@ -2,15 +2,23 @@
 //! input repeat, and Back. This module only supplies nodes and their actions.
 use super::*;
 
-const SECTIONS: [&[u8]; 7] = [
+const FIRST_SETUP: usize = 1;
+const FIRST_CLEAR: usize = FIRST_SETUP + PART_COUNT;
+const CLEAR_ALL: usize = FIRST_CLEAR + PART_COUNT;
+const SECTIONS: [&[u8]; CLEAR_ALL + 2] = [
     b"Record Part",
     b"Setup A",
     b"Setup B",
+    b"Setup C",
+    b"Setup D",
     b"Clear A?",
     b"Clear B?",
+    b"Clear C?",
+    b"Clear D?",
     b"Clear All?",
     b"Exit Looper?",
 ];
+const PART_CHOICES: [&[u8]; PART_COUNT] = [b"Part A", b"Part B", b"Part C", b"Part D"];
 const FIELDS: [&[u8]; 6] = [
     b"Source",
     b"Level",
@@ -71,7 +79,11 @@ impl Node {
     unsafe fn new(index: usize, title: &[u8], action: unsafe extern "C" fn() -> u32) -> Self {
         Self {
             index: index as u32,
-            title: unsafe { menu_text_id(title) } as u16,
+            title: match title {
+                b"Level" => MENU_TEXT_LEVEL,
+                b"Cancel" => MENU_TEXT_CANCEL,
+                _ => unsafe { menu_text_id(title) as u16 },
+            },
             action: action as u32,
             ..Self::EMPTY
         }
@@ -187,7 +199,7 @@ unsafe fn choices(
 }
 
 fn part_section(section: usize) -> usize {
-    section - 1
+    section - FIRST_SETUP
 }
 
 unsafe fn bind_setup(tree: &mut Tree, section: usize, midi: bool) {
@@ -206,8 +218,8 @@ unsafe extern "C" fn section() -> u32 {
         let index = tree.root.selected as usize;
         let target = addr_of_mut!(tree.sections[index]);
         match index {
-            0 => choices(tree, target, &[b"Part A", b"Part B"], state.target, true),
-            1 | 2 => {
+            0 => choices(tree, target, &PART_CHOICES, state.target, true),
+            FIRST_SETUP..FIRST_CLEAR => {
                 for (index, name) in FIELDS.iter().enumerate() {
                     tree.fields[index] = Node::new(index, name, field);
                 }
@@ -217,7 +229,7 @@ unsafe extern "C" fn section() -> u32 {
                     state.take.parts[part_section(index)].source == 9,
                 );
             }
-            3..=5 => {
+            FIRST_CLEAR..=CLEAR_ALL => {
                 if state.transport != Transport::Stopped {
                     gui_notification_show(13);
                     return 0;
@@ -276,7 +288,7 @@ unsafe extern "C" fn choose() -> u32 {
                 state.target = choice as usize;
                 gui_push_window(window());
             }
-            1 | 2 => {
+            FIRST_SETUP..FIRST_CLEAR => {
                 let index = part_section(section);
                 let part = &mut state.take.parts[index];
                 match tree.field {
@@ -296,9 +308,14 @@ unsafe extern "C" fn choose() -> u32 {
                 }
                 return 1;
             }
-            3..=5 => {
+            FIRST_CLEAR..=CLEAR_ALL => {
                 if choice == 1 {
-                    state.clear_parts((section - 2) as u8);
+                    let mask = if section == CLEAR_ALL {
+                        (1 << PART_COUNT) - 1
+                    } else {
+                        1 << (section - FIRST_CLEAR)
+                    };
+                    state.clear_parts(mask);
                 }
                 gui_push_window(window());
             }

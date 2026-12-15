@@ -53,6 +53,10 @@ pub const MENU_NODE_SYSTEM: u32 = 0x8020_17f0;
 /// Language 0 text resources: IDs 0..316 (ID 0 is "no text").
 pub const GUI_TEXT_RESOURCE_COUNT: usize = 316;
 
+/// Language-0 resource IDs for stock labels reused in patch menus.
+pub const MENU_TEXT_LEVEL: u16 = 39;
+pub const MENU_TEXT_CANCEL: u16 = 174;
+
 /// menu-loader's language-0 heap block: header, pointers, then lengths.
 pub const MENU_TEXT_MAGIC: u32 = 0x4d4c_4452;
 pub const MENU_TEXT_CAPACITY: usize = GUI_TEXT_RESOURCE_COUNT + 128;

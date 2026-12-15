@@ -86,8 +86,8 @@ const WINDOW_ACTIVE: u32 = 0x106;
 // when opening the menu. Notification and busy animation slots stay stock.
 const UPDATE_SLOT: u32 = 3;
 const UI_REFRESH: u32 = 0x4c4f_4f50;
-const PENDING_LABEL_VISIBLE_MS: u32 = 600;
-const PENDING_LABEL_PERIOD_MS: u32 = 1000;
+const MENU_HOLD_MS: u32 = 600;
+const STATUS_MS: u32 = 1000;
 
 #[repr(C)]
 struct Window {
@@ -107,7 +107,7 @@ static KEYS: [KeyCallback; 8] = [
     key::<{ RecorderKey::Record as u8 }>,
     key::<{ RecorderKey::PlayStop as u8 }>,
     key::<{ RecorderKey::Bounce as u8 }>,
-    key::<{ RecorderKey::Menu as u8 }>,
+    menu_key,
     key::<{ RecorderKey::Up as u8 }>,
     key::<{ RecorderKey::Down as u8 }>,
     key::<{ RecorderKey::Confirm as u8 }>,
@@ -131,6 +131,15 @@ enum Transport {
     Playing,
     Queued,
     Overdub,
+}
+
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum Status {
+    None,
+    Undo,
+    Redo,
+    PassInProgress,
+    BounceUnavailable,
 }
 
 #[derive(Clone, Copy)]
@@ -182,17 +191,17 @@ struct State {
     can_undo: bool,
     redo: bool,
     pending_mute: u8,
-    pending_label_started: u32,
-    pending_label_visible: bool,
     target: usize,
     capture_part: usize,
     in_settings: bool,
+    menu_pressed_at: Option<u32>,
     scene_keys: u8,
     transport: Transport,
     epoch: u32,
     last_lap: u32,
     phase: u8,
-    status: &'static [u8],
+    status: Status,
+    status_since: u32,
 }
 
 // The window callbacks and the panel hook run on the stock UI task. The
@@ -205,17 +214,17 @@ static mut STATE: State = State {
     can_undo: false,
     redo: false,
     pending_mute: 0,
-    pending_label_started: 0,
-    pending_label_visible: true,
     target: 0,
     capture_part: 0,
     in_settings: false,
+    menu_pressed_at: None,
     scene_keys: 0,
     transport: Transport::Stopped,
     epoch: 0,
     last_lap: 0,
     phase: 0,
-    status: b"",
+    status: Status::None,
+    status_since: 0,
 };
 
 impl State {
@@ -229,7 +238,15 @@ impl State {
     fn stop(&mut self) {
         self.start(0, Transport::Stopped);
         self.pending_mute = 0;
-        self.pending_label_visible = true;
+    }
+
+    fn can_open_menu(&self) -> bool {
+        matches!(self.transport, Transport::Stopped | Transport::Playing)
+    }
+
+    fn show_status(&mut self, status: Status, now: u32) {
+        self.status = status;
+        self.status_since = now;
     }
 
     fn commit(&mut self, length: u32) {
@@ -243,9 +260,14 @@ impl State {
     }
 
     fn tick(&mut self, now: u32) -> bool {
+        let status_expired =
+            self.status != Status::None && now.wrapping_sub(self.status_since) >= STATUS_MS;
+        if status_expired {
+            self.status = Status::None;
+        }
         let length = self.take.length;
         if length == 0 || matches!(self.transport, Transport::Stopped | Transport::Recording) {
-            return false;
+            return status_expired;
         }
         let elapsed = now.wrapping_sub(self.epoch);
         let lap = elapsed / length;
@@ -264,17 +286,13 @@ impl State {
                 Transport::Overdub => {
                     self.commit(length);
                     self.transport = Transport::Playing;
-                    self.status = b"";
+                    self.status = Status::None;
                 }
                 _ => (),
             }
         }
-        let label_visible = self.pending_mute == 0
-            || now.wrapping_sub(self.pending_label_started) % PENDING_LABEL_PERIOD_MS
-                < PENDING_LABEL_VISIBLE_MS;
-        let changed = self.phase != phase || wrapped || self.pending_label_visible != label_visible;
+        let changed = self.phase != phase || wrapped || status_expired;
         self.phase = phase;
-        self.pending_label_visible = label_visible;
         changed
     }
 
@@ -316,23 +334,18 @@ impl State {
         }
     }
 
-    fn mute(&mut self, index: usize, now: u32) {
+    fn mute(&mut self, index: usize) {
         let part = &mut self.take.parts[index];
         if part.passes != 0 {
             if self.transport == Transport::Stopped {
                 part.muted = !part.muted;
             } else {
-                let bit = 1 << index;
-                self.pending_mute ^= bit;
-                if self.pending_mute & bit != 0 {
-                    self.pending_label_started = now;
-                    self.pending_label_visible = true;
-                }
+                self.pending_mute ^= 1 << index;
             }
         }
     }
 
-    fn undo(&mut self) {
+    fn undo(&mut self, now: u32) {
         if self.can_undo && matches!(self.transport, Transport::Playing | Transport::Stopped) {
             let part = self.undo_part;
             self.pending_mute &= !(1 << part);
@@ -345,9 +358,14 @@ impl State {
                 self.stop();
             }
             self.redo = !self.redo;
-            const UNDO: [&[u8]; PART_COUNT] = [b"Undo A", b"Undo B", b"Undo C", b"Undo D"];
-            const REDO: [&[u8]; PART_COUNT] = [b"Redo A", b"Redo B", b"Redo C", b"Redo D"];
-            self.status = if self.redo { UNDO[part] } else { REDO[part] };
+            self.show_status(
+                if self.redo {
+                    Status::Undo
+                } else {
+                    Status::Redo
+                },
+                now,
+            );
         }
     }
 
@@ -380,32 +398,60 @@ extern "C" fn key<const KEY: u8>(edge: u32, _: u32, _: u32) -> u32 {
     }
     unsafe {
         let state = &mut *addr_of_mut!(STATE);
-        state.status = b"";
+        state.status = Status::None;
         let now = xTickCount.read();
         state.tick(now);
         match KEY {
             key if key == RecorderKey::Record as u8 => state.record(now),
             key if key == RecorderKey::PlayStop as u8 => state.play_stop(now),
-            key if key == RecorderKey::Menu as u8 => {
-                if matches!(state.transport, Transport::Stopped | Transport::Playing) {
-                    settings::open();
-                    return 0;
-                }
-                state.status = b"Pass in progress";
-            }
             key if key == RecorderKey::Up as u8 => {
                 state.target = (state.target + PART_COUNT - 1) % PART_COUNT;
             }
             key if key == RecorderKey::Down as u8 => {
                 state.target = (state.target + 1) % PART_COUNT;
             }
-            key if key == RecorderKey::Confirm as u8 => state.undo(),
-            key if key == RecorderKey::Bounce as u8 => state.status = b"Bounce unavailable",
+            key if key == RecorderKey::Confirm as u8 => state.undo(now),
+            key if key == RecorderKey::Bounce as u8 => {
+                state.show_status(Status::BounceUnavailable, now);
+            }
             _ => (),
         }
         paint(state);
     }
     0
+}
+
+extern "C" fn menu_key(edge: u32, _: u32, _: u32) -> u32 {
+    unsafe {
+        let state = &mut *addr_of_mut!(STATE);
+        let now = xTickCount.read();
+        state.tick(now);
+        match edge {
+            1 if state.can_open_menu() => state.menu_pressed_at = Some(now),
+            1 => {
+                state.menu_pressed_at = None;
+                state.show_status(Status::PassInProgress, now);
+                paint(state);
+            }
+            0 => {
+                if let Some(pressed_at) = state.menu_pressed_at {
+                    open_menu(state, now, now.wrapping_sub(pressed_at) >= MENU_HOLD_MS);
+                }
+            }
+            _ => (),
+        }
+    }
+    0
+}
+
+unsafe fn open_menu(state: &mut State, now: u32, setup: bool) {
+    state.menu_pressed_at = None;
+    if state.can_open_menu() {
+        unsafe { settings::open(setup.then_some(state.target)) };
+    } else {
+        state.show_status(Status::PassInProgress, now);
+        unsafe { paint(state) };
+    }
 }
 
 unsafe fn paint(state: &State) {
@@ -433,7 +479,7 @@ extern "C" fn enter_window() -> u32 {
             gui_periodic_callback_register(UPDATE_SLOT, refresh as *const () as u32, 100);
         }
         let state = &mut *addr_of_mut!(STATE);
-        state.status = b"";
+        state.status = Status::None;
         paint(state);
     }
     0
@@ -441,6 +487,7 @@ extern "C" fn enter_window() -> u32 {
 
 extern "C" fn leave_window() -> u32 {
     unsafe {
+        (*addr_of_mut!(STATE)).menu_pressed_at = None;
         if !(*addr_of_mut!(STATE)).in_settings {
             stop_session();
         }
@@ -503,10 +550,9 @@ unsafe fn scene_shortcut(index: usize, edge: u32, performance: bool, settings_op
         }
         state.scene_keys |= bit;
         if performance && notification_active.read() == 0 && notification_busy.read() == 0 {
-            let now = xTickCount.read();
-            state.tick(now);
-            state.mute(index, now);
-            state.status = b"";
+            state.tick(xTickCount.read());
+            state.mute(index);
+            state.status = Status::None;
             paint(state);
         }
         true
@@ -537,7 +583,17 @@ unsafe extern "C" fn looper_panel_event(event: *const u32, context: *mut u32) {
             if key == UI_REFRESH {
                 let state = &mut *addr_of_mut!(STATE);
                 if performance {
-                    if state.tick(xTickCount.read()) {
+                    let now = xTickCount.read();
+                    let changed = state.tick(now);
+                    if notification_active.read() != 0 || notification_busy.read() != 0 {
+                        state.menu_pressed_at = None;
+                    }
+                    if state
+                        .menu_pressed_at
+                        .is_some_and(|pressed_at| now.wrapping_sub(pressed_at) >= MENU_HOLD_MS)
+                    {
+                        open_menu(state, now, true);
+                    } else if changed {
                         paint(state);
                     }
                 } else if is_settings && current == GUI_MAIN_MENU_WINDOW {

@@ -136,7 +136,7 @@ static mut TREE: Tree = Tree {
 const CONTEXT: usize = 0;
 const STACK_OFFSET: usize = MENU_CONTROLLER_STACKS + CONTEXT * MENU_CONTROLLER_STACK_LEN * 4;
 
-pub(super) unsafe fn open() {
+pub(super) unsafe fn open(armed_setup: Option<usize>) {
     unsafe {
         let tree = &mut *addr_of_mut!(TREE);
         let controller = MENU_CONTROLLER as *mut u8;
@@ -151,9 +151,20 @@ pub(super) unsafe fn open() {
             tree.sections[index] = Node::new(index, name, section);
             tree.root_links[index] = addr_of_mut!(tree.sections[index]) as u32;
         }
-        tree.root.bind(&tree.root_links, 0, false);
+        let selected = armed_setup.map_or(0, |part| FIRST_SETUP + part);
+        tree.root.bind(&tree.root_links, selected, false);
+        tree.root.scroll = selected.saturating_sub(2) as u16;
         (*addr_of_mut!(STATE)).in_settings = true;
         menu_nav_set(CONTEXT as u32, 0, addr_of_mut!(tree.root) as u32);
+        if let Some(part) = armed_setup {
+            let midi = (*addr_of_mut!(STATE)).take.parts[part].source == 9;
+            prepare_setup(tree, selected, midi);
+            menu_nav_set(
+                CONTEXT as u32,
+                1,
+                addr_of_mut!(tree.sections[selected]) as u32,
+            );
+        }
         gui_push_window(GUI_MAIN_MENU_WINDOW);
     }
 }
@@ -211,6 +222,15 @@ unsafe fn bind_setup(tree: &mut Tree, section: usize, midi: bool) {
     tree.sections[section].bind(&tree.part_links[..ids.len()], 0, false);
 }
 
+unsafe fn prepare_setup(tree: &mut Tree, section: usize, midi: bool) {
+    unsafe {
+        for (index, name) in FIELDS.iter().enumerate() {
+            tree.fields[index] = Node::new(index, name, field);
+        }
+        bind_setup(tree, section, midi);
+    }
+}
+
 unsafe extern "C" fn section() -> u32 {
     unsafe {
         let tree = &mut *addr_of_mut!(TREE);
@@ -220,10 +240,7 @@ unsafe extern "C" fn section() -> u32 {
         match index {
             0 => choices(tree, target, &PART_CHOICES, state.target, true),
             FIRST_SETUP..FIRST_CLEAR => {
-                for (index, name) in FIELDS.iter().enumerate() {
-                    tree.fields[index] = Node::new(index, name, field);
-                }
-                bind_setup(
+                prepare_setup(
                     tree,
                     index,
                     state.take.parts[part_section(index)].source == 9,

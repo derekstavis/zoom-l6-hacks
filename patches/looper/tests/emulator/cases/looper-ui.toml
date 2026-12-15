@@ -54,6 +54,41 @@ control = "recorder-function-4"
 action = "expect-display-image"
 image = "patches/looper/tests/emulator/references/empty.png"
 
+# Wrap to D and hold MENU to open its Setup without stepping through settings.
+[[step]]
+action = "press"
+control = "recorder-function-2"
+
+[[step]]
+action = "hold"
+control = "recorder-function-1"
+duration_ms = 1600
+
+[[step]]
+action = "expect-display-image"
+image = "patches/looper/tests/emulator/references/setup-d-hold.png"
+
+# Native Back returns to settings at Setup D, then to the performance screen.
+[[step]]
+action = "press"
+control = "recorder-function-1"
+
+[[step]]
+action = "expect-display-image"
+image = "patches/looper/tests/emulator/references/setup-d-back.png"
+
+[[step]]
+action = "press"
+control = "recorder-function-1"
+
+[[step]]
+action = "press"
+control = "recorder-function-3"
+
+[[step]]
+action = "expect-display-image"
+image = "patches/looper/tests/emulator/references/empty.png"
+
 # Start a simulated first take.
 [[step]]
 action = "press"

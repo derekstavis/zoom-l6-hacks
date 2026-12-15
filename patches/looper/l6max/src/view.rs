@@ -7,8 +7,17 @@ const TEXT_LAYER: u32 = 4;
 const WIDGET_ID: usize = 7;
 const WIDTH: u32 = GUI_DISPLAY_WIDTH;
 const HEIGHT: u32 = GUI_DISPLAY_HEIGHT;
+const PLAY_BITMAP: usize = 41;
+const STOP_BITMAP: usize = 44;
 const BLACK: [u16; 1024] = [0xffff; 1024];
 const WHITE: [u16; 1024] = [0xff00; 1024];
+
+#[repr(C)]
+struct StockBitmap {
+    width: u16,
+    height: u16,
+    pixels: *const u16,
+}
 
 #[repr(C)]
 struct Widget {
@@ -47,14 +56,34 @@ struct Display {
 
 impl Display {
     fn rect(&self, x: u32, y: u32, width: u32, height: u32, white: bool) {
+        let (pixels, layer) = if white {
+            (WHITE.as_ptr(), SHAPE_LAYER)
+        } else {
+            (BLACK.as_ptr(), BACKGROUND_LAYER)
+        };
+        self.bitmap(x, y, width, height, pixels, layer);
+    }
+
+    fn stock_icon(&self, id: usize, x: u32, y: u32) {
+        // The stock table begins at the address of slot 0. Our fixed IDs point
+        // to original descriptors, whose pixel storage outlives the draw.
+        let table = gui_bitmap_table_entry_0.address() as *const *const StockBitmap;
+        let icon = unsafe { &*read_volatile(table.add(id)) };
+        self.bitmap(
+            x,
+            y,
+            u32::from(icon.width),
+            u32::from(icon.height),
+            icon.pixels,
+            SHAPE_LAYER,
+        );
+    }
+
+    fn bitmap(&self, x: u32, y: u32, width: u32, height: u32, pixels: *const u16, layer: u32) {
         let command = GuiBitmapCommand {
             opcode: 0,
-            pixels: if white {
-                WHITE.as_ptr()
-            } else {
-                BLACK.as_ptr()
-            },
-            layer: if white { SHAPE_LAYER } else { BACKGROUND_LAYER },
+            pixels,
+            layer,
             x,
             y,
             right: x + width,
@@ -92,14 +121,6 @@ impl Display {
         const RECORDING: [&[u8]; PART_COUNT] = [b"REC A", b"REC B", b"REC C", b"REC D"];
         const QUEUED: [&[u8]; PART_COUNT] = [b"WAIT A", b"WAIT B", b"WAIT C", b"WAIT D"];
         const OVERDUB: [&[u8]; PART_COUNT] = [b"DUB A", b"DUB B", b"DUB C", b"DUB D"];
-        let title: &[u8] = match state.transport {
-            Transport::Stopped if state.take.length == 0 => b"EMPTY",
-            Transport::Stopped => b"STOP",
-            Transport::Recording => RECORDING[state.capture_part],
-            Transport::Playing => b"PLAY",
-            Transport::Queued => QUEUED[state.capture_part],
-            Transport::Overdub => OVERDUB[state.capture_part],
-        };
         let mut armed = *b"ARM A";
         armed[4] = PART_LABELS[state.target][0];
         self.label(
@@ -109,14 +130,24 @@ impl Display {
             },
             &armed,
         );
-        self.label(
-            Widget {
-                font: 1,
-                ..Widget::text(80, 0, 48)
-            },
-            title,
-        );
-        self.rect(0, 12, WIDTH, 1, true);
+        let transport_label = |title: &[u8]| {
+            self.label(
+                Widget {
+                    font: 1,
+                    ..Widget::text(80, 0, 48)
+                },
+                title,
+            );
+        };
+        match state.transport {
+            Transport::Stopped if state.take.length == 0 => transport_label(b"EMPTY"),
+            Transport::Stopped => self.stock_icon(STOP_BITMAP, 97, 0),
+            Transport::Playing => self.stock_icon(PLAY_BITMAP, 97, 0),
+            Transport::Recording => transport_label(RECORDING[state.capture_part]),
+            Transport::Queued => transport_label(QUEUED[state.capture_part]),
+            Transport::Overdub => transport_label(OVERDUB[state.capture_part]),
+        }
+        self.rect(0, 13, WIDTH, 1, true);
 
         let column_width = WIDTH as u16 / PART_COUNT as u16;
         for (index, part) in state.take.parts.iter().enumerate() {

@@ -964,7 +964,7 @@
     "model": "l6max",
     "backend": "headless",
     "suites": [],
-    "definition": "eb2d29b41839d12d0ec537b05c4f63c928b1fd7a08556973abeda2dcb220f04a"
+    "definition": "b4b56875638bbf7fd8f98ff556e4997660e8762095bf1b1482c7cc9b80dd590b"
   },
   {
     "case": "mute",

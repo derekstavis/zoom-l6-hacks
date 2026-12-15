@@ -15,7 +15,7 @@ Try the controls for a live looper with up to four parts. The preview simulates 
 
 ![Empty Looper performance screen with Part A armed](tests/emulator/references/empty.png)
 
-A **part** is one independently recorded layer of the loop. Part A could be an audio drum rhythm and Part B a bass phrase played on a MIDI keyboard. The parts share one loop length and can be muted independently. Parts A–D start on mixer channels 1–4, respectively. The OLED shows each part in a column with its source and state. The highlighted letter marks the destination of the next take, and the bar shows where you are in the loop.
+A **part** is one independently recorded layer of the loop. Part A could be an audio drum rhythm and Part B a bass phrase played on a MIDI keyboard. The parts share one loop length and can be muted independently. Parts A–D start on mixer channels 1–4, respectively. The OLED shows each part in a column with its source and state. The highlighted letter marks the destination of the next take. In the upper right, the play triangle means the loop is running and the stop square means it’s stopped. The bar shows where you are in the loop.
 
 ## Add a pass
 
@@ -26,7 +26,7 @@ While playing, arm a part with **Up** or **Down**, then press **REC**. **WAIT B*
 | **WAIT** | Cancel the queued pass | Cancel the queue and stop |
 | **DUB** | Keep the addition and continue playback | Discard the unfinished addition and stop |
 
-You can arm the next part during **WAIT** or **DUB**. In the first screen below, the dashed underline under B marks a queued pass. It becomes solid when **DUB B** starts. B still shows `--` because it has no completed take yet. C stays armed throughout. Press **REC** after **PLAY** returns to queue C.
+You can arm the next part during **WAIT** or **DUB**. In the first screen below, the dashed underline under B marks a queued pass. It becomes solid when **DUB B** starts. B still shows `--` because it has no completed take yet. C stays armed throughout. Press **REC** after the play triangle returns to queue C.
 
 ![Part B is queued while Part C is armed for the next pass](docs/images/queued.png)
 ![Part B is overdubbing while Part C is armed for the next pass](docs/images/dub.png)
@@ -34,9 +34,9 @@ You can arm the next part during **WAIT** or **DUB**. In the first screen below,
 ### Practice building four layers
 
 1. Start with A’s first phrase playing. Press **Down** to arm B, then press **REC** to queue it.
-2. While **WAIT B** or **DUB B** is on screen, press **Down** to arm C. When **PLAY** returns, press **REC** to queue C.
-3. During **WAIT C** or **DUB C**, press **Down** to arm D. When **PLAY** returns, press **REC** to queue D.
-4. After D completes and **PLAY** returns, press **Play/Stop**. All four columns should show **READY**.
+2. While **WAIT B** or **DUB B** is on screen, press **Down** to arm C. When the play triangle returns, press **REC** to queue C.
+3. During **WAIT C** or **DUB C**, press **Down** to arm D. When the play triangle returns, press **REC** to queue D.
+4. After D completes and the play triangle returns, press **Play/Stop**. All four columns should show **READY**.
 
 ![All four part columns show a take, with Part D selected](tests/emulator/references/four-parts.png)
 

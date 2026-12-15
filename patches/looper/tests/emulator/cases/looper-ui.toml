@@ -231,6 +231,11 @@ control = "recorder-function-3"
 action = "press"
 control = "rec-play-stop"
 
+# The transport shows the stock Play triangle with C still armed.
+[[step]]
+action = "expect-display-image"
+image = "patches/looper/tests/emulator/references/play.png"
+
 [[step]]
 action = "press"
 control = "rec-record"

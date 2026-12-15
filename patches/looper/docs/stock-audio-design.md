@@ -2,6 +2,8 @@
 
 This design applies to L6max MAIN 1.10. It complements the [SD project design](projects-design.md). Looper should use the stock live mixer, card filesystem, and MIDI routes where their contracts permit it. Looper owns the loop position, four-part state, and media under `LOOPER/`.
 
+The [audio and SD probe results](audio-probe-results.md) record the emulator evidence gathered before integrating these boundaries into the Looper patch.
+
 ## Recorder and bounce paths
 
 | Stock path | What it does | Consequence for Looper |

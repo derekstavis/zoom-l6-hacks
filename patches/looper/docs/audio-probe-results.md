@@ -1,0 +1,32 @@
+# L6max Looper audio and SD probe results
+
+The first implementation probes used MAIN 1.10 and disposable firmware, state, and cards. The Looper UI still runs the simulated transport. [Stock audio design](stock-audio-design.md)
+
+## Audio boundary
+
+- The instruction trace saw one mixer entry, one post-AINR return, and one output handoff per complete block in the observed run. At mixer entry, the sample planes start 16 bytes into the input workspace. They use float samples scaled by `2^31`. With CH1 and CH2 driven by separate sweeps and a CH1 fader change, dividing the captured values by `2^31` produced bit-for-bit matches with both stock mono WAVs across two aligned windows totaling 66,000 samples per channel. This probe establishes the mono path for those two channels and leaves stereo mapping and the remaining input channels open.
+- In a separate trace, adding distinct left and right signals immediately after the second AINR call reached the stock output handoff. The test used normal stock monitoring and SUB routing. The return appeared on MASTER, MONITOR, and SUB-OUT TDM slots. The aligned CH1 and CH2 track samples still matched their input planes. USB routing, alternate output selections, effects and AINR states outside the fixture, physical hardware, and callback timing headroom remain to be checked. [Stock TDM slot mapping](https://github.com/derekstavis/zoom-l6max-research/blob/main/docs/firmware/model-subsystems.md#recorder-and-audio)
+
+## Mono playback and SD read
+
+A separate firmware diagnostic preserved both stock AINR calls and added one mono clip after the second call. It first ran from a baked fixture and then loaded the same 48 kHz float WAV from `LOOPER/PROBE/A.WAV`. The load ran in recorder task context for this test. It used the stock open, read, close, and allocator routines, checked the WAV header and byte counts, and published the buffer only once ready. The diagnostic used a fixed path and file shape to isolate SD I/O from project discovery and the eventual file format.
+
+| Check | Observed result |
+| --- | --- |
+| SD load | 48,004 bytes of clip data loaded into a firmware-allocated buffer. |
+| Reload | A fresh emulator reopened the clip from a copy of the prior run’s card and passed the same waveform check. The WAV bytes were identical in both card images. |
+| Capture at repeat boundaries | 832,000 consecutive frames through 69 wraps of a 12,001-frame fixture, covering every offset in a 64-frame block. The TDM output matched the expected sequence to within 1.21 integer PCM counts after a fixed gain per lane. |
+| Stop | The return was silent before and after its scheduled window in the otherwise silent fixture. |
+| Truncated media | The worker rejected a WAV short by four frames, published zero bytes, and left the playback cursor at zero. The stock recording continued through its normal stop. |
+
+The trace used plugin-enabled QEMU `da5354aa` and the firmware playback and SD probes used QEMU `592e8d42`. These are executable hash prefixes. The SD fixture and diagnostic MAIN hashes begin with `209d61ba` and `8f8bae2e`. The debugger and plugins establish observed behavior, not physical timing. In particular, the plugin-enabled build executed the diagnostic callback but did not retain its image-backed counter writes. The normal project QEMU build did retain the state and produced the verified audio.
+
+## Recorder ownership
+
+On the existing Looper build, holding **REC + Pad 1** on the Looper screen left the stock recorder stopped and its sampled-pad field unset. After **Stop & Exit** returned to the recorder, the same held chord selected Pad 1 and started the stock recorder. Static inspection shows that the stock pad gesture checks for recorder home before starting a new sample. Retain that stock gate for this gesture. Late queued commands and media-transfer transitions still need independent coverage.
+
+## Integration boundary
+
+The diagnostic replaced the revision-checked veneer copied into relocated audio code with an absolute jump and called the original AINR dispatcher. The standard static patch builder emits a PC-relative branch at an image address. That edit cannot be used unchanged for a veneer that executes at a different runtime address. The first production-facing slice needs a revision-guarded way to express the absolute redirect, an independent Looper loader task, and a bounded, owned playback buffer. Scope playback to the active Looper session and verify coexistence with stock recorder and bounce workflows. The diagnostic was never an update package and it used the stock REC callback only to run the preload experiment in task context.
+
+Project listing, recording into Looper files, saves and recovery, stereo, and MIDI are subsequent milestones. [SD project design](projects-design.md)

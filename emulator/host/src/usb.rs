@@ -13,6 +13,8 @@ use std::{
 };
 const MAGIC: u32 = 0x4c365553;
 const MAX: usize = 16384;
+/// Largest control data stage the host transport accepts.
+pub const CONTROL_MAX_DATA: usize = MAX;
 const ISO_MAX: usize = 512 * 1024;
 const TIMED_ISO: u32 = 6;
 
@@ -202,6 +204,23 @@ impl Controller {
         *owner = UsbOwner::None;
         Ok(())
     }
+
+    /// Detach and discard the old enumeration within a diagnostic's budget.
+    pub fn release_before(&self, budget: &Budget) -> io::Result<()> {
+        let mut owner = lock_before(&self.owner, budget, "USB ownership lock poisoned")?;
+        if *owner != UsbOwner::Raw {
+            return Err(io::Error::other("USB release requires a raw attachment"));
+        }
+        if let Err(error) = self.host.disconnect_before(budget) {
+            *owner = UsbOwner::Unusable;
+            return Err(error);
+        }
+        self.host
+            .reserved_enumerated
+            .store(false, Ordering::Release);
+        *owner = UsbOwner::None;
+        Ok(())
+    }
     /// Probe whether the attached guest controller answers tokens.
     pub fn running(&self) -> Result<bool, String> {
         let owner = self
@@ -281,7 +300,10 @@ impl Controller {
     ) -> io::Result<Vec<u8>> {
         let input = setup[0] & 0x80 != 0;
         let length = u16::from_le_bytes([setup[6], setup[7]]) as usize;
-        if length > MAX || (input && !output.is_empty()) || (!input && output.len() != length) {
+        if length > CONTROL_MAX_DATA
+            || (input && !output.is_empty())
+            || (!input && output.len() != length)
+        {
             return Err(io::Error::new(
                 io::ErrorKind::InvalidInput,
                 "invalid USB control data stage",
@@ -848,6 +870,20 @@ impl UsbHost {
             return pump.try_receive();
         }
         self.request(3, (endpoint | 0x80) as u32, length, &[])
+    }
+    pub(crate) fn try_receive_before(
+        &self,
+        endpoint: u8,
+        length: usize,
+        budget: &Budget,
+    ) -> io::Result<Vec<u8>> {
+        let pumps = lock_before(&self.pumps, budget, "USB pump lock poisoned")?;
+        if let Some((_, pump)) = pumps.iter().find(|(pumped, _)| *pumped == endpoint) {
+            return pump.try_receive();
+        }
+        drop(pumps);
+        self.wire
+            .request_before(3, u32::from(endpoint | 0x80), length, &[], budget)
     }
     pub fn send(&self, endpoint: u8, data: &[u8]) -> io::Result<()> {
         self.token(4, endpoint & 15, data.len(), data).map(|_| ())

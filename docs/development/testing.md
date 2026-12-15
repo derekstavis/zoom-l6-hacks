@@ -16,9 +16,11 @@ cargo l6test run --suite quick --backend both
 `cargo l6test` is an alias for `cargo run --offline --locked -p l6test --`,
 defined in `.cargo/config.toml`; the longer form works the same.
 
-`check` validates the configuration and checks shared memory without launching
-firmware. `run` builds selected binaries once, including QEMU unless `--no-build` is
-given, copies those executables into the run so their hashes identify what ran, starts
+`check` validates the selected jobs and configuration and checks shared memory
+without launching firmware. To inspect job selection without local firmware,
+use [filtered `list`](tools/l6test.md#commands). `run` builds selected binaries
+once, including QEMU when needed unless `--no-build` is given. It copies those
+executables into the run so their hashes identify what ran, starts
 each case with fresh state and card, and supervises every process group. Cases read
 their scenarios from the repository in place; only generated scenarios are written,
 into the run's `generated/` directory. Run suites from a worktree that does not change
@@ -225,6 +227,8 @@ identify binaries but do not attest that they were built from current sources.
 The driver pins QEMU by binary hash and records it for every run. A source checkout
 hash alone never identifies that binary. An external binary is never rebuilt or
 replaced.
+When Git provenance cannot be read, `manifest.json` records
+`git_provenance_error` and leaves the checkout identity fields null.
 
 Boot readiness requires the model's six or eight rings to reach
 all-lit and settle for one guest second; L6 also needs a lit editing-mode

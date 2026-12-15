@@ -30,7 +30,6 @@ mod imp {
     use firmware_api::l6;
     use l6max_diagnostics::gdb::Gdb;
     use l6max_host::{
-        engine::Options,
         headless::Headless,
         host_midi::{din_port_name_for_model, endpoint_name, port_names_for_model},
         indicators,
@@ -168,15 +167,27 @@ mod imp {
     }
 
     pub fn run(args: Vec<std::ffi::OsString>) -> Result<(), String> {
-        let mut options = Options::parse_args(args)?;
+        let mut options = crate::probe_options(args)?;
         let trace_din_dispatch = std::env::var_os("L6_DIN_TRACE_DISPATCH").is_some();
         let trace_din_usb_forwarding = std::env::var_os("L6_DIN_USB_FORWARDING").is_some();
+        let socket_dir = if trace_din_dispatch && options.gdb_socket.is_none() {
+            Some(
+                tempfile::Builder::new()
+                    .prefix("l6dbg-midi-")
+                    .tempdir_in("/tmp")
+                    .map_err(|error| error.to_string())?,
+            )
+        } else {
+            None
+        };
         let gdb_socket = options
-            .logs
-            .join(format!("din-dispatch-{}.gdb.sock", std::process::id()));
+            .gdb_socket
+            .as_ref()
+            .map(|path| options.logs.join(path))
+            .or_else(|| socket_dir.as_ref().map(|dir| dir.path().join("main.sock")));
         if trace_din_dispatch {
             options.start_paused = true;
-            options.gdb_socket = Some(gdb_socket.clone());
+            options.gdb_socket = gdb_socket.clone();
         }
         // USB startup is intentionally gated by a panel sequence on L6max.
         // Start disconnected, perform that sequence, then connect the host
@@ -286,7 +297,10 @@ mod imp {
             candidate_setter_hits,
             state_dispatch_args,
         ) = if trace_din_dispatch {
-            let mut debugger = Gdb::connect(&gdb_socket).map_err(|e| e.to_string())?;
+            let socket = gdb_socket
+                .as_deref()
+                .ok_or("DIN dispatch needs a GDB socket")?;
+            let mut debugger = Gdb::connect(socket).map_err(|e| e.to_string())?;
             debugger
                 .breakpoint(l6::midi_in, true)
                 .map_err(|e| e.to_string())?;

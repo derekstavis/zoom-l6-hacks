@@ -6,34 +6,58 @@ does not mean the firmware passed a qualification suite.
 
 ## Recipe command
 
+From the repository root, configure the stock packages in the local
+[`config.toml`](../testing.md#local-configuration-and-case-files). Only the
+selected model needs a package.
+
 ```sh
-cargo run --offline --locked -p l6dbg -- tools/l6dbg/example.toml \
-  --volatile --qemu /path/to/qemu-system-arm \
-  --firmware-dir /path/to/unpacked-firmware --logs /tmp/l6-diagnostic
+cargo l6dbg list
+cargo l6dbg check startup-l6
+cargo l6dbg run startup-l6
+cargo l6dbg run heap-load-l6max --patch midi-sync
+cargo l6dbg run menu-loader-l6max
 ```
 
-Checked-in recipes in `tools/l6dbg/recipes/` record black-box observations
-that documentation cites, such as
-[`usb-modes-l6max.toml`](../../../tools/l6dbg/recipes/usb-modes-l6max.toml)
-for the [L6max USB modes](../../emulator/usb.md#l6max-usb-modes) and
-[`heap-load-l6.toml`](../../../tools/l6dbg/recipes/heap-load-l6.toml) and
-[`heap-load-l6max.toml`](../../../tools/l6dbg/recipes/heap-load-l6max.toml)
-for [heap headroom](../testing.md#patch-resource-checks), and
-[`menu-loader-l6max.toml`](../../../tools/l6dbg/recipes/menu-loader-l6max.toml)
-for [menu-loader](../../../patches/menu-loader/README.md). A
-first-boot recipe confirms setup with two `recorder.confirm` presses before
-USB starts.
+`list` and `check` work without firmware or QEMU. `check` and `run` accept
+a catalog name or a TOML file. Run options include `--config FILE`,
+`--firmware-package FILE` or `--firmware-dir DIR`, `--qemu PATH`,
+`--no-build`, `--trace-sd`, `--audio-input-dir DIR`, and repeatable
+`--patch NAME`. The managed runner controls its input and capture settings.
+It stages prepared audio files from an explicit audio directory into the
+run. Omit `--qemu` to use the repository's QEMU and build it if needed.
+`--no-build` requires an existing executable.
 
-Use `--volatile` or a disposable `--state-dir`. The guest can modify persistent
-state. `--logs` must name a new directory so previous evidence is preserved.
-Additional host engine options, such as `--sd-image` and
-`--trace-sd`, can follow the recipe path. Use `--help` for command usage.
+The run prints progress to stderr and writes the completed report to stdout.
+It saves `recipe.toml`, `inputs.json`, `diagnostic.json`, and guest artifacts
+in a new directory under `emulator/logs/`. Use `--logs NEW_DIR` to choose the
+directory. The input manifest records the firmware, fixtures and executable
+used, including staged firmware segment and audio-file hashes and the trace
+source. A failed run keeps completed observations. Callers can inspect the
+checkpointed report while the guest runs.
 
-GDB clients in this repository acquire an advisory lease on the selected
-QEMU GDB socket. Concurrent repository debuggers cannot own the same stub;
-third-party GDB clients and unrelated QMP or input commands are outside that
-lease. If scoped debugger cleanup fails, the host retains the lease and leaves
-MAIN stopped until the emulator is restarted.
+| Recipe | Observations |
+| --- | --- |
+| [L6 startup](../../../tools/l6dbg/example.toml) | Panel indicators and UART traffic on volatile stock firmware. L6 has six rings and no OLED. |
+| [L6max USB modes](../../../tools/l6dbg/recipes/usb-modes-l6max.toml) | [Descriptors in each USB mode](../../emulator/usb.md#l6max-usb-modes) and the detaches during transitions. |
+| Heap load on [L6](../../../tools/l6dbg/recipes/heap-load-l6.toml) or [L6max](../../../tools/l6dbg/recipes/heap-load-l6max.toml) | Allocator samples at idle, during recording, and during playback. The recipe supplies matching setup-complete state and a writable card. |
+| [L6max menu-loader](../../../tools/l6dbg/recipes/menu-loader-l6max.toml) | OLED captures of the Patches list and the MIDI messages from Send MIDI State. The runner builds the firmware patches and hosted MIDI module. |
+
+### Explicit engine options
+
+The path-first command takes engine options directly. Supply the firmware,
+state and card yourself. The recipe's managed fixture declarations apply
+only to `run`.
+
+```sh
+cargo l6dbg tools/l6dbg/example.toml --no-auto-setup --volatile --no-sd \
+  --qemu /path/to/qemu-system-arm --firmware-dir /path/to/unpacked-firmware \
+  --logs /tmp/l6-diagnostic
+```
+
+Use a disposable state directory and card for this form. The engine can
+modify them. A recipe that owns USB needs the native bridge left disabled.
+GDB actions use an exclusive [host debugger session](l6ctl.md#scoped-main-debugger).
+Managed runs provision the socket automatically.
 
 ## TOML recipe schema
 
@@ -43,9 +67,11 @@ Top-level fields:
 | --- | --- | --- |
 | `version` | yes | Must be `1`. |
 | `model` | yes | `"l6"` or `"l6max"`; must match selected firmware. |
-| `main_sha256` | memory actions | Exact 64-digit hexadecimal MAIN image digest required to authorize memory reads and writes. |
-| `wall_timeout_s` | no | Whole-recipe wall limit, default `600`, valid range `1..3600`. |
-| `step` | yes, repeated | Ordered `[[step]]` action blocks; between 1 and 1000. |
+| `main_sha256` | memory actions and firmware calls | Exact 64-digit hexadecimal digest of effective boot MAIN. |
+| `state`, `card` | no | Repository-relative [state](l6nor.md#state-specs) and [card](../testing.md#local-configuration-and-case-files) specs for a managed run. The defaults are volatile state and no card. |
+| `patches`, `sd_patches` | no | Firmware and hosted SD patch names for a managed run. Hosted patches need a card spec. |
+| `wall_timeout_s` | no | Wall-time budget after guest startup, default `600`, valid range `1..3600`. Managed preparation and shutdown have separate bounds. |
+| `step` | yes, repeated | Between 1 and 2,000 ordered `[[step]]` action blocks. |
 
 Each `[[step]]` has one required `action`. The action value is kebab-case and
 the action’s fields are strict; unknown fields fail parsing.
@@ -58,12 +84,13 @@ the action’s fields are strict; unknown fields fail parsing.
 | `button` | `target` or `control`, `pressed` | Hold (`true`) or release (`false`) the input across subsequent steps. A release requires an earlier hold in the same recipe; a hold may remain active until the guest exits. |
 | `encoder` | `channel`, `steps` | One-based channel (L6 `1..6`, L6max `1..8`); signed steps `-1000..1000`, excluding zero. |
 | `snapshot` | `name` | Save guest time, indicator rows/rings and sampled duty, the MAIN GPIO1–5 output latches, a compact display preview and the full display frame when available. |
-| `trace` | `name`, `contains`, optional `limit` (default `100`) | Record up to `limit` matching lines from the last 2 MiB of the active trace. `contains` is a nonempty substring. |
-| `memory` | `name`, `address`, `length` | Read MAIN memory; requires `main_sha256`, length `1..4096`, and a non-overflowing address range. |
-| `memory-write` | `name`, `address`, `bytes` | Write `1..256` bytes to MAIN RAM (`0x80000000..0x82000000`), verify the readback, and report both values. Requires `main_sha256` and `--gdb-socket`; use only with a disposable guest. |
-| `heap` | `name` | Report the FreeRTOS heap's usable size, free bytes, lowest free bytes since boot, and allocation and free counts on L6 1.20 and L6max 1.10. The check uses the allocator code in guest memory and also works on patched firmware selected with `--patch`. |
+| `trace` | `name`, `contains`, optional `limit` (default `100`) | Record matching lines from the last 2 MiB of `engine.trace`, or `sdhci.trace` with `--trace-sd`. `contains` takes 1–256 bytes and `limit` takes 1–1,000 lines. |
+| `memory` | `name`, `address` or `symbol`, `length` | Read 1–4,096 bytes in MAIN SRAM or SDRAM with `main_sha256`. Symbol reads require the supported stock image for the recipe model. |
+| `memory-write` | `name`, `address`, `bytes` | Write `1..256` bytes to guarded MAIN RAM (`0x80000000..0x82000000`), verify the readback, and report both values. Requires `main_sha256`. Path-first execution also requires `--gdb-socket`. |
+| `heap` | `name` | Report the FreeRTOS heap's usable size, free bytes, lowest free bytes since boot, and allocation and free counts on L6 1.20 and L6max 1.10. Patched images work if they retain the guarded allocator routines. |
+| `firmware-call` | `name`, `address`, `args`, optional `timeout_ms` (default `2000`) | Run a guarded MAIN Thumb call and record its stop result. Requires `main_sha256`. The path-first invocation also requires `--gdb-socket`. |
 | `usb-descriptors` | `name`, optional `guest_timeout_ms` (default `60000`) | Wait for the firmware's USB controller, enumerate and configure the device, then read every referenced string plus the device qualifier, other-speed configuration and BOS descriptors. Saves `NAME-device.bin` and `NAME-config.bin` and reports every descriptor decoded, with the endpoint numbers used in each direction. Optional descriptors the device stalls are reported as errors. |
-| `usb-control` | `name`, `setup` | Send one 8-byte control request, IN or OUT without a data stage, and report the data or the error, such as a stall. |
+| `usb-control` | `name`, `setup` | Send an 8-byte setup request after `usb-descriptors`, with up to 16,384 bytes of IN data or no OUT data. Reports device stalls as observations. |
 | `usb-midi` | `name`, optional `cable` (default `0`), `send` bytes, `listen_ms` (default `1000`) | Send MIDI bytes as USB MIDI packets on the configured MIDI OUT endpoint, then collect device-to-host messages for up to `listen_ms` guest milliseconds. A device detach, such as a firmware USB mode change, ends the window and reports `detached`. Needs an earlier `usb-descriptors` step. |
 
 The transport controls prepared channel files in `L6_AUDIO_INPUT_DIR`, or in
@@ -72,11 +99,15 @@ DIRECTORY CHANNEL` prepares a channel file; the transport does not create or
 assign files. See
 [audio input](../../emulator/audio.md#input) for the file and routing model.
 
-Observation names (`snapshot`, `trace`, `memory`, `memory-write`, `heap` and
-the USB actions) must be unique and contain
+Observation names must be unique and contain
 only letters, digits, `_`, and `-`. Recipe output includes `diagnostic.json`,
 per-observation artifacts, and raw QEMU logs in the new log directory.
-If a recipe action fails, the report retains completed observations and the error.
+If a recipe action fails, the report retains completed observations and the
+error. Validation or startup errors can occur before the report is written.
+`press`, `button`, and `encoder` each record an `input_ack` after their
+guest-time observation window. It contains the channel, sequence, state, and
+guest application time when available. Pending, rejected, and unknown
+states are observations.
 The `display_available` flag identifies a valid frame, including a retained one.
 For an available display, `display_raw` names a 1,024-byte `.oled` file with
 the same native 128×64 packed frame used by `PanelData`; it is null when no
@@ -106,24 +137,30 @@ image.save(sys.argv[2])
 PY
 ```
 
-`memory-write` is intended for controlled firmware-input probes such as a PWM
-level sweep when rotary timing would add unrelated variation. Keep writes
-hash-scoped, confined to MAIN RAM, and limited to a disposable state directory.
+The MAIN guard runs after engine firmware selection and patch preparation.
+For persistent state, the installed application must match the selected
+image. Numeric reads are limited to MAIN SRAM and SDRAM, and writes to
+the bounded MAIN window in the table. Use disposable inputs for intrusive actions.
 
 ## Focused probes
 
-The same binary retains low-level probes that do not use recipe reporting:
+The low-level probes write their own evidence. They default to volatile state,
+no SD card, and a new directory under `emulator/logs/`. Pass `--state-dir`
+or `--sd-image` when a workflow needs saved state or media. Pass `--logs` to
+choose the output directory and use each probe's `--help` to see its modes.
 
 ```sh
-cargo run --offline --locked -p l6dbg -- input --volatile --qemu /path/to/qemu-system-arm
-cargo run --offline --locked -p l6dbg -- midi --volatile --qemu /path/to/qemu-system-arm
-cargo run --offline --locked -p l6dbg -- popup-trigger --volatile --qemu /path/to/qemu-system-arm --firmware-dir /path/to/patched-l6max
+cargo l6dbg input --help
+cargo l6dbg midi --help
+cargo l6dbg popup-trigger --firmware-dir /path/to/patched-l6max
 ```
 
 `input` selects recorder, sound-pad, GPIO, and audio probes through its
 `L6_*` environment variables. `midi` selects DIN/editor dispatch and forwarding
-probes and requires macOS with CoreMIDI. These existing probes keep their own
-output behavior; use `l6test` for repeatable assertions.
+probes and requires macOS with CoreMIDI. For routine checks, see
+[`l6test` case selection](l6test.md) and [`l6ctl` MIDI commands](l6ctl.md).
+The [migration design](../l6dbg-migration.md#checked-in-content) maps these
+legacy workflows to cases and identifies observations that need parity checks.
 
 ### Input probe options
 

@@ -1,6 +1,6 @@
 # menu-loader: System > Patches and a menu item declared by an SD module.
-# Run it on firmware built with the Patch loader and menu-loader, and a blank
-# card whose PATCHES/ directory holds a midi-sync module:
+# Run with cargo l6dbg run menu-loader-l6max. For explicit engine options,
+# build the firmware and the card with these commands:
 #
 #   cargo run --offline --locked -p l6patch -- firmware STOCK_DIR FW_DIR \
 #     --loader --patch menu-loader --patch knob-dialog
@@ -16,6 +16,9 @@
 # and the firmware consumes the next key press to dismiss it.
 version = 1
 model = "l6max"
+card = "tests/emulator/fixtures/cards/empty.toml"
+patches = ["menu-loader", "knob-dialog"]
+sd_patches = ["midi-sync"]
 wall_timeout_s = 900
 
 

@@ -36,16 +36,18 @@ an existing emulator. Neither observation alone qualifies a test case.
 
 ## TOML observation recipes
 
-Use the [`l6dbg` example recipe](tools/l6dbg.md#recipe-command) to capture a
-fresh L6 startup panel snapshot and trace. Start with an unpacked stock L6
-package and a new log directory, then inspect `diagnostic.json` and the
-recorded observations. The tool reference describes the available actions.
+Use the [`l6dbg` recipe reference](tools/l6dbg.md#recipe-command) for a fresh
+L6 startup capture and for the heap, USB modes and menu-loader workflows.
+Use `cargo l6dbg list` to find a recipe and `cargo l6dbg run RECIPE` to
+prepare and boot a fresh guest. Inspect `diagnostic.json` in the artifact
+directory printed by the run.
 
 ## Focused input and MIDI probes
 
 Use the [`l6dbg` focused probes](tools/l6dbg.md#focused-probes) for low-level
 input, audio, debugger, and MIDI observations. Use the corresponding driver
-cases for repeatable assertions.
+cases for repeatable assertions. The [migration design](l6dbg-migration.md)
+covers shared control APIs and proposed replacements for legacy probes.
 
 ## Other focused tools
 

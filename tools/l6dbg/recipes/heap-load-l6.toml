@@ -1,8 +1,10 @@
 # L6 FreeRTOS heap counters at idle, while recording a 20-second take and
-# while it plays back. Run with a setup-complete --state-dir copy and a card the
-# firmware accepts for recording, and add --patch to measure patched firmware.
+# while it plays back. Run with cargo l6dbg run heap-load-l6.
+# Add --patch NAME to measure patched firmware.
 version = 1
 model = "l6"
+state = "tests/emulator/fixtures/states/l6-setup-complete.toml"
+card = "tests/emulator/fixtures/cards/empty.toml"
 wall_timeout_s = 1800
 
 [[step]]

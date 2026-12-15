@@ -53,7 +53,9 @@ struct Args {
     patch: Option<String>,
     case: Option<String>,
     backend: String,
+    backend_given: bool,
     model: String,
+    model_given: bool,
     output: Option<PathBuf>,
     build: bool,
     jobs: usize,
@@ -82,8 +84,8 @@ struct Args {
 fn default_jobs() -> usize {
     thread::available_parallelism().map_or(1, |cores| (cores.get() / 4).clamp(1, 4))
 }
-fn parse_args() -> Result<Args, String> {
-    let mut args = env::args().skip(1).peekable();
+fn parse_args(arguments: impl IntoIterator<Item = String>) -> Result<Args, String> {
+    let mut args = arguments.into_iter().peekable();
     let command = args.next().unwrap_or_else(|| "help".into());
     let cache_action = if command == "cache" {
         Some(args.next().ok_or("cache needs an action: clean")?)
@@ -99,7 +101,9 @@ fn parse_args() -> Result<Args, String> {
         patch: None,
         case: None,
         backend: "headless".into(),
+        backend_given: false,
         model: "all".into(),
+        model_given: false,
         output: None,
         build: true,
         jobs: default_jobs(),
@@ -130,9 +134,13 @@ fn parse_args() -> Result<Args, String> {
             "--case" => result.case = Some(args.next().ok_or("--case needs a name")?),
             "--patch" => result.patch = Some(args.next().ok_or("--patch needs a patch name")?),
             "--backend" => {
-                result.backend = args.next().ok_or("--backend needs headless, gui or both")?
+                result.backend = args.next().ok_or("--backend needs headless, gui or both")?;
+                result.backend_given = true;
             }
-            "--model" => result.model = args.next().ok_or("--model needs l6, l6max or all")?,
+            "--model" => {
+                result.model = args.next().ok_or("--model needs l6, l6max or all")?;
+                result.model_given = true;
+            }
             "--output" => {
                 result.output = Some(PathBuf::from(
                     args.next().ok_or("--output needs a directory")?,
@@ -219,17 +227,47 @@ fn parse_args() -> Result<Args, String> {
             ));
         }
     }
+    if result.rerun.is_some() && !result.backend_given {
+        result.backend = "both".into();
+    }
     Ok(result)
 }
-fn git(root: &Path, args: &[&str]) -> String {
-    Command::new("git")
+fn git(root: &Path, args: &[&str]) -> Result<Vec<u8>, String> {
+    let command = format!("git {}", args.join(" "));
+    let output = Command::new("git")
         .current_dir(root)
         .args(args)
         .output()
-        .ok()
-        .filter(|o| o.status.success())
-        .map(|o| String::from_utf8_lossy(&o.stdout).trim().into())
-        .unwrap_or_default()
+        .map_err(|error| format!("{command}: {error}"))?;
+    if !output.status.success() {
+        return Err(format!(
+            "{command}: {} ({})",
+            String::from_utf8_lossy(&output.stderr).trim(),
+            output.status
+        ));
+    }
+    Ok(output.stdout)
+}
+
+fn git_provenance(root: &Path) -> Result<Value, String> {
+    let commit = git(root, &["rev-parse", "HEAD"])?;
+    let status = git(root, &["status", "--short"])?;
+    let diff = git(root, &["diff", "--binary", "HEAD"])?;
+    let names = git(root, &["ls-files", "-z", "--others", "--exclude-standard"])?;
+    let names = std::str::from_utf8(&names).map_err(|error| format!("untracked paths: {error}"))?;
+    let mut untracked = BTreeMap::new();
+    for name in names.split_terminator('\0') {
+        let path = root.join(name);
+        if path.is_file() {
+            untracked.insert(name, hash(&path)?);
+        }
+    }
+    Ok(json!({
+        "tooling_commit": String::from_utf8_lossy(&commit).trim(),
+        "working_tree": String::from_utf8_lossy(&status).trim_end(),
+        "tracked_diff_sha256": format!("{:x}", Sha256::digest(diff)),
+        "untracked": untracked,
+    }))
 }
 
 fn child_scenario(supervised_din: bool) -> Result<(), String> {
@@ -278,8 +316,81 @@ impl Drop for RunJournal {
         }
     }
 }
+fn select_jobs(
+    catalog: &catalog::Catalog,
+    args: &Args,
+    rerun: Option<&select::Rerun>,
+) -> Result<Vec<(usize, l6fw::Model, Backend)>, String> {
+    let suite = catalog.suites.members(&args.suite)?;
+    let cases: Vec<_> = catalog
+        .cases
+        .iter()
+        .enumerate()
+        .filter(|(_, c)| match (rerun, &args.case) {
+            (Some(rerun), _) => rerun.has_case(&c.id),
+            (None, Some(selection)) => {
+                select::case_matches(selection, &c.id)
+                    && (!args.suite_given || c.suites.iter().any(|s| suite.contains(s)))
+            }
+            (None, None) => c.suites.iter().any(|s| suite.contains(s)),
+        })
+        .filter(|(_, c)| {
+            args.patch
+                .as_deref()
+                .is_none_or(|patch| catalog.patch_selects(&c.id, patch))
+        })
+        .collect();
+    if let Some(patch) = &args.patch
+        && !catalog.generated.iter().any(|c| c.installs.contains(patch))
+    {
+        return Err(format!("--patch {patch}: no generated case installs it"));
+    }
+    if let (None, Some(selection)) = (rerun, &args.case) {
+        let ids: Vec<&str> = catalog.cases.iter().map(|c| c.id.as_str()).collect();
+        let unmatched = select::unmatched(selection, &ids);
+        if !unmatched.is_empty() {
+            return Err(format!("--case matches no case: {}", unmatched.join(", ")));
+        }
+    }
+    if cases.is_empty() {
+        return Err("no cases selected".into());
+    }
+    let requested: &[_] = match args.backend.as_str() {
+        "both" => &[Backend::Headless, Backend::Gui],
+        "gui" => &[Backend::Gui],
+        _ => &[Backend::Headless],
+    };
+    let mut jobs = Vec::new();
+    for (index, case) in cases {
+        let scenario = catalog.scenarios.get(&case.id);
+        for model in case
+            .models
+            .iter()
+            .copied()
+            .filter(|m| args.model == "all" || m.name() == args.model)
+        {
+            for backend in catalog::backends(case, scenario, requested) {
+                if args
+                    .shard
+                    .is_some_and(|s| !s.contains(&case.id, model, backend))
+                    || rerun.is_some_and(|r| {
+                        !requested.contains(&backend) || !r.contains(&case.id, model, backend)
+                    })
+                {
+                    continue;
+                }
+                jobs.push((index, model, backend));
+            }
+        }
+    }
+    if jobs.is_empty() {
+        return Err("no model/case combinations selected".into());
+    }
+    Ok(jobs)
+}
+
 fn execute() -> Result<i32, String> {
-    let args = parse_args()?;
+    let args = parse_args(env::args().skip(1))?;
     let root = l6max_host::paths::repository_root();
     if args.command == "cache" {
         if args.cache_action.as_deref() != Some("clean") {
@@ -304,9 +415,71 @@ fn execute() -> Result<i32, String> {
         schema::write(root)?;
         return Ok(0);
     }
+    if matches!(args.command.as_str(), "help" | "--help" | "-h") {
+        println!(
+            "Usage: cargo l6test list [--format text|json] [selection options]\n       cargo l6test schema\n       cargo l6test watch RUN_DIRECTORY\n       cargo l6test cache clean --persistent-cache DIRECTORY\n       cargo l6test check|run [--config config.toml] [--suite NAME] [--case ID,GLOB,... | --rerun RUN [--only OUTCOMES]] [--patch NAME] [--model l6|l6max|all] [--backend headless|gui|both] [--shard I/N] [--retries N] [--strict] [--fixtures-only] [--no-cache | --persistent-cache DIRECTORY] [--update-references] [--resource-accounting [DIRECTORY]] [--output NEW_DIR] [--no-build] [--jobs N] [--qemu BINARY] [--app PACKAGED_APP]\n       cargo l6test probe gui --keys TARGET,... --volatile [engine options]\n       cargo l6test capture screen --out FILE.gif [capture options] --volatile [engine options]"
+        );
+        return Ok(0);
+    }
+    if !matches!(args.command.as_str(), "run" | "check" | "list") {
+        return Err(format!(
+            "unknown command {}; see cargo l6test help",
+            args.command
+        ));
+    }
     let catalog_started = Instant::now();
     let mut catalog = catalog::load(root)?;
     let catalog_s = catalog_started.elapsed().as_secs_f64();
+    let rerun = args
+        .rerun
+        .as_ref()
+        .map(|report| select::Rerun::load(report, &args.only))
+        .transpose()?;
+    if rerun.as_ref().is_some_and(select::Rerun::is_empty) {
+        return Err("the report has no results with the selected outcomes".into());
+    }
+    let filter_list = args.case.is_some()
+        || args.suite_given
+        || args.patch.is_some()
+        || args.backend_given
+        || args.model_given
+        || args.rerun.is_some()
+        || args.shard.is_some();
+    let selection_started = Instant::now();
+    if args.command == "list" && filter_list {
+        let selected = select_jobs(&catalog, &args, rerun.as_ref())?;
+        if args.json {
+            let rows = selected
+                .into_iter()
+                .map(|(index, model, backend)| {
+                    catalog::selected_row(&catalog, &catalog.cases[index], model, backend)
+                })
+                .collect::<Result<Vec<_>, _>>()?;
+            println!(
+                "{}",
+                serde_json::to_string_pretty(&rows).map_err(|error| error.to_string())?
+            );
+        } else {
+            for (index, model, backend) in selected {
+                let case = &catalog.cases[index];
+                println!(
+                    "{:<24} {:<12} {:<8}{}{}",
+                    case.id,
+                    model,
+                    backend,
+                    if case.scenario.is_none() && case.campaign.is_empty() {
+                        " [packaged app required]"
+                    } else {
+                        ""
+                    },
+                    case.blocked
+                        .as_ref()
+                        .map_or_else(String::new, |reason| format!(" [blocked: {reason}]"))
+                );
+            }
+        }
+        return Ok(0);
+    }
     if args.command == "list" {
         if args.json {
             let rows = catalog::matrix(&catalog)?;
@@ -332,20 +505,8 @@ fn execute() -> Result<i32, String> {
         }
         return Ok(0);
     }
-    if !["run", "check"].contains(&args.command.as_str()) {
-        println!(
-            "Usage: cargo l6test list [--format text|json]\n       cargo l6test schema\n       cargo l6test watch RUN_DIRECTORY\n       cargo l6test cache clean --persistent-cache DIRECTORY\n       cargo l6test check|run [--config config.toml] [--suite NAME] [--case ID,GLOB,... | --rerun RUN [--only OUTCOMES]] [--patch NAME] [--model l6|l6max|all] [--backend headless|gui|both] [--shard I/N] [--retries N] [--strict] [--fixtures-only] [--no-cache | --persistent-cache DIRECTORY] [--update-references] [--resource-accounting [DIRECTORY]] [--output NEW_DIR] [--no-build] [--jobs N] [--qemu BINARY] [--app PACKAGED_APP]\n       cargo l6test probe gui --keys TARGET,... --volatile [engine options]\n       cargo l6test capture screen --out FILE.gif [capture options] --volatile [engine options]"
-        );
-        return Ok(0);
-    }
-    let rerun = args
-        .rerun
-        .as_ref()
-        .map(|report| select::Rerun::load(report, &args.only))
-        .transpose()?;
-    if rerun.as_ref().is_some_and(select::Rerun::is_empty) {
-        return Err("the report has no results with the selected outcomes".into());
-    }
+    let selected = select_jobs(&catalog, &args, rerun.as_ref())?;
+    let selection_s = selection_started.elapsed().as_secs_f64();
     let stamp = SystemTime::now()
         .duration_since(UNIX_EPOCH)
         .unwrap()
@@ -393,15 +554,25 @@ fn execute() -> Result<i32, String> {
         let _shared = l6max_host::shared_memory::SharedRam::new(2048).map_err(|e| {
             format!("shared memory unavailable: {e}; rerun with the required sandbox permissions")
         })?;
-        let mut untracked = BTreeMap::new();
-        for name in git(root, &["ls-files", "--others", "--exclude-standard"]).lines() {
-            let path = root.join(name);
-            if path.is_file() {
-                untracked.insert(name.to_owned(), hash(&path)?);
+        let mut manifest = json!({"schema":report::SCHEMA,"qemu":config.qemu,"qemu_sha256":config.qemu_sha256,"qemu_provenance":"explicitly pinned external binary; build source not attested","scenario_files":catalog::spec_dirs(root)?.iter().map(|dir|Ok((dir.strip_prefix(root).unwrap().display().to_string(),files(dir)?))).collect::<Result<BTreeMap<_,_>,String>>()?,"generated_scenarios":files(&generated_dir)?,"board_sources":files(&root.join("emulator/qemu/hw/arm"))?,"qemu_patches":files(&root.join("emulator/qemu/patches"))?,"logging":{"format":env::var("L6_LOG_FORMAT").unwrap_or_else(|_|"json".into()),"filter":env::var("RUST_LOG").unwrap_or_else(|_|l6max_host::logging::DEFAULT_FILTER.into())},"driver_sha256":hash(&env::current_exe().map_err(|e|e.to_string())?)?,"suite":args.suite,"case":args.case,"backend":args.backend,"model":args.model,"shard":args.shard.map(|s|format!("{}/{}",s.index,s.count)),"rerun":args.rerun,"retries":args.retries});
+        match git_provenance(root) {
+            Ok(mut provenance) => manifest
+                .as_object_mut()
+                .unwrap()
+                .append(provenance.as_object_mut().unwrap()),
+            Err(error) => {
+                tracing::warn!(%error, "Git provenance unavailable");
+                manifest["git_provenance_error"] = json!(error);
+                for field in [
+                    "tooling_commit",
+                    "working_tree",
+                    "tracked_diff_sha256",
+                    "untracked",
+                ] {
+                    manifest[field] = Value::Null;
+                }
             }
         }
-        let manifest = json!({"schema":report::SCHEMA,"tooling_commit":git(root,&["rev-parse","HEAD"]),"working_tree":git(root,&["status","--short"]),"tracked_diff_sha256":format!("{:x}",Sha256::digest(git(root,&["diff","--binary","HEAD"]).as_bytes())),"untracked":untracked,"qemu":config.qemu,"qemu_sha256":config.qemu_sha256,"qemu_provenance":"explicitly pinned external binary; build source not attested","scenario_files":catalog::spec_dirs(root)?.iter().map(|dir|Ok((dir.strip_prefix(root).unwrap().display().to_string(),files(dir)?))).collect::<Result<BTreeMap<_,_>,String>>()?,"generated_scenarios":files(&generated_dir)?,"board_sources":files(&root.join("emulator/qemu/hw/arm"))?,"qemu_patches":files(&root.join("emulator/qemu/patches"))?,"logging":{"format":env::var("L6_LOG_FORMAT").unwrap_or_else(|_|"json".into()),"filter":env::var("RUST_LOG").unwrap_or_else(|_|l6max_host::logging::DEFAULT_FILTER.into())},"driver_sha256":hash(&env::current_exe().map_err(|e|e.to_string())?)?,"suite":args.suite,"case":args.case,"backend":args.backend,"model":args.model,"shard":args.shard.map(|s|format!("{}/{}",s.index,s.count)),"rerun":args.rerun,"retries":args.retries});
-        let mut manifest = manifest;
         manifest["browser_template_source_sha256"] = json!(browser_template_source_sha256);
         if args.resource_accounting {
             manifest["resource_accounting"] = json!(true);
@@ -424,44 +595,11 @@ fn execute() -> Result<i32, String> {
     .map_err(|e| e.to_string())?;
     run_timings.preflight_s = started.elapsed().as_secs_f64();
     let started = Instant::now();
-    let suite = catalog.suites.members(&args.suite)?;
-    let cases: Vec<&Case> = catalog
-        .cases
-        .iter()
-        .filter(|c| match (&rerun, &args.case) {
-            (Some(rerun), _) => rerun.has_case(&c.id),
-            (None, Some(selection)) => {
-                select::case_matches(selection, &c.id)
-                    && (!args.suite_given || c.suites.iter().any(|s| suite.contains(s)))
-            }
-            (None, None) => c.suites.iter().any(|s| suite.contains(s)),
-        })
-        .filter(|c| {
-            args.patch
-                .as_deref()
-                .is_none_or(|patch| catalog.patch_selects(&c.id, patch))
-        })
-        .collect();
-    if let Some(patch) = &args.patch
-        && !catalog.generated.iter().any(|c| c.installs.contains(patch))
-    {
-        return Err(format!("--patch {patch}: no generated case installs it"));
-    }
-    if let (None, Some(selection)) = (&rerun, &args.case) {
-        let ids: Vec<&str> = catalog.cases.iter().map(|c| c.id.as_str()).collect();
-        let unmatched = select::unmatched(selection, &ids);
-        if !unmatched.is_empty() {
-            return Err(format!("--case matches no case: {}", unmatched.join(", ")));
-        }
-    }
-    if cases.is_empty() {
-        return Err("no cases selected".into());
-    }
     if args.command == "check" {
         fs::write(
             output.join("report.json"),
             serde_json::to_vec_pretty(
-                &json!({"schema":report::SCHEMA,"outcome":"PASS","preflight_only":true}),
+                &json!({"schema":report::SCHEMA,"outcome":"PASS","preflight_only":true,"selected_jobs":selected.len()}),
             )
             .unwrap(),
         )
@@ -469,53 +607,21 @@ fn execute() -> Result<i32, String> {
         println!("Preflight passed. QEMU is pinned by binary hash for this run.");
         return Ok(0);
     }
-    let backends = match args.backend.as_str() {
-        "both" => vec![Backend::Headless, Backend::Gui],
-        "gui" => vec![Backend::Gui],
-        _ => vec![Backend::Headless],
-    };
-    // Expand cases into jobs before building, so only the executables the
-    // selected jobs need are built.
-    let mut jobs = vec![];
-    for case in &cases {
-        let scenario = case
-            .scenario
-            .as_ref()
-            .map(|p| Scenario::load(&catalog::scenario_file(p)))
-            .transpose()?;
-        for model in case
-            .models
-            .iter()
-            .copied()
-            .filter(|m| args.model == "all" || m.name() == args.model)
-        {
-            for backend in catalog::backends(case, scenario.as_ref(), &backends) {
-                if args
-                    .shard
-                    .is_some_and(|s| !s.contains(&case.id, model, backend))
-                    || rerun
-                        .as_ref()
-                        .is_some_and(|r| !r.contains(&case.id, model, backend))
-                {
-                    continue;
-                }
-                // GUI windows are the remaining host-wide exclusive resource.
-                let exclusive = backend == Backend::Gui;
-                let midi_namespace = format!("p{}-{}", std::process::id(), jobs.len());
-                jobs.push(Job {
-                    case,
-                    model,
-                    backend,
-                    exclusive,
-                    midi_namespace,
-                    dir: output.join(format!("{}-{model}-{backend}", case.id.replace('/', "-"))),
-                });
+    let mut jobs: Vec<_> = selected
+        .into_iter()
+        .enumerate()
+        .map(|(job, (index, model, backend))| {
+            let case = &catalog.cases[index];
+            Job {
+                case,
+                model,
+                backend,
+                exclusive: backend == Backend::Gui,
+                midi_namespace: format!("p{}-{job}", std::process::id()),
+                dir: output.join(format!("{}-{model}-{backend}", case.id.replace('/', "-"))),
             }
-        }
-    }
-    if jobs.is_empty() {
-        return Err("no model/case combinations selected".into());
-    }
+        })
+        .collect();
     let accounting_assets = if args.accounting_output.is_some()
         && jobs.iter().any(|job| job.case.id.ends_with(".prebuilt"))
     {
@@ -550,7 +656,7 @@ fn execute() -> Result<i32, String> {
             .and_then(|path| Scenario::load(&catalog::scenario_file(path)).ok())
             .is_some_and(|scenario| scenario.needs_patch_builder());
     }
-    run_timings.selection_s = started.elapsed().as_secs_f64();
+    run_timings.selection_s = selection_s + started.elapsed().as_secs_f64();
     // Fixture building uses the l6patch library in this process. Payload
     // compilation needs its procedural macro artifact, not the l6patch CLI.
     // Patch compilation resolves its procedural macro in the debug artifact

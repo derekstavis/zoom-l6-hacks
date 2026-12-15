@@ -55,7 +55,7 @@ pub fn read_main_before(
 
 /// Resolve a declared firmware API symbol for the selected model. This is a
 /// catalog lookup, not proof that the running firmware matches that revision.
-fn symbol_address(model: l6fw::Model, name: &str, length: usize) -> Result<u32, String> {
+pub fn symbol_address(model: l6fw::Model, name: &str, length: usize) -> Result<u32, String> {
     if length == 0 || length > 4096 {
         return Err("symbol read length must be 1..4096".into());
     }
@@ -68,6 +68,36 @@ fn symbol_address(model: l6fw::Model, name: &str, length: usize) -> Result<u32, 
         .checked_add(length as u32)
         .ok_or("symbol read address overflow")?;
     Ok(address)
+}
+
+/// MAIN SRAM and SDRAM ranges supported by numeric diagnostic recipes.
+pub fn validate_diagnostic_range(address: u32, length: usize) -> Result<(), String> {
+    if (1..=4096).contains(&length)
+        && address >= 0x2000_0000
+        && address
+            .checked_add(length as u32)
+            .is_some_and(|end| end <= 0x2030_0000)
+    {
+        return Ok(());
+    }
+    validate(address, length)
+}
+
+pub fn read_diagnostic_before(
+    qmp: &QmpClient,
+    address: u32,
+    length: usize,
+    deadline: std::time::Instant,
+) -> Result<MemoryRead, String> {
+    validate_diagnostic_range(address, length)?;
+    let bytes = qmp
+        .read_memory_before(0, address, length, deadline)
+        .map_err(|error| error.to_string())?;
+    Ok(MemoryRead {
+        address,
+        bytes,
+        atomic: false,
+    })
 }
 
 pub fn read_symbol(

@@ -9,6 +9,7 @@ Use [diagnostic tools](l6dbg.md) for observation without pass/fail assertions.
 
 ```sh
 cargo l6test list
+cargo l6test list --case encoder --model l6 --backend both
 cargo l6test check --config config.toml
 cargo l6test run --config config.toml --suite quick
 cargo l6test run --config config.toml --case boot --model l6
@@ -21,9 +22,11 @@ cargo l6test cache clean --persistent-cache target/l6test-fixtures
 `cargo l6test` is an alias for `cargo run --offline --locked -p l6test --`.
 
 - `list` prints catalog cases, model scope, suites, and cases that need a
-  packaged application. `list --format json` prints every case, model and
-  backend; see [case matrix](../testing.md#case-matrix).
-- `check` validates `config.toml` without starting a guest.
+  packaged application. Add any job selection option to preview the same
+  case, model, and backend combinations as `run` without firmware or QEMU.
+  Unfiltered `list --format json` prints the full [case matrix](../testing.md#case-matrix).
+- `check` validates the job selection and local configuration without starting
+  a guest.
 - `watch RUN` shows live progress for a run in another terminal. It replays and tails
   the run and attempt `progress.jsonl` streams and shows startup phases,
   current steps, and failed step names and errors, including after late attachment.
@@ -39,8 +42,10 @@ cargo l6test cache clean --persistent-cache target/l6test-fixtures
   `--suite` and `--case`, only the suite's cases that match run. `--patch NAME`
   drops the generated patch cases that do not install `NAME` and keeps every
   other case.
-- `--rerun RUN` reruns an earlier run's FAIL, XPASS, BLOCKED and FLAKY results;
-  `--only OUTCOMES` names others. `--shard I/N` runs one of N stable parts.
+- `--rerun RUN` selects the earlier run's FAIL, XPASS, BLOCKED and FLAKY jobs
+  on either backend. Use `--backend` to limit the rerun and
+  `--only OUTCOMES` to choose different outcomes. `--shard I/N` runs one of
+  N stable parts.
 - `--retries N` retries execution failures; a failure that later passes is
   FLAKY, and `--strict` makes FLAKY fail the run.
 - `--update-references` records the display into any reference image that

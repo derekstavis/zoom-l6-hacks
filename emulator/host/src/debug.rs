@@ -645,11 +645,11 @@ trait Transport: Send {
         value: u32,
         deadline: Instant,
     ) -> Result<(), String>;
-    fn call_thumb(
+    fn call_thumb_before(
         &mut self,
         address: u32,
         arguments: &[u32],
-        timeout: Duration,
+        deadline: Instant,
     ) -> Result<String, String>;
     fn resume_before(&mut self, deadline: Instant) -> Result<(), String>;
     fn step_start_before(&mut self, deadline: Instant) -> Result<(), String>;
@@ -710,13 +710,13 @@ impl Transport for Gdb {
     ) -> Result<(), String> {
         Gdb::write_register_before(self, index, value, deadline).map_err(|e| e.to_string())
     }
-    fn call_thumb(
+    fn call_thumb_before(
         &mut self,
         address: u32,
         arguments: &[u32],
-        timeout: Duration,
+        deadline: Instant,
     ) -> Result<String, String> {
-        Gdb::call_thumb(self, address, arguments, timeout).map_err(|e| e.to_string())
+        Gdb::call_thumb_before(self, address, arguments, deadline).map_err(|e| e.to_string())
     }
     fn resume_before(&mut self, deadline: Instant) -> Result<(), String> {
         Gdb::resume_before(self, deadline).map_err(|e| e.to_string())
@@ -926,6 +926,7 @@ pub struct Session {
     guest: Arc<dyn Guest>,
     was_running: bool,
     poisoned: bool,
+    diagnostic_application_writes: bool,
     breakpoints: BTreeSet<u32>,
     scratch: Option<Vec<u8>>,
     l6_midi: Option<L6MidiContext>,
@@ -953,6 +954,7 @@ impl Session {
             guest,
             was_running,
             poisoned: false,
+            diagnostic_application_writes: false,
             breakpoints: BTreeSet::new(),
             scratch: None,
             l6_midi: None,
@@ -1368,9 +1370,15 @@ impl Session {
         bytes: &[u8],
         deadline: Instant,
     ) -> Result<(), String> {
+        let recipe_range = self.diagnostic_application_writes
+            && address >= 0x8000_0000
+            && bytes.len() <= 256
+            && address
+                .checked_add(bytes.len() as u32)
+                .is_some_and(|end| end <= 0x8200_0000);
         if bytes.is_empty()
             || bytes.len() > 0x1000
-            || !l6_readable_ram(address, bytes.len() as u32)
+            || (!recipe_range && !l6_readable_ram(address, bytes.len() as u32))
             || Instant::now() >= deadline
         {
             return Err("memory write outside bounded MAIN RAM or deadline exceeded".into());
@@ -1380,6 +1388,10 @@ impl Session {
             return Err("memory write deadline exceeded".into());
         }
         Ok(())
+    }
+
+    pub(crate) fn allow_diagnostic_application_writes(&mut self) {
+        self.diagnostic_application_writes = true;
     }
     /// Read bounded MAIN RAM through the QMP endpoint owned by this session.
     pub fn guest_read_before(
@@ -1418,11 +1430,7 @@ impl Session {
         {
             return Err("Thumb call target or arguments are outside supported bounds".into());
         }
-        let timeout = deadline
-            .checked_duration_since(Instant::now())
-            .filter(|remaining| !remaining.is_zero())
-            .ok_or("Thumb call deadline exceeded")?;
-        let result = self.transact(|g| g.call_thumb(address, arguments, timeout))?;
+        let result = self.transact(|g| g.call_thumb_before(address, arguments, deadline))?;
         if Instant::now() >= deadline {
             return Err("Thumb call deadline exceeded".into());
         }
@@ -2898,11 +2906,11 @@ mod tests {
             }
             self.write_register(index, value)
         }
-        fn call_thumb(
+        fn call_thumb_before(
             &mut self,
             _address: u32,
             _arguments: &[u32],
-            _timeout: Duration,
+            _deadline: Instant,
         ) -> Result<String, String> {
             self.record("call-thumb")?;
             Ok("S05".into())

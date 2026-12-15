@@ -906,6 +906,13 @@ impl<'a> OwnedControl<'a> {
             .attach_before(budget)
             .map_err(ControlError::Rejected)
     }
+    pub fn usb_release_before(&self, budget: &l6max_host::usb::Budget) -> Result<(), ControlError> {
+        self.engine
+            .usb_controller()
+            .ok_or(ControlError::Unavailable("USB controller unavailable"))?
+            .release_before(budget)
+            .map_err(ControlError::Io)
+    }
     pub fn usb_controller_before(
         &self,
         budget: &l6max_host::usb::Budget,
@@ -937,6 +944,15 @@ impl<'a> OwnedControl<'a> {
                 "debugger unavailable; launch with --gdb-socket",
             ))?
             .begin_before(deadline)
+            .map_err(ControlError::Rejected)
+    }
+
+    pub fn diagnostic_debug_session_before(
+        &self,
+        deadline: std::time::Instant,
+    ) -> Result<l6max_host::debug::Session, ControlError> {
+        self.engine
+            .diagnostic_debugger_before(deadline)
             .map_err(ControlError::Rejected)
     }
 
@@ -1234,6 +1250,20 @@ impl<'a> OwnedControl<'a> {
             .map_err(ControlError::Rejected)
     }
 
+    /// Check allocator fingerprints and sample the heap within the caller's deadline.
+    pub fn checked_heap_before(
+        &self,
+        deadline: std::time::Instant,
+    ) -> Result<l6max_host::heap::Heap, ControlError> {
+        l6max_host::heap::read_before_checked(
+            self.main_qmp()?,
+            self.engine.model(),
+            deadline,
+            &|| Ok(()),
+        )
+        .map_err(ControlError::Rejected)
+    }
+
     /// Validate the allocator once for a bounded set of live counter reads.
     /// Recreate this reader after a guest restart or firmware change.
     pub fn heap_counter_reader(&self) -> Result<l6max_host::heap::CounterReader, ControlError> {
@@ -1297,6 +1327,17 @@ impl<'a> OwnedControl<'a> {
         deadline: std::time::Instant,
     ) -> Result<MemoryRead, ControlError> {
         l6max_host::memory::read_main_before(self.main_qmp()?, address, length, deadline)
+            .map_err(ControlError::Rejected)
+    }
+
+    /// Read a numeric recipe address after the caller establishes image identity.
+    pub fn read_diagnostic_memory_before(
+        &self,
+        address: u32,
+        length: usize,
+        deadline: std::time::Instant,
+    ) -> Result<MemoryRead, ControlError> {
+        l6max_host::memory::read_diagnostic_before(self.main_qmp()?, address, length, deadline)
             .map_err(ControlError::Rejected)
     }
 

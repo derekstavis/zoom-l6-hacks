@@ -139,7 +139,20 @@ impl Display {
                 },
                 PART_LABELS[index],
             );
-            self.label(label(27), source(part));
+            if state.capture_part == index {
+                let marker_x = u32::from(x + 10);
+                match state.transport {
+                    Transport::Queued => {
+                        self.rect(marker_x, 26, 4, 1, true);
+                        self.rect(marker_x + 8, 26, 4, 1, true);
+                    }
+                    Transport::Recording | Transport::Overdub => {
+                        self.rect(marker_x, 26, 12, 1, true);
+                    }
+                    Transport::Stopped | Transport::Playing => (),
+                }
+            }
+            self.label(label(28), source(part));
             let pending = state.pending_mute & (1 << index) != 0;
             let status: &[u8] = match state.transport {
                 _ if pending && part.muted => b"PLAY>",

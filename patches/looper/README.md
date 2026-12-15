@@ -9,7 +9,7 @@ Try the controls for a live looper with up to four parts. The preview simulates 
 ## Start a loop
 
 1. From the recorder home screen, press **MENU**. Select **Looper**, then press **Confirm/UNDO**. From the top item, **Up** wraps to Looper. When you reopen the stock menu, it can remember Looper as the selected item.
-2. Press **Down** to arm the next part or **Up** to arm the previous one. The selection wraps from D to A and A to D. The **ARM A–D** heading and the highlighted part show where pressing **REC** will record.
+2. Leave A armed for this example. If a different part is armed, press **Down** to move right or **Up** to move left until you see **ARM A**. The selection wraps at either end.
 3. Press **REC** to begin the first phrase. Press **REC** again at the repeat point to begin simulated playback. The red Record and green Play/Stop lamps show the transport state.
 4. Press **Play/Stop** to stop or restart from the beginning. During the first take, **Play/Stop** keeps the phrase and leaves it stopped.
 
@@ -26,11 +26,17 @@ While playing, arm a part with **Up** or **Down**, then press **REC**. **WAIT B*
 | **WAIT** | Cancel the queued pass | Cancel the queue and stop |
 | **DUB** | Keep the addition and continue playback | Discard the unfinished addition and stop |
 
-You can arm the next part during **WAIT** or **DUB**. The letter beside the transport shows which part owns the current pass. The highlight and **ARM** show where the next pass will go. The state in each column shows which parts are playing.
+You can arm the next part during **WAIT** or **DUB**. In the first screen below, the dashed underline under B marks a queued pass. It becomes solid when **DUB B** starts. B still shows `--` because it has no completed take yet. C stays armed throughout. Press **REC** after **PLAY** returns to queue C.
 
+![Part B is queued while Part C is armed for the next pass](docs/images/queued.png)
 ![Part B is overdubbing while Part C is armed for the next pass](docs/images/dub.png)
 
-To build four layers, record the first phrase on A. During **PLAY**, press **Down** to arm B, then press **REC**. While B records, press **Down** to arm C. When **PLAY** returns, press **REC** to queue C. Arm D the same way while C records.
+### Practice building four layers
+
+1. Start with A’s first phrase playing. Press **Down** to arm B, then press **REC** to queue it.
+2. While **WAIT B** or **DUB B** is on screen, press **Down** to arm C. When **PLAY** returns, press **REC** to queue C.
+3. During **WAIT C** or **DUB C**, press **Down** to arm D. When **PLAY** returns, press **REC** to queue D.
+4. After D completes and **PLAY** returns, press **Play/Stop**. All four columns should show **READY**.
 
 ![All four part columns show a take, with Part D selected](tests/emulator/references/four-parts.png)
 
@@ -40,15 +46,19 @@ To start a pass from the beginning with the loop stopped, press **REC**. You can
 
 ## Bring layers in and out
 
-From the performance screen, tap **SCENE A–D** to mute or restore that part. For example, tap **SCENE A** to drop A from the mix while D stays armed. During playback, **MUTE>** or **PLAY>** marks a change that takes effect at the next repeat. Tap the same Scene again to cancel, or press **Play/Stop** to cancel pending changes and stop. While stopped, the change is immediate. An empty part has nothing to mute. You can record or discard a pass on a muted part and it stays muted. Tap its Scene when you’re ready to hear it.
+From the performance screen, tap **SCENE A–D** to mute or restore that part. During playback, **MUTE>** or **PLAY>** marks a change that takes effect at the next repeat. Tap the same Scene again to cancel, or press **Play/Stop** to cancel pending changes and stop. While stopped, the change is immediate. An empty part has nothing to mute. You can record or discard a pass on a muted part and it stays muted. Tap its Scene when you’re ready to hear it.
+
+To try this after the four-layer exercise, leave D armed. Press **Play/Stop** to restart the loop, then tap **SCENE A**. A shows **MUTE>** until the next repeat, then **MUTE**. D stays armed throughout.
 
 ![Part A will mute at the next repeat while Part D stays armed](docs/images/mute-pending.png)
 
-![Part D is muted while the other parts remain ready](tests/emulator/references/mute-d.png)
+![Part A is now muted while Part D stays armed](docs/images/mute-applied.png)
 
 Press **Confirm/UNDO** on the performance screen to undo the most recent completed pass. Press it again to redo. Undo and redo keep the current mute settings. Finishing a new pass replaces the previous undo. Undo is available after a queued or active pass ends.
 
 ## Set up a part
+
+Stop playback before changing a part’s source or MIDI routing. Changing the source of a recorded part requires clearing its take. If **Source** shows **Cannot Use This Function!**, press **MENU** to dismiss the message.
 
 Press **MENU** on the performance screen. Looper settings uses the mixer’s standard list and scroll bar. Highlight **Setup A**, **Setup B**, **Setup C**, or **Setup D**, then press **Confirm**.
 
@@ -56,7 +66,7 @@ Press **MENU** on the performance screen. Looper settings uses the mixer’s sta
 
 - **Audio**. Open **Source** and choose **CH1** through **CH8**. Adjust **Level** to try the loop return setting from 0% to 100%.
 - **MIDI**. Choose **MIDI** under **Source**. Press **MENU** to return to Setup. Use the **Input Port**, **Output Port**, and channel lists. Choose **Jack** for the physical MIDI connection, or **USB** for USB MIDI.
-- **Confirm** selects the highlighted value. **MENU** takes you back one level. Stop playback before editing the source or MIDI routing. If opening **Source** shows **Cannot Use This Function!**, press **MENU** to dismiss the message and clear the part before changing its source.
+- **Confirm** selects the highlighted value. **MENU** takes you back one level.
 
 ![The native Source list with CH2 checked](docs/images/audio-source.png)
 ![Native Input Port list with a check mark on the selected MIDI port](docs/images/midi-port.png)

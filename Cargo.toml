@@ -13,6 +13,7 @@ license = "GPL-3.0-or-later"
 warnings = "deny"
 
 [workspace.dependencies]
+clap = { version = "4.6", features = ["derive"] }
 tracing = "0.1"
 tracing-subscriber = { version = "0.3.23", features = ["fmt", "env-filter", "json"] }
 l6max-host = { path = "emulator/host" }

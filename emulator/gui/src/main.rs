@@ -9,6 +9,8 @@ mod headless_screenshot;
 mod knob_input;
 mod menu_smoke;
 mod patches_window;
+#[cfg(feature = "headless-screenshots")]
+mod render_cli;
 mod scenario_smoke;
 
 use components::layout::Layout;
@@ -1595,9 +1597,35 @@ X11-only sessions are not supported by this build."
     }
 }
 
+#[derive(clap::Parser)]
+#[command(
+    about = "Run the LiveTrak emulator GUI",
+    args_override_self = true,
+    subcommand_precedence_over_arg = true
+)]
+struct Cli {
+    #[command(flatten)]
+    engine: l6max_host::engine::EngineArgs,
+    #[cfg(feature = "headless-screenshots")]
+    #[command(subcommand)]
+    render: Option<RenderCommand>,
+}
+
+#[cfg(feature = "headless-screenshots")]
+#[derive(clap::Subcommand)]
+enum RenderCommand {
+    /// Render the panel offscreen.
+    #[command(long_flag = "render-panel")]
+    RenderPanel(render_cli::PanelArgs),
+    /// Render the Patches window offscreen.
+    #[command(long_flag = "render-patches")]
+    RenderPatches(render_cli::PatchesArgs),
+}
+
 fn main() {
-    let args = std::env::args().skip(1).collect::<Vec<_>>();
-    let format = if args.iter().any(|s| s == "--smoke-scenario") {
+    use clap::Parser;
+    let cli = Cli::parse();
+    let format = if cli.engine.has_smoke_scenario() {
         l6max_host::logging::Format::Json
     } else {
         l6max_host::logging::Format::Text
@@ -1608,32 +1636,16 @@ fn main() {
     }
     let context = l6max_host::logging::context("gui");
     let _entered = context.enter();
-    if args.first().is_some_and(|arg| arg == "--render-patches") {
-        #[cfg(feature = "headless-screenshots")]
-        if let Err(error) = headless_screenshot::render_patches(&args[1..]) {
-            tracing::error!(%error, "Could not render the Patches window");
+    #[cfg(feature = "headless-screenshots")]
+    if let Some(command) = cli.render {
+        let result = match command {
+            RenderCommand::RenderPanel(args) => headless_screenshot::render(&args),
+            RenderCommand::RenderPatches(args) => headless_screenshot::render_patches(&args),
+        };
+        if let Err(error) = result {
+            tracing::error!(%error, "Offscreen render failed");
             std::process::exit(1);
         }
-        #[cfg(not(feature = "headless-screenshots"))]
-        {
-            eprintln!("Rebuild with --features headless-screenshots to render the Patches window");
-            std::process::exit(2);
-        }
-        #[cfg(feature = "headless-screenshots")]
-        return;
-    }
-    if args.first().is_some_and(|arg| arg == "--render-panel") {
-        #[cfg(feature = "headless-screenshots")]
-        if let Err(error) = headless_screenshot::render(&args[1..]) {
-            tracing::error!(%error, "Could not render panel screenshot");
-            std::process::exit(1);
-        }
-        #[cfg(not(feature = "headless-screenshots"))]
-        {
-            eprintln!("Rebuild with --features headless-screenshots to render a panel screenshot");
-            std::process::exit(2);
-        }
-        #[cfg(feature = "headless-screenshots")]
         return;
     }
     #[cfg(target_os = "linux")]
@@ -1641,7 +1653,7 @@ fn main() {
         tracing::error!(%error, "l6max-gui");
         std::process::exit(1);
     }
-    let mut options = Options::parse().unwrap_or_else(|error| {
+    let mut options = Options::from_cli(cli.engine).unwrap_or_else(|error| {
         tracing::error!(%error, "GUI operation failed");
         std::process::exit(2);
     });

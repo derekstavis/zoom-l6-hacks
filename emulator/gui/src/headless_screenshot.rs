@@ -1,4 +1,5 @@
 use crate::components::{layout::Layout, panel};
+use crate::render_cli::{PanelArgs, PatchesArgs};
 use gpui::{
     App, Context, HeadlessAppContext, ImageSource, Render, RenderImage, Window, div, img,
     prelude::*, px, rgb, size,
@@ -10,7 +11,7 @@ use image::{Frame, ImageBuffer, Rgba};
 use l6max_host::panel::PanelData;
 use serde::Deserialize;
 use smallvec::SmallVec;
-use std::{fs, path::Path, sync::Arc};
+use std::{fs, sync::Arc};
 
 struct PanelSnapshot {
     model: l6fw::Model,
@@ -143,22 +144,14 @@ struct Snapshot {
     display: Vec<u8>,
 }
 
-pub fn render(args: &[String]) -> Result<(), String> {
-    let model = match args.first().map(String::as_str) {
-        Some("l6") => l6fw::Model::L6,
-        Some("l6max") => l6fw::Model::L6max,
-        _ => {
-            return Err(
-                "usage: --render-panel <l6|l6max> [--data panel.json] [--powered-off] [--notice TEXT [--notice-error]] [--applying] [--firmware-dialog] --output <path.png>".into(),
-            );
-        }
-    };
-    let powered = !args.iter().any(|arg| arg == "--powered-off");
-    let output = option(args, "--output").ok_or("missing --output <path.png>")?;
-    if Path::new(output).exists() {
-        return Err(format!("refusing to overwrite {output}"));
+pub fn render(args: &PanelArgs) -> Result<(), String> {
+    let model = args.model;
+    let powered = !args.powered_off;
+    let output = &args.output;
+    if output.exists() {
+        return Err(format!("refusing to overwrite {}", output.display()));
     }
-    let data = if let Some(path) = option(args, "--data") {
+    let data = if let Some(path) = &args.data {
         let snapshot: Snapshot =
             serde_json::from_slice(&fs::read(path).map_err(|error| error.to_string())?)
                 .map_err(|error| format!("invalid panel snapshot: {error}"))?;
@@ -233,8 +226,8 @@ pub fn render(args: &[String]) -> Result<(), String> {
     let mut app = HeadlessAppContext::with_platform(text_system, Arc::new(()), || {
         current_headless_renderer()
     });
-    let firmware_dialog = args.iter().any(|arg| arg == "--firmware-dialog");
-    let applying = args.iter().any(|arg| arg == "--applying");
+    let firmware_dialog = args.firmware_dialog;
+    let applying = args.applying;
     let handle = app
         .open_window(
             size(px(device_width), px(device_height)),
@@ -244,12 +237,10 @@ pub fn render(args: &[String]) -> Result<(), String> {
                     model,
                     data,
                     frame,
-                    notice: option(args, "--notice").map(|text| {
-                        (
-                            text.to_owned().into(),
-                            args.iter().any(|arg| arg == "--notice-error"),
-                        )
-                    }),
+                    notice: args
+                        .notice
+                        .as_ref()
+                        .map(|text| (text.to_owned().into(), args.notice_error)),
                     applying,
                     firmware_dialog,
                 });
@@ -270,82 +261,35 @@ pub fn render(args: &[String]) -> Result<(), String> {
             l6fw::Model::L6 => "L6",
             l6fw::Model::L6max => "L6max",
         },
-        output
+        output.display()
     );
     Ok(())
 }
 
-fn option<'a>(args: &'a [String], name: &str) -> Option<&'a str> {
-    args.windows(2)
-        .find(|pair| pair[0] == name)
-        .map(|pair| pair[1].as_str())
-}
-
-/// Render the Patches window without an emulator, for review and as a smoke
-/// test of its layout.
-pub fn render_patches(args: &[String]) -> Result<(), String> {
-    use crate::patches_window::{HEIGHT, PatchesWindow, Selection, Status, WIDTH};
-    let usage = "usage: --render-patches <l6|l6max> [--firmware a,b] [--sd-card a,b] [--effects slot=id,...] \
-                 [--category display|midi|effects|audio] [--active-firmware a,b] [--active-sd-card a,b] [--active-effects slot=id,...] [--no-card] [--error TEXT] \
-                 --output <path.png>";
-    let model = match args.first().map(String::as_str) {
-        Some("l6") => l6fw::Model::L6,
-        Some("l6max") => l6fw::Model::L6max,
-        _ => return Err(usage.into()),
-    };
-    let output = option(args, "--output").ok_or(usage)?;
-    if Path::new(output).exists() {
-        return Err(format!("refusing to overwrite {output}"));
+/// Render the Patches window without an emulator.
+pub fn render_patches(args: &PatchesArgs) -> Result<(), String> {
+    use crate::patches_window::{HEIGHT, PatchesWindow, Status, WIDTH};
+    let model = args.model;
+    let output = &args.output;
+    if output.exists() {
+        return Err(format!("refusing to overwrite {}", output.display()));
     }
-    let list = |name: &str| -> Vec<String> {
-        option(args, name)
-            .map(|value| {
-                value
-                    .split(',')
-                    .filter(|item| !item.is_empty())
-                    .map(str::to_owned)
-                    .collect()
-            })
-            .unwrap_or_default()
-    };
-    let active = Selection::new(list("--active-firmware"), list("--active-sd-card"));
-    let effects = |name: &str| -> std::collections::BTreeMap<String, String> {
-        option(args, name)
-            .into_iter()
-            .flat_map(|value| value.split(','))
-            .filter_map(|entry| {
-                let (slot, effect) = entry.split_once('=')?;
-                Some((slot.to_owned(), effect.to_owned()))
-            })
-            .collect()
-    };
-    let active = active.with_effect_replacements(effects("--active-effects"));
-    let selection = if option(args, "--firmware").is_some()
-        || option(args, "--sd-card").is_some()
-        || option(args, "--effects").is_some()
-    {
-        Selection::new(list("--firmware"), list("--sd-card"))
-            .with_effect_replacements(effects("--effects"))
-    } else {
-        active.clone()
-    };
+    let active = args.active_selection();
+    let selection = args.selection.selection().unwrap_or_else(|| active.clone());
     // What the stock 1.10 packages offer.
     let available = Ok(patch_core::WASM_PATCHES
         .iter()
         .copied()
         .filter(|name| patch_core::supports_wasm_patch(name, model))
         .collect());
-    let category = option(args, "--category");
-    if category.is_some_and(|name| !matches!(name, "display" | "midi" | "effects" | "audio")) {
-        return Err(usage.into());
-    }
+    let category = args.selection.category.as_deref();
     let status = Status {
         model,
         firmware: "fixed".into(),
         can_start: true,
         active,
-        has_card: !args.iter().any(|arg| arg == "--no-card"),
-        patch_error: option(args, "--error").map(str::to_owned),
+        has_card: !args.selection.no_card,
+        patch_error: args.error.clone(),
     };
     let platform = current_platform(true);
     let text_system = platform.text_system();
@@ -372,9 +316,10 @@ pub fn render_patches(args: &[String]) -> Result<(), String> {
         .map_err(|error| error.to_string())?;
     image.save(output).map_err(|error| error.to_string())?;
     println!(
-        "Saved {}x{} Patches window to {output}",
+        "Saved {}x{} Patches window to {}",
         image.width(),
-        image.height()
+        image.height(),
+        output.display()
     );
     Ok(())
 }

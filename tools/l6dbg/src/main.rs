@@ -942,71 +942,118 @@ fn main() {
         std::process::exit(1);
     }
 }
-fn execute() -> Result<(), String> {
-    let mut args = env::args_os().skip(1);
-    let recipe = PathBuf::from(
-        args.next()
-            .ok_or("usage: l6dbg RECIPE.toml --volatile [engine options]")?,
-    );
-    if matches!(recipe.to_str(), Some("list" | "check" | "run" | "_managed")) {
-        return managed::execute(&recipe, args.collect());
-    }
-    if matches!(recipe.to_str(), Some("input" | "midi" | "popup-trigger")) {
-        let rest: Vec<_> = args.collect();
-        if rest.iter().any(|arg| arg == "--help" || arg == "-h") {
-            print_probe_help(&recipe);
-            // The engine parser prints the shared flags and exits before opening a guest.
-            Options::parse_args(["--help".into()])?;
-            return Ok(());
-        }
-        return match recipe.to_str() {
-            Some("input") => input::run(rest),
-            Some("midi") => midi::run(rest),
-            _ => popup_trigger::run(rest).map_err(|error| error.to_string()),
-        };
-    }
-    if recipe == Path::new("--help") || recipe == Path::new("-h") {
-        println!(
-            "Usage: l6dbg list\n       l6dbg check RECIPE\n       l6dbg run RECIPE [--config FILE] [--qemu PATH] [--no-build] [--patch NAME] [--logs NEW_DIR]\n       l6dbg RECIPE.toml --logs NEW_DIR (--volatile | --state-dir DIR) [engine options]\n       l6dbg input|midi|popup-trigger [engine options]"
-        );
-        return Ok(());
-    }
-    let rest: Vec<_> = args.collect();
-    if !rest.iter().any(|a| a == "--volatile" || a == "--state-dir") {
-        return Err("specify --volatile or an explicit disposable --state-dir".into());
-    }
-    if !rest.iter().any(|a| a == "--logs") {
-        return Err("specify --logs with a new artifact directory".into());
-    }
-    let parsed = Recipe::load(&recipe)?;
-    let mut options = Options::parse_args(rest)?;
-    if options.auto_setup {
-        options.prepare()?;
-        options.auto_setup = false;
-    }
-    create_logs(&options.logs)?;
-    let report = run_recipe(&recipe, parsed, options, false)?;
-    let text = serde_json::to_string_pretty(&report).map_err(|e| e.to_string())?;
-    println!("{text}");
-    Ok(())
+#[derive(clap::Parser)]
+#[command(
+    about = "Observe a disposable LiveTrak emulator guest",
+    args_override_self = true
+)]
+struct Cli {
+    #[command(subcommand)]
+    command: CliCommand,
 }
 
-fn print_probe_help(probe: &Path) {
-    println!("Usage: l6dbg {} [engine options]", probe.display());
-    match probe.to_str() {
-        Some("input") => println!(
-            "Observe recorder, sound-pad, GPIO and panel behavior.\n  L6_RECORDER_RECORD_STOP=1       L6 record and stop\n  L6MAX_RECORDER_PLAYBACK_PROBE=1 L6max playback\n  L6_SOUND_PAD_PLAYBACK_PROBE=N   Inspect zero-based sound pad N\n  L6_MAIN_BUTTON_LED_TRACE=1     Trace button and LED activity"
-        ),
-        Some("midi") => println!(
-            "Observe DIN routing and Editor MIDI with CoreMIDI on macOS.\n  L6_DIN_TRACE_DISPATCH=1 Inspect L6 DIN dispatch\n  L6_DIN_USB_FORWARDING=1 Observe L6 DIN-to-USB traffic\n  L6_EDITOR_DUMP_PROBE=1  Capture Editor identity and settings data"
-        ),
-        _ => println!(
-            "Observe the recorder refresh callback and knob popup on a volatile L6max guest."
-        ),
+#[derive(clap::Subcommand)]
+enum CliCommand {
+    /// List the checked-in diagnostic recipes.
+    List,
+    /// Validate a recipe without booting.
+    Check { recipe: OsString },
+    /// Prepare and run a named or local diagnostic recipe.
+    Run {
+        recipe: OsString,
+        #[command(flatten)]
+        launch: managed::Launch,
+    },
+    /// Observe recorder, sound-pad, GPIO and panel behavior.
+    #[command(
+        after_help = "Probe selectors include L6_RECORDER_RECORD_STOP, L6MAX_RECORDER_PLAYBACK_PROBE, L6_SOUND_PAD_PLAYBACK_PROBE and L6_MAIN_BUTTON_LED_TRACE. Defaults: volatile state, no SD card and fresh logs. See docs/development/tools/l6dbg.md#focused-probes."
+    )]
+    Input {
+        #[command(flatten)]
+        engine: l6max_host::engine::EngineArgs,
+    },
+    /// Observe DIN routing and Editor MIDI with CoreMIDI on macOS.
+    #[command(
+        after_help = "Probe selectors include L6_DIN_TRACE_DISPATCH, L6_DIN_USB_FORWARDING and L6_EDITOR_DUMP_PROBE. Defaults: volatile state, no SD card and fresh logs. See docs/development/tools/l6dbg.md#focused-probes."
+    )]
+    Midi {
+        #[command(flatten)]
+        engine: l6max_host::engine::EngineArgs,
+    },
+    /// Observe the recorder refresh callback and knob popup.
+    PopupTrigger {
+        #[command(flatten)]
+        engine: l6max_host::engine::EngineArgs,
+    },
+    #[command(name = "_managed", hide = true)]
+    Managed {
+        source: PathBuf,
+        run_directory: PathBuf,
+        socket: OsString,
+        // The supervisor forwards the original run arguments.
+        #[arg(hide = true)]
+        selector: OsString,
+        #[command(flatten)]
+        launch: managed::Launch,
+    },
+    /// Run a recipe with explicit engine options.
+    #[command(external_subcommand)]
+    Recipe(Vec<OsString>),
+}
+
+#[derive(clap::Parser)]
+#[command(name = "l6dbg", args_override_self = true)]
+struct ExplicitRecipe {
+    recipe: PathBuf,
+    #[command(flatten)]
+    engine: l6max_host::engine::EngineArgs,
+}
+
+fn execute() -> Result<(), String> {
+    use clap::Parser;
+    match Cli::parse().command {
+        CliCommand::List => {
+            managed::list();
+            Ok(())
+        }
+        CliCommand::Check { recipe } => managed::check_recipe(&recipe),
+        CliCommand::Run { recipe, launch } => {
+            managed::run(&recipe, launch, env::args_os().skip(2).collect())
+        }
+        CliCommand::Managed {
+            source,
+            run_directory,
+            socket,
+            launch,
+            ..
+        } => managed::child(&source, &run_directory, socket, launch),
+        CliCommand::Input { engine } => input::run(probe_options(engine)?),
+        CliCommand::Midi { engine } => midi::run(probe_options(engine)?),
+        CliCommand::PopupTrigger { engine } => {
+            popup_trigger::run(probe_options(engine)?).map_err(|error| error.to_string())
+        }
+        CliCommand::Recipe(arguments) => {
+            let parsed =
+                ExplicitRecipe::parse_from(std::iter::once("l6dbg".into()).chain(arguments));
+            if !parsed.engine.has_state_choice() {
+                return Err("specify --volatile or an explicit disposable --state-dir".into());
+            }
+            if !parsed.engine.has_log_directory() {
+                return Err("specify --logs with a new artifact directory".into());
+            }
+            let recipe = Recipe::load(&parsed.recipe)?;
+            let mut options = Options::from_cli(parsed.engine)?;
+            if options.auto_setup {
+                options.prepare()?;
+                options.auto_setup = false;
+            }
+            create_logs(&options.logs)?;
+            let report = run_recipe(&parsed.recipe, recipe, options, false)?;
+            let text = serde_json::to_string_pretty(&report).map_err(|e| e.to_string())?;
+            println!("{text}");
+            Ok(())
+        }
     }
-    println!(
-        "Defaults: volatile state, no SD card, and a new directory under emulator/logs/.\nSee docs/development/tools/l6dbg.md#focused-probes for probe options.\n"
-    );
 }
 
 fn default_logs() -> PathBuf {
@@ -1019,17 +1066,11 @@ fn default_logs() -> PathBuf {
         .join(format!("l6dbg-{now}-{}", std::process::id()))
 }
 
-fn probe_options(args: Vec<OsString>) -> Result<Options, String> {
+fn probe_options(mut args: l6max_host::engine::EngineArgs) -> Result<Options, String> {
     let default = default_logs();
-    let mut options = Options::parse_args(
-        [
-            "--volatile".into(),
-            "--logs".into(),
-            default.clone().into_os_string(),
-        ]
-        .into_iter()
-        .chain(args),
-    )?;
+    args.use_volatile_by_default();
+    args.set_default_logs(default.clone());
+    let mut options = Options::from_cli(args)?;
     // Implicit GUI media can be writable. A probe uses a card only when the caller selects it.
     if options.sd_image.is_none() {
         options.no_sd = true;
@@ -1090,19 +1131,60 @@ mod tests {
     use super::Recipe;
 
     #[test]
+    fn managed_child_accepts_forwarded_run_arguments() {
+        use clap::Parser;
+
+        let cli = super::Cli::try_parse_from([
+            "l6dbg",
+            "_managed",
+            "recipe.toml",
+            "artifacts",
+            "",
+            "--no-build",
+            "startup-l6",
+            "--logs",
+            "requested-artifacts",
+        ])
+        .unwrap();
+        let super::CliCommand::Managed {
+            run_directory,
+            socket,
+            selector,
+            ..
+        } = cli.command
+        else {
+            panic!("expected the managed child command");
+        };
+        assert_eq!(run_directory, std::path::Path::new("artifacts"));
+        assert!(socket.is_empty());
+        assert_eq!(selector, "startup-l6");
+    }
+
+    #[test]
     fn legacy_probes_only_use_state_and_media_when_supplied() {
         let scratch = tempfile::tempdir().unwrap();
         let logs = scratch.path().join("logs");
+        use clap::Parser;
         let args = [
+            "l6dbg".into(),
+            "input".into(),
             "--no-auto-setup".into(),
             "--logs".into(),
             logs.into_os_string(),
         ];
-        let options = super::probe_options(args.to_vec()).unwrap();
+        let parse = |args: Vec<std::ffi::OsString>| {
+            let super::CliCommand::Input { engine } =
+                super::Cli::try_parse_from(args).unwrap().command
+            else {
+                panic!("expected input probe");
+            };
+            super::probe_options(engine).unwrap()
+        };
+        let options = parse(args.to_vec());
         assert!(options.state_dir.is_none() && options.no_sd);
         let state = scratch.path().join("state");
         let card = scratch.path().join("card.img");
-        let options = super::probe_options(
+        let options = parse(
             args.into_iter()
                 .chain([
                     "--state-dir".into(),
@@ -1111,8 +1193,7 @@ mod tests {
                     card.clone().into_os_string(),
                 ])
                 .collect(),
-        )
-        .unwrap();
+        );
         assert_eq!(options.state_dir, Some(state));
         assert_eq!(options.sd_image, Some(card));
         assert!(!options.no_sd);

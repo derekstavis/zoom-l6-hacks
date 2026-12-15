@@ -19,22 +19,6 @@ use std::{
     fs,
     path::{Path, PathBuf},
 };
-const USAGE: &str = "\
-Usage:
-  l6patch firmware STOCK_DIR OUTPUT_DIR [--patch NAME]... [--version DIGITS] [--loader]
-  l6patch module STOCK_DIR OUTPUT_DIR [--patch NAME]... [--effect SLOT=ID]...
-  l6patch catalog [--model l6|l6max] [--format text|json]
-  l6patch new NAME [--model l6|l6max|both] [--delivery firmware|module|both] [--effect] [--requires PACKAGE]...
-  l6patch prebuilt [--config PATH | --l6max DIR --l6 DIR] [--check | --skip-accounting]
-
-STOCK_DIR is an unpacked stock update package (`l6fw unpack`). Patch names come
-from patches/<name>/package.toml; dependencies are included automatically.
-`firmware` builds an update package with the patches applied, and with --loader
-also installs the experimental Patch loader. `module` builds one composed SD
-module for PATCHES/ on the card. `prebuilt` regenerates the committed browser
-templates and SD modules from the config.toml [firmware] packages; --check
-only compares them with the current sources.";
-
 #[derive(Debug)]
 struct ResolvedHook {
     address: u32,
@@ -206,86 +190,111 @@ pub struct BuildRequest {
 }
 
 /// Run the command-line interface using process arguments.
+#[derive(clap::Parser)]
+#[command(about = "Build, inspect and scaffold LiveTrak patches")]
+struct Cli {
+    #[command(subcommand)]
+    command: CliCommand,
+}
+
+#[derive(clap::Subcommand)]
+enum CliCommand {
+    /// Build a firmware update from an unpacked stock package.
+    Firmware {
+        #[command(flatten)]
+        build: BuildArgs,
+        #[arg(long)]
+        version: Option<String>,
+        #[arg(long)]
+        loader: bool,
+    },
+    /// Build one hosted SD module.
+    Module {
+        #[command(flatten)]
+        build: BuildArgs,
+        #[arg(long, value_name = "SLOT=ID", value_parser = effect_assignment)]
+        effect: Vec<(String, String)>,
+    },
+    /// List catalog entries.
+    Catalog {
+        #[arg(long)]
+        model: Option<l6fw::Model>,
+        #[arg(long, default_value = "text", value_parser = ["text", "json"])]
+        format: String,
+    },
+    /// Scaffold a patch package.
+    New(scaffold::NewArgs),
+    /// Generate or validate shipped patches.
+    Prebuilt(PrebuiltArgs),
+}
+
+#[derive(clap::Args)]
+struct BuildArgs {
+    stock_dir: PathBuf,
+    output_dir: PathBuf,
+    #[arg(long, value_name = "NAME")]
+    patch: Vec<String>,
+}
+
+#[derive(clap::Args)]
+struct PrebuiltArgs {
+    #[arg(long)]
+    config: Option<PathBuf>,
+    #[arg(long)]
+    l6max: Option<PathBuf>,
+    #[arg(long)]
+    l6: Option<PathBuf>,
+    #[arg(long, conflicts_with = "skip_accounting")]
+    check: bool,
+    #[arg(long)]
+    skip_accounting: bool,
+}
+
+fn effect_assignment(value: &str) -> Result<(String, String), String> {
+    value
+        .split_once('=')
+        .filter(|(slot, id)| !slot.is_empty() && !id.is_empty())
+        .map(|(slot, id)| (slot.to_owned(), id.to_owned()))
+        .ok_or_else(|| "--effect takes SLOT=ID".into())
+}
+
 pub fn run_cli() -> Result<(), Box<dyn std::error::Error>> {
-    let mut args = std::env::args().skip(1).peekable();
-    match args.peek().map(String::as_str) {
-        Some("firmware") | Some("module") => {
-            let command = args.next().unwrap();
-            build(parse_build(&command, args)?)
-        }
-        Some("catalog") => {
-            args.next();
-            catalog(args)
-        }
-        Some("new") => {
-            args.next();
-            scaffold::run(args)
-        }
-        Some("prebuilt") => {
-            args.next();
-            prebuilt(args)
-        }
-        Some("-h" | "--help") | None => {
-            println!("{USAGE}");
-            Ok(())
-        }
-        Some(other) => Err(format!("unknown command `{other}`\n\n{USAGE}").into()),
+    use clap::Parser;
+    match Cli::parse().command {
+        CliCommand::Firmware {
+            build: args,
+            version,
+            loader,
+        } => build(BuildRequest {
+            source: args.stock_dir,
+            output: args.output_dir,
+            patches: args.patch,
+            effect_replacements: Vec::new(),
+            version,
+            mode: if loader {
+                BuildMode::PatchLoader
+            } else {
+                BuildMode::Firmware
+            },
+        }),
+        CliCommand::Module {
+            build: args,
+            effect,
+        } => build(BuildRequest {
+            source: args.stock_dir,
+            output: args.output_dir,
+            patches: args.patch,
+            effect_replacements: effect,
+            version: None,
+            mode: BuildMode::Module,
+        }),
+        CliCommand::Catalog { model, format } => catalog(model, format == "json"),
+        CliCommand::New(args) => scaffold::run(args),
+        CliCommand::Prebuilt(args) => prebuilt(args),
     }
 }
 
-fn parse_build(
-    command: &str,
-    mut args: impl Iterator<Item = String>,
-) -> Result<BuildRequest, Box<dyn std::error::Error>> {
-    let (Some(source), Some(output)) = (args.next(), args.next()) else {
-        return Err(USAGE.into());
-    };
-    let module = command == "module";
-    let mut request = BuildRequest {
-        source: PathBuf::from(source),
-        output: PathBuf::from(output),
-        patches: Vec::new(),
-        effect_replacements: Vec::new(),
-        version: None,
-        mode: if module {
-            BuildMode::Module
-        } else {
-            BuildMode::Firmware
-        },
-    };
-    while let Some(flag) = args.next() {
-        let mut value = || args.next().ok_or_else(|| format!("{flag} needs a value"));
-        match flag.as_str() {
-            "--patch" => request.patches.push(value()?),
-            "--effect" if module => {
-                let value = value()?;
-                let (slot, id) = value
-                    .split_once('=')
-                    .filter(|(slot, id)| !slot.is_empty() && !id.is_empty())
-                    .ok_or("--effect takes SLOT=ID")?;
-                request
-                    .effect_replacements
-                    .push((slot.to_owned(), id.to_owned()));
-            }
-            "--version" if !module => request.version = Some(value()?),
-            "--loader" if !module => request.mode = BuildMode::PatchLoader,
-            _ => return Err(format!("unknown {command} option {flag}\n\n{USAGE}").into()),
-        }
-    }
-    Ok(request)
-}
-
-fn catalog(mut args: impl Iterator<Item = String>) -> Result<(), Box<dyn std::error::Error>> {
-    let mut model = None;
-    let mut json = false;
-    while let Some(flag) = args.next() {
-        match (flag.as_str(), args.next().as_deref()) {
-            ("--model", Some(name)) => model = Some(l6fw::Model::from_name(name).ok_or(USAGE)?),
-            ("--format", Some("json")) => json = true,
-            ("--format", Some("text")) => json = false,
-            _ => return Err(USAGE.into()),
-        }
-    }
+fn catalog(model: Option<l6fw::Model>, json: bool) -> Result<(), Box<dyn std::error::Error>> {
     let packages = patch_core::patch_catalog()
         .iter()
         .filter(|package| model.is_none_or(|model| package.models.contains(&model)));
@@ -326,33 +335,15 @@ fn catalog(mut args: impl Iterator<Item = String>) -> Result<(), Box<dyn std::er
     Ok(())
 }
 
-fn prebuilt(mut args: impl Iterator<Item = String>) -> Result<(), Box<dyn std::error::Error>> {
-    let mut config = None;
-    let (mut l6max, mut l6) = (None, None);
-    let mut check = false;
-    let mut skip_accounting = false;
-    while let Some(flag) = args.next() {
-        let mut value = || {
-            args.next()
-                .map(PathBuf::from)
-                .ok_or_else(|| format!("{flag} needs a path"))
-        };
-        match flag.as_str() {
-            "--config" => config = Some(value()?),
-            "--l6max" => l6max = Some(value()?),
-            "--l6" => l6 = Some(value()?),
-            "--check" => check = true,
-            "--skip-accounting" => skip_accounting = true,
-            _ => return Err(format!("unknown prebuilt option {flag}\n\n{USAGE}").into()),
-        }
-    }
+fn prebuilt(args: PrebuiltArgs) -> Result<(), Box<dyn std::error::Error>> {
+    let PrebuiltArgs {
+        config,
+        l6max,
+        l6,
+        check,
+        skip_accounting,
+    } = args;
     if check {
-        if skip_accounting {
-            return Err(
-                "--check always validates accounting; --skip-accounting is for local generation"
-                    .into(),
-            );
-        }
         prebuilt::check()?;
         println!("The prebuilt files match the current sources.");
         return Ok(());

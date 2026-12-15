@@ -4,7 +4,7 @@ use firmware_api::{l6, l6max};
 use l6max_diagnostics::gdb::Gdb;
 use l6max_host::{
     display::PublishedDisplay,
-    engine::Engine,
+    engine::{Engine, Options},
     input::{EngineInput, InputHub},
     qmp::QmpClient,
     usb::UsbHost,
@@ -3651,8 +3651,7 @@ fn run_l6max_panel_key_probe(
     Ok(())
 }
 
-pub(crate) fn run(args: Vec<std::ffi::OsString>) -> Result<(), String> {
-    let mut options = crate::probe_options(args)?;
+pub(crate) fn run(mut options: Options) -> Result<(), String> {
     let play_gpio_gdb_socket = if std::env::var_os("L6_PLAY_GPIO_RUNTIME_PROBE").is_some() {
         let socket = options.gdb_socket.clone().unwrap_or_else(|| {
             std::env::temp_dir().join(format!("l6-play-gpio-{}.gdb.sock", std::process::id()))

@@ -1,7 +1,7 @@
 //! Assemble a relocatable, firmware-free macOS app and ZIP from local builds.
 use std::{
     collections::HashMap,
-    env, fs,
+    fs,
     path::{Path, PathBuf},
     process::Command,
 };
@@ -130,7 +130,22 @@ fn app_version(value: &str) -> Result<(&str, &str), String> {
     Ok((version, core))
 }
 
+#[derive(clap::Parser)]
+#[command(about = "Assemble a relocatable LiveTrak emulator app for macOS")]
+struct Cli {
+    /// QEMU executable with the LiveTrak board.
+    qemu: PathBuf,
+    #[arg(long)]
+    debug: bool,
+    #[arg(long, value_name = "DIRECTORY")]
+    output: Option<PathBuf>,
+    #[arg(long, default_value = env!("CARGO_PKG_VERSION"))]
+    version: String,
+}
+
 fn run() -> Result<(), String> {
+    use clap::Parser;
+    let cli = Cli::parse();
     if !cfg!(target_os = "macos") {
         return Err("macos-package must run on macOS".into());
     }
@@ -139,31 +154,10 @@ fn run() -> Result<(), String> {
         .unwrap()
         .parent()
         .unwrap();
-    let mut args = env::args_os().skip(1);
-    let qemu = PathBuf::from(args.next().ok_or(
-        "Usage: macos-package QEMU_BINARY [--debug] [--output DIRECTORY] [--version VERSION]",
-    )?)
-    .canonicalize()
-    .map_err(|e| e.to_string())?;
-    let mut debug = false;
-    let mut out = root.join("emulator/dist");
-    let mut version = env!("CARGO_PKG_VERSION").to_owned();
-    while let Some(arg) = args.next() {
-        match arg.to_str() {
-            Some("--debug") => debug = true,
-            Some("--output") => {
-                out = PathBuf::from(args.next().ok_or("--output requires a directory")?)
-            }
-            Some("--version") => {
-                version = args
-                    .next()
-                    .ok_or("--version requires a version")?
-                    .into_string()
-                    .map_err(|_| "Non-UTF8 app version")?;
-            }
-            _ => return Err(format!("Unknown option: {}", arg.to_string_lossy())),
-        }
-    }
+    let qemu = cli.qemu.canonicalize().map_err(|e| e.to_string())?;
+    let debug = cli.debug;
+    let out = cli.output.unwrap_or_else(|| root.join("emulator/dist"));
+    let version = cli.version;
     let (version, bundle_version) = app_version(&version)?;
     let app = out.join("L6max Emulator.app");
     let zip = out.join("L6max-Emulator-macos.zip");

@@ -6,12 +6,55 @@ use std::{
     time::{Duration, Instant},
 };
 
-const USAGE: &str = "Usage: l6ctl midi listen ENDPOINT [--timeout-ms MS] | l6ctl midi observe ENDPOINT --wall-ms MS | l6ctl midi send ENDPOINT CHANNEL CONTROLLER VALUE | l6ctl midi send-bytes ENDPOINT HEX_BYTE... | l6ctl midi sync ENDPOINT --count N [--quiet-ms MS] [--timeout-ms MS]";
+#[derive(clap::Subcommand)]
+pub enum Args {
+    Listen {
+        endpoint: String,
+        #[arg(long, default_value_t = 30_000)]
+        timeout_ms: u64,
+    },
+    Observe {
+        endpoint: String,
+        #[arg(long, value_parser = clap::value_parser!(u64).range(1..=60_000))]
+        wall_ms: u64,
+    },
+    Send {
+        endpoint: String,
+        channel: u8,
+        controller: u8,
+        value: u8,
+    },
+    SendBytes {
+        endpoint: String,
+        #[arg(required = true, num_args = 1..=256, value_name = "HEX_BYTE", value_parser = midi_byte)]
+        bytes: Vec<u8>,
+    },
+    Sync {
+        endpoint: String,
+        #[arg(long)]
+        count: usize,
+        #[arg(long, default_value_t = 500)]
+        quiet_ms: u64,
+        #[arg(long, default_value_t = 30_000)]
+        timeout_ms: u64,
+    },
+}
+
+fn midi_byte(value: &str) -> Result<u8, String> {
+    if value.len() != 2 {
+        return Err("MIDI bytes must be two hexadecimal digits".into());
+    }
+    u8::from_str_radix(value, 16).map_err(|_| "invalid MIDI byte".into())
+}
 
 #[derive(Debug)]
 pub struct MidiCliError {
     kind: &'static str,
     message: String,
+}
+
+pub fn invalid_argument(message: String) -> MidiCliError {
+    MidiCliError::new("invalid-argument", message)
 }
 
 impl MidiCliError {
@@ -64,100 +107,53 @@ enum Command {
     },
 }
 
-fn parse(args: &[String]) -> Result<Command, String> {
-    match args.first().map(String::as_str) {
-        Some("observe") if args.len() == 4 && args[2] == "--wall-ms" => {
-            let ms: u64 = args[3].parse().map_err(|_| "invalid wall interval")?;
-            if !(1..=60_000).contains(&ms) {
-                return Err("wall interval must be 1..60000 milliseconds".into());
-            }
-            Ok(Command::Observe {
-                endpoint: args[1].clone(),
-                duration: Duration::from_millis(ms),
-            })
-        }
-        Some("listen") if args.len() == 2 || (args.len() == 4 && args[2] == "--timeout-ms") => {
-            let ms = if args.len() == 4 {
-                args[3]
-                    .parse()
-                    .map_err(|_| "invalid timeout in milliseconds")?
-            } else {
-                30_000
+fn validate(args: Args) -> Result<Command, String> {
+    match args {
+        Args::Observe { endpoint, wall_ms } => Ok(Command::Observe {
+            endpoint,
+            duration: Duration::from_millis(wall_ms),
+        }),
+        Args::Listen {
+            endpoint,
+            timeout_ms,
+        } => Ok(Command::Listen {
+            endpoint,
+            timeout: Duration::from_millis(timeout_ms),
+        }),
+        Args::Send {
+            endpoint,
+            channel,
+            controller,
+            value,
+        } => {
+            let message = ControlChange {
+                channel,
+                controller,
+                value,
             };
-            Ok(Command::Listen {
-                endpoint: args[1].clone(),
-                timeout: Duration::from_millis(ms),
-            })
+            message.to_bytes()?;
+            Ok(Command::Send { endpoint, message })
         }
-        Some("sync") if args.len() >= 2 => {
-            let mut count = None;
-            let mut quiet = 500u64;
-            let mut timeout = 30_000u64;
-            let mut seen_quiet = false;
-            let mut seen_timeout = false;
-            let mut i = 2;
-            while i < args.len() {
-                let value = args.get(i + 1).ok_or("missing sync option value")?;
-                match args[i].as_str() {
-                    "--count" if count.is_none() => {
-                        let parsed: usize = value.parse().map_err(|_| "invalid sync count")?;
-                        if !(1..=16384).contains(&parsed) {
-                            return Err("sync count must be 1..16384".into());
-                        }
-                        count = Some(parsed);
-                    }
-                    "--quiet-ms" if !seen_quiet => {
-                        quiet = value.parse().map_err(|_| "invalid quiet interval")?;
-                        seen_quiet = true;
-                    }
-                    "--timeout-ms" if !seen_timeout => {
-                        timeout = value
-                            .parse()
-                            .map_err(|_| "invalid timeout in milliseconds")?;
-                        seen_timeout = true;
-                    }
-                    _ => return Err(USAGE.into()),
-                }
-                i += 2;
+        Args::SendBytes { endpoint, bytes } => Ok(Command::SendBytes { endpoint, bytes }),
+        Args::Sync {
+            endpoint,
+            count,
+            quiet_ms,
+            timeout_ms,
+        } => {
+            if !(1..=16384).contains(&count) {
+                return Err("sync count must be 1..16384".into());
             }
-            if quiet == 0 || quiet >= timeout {
+            if quiet_ms == 0 || quiet_ms >= timeout_ms {
                 return Err("quiet interval must be positive and shorter than timeout".into());
             }
             Ok(Command::Sync {
-                endpoint: args[1].clone(),
-                count: count.ok_or("sync requires --count")?,
-                quiet: Duration::from_millis(quiet),
-                timeout: Duration::from_millis(timeout),
+                endpoint,
+                count,
+                quiet: Duration::from_millis(quiet_ms),
+                timeout: Duration::from_millis(timeout_ms),
             })
         }
-        Some("send-bytes") if (3..=258).contains(&args.len()) => {
-            let bytes = args[2..]
-                .iter()
-                .map(|byte| {
-                    if byte.len() != 2 {
-                        return Err("MIDI bytes must be two hexadecimal digits".to_string());
-                    }
-                    u8::from_str_radix(byte, 16).map_err(|_| "invalid MIDI byte".to_string())
-                })
-                .collect::<Result<Vec<_>, _>>()?;
-            Ok(Command::SendBytes {
-                endpoint: args[1].clone(),
-                bytes,
-            })
-        }
-        Some("send") if args.len() == 5 => {
-            let message = ControlChange {
-                channel: args[2].parse().map_err(|_| "invalid channel")?,
-                controller: args[3].parse().map_err(|_| "invalid controller")?,
-                value: args[4].parse().map_err(|_| "invalid value")?,
-            };
-            message.to_bytes()?;
-            Ok(Command::Send {
-                endpoint: args[1].clone(),
-                message,
-            })
-        }
-        _ => Err(USAGE.into()),
     }
 }
 
@@ -369,8 +365,8 @@ fn sync(
     Ok(())
 }
 
-pub fn run(args: &[String]) -> Result<(), MidiCliError> {
-    match parse(args).map_err(|e| MidiCliError::new("invalid-argument", e))? {
+pub fn run(args: Args) -> Result<(), MidiCliError> {
+    match validate(args).map_err(|e| MidiCliError::new("invalid-argument", e))? {
         Command::Observe { endpoint, duration } => {
             let mut session =
                 MidiSession::connect_native(&endpoint).map_err(MidiCliError::connection)?;
@@ -440,6 +436,19 @@ pub fn run(args: &[String]) -> Result<(), MidiCliError> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    fn parse(args: &[String]) -> Result<Command, String> {
+        use clap::Parser;
+        #[derive(Parser)]
+        struct Cli {
+            #[command(subcommand)]
+            args: Args,
+        }
+        let cli =
+            Cli::try_parse_from(std::iter::once("midi").chain(args.iter().map(String::as_str)))
+                .map_err(|error| error.to_string())?;
+        validate(cli.args)
+    }
 
     fn args(values: &[&str]) -> Vec<String> {
         values.iter().map(|s| (*s).to_owned()).collect()

@@ -36,51 +36,26 @@ fn resolve(selector: &OsString) -> Result<PathBuf, String> {
         .ok_or_else(|| format!("unknown recipe {}; see l6dbg list", path.display()))
 }
 
-#[derive(Default)]
-struct Launch {
+#[derive(clap::Args)]
+pub(crate) struct Launch {
+    #[arg(long)]
     config: Option<PathBuf>,
+    #[arg(long, conflicts_with = "firmware_dir")]
     firmware_package: Option<PathBuf>,
+    #[arg(long)]
     firmware_dir: Option<PathBuf>,
+    #[arg(long)]
     qemu: Option<PathBuf>,
+    #[arg(long, value_name = "NEW_DIR")]
     logs: Option<PathBuf>,
+    #[arg(long = "audio-input-dir")]
     audio_input: Option<PathBuf>,
+    #[arg(long)]
     no_build: bool,
+    #[arg(long)]
     trace_sd: bool,
+    #[arg(long = "patch", value_name = "NAME")]
     patches: Vec<String>,
-}
-impl Launch {
-    fn parse(args: &[OsString]) -> Result<Self, String> {
-        let mut launch = Self::default();
-        let mut args = args.iter();
-        while let Some(flag) = args.next() {
-            let mut path = || {
-                args.next()
-                    .map(PathBuf::from)
-                    .ok_or_else(|| format!("{} needs a value", flag.to_string_lossy()))
-            };
-            match flag.to_str() {
-                Some("--config") => launch.config = Some(path()?),
-                Some("--firmware-package") => launch.firmware_package = Some(path()?),
-                Some("--firmware-dir") => launch.firmware_dir = Some(path()?),
-                Some("--qemu") => launch.qemu = Some(path()?),
-                Some("--logs") => launch.logs = Some(path()?),
-                Some("--audio-input-dir") => launch.audio_input = Some(path()?),
-                Some("--patch") => launch.patches.push(
-                    path()?
-                        .into_os_string()
-                        .into_string()
-                        .map_err(|_| "patch name must be UTF-8")?,
-                ),
-                Some("--no-build") => launch.no_build = true,
-                Some("--trace-sd") => launch.trace_sd = true,
-                _ => return Err(format!("unknown run option {}", flag.to_string_lossy())),
-            }
-        }
-        if launch.firmware_package.is_some() && launch.firmware_dir.is_some() {
-            return Err("--firmware-package conflicts with --firmware-dir".into());
-        }
-        Ok(launch)
-    }
 }
 
 fn check(recipe: &Recipe, extra: &[String]) -> Result<(), String> {
@@ -500,67 +475,65 @@ fn supervise(source: &Path, args: &[OsString], recipe: &Recipe, logs: &Path) -> 
         .map_err(|error| error.to_string())
 }
 
-pub(crate) fn execute(command: &Path, args: Vec<OsString>) -> Result<(), String> {
-    if command == Path::new("list") {
-        if !args.is_empty() {
-            return Err("usage: l6dbg list".into());
-        }
-        for (name, _) in CATALOG {
-            println!("{name}");
-        }
-        return Ok(());
+pub(crate) fn list() {
+    for (name, _) in CATALOG {
+        println!("{name}");
     }
-    if command == Path::new("_managed") {
-        let [source, logs, socket, args @ ..] = args.as_slice() else {
-            return Err("missing managed run inputs".into());
-        };
-        let logs = Path::new(logs);
-        let recipe = Recipe::load(&logs.join("recipe.toml"))?;
-        let model = recipe.model;
-        let path = logs.join("diagnostic.json");
-        let mut phase = "prepare";
-        let result = (|| {
-            let mut options = prepare(&recipe, Launch::parse(args)?, logs)?;
-            options.gdb_socket = (!socket.is_empty()).then(|| PathBuf::from(socket));
-            phase = "launch";
-            fs::write(logs.join("launching"), []).map_err(|error| error.to_string())?;
-            crate::run_recipe(Path::new(source), recipe, options, true)?;
-            Ok::<_, String>(())
-        })();
-        if let Err(error) = &result {
-            let mut report = fs::read(&path).ok().and_then(|bytes| serde_json::from_slice::<serde_json::Value>(&bytes).ok())
+}
+
+pub(crate) fn check_recipe(selector: &OsString) -> Result<(), String> {
+    let source = resolve(selector)?;
+    check(&Recipe::load(&source)?, &[])?;
+    println!("{}: valid", source.display());
+    Ok(())
+}
+
+pub(crate) fn child(
+    source: &Path,
+    logs: &Path,
+    socket: OsString,
+    launch: Launch,
+) -> Result<(), String> {
+    let recipe = Recipe::load(&logs.join("recipe.toml"))?;
+    let model = recipe.model;
+    let path = logs.join("diagnostic.json");
+    let mut phase = "prepare";
+    let result = (|| {
+        let mut options = prepare(&recipe, launch, logs)?;
+        options.gdb_socket = (!socket.is_empty()).then(|| PathBuf::from(socket));
+        phase = "launch";
+        fs::write(logs.join("launching"), []).map_err(|error| error.to_string())?;
+        crate::run_recipe(source, recipe, options, true)?;
+        Ok::<_, String>(())
+    })();
+    if let Err(error) = &result {
+        let mut report = fs::read(&path).ok().and_then(|bytes| serde_json::from_slice::<serde_json::Value>(&bytes).ok())
                 .unwrap_or_else(|| serde_json::json!({"schema": 1, "model": model.name(), "recipe": source, "main_sha256": null, "events": [], "failed_step": null}));
-            if report["outcome"] != "error" {
-                report["phase"] = phase.into();
-                report["outcome"] = "error".into();
-                report["error"] = error.as_str().into();
-                write_json(&path, &report)?;
-            }
+        if report["outcome"] != "error" {
+            report["phase"] = phase.into();
+            report["outcome"] = "error".into();
+            report["error"] = error.as_str().into();
+            write_json(&path, &report)?;
         }
-        return result;
     }
-    let [selector, args @ ..] = args.as_slice() else {
-        return Err("missing recipe; see l6dbg list".into());
-    };
+    result
+}
+
+pub(crate) fn run(
+    selector: &OsString,
+    launch: Launch,
+    arguments: Vec<OsString>,
+) -> Result<(), String> {
     let source = resolve(selector)?;
     let contents = fs::read_to_string(&source).map_err(|error| error.to_string())?;
     let recipe = Recipe::parse(&contents)?;
-    if command == Path::new("check") {
-        if !args.is_empty() {
-            return Err("usage: l6dbg check RECIPE".into());
-        }
-        check(&recipe, &[])?;
-        println!("{}: valid", source.display());
-        return Ok(());
-    }
-    let launch = Launch::parse(args)?;
     check(&recipe, &launch.patches)?;
     let logs = launch.logs.unwrap_or_else(default_logs);
     crate::create_logs(&logs)?;
     let logs = logs.canonicalize().map_err(|error| error.to_string())?;
     eprintln!("l6dbg artifacts: {}", logs.display());
     fs::write(logs.join("recipe.toml"), contents).map_err(|error| error.to_string())?;
-    supervise(&source, args, &recipe, &logs)
+    supervise(&source, &arguments, &recipe, &logs)
 }
 
 #[cfg(test)]

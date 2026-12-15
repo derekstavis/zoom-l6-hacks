@@ -3,38 +3,46 @@
 //! `cargo run -p qemu-build -- --train-pgo --config FILE`: refresh this platform's profile.
 mod train;
 
+use clap::Parser;
 use qemu_build::{Optimization, Request, build_locked, rebuild_cached_locked};
-use std::{env, path::PathBuf, process::ExitCode};
+use std::{path::PathBuf, process::ExitCode};
+
+#[derive(Parser)]
+#[command(about = "Build the pinned LiveTrak QEMU fork")]
+struct Cli {
+    /// Build from an alternative QEMU source checkout.
+    source: Option<PathBuf>,
+    #[arg(long)]
+    minimal: bool,
+    #[arg(long)]
+    plugins: bool,
+    #[arg(long, conflicts_with = "train_pgo")]
+    optimized: bool,
+    #[arg(long)]
+    train_pgo: bool,
+    #[arg(long)]
+    reuse_ci_build: bool,
+    #[arg(long, value_name = "FILE")]
+    config: Option<PathBuf>,
+}
 
 fn run() -> Result<(), String> {
-    let mut source = None;
-    let mut minimal = false;
-    let mut plugins = false;
-    let mut optimization = Optimization::Standard;
-    let mut train_config = None;
-    let mut reuse_ci_build = false;
-    let mut args = env::args_os().skip(1);
-    while let Some(arg) = args.next() {
-        if arg == "--minimal" {
-            minimal = true;
-        } else if arg == "--plugins" {
-            plugins = true;
-        } else if arg == "--optimized" {
-            optimization = Optimization::Pgo;
-        } else if arg == "--train-pgo" {
-            optimization = Optimization::Instrumented;
-        } else if arg == "--reuse-ci-build" {
-            reuse_ci_build = true;
-        } else if arg == "--config" {
-            train_config = Some(PathBuf::from(
-                args.next().ok_or("--config requires a file")?,
-            ));
-        } else if !arg.to_string_lossy().starts_with('-') && source.is_none() {
-            source = Some(PathBuf::from(arg));
-        } else {
-            return Err(format!("unexpected argument: {}", arg.to_string_lossy()));
-        }
-    }
+    let Cli {
+        source,
+        minimal,
+        plugins,
+        optimized,
+        train_pgo,
+        reuse_ci_build,
+        config: train_config,
+    } = Cli::parse();
+    let optimization = if train_pgo {
+        Optimization::Instrumented
+    } else if optimized {
+        Optimization::Pgo
+    } else {
+        Optimization::Standard
+    };
     let repository = PathBuf::from(env!("CARGO_MANIFEST_DIR"))
         .join("../..")
         .canonicalize()

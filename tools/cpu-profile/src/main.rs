@@ -83,52 +83,57 @@ fn edma_tcd_summary(qmp: &l6max_host::qmp::QmpClient, channel: u32) -> Result<St
     ))
 }
 
-#[derive(Debug)]
+#[derive(clap::Parser)]
+#[command(
+    about = "Profile the emulator after a guest-time warmup",
+    args_override_self = true
+)]
+struct Cli {
+    #[arg(long, default_value_t = 45, value_parser = clap::value_parser!(u64).range(1..))]
+    warmup_seconds: u64,
+    #[arg(long, default_value_t = 20, value_parser = clap::value_parser!(u64).range(1..))]
+    measure_seconds: u64,
+    #[arg(long, default_value_t = 157, value_parser = clap::value_parser!(u64).range(1..))]
+    sample_interval_ms: u64,
+    #[arg(long)]
+    skip_guest_clock: bool,
+    #[command(flatten)]
+    engine: l6max_host::engine::EngineArgs,
+}
+
 struct ProfileOptions {
     warmup: Duration,
     measure: Duration,
     sample_interval: Duration,
     guest_clock: bool,
-    engine_args: Vec<OsString>,
+    engine: l6max_host::engine::EngineArgs,
 }
 
 fn parse_args(arguments: impl IntoIterator<Item = OsString>) -> Result<ProfileOptions, String> {
-    let mut parsed = ProfileOptions {
-        warmup: Duration::from_secs(45),
-        measure: Duration::from_secs(20),
-        sample_interval: Duration::from_millis(157),
-        guest_clock: true,
-        engine_args: Vec::new(),
+    use clap::Parser;
+    let Cli {
+        warmup_seconds,
+        measure_seconds,
+        sample_interval_ms,
+        skip_guest_clock,
+        engine,
+    } = match Cli::try_parse_from(std::iter::once(OsString::from("cpu-profile")).chain(arguments)) {
+        Ok(cli) => cli,
+        Err(error) if !error.use_stderr() => error.exit(),
+        Err(error) => return Err(error.to_string()),
     };
-    let mut arguments = arguments.into_iter();
-    while let Some(argument) = arguments.next() {
-        match argument.to_str() {
-            Some("--warmup-seconds") | Some("--measure-seconds") | Some("--sample-interval-ms") => {
-                let flag = argument.to_string_lossy().into_owned();
-                let value = arguments
-                    .next()
-                    .ok_or_else(|| format!("{flag} requires a positive integer"))?;
-                let seconds = value
-                    .to_str()
-                    .and_then(|value| value.parse::<u64>().ok())
-                    .filter(|seconds| *seconds > 0)
-                    .ok_or_else(|| format!("{flag} requires a positive integer"))?;
-                match flag.as_str() {
-                    "--warmup-seconds" => parsed.warmup = Duration::from_secs(seconds),
-                    "--measure-seconds" => parsed.measure = Duration::from_secs(seconds),
-                    _ => parsed.sample_interval = Duration::from_millis(seconds),
-                }
-            }
-            Some("--skip-guest-clock") => parsed.guest_clock = false,
-            _ => parsed.engine_args.push(argument),
-        }
-    }
-    Ok(parsed)
+    Ok(ProfileOptions {
+        warmup: Duration::from_secs(warmup_seconds),
+        measure: Duration::from_secs(measure_seconds),
+        sample_interval: Duration::from_millis(sample_interval_ms),
+        guest_clock: !skip_guest_clock,
+        engine,
+    })
 }
 
 fn run(arguments: impl IntoIterator<Item = OsString>) -> Result<(), String> {
     let profile = parse_args(arguments)?;
-    let options = Options::parse_args(profile.engine_args)?;
+    let options = Options::from_cli(profile.engine)?;
     let engine = Engine::start(&options)?;
     let inputs = engine.inputs.as_ref().ok_or("QEMU is required")?;
     let display = PublishedDisplay::new(
@@ -310,7 +315,12 @@ mod tests {
         assert_eq!(options.measure, Duration::from_secs(8));
         assert_eq!(options.sample_interval, Duration::from_millis(157));
         assert!(!options.guest_clock);
-        assert_eq!(options.engine_args, [OsString::from("--volatile")]);
+        assert!(
+            l6max_host::engine::Options::from_cli(options.engine)
+                .unwrap()
+                .state_dir
+                .is_none()
+        );
     }
 
     #[test]
@@ -324,7 +334,12 @@ mod tests {
             parse_args(["--sample-interval-ms", "20", "--volatile"].map(OsString::from)).unwrap();
 
         assert_eq!(options.sample_interval, Duration::from_millis(20));
-        assert_eq!(options.engine_args, [OsString::from("--volatile")]);
+        assert!(
+            l6max_host::engine::Options::from_cli(options.engine)
+                .unwrap()
+                .state_dir
+                .is_none()
+        );
     }
 
     #[test]

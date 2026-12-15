@@ -7,38 +7,80 @@ use l6nor::{
 };
 use serde_json::json;
 use std::{
-    env,
-    ffi::OsString,
-    fs,
+    env, fs,
     path::{Path, PathBuf},
     process::ExitCode,
 };
 
-const USAGE: &str = "usage: l6nor <command> ...
+#[derive(clap::Parser)]
+#[command(
+    about = "Inspect and manage simulator NOR and settings",
+    arg_required_else_help = true
+)]
+struct Cli {
+    #[command(subcommand)]
+    command: Command,
+}
 
-PATH is a simulator state directory or a main-nor.bin file. L6 settings live
-in resource-nor.bin, so L6 settings commands need the state directory.
-FIRMWARE is an unpacked firmware directory or an update package.
-
-  info PATH                         model, versions, update marker, active bank, catalog
-  update-mark-l6-pending PATH       set the replacement installer marker on stopped L6 NOR
-  update-compare-l6 BEFORE AFTER RESOURCE PACKAGE
-                                    compare stopped L6 installation against a package
-  update-compare BEFORE AFTER PANEL PACKAGE
-                                    compare stopped L6max state against a validated update
-  dump PATH                         every catalog field of the active settings bank
-  get PATH FIELD...                 print catalog fields of the active bank
-  set PATH FIELD=VALUE... [--base defaults|installed]
-                                    commit edited settings with the firmware's bank protocol
-  diff PATH PATH                    annotated difference of two active settings banks
-  seed --firmware FIRMWARE STATE    create the NOR images exactly as QEMU's first boot would
-  apply --spec SPEC [--firmware FIRMWARE] STATE
-                                    apply a declarative state spec (see tests/emulator/fixtures/states)
-  rtc STATE [--set YYYY-MM-DDTHH:MM:SS]
-                                    show or program the panel RTC calendar
-
-Field paths: battery_type, midi_cc_number[3], mixer.current.efx_type,
-mixer.scene-0.channel[2].mute. Values: decimal, 0x hex, or hex:BYTES.";
+#[derive(clap::Subcommand)]
+enum Command {
+    /// Show device information, versions, and the active settings bank.
+    Info { path: PathBuf },
+    /// Mark a stopped L6 NOR to run the replacement installer.
+    UpdateMarkL6Pending { path: PathBuf },
+    /// Compare a stopped L6 installation against an update package.
+    UpdateCompareL6 {
+        before: PathBuf,
+        after: PathBuf,
+        resource: PathBuf,
+        package: PathBuf,
+    },
+    /// Compare a stopped L6max installation against an update package.
+    UpdateCompare {
+        before: PathBuf,
+        after: PathBuf,
+        panel: PathBuf,
+        package: PathBuf,
+    },
+    /// Print all settings in the active bank.
+    Dump { path: PathBuf },
+    /// Print selected fields from the active settings bank.
+    Get {
+        path: PathBuf,
+        #[arg(required = true)]
+        fields: Vec<String>,
+    },
+    /// Commit settings to the device.
+    Set {
+        path: PathBuf,
+        #[arg(required = true, value_name = "FIELD=VALUE")]
+        fields: Vec<String>,
+        #[arg(long, value_parser = ["defaults", "installed"])]
+        base: Option<String>,
+    },
+    /// Compare the active settings banks.
+    Diff { before: PathBuf, after: PathBuf },
+    /// Seed state from an unpacked directory or firmware package.
+    Seed {
+        #[arg(long)]
+        firmware: PathBuf,
+        state_dir: PathBuf,
+    },
+    /// Apply a declarative state specification.
+    Apply {
+        #[arg(long)]
+        spec: PathBuf,
+        #[arg(long)]
+        firmware: Option<PathBuf>,
+        state_dir: PathBuf,
+    },
+    /// Display or program the panel calendar.
+    Rtc {
+        state_dir: PathBuf,
+        #[arg(long, value_name = "YYYY-MM-DDTHH:MM:SS")]
+        set: Option<String>,
+    },
+}
 
 fn open(path: &Path) -> Result<Device, String> {
     Ok(Device::open(path)?.0)
@@ -92,23 +134,6 @@ impl Drop for Firmware {
             let _ = fs::remove_dir_all(&self.dir);
         }
     }
-}
-
-fn take_option(args: &mut Vec<OsString>, name: &str) -> Result<Option<OsString>, String> {
-    match args.iter().position(|a| a == name) {
-        None => Ok(None),
-        Some(i) if i + 1 < args.len() => {
-            let value = args.remove(i + 1);
-            args.remove(i);
-            Ok(Some(value))
-        }
-        Some(_) => Err(format!("{name} needs a value")),
-    }
-}
-
-fn text(arg: &OsString) -> Result<&str, String> {
-    arg.to_str()
-        .ok_or_else(|| format!("argument is not UTF-8: {arg:?}"))
 }
 
 fn print_json(value: &serde_json::Value) {
@@ -175,11 +200,10 @@ fn info(path: &Path) -> Result<(), String> {
     Ok(())
 }
 
-fn set(path: &Path, mut args: Vec<OsString>) -> Result<(), String> {
-    let base = take_option(&mut args, "--base")?;
+fn set(path: &Path, args: Vec<String>, base: Option<String>) -> Result<(), String> {
     let mut device = open(path)?;
     let (catalog, matched) = device.catalog()?;
-    let mut settings = match base.as_ref().map(text).transpose()? {
+    let mut settings = match base.as_deref() {
         Some("defaults") => Settings::defaults(&catalog),
         Some("installed") | None => device.settings(&catalog)?.ok_or(
             "no valid settings bank; pass --base defaults to start from firmware defaults",
@@ -190,7 +214,7 @@ fn set(path: &Path, mut args: Vec<OsString>) -> Result<(), String> {
         return Err("set needs FIELD=VALUE arguments".into());
     }
     for arg in &args {
-        let (field, value) = text(arg)?
+        let (field, value) = arg
             .split_once('=')
             .ok_or_else(|| format!("expected FIELD=VALUE, got {arg:?}"))?;
         settings.set(field, &parse_value(value)?)?;
@@ -257,24 +281,24 @@ fn diff(a: &Path, b: &Path) -> Result<(), String> {
 }
 
 fn run() -> Result<(), String> {
-    let mut args: Vec<OsString> = env::args_os().skip(1).collect();
-    if args.is_empty() || args[0] == "--help" || args[0] == "-h" {
-        println!("{USAGE}");
-        return Ok(());
-    }
-    let command = args.remove(0);
-    match (text(&command)?, args.as_slice()) {
-        ("update-mark-l6-pending", [path]) => {
-            let path = Path::new(path);
+    use clap::Parser;
+    match Cli::parse().command {
+        Command::UpdateMarkL6Pending { path } => {
+            let path = &path;
             let mut device = open(path)?;
             l6nor::update::mark_l6_pending(&mut device.main)?;
             persist(&device, path)?;
             print_json(&json!({"model":"l6","update_marker":"pending"}));
             Ok(())
         }
-        ("update-compare-l6", [before, after, resource, package]) => {
-            let before = l6nor::MainNor::read(Path::new(before))?;
-            let after = l6nor::MainNor::read(Path::new(after))?;
+        Command::UpdateCompareL6 {
+            before,
+            after,
+            resource,
+            package,
+        } => {
+            let before = l6nor::MainNor::read(&before)?;
+            let after = l6nor::MainNor::read(&after)?;
             let resource = fs::read(resource).map_err(|e| e.to_string())?;
             let package = fs::read(package).map_err(|e| e.to_string())?;
             let result = l6nor::update::compare_l6(&before, &after, &resource, &package)?;
@@ -284,9 +308,14 @@ fn run() -> Result<(), String> {
             );
             Ok(())
         }
-        ("update-compare", [before, after, panel, package]) => {
-            let before = l6nor::MainNor::read(Path::new(before))?;
-            let after = l6nor::MainNor::read(Path::new(after))?;
+        Command::UpdateCompare {
+            before,
+            after,
+            panel,
+            package,
+        } => {
+            let before = l6nor::MainNor::read(&before)?;
+            let after = l6nor::MainNor::read(&after)?;
             let panel = fs::read(panel).map_err(|e| e.to_string())?;
             let package = fs::read(package).map_err(|e| e.to_string())?;
             let result = l6nor::update::compare_l6max(&before, &after, &panel, &package)?;
@@ -296,9 +325,9 @@ fn run() -> Result<(), String> {
             );
             Ok(())
         }
-        ("info", [path]) => info(Path::new(path)),
-        ("dump", [path]) => {
-            let (settings, matched) = settings_of(&open(Path::new(path))?)?;
+        Command::Info { path } => info(&path),
+        Command::Dump { path } => {
+            let (settings, matched) = settings_of(&open(&path)?)?;
             eprintln!(
                 "catalog {} ({} match)",
                 settings.catalog().system_version,
@@ -309,62 +338,57 @@ fn run() -> Result<(), String> {
             }
             Ok(())
         }
-        ("get", [path, fields @ ..]) if !fields.is_empty() => {
-            let (settings, _) = settings_of(&open(Path::new(path))?)?;
+        Command::Get { path, fields } => {
+            let (settings, _) = settings_of(&open(&path)?)?;
             for field in fields {
-                println!("{}", settings.get(text(field)?)?);
+                println!("{}", settings.get(&field)?);
             }
             Ok(())
         }
-        ("set", [path, rest @ ..]) => set(Path::new(path), rest.to_vec()),
-        ("diff", [a, b]) => diff(Path::new(a), Path::new(b)),
-        ("seed", _) => {
-            let firmware = take_option(&mut args, "--firmware")?.ok_or("seed needs --firmware")?;
-            let [state_dir] = args.as_slice() else {
-                return Err("seed needs one STATE directory".into());
-            };
-            let firmware = Firmware::open(Path::new(&firmware))?;
-            let state_dir = Path::new(state_dir);
+        Command::Set { path, fields, base } => set(&path, fields, base),
+        Command::Diff { before, after } => diff(&before, &after),
+        Command::Seed {
+            firmware,
+            state_dir,
+        } => {
+            let firmware = Firmware::open(&firmware)?;
             for file in [MAIN_NOR_FILE, RESOURCE_NOR_FILE] {
                 if state_dir.join(file).exists() {
                     return Err(format!("{} already has {file}", state_dir.display()));
                 }
             }
-            fs::create_dir_all(state_dir).map_err(|e| e.to_string())?;
-            let device = Device::load(state_dir, Some(&firmware.dir))?;
-            device.save(state_dir)?;
+            fs::create_dir_all(&state_dir).map_err(|e| e.to_string())?;
+            let device = Device::load(&state_dir, Some(&firmware.dir))?;
+            device.save(&state_dir)?;
             print_json(&state::versions_json(&device.main));
             Ok(())
         }
-        ("apply", _) => {
-            let spec = take_option(&mut args, "--spec")?.ok_or("apply needs --spec")?;
-            let firmware = take_option(&mut args, "--firmware")?
-                .map(|path| Firmware::open(Path::new(&path)))
-                .transpose()?;
-            let [state_dir] = args.as_slice() else {
-                return Err("apply needs one STATE directory".into());
-            };
-            let spec = StateSpec::load(Path::new(&spec))?;
+        Command::Apply {
+            spec,
+            firmware,
+            state_dir,
+        } => {
+            let firmware = firmware.as_deref().map(Firmware::open).transpose()?;
+            let spec = StateSpec::load(&spec)?;
             let report = state::apply(
                 &spec,
                 firmware.as_ref().map(|f| f.dir.as_path()),
-                Path::new(state_dir),
+                &state_dir,
             )?;
             print_json(&report);
             Ok(())
         }
-        ("rtc", _) => {
-            let time = take_option(&mut args, "--set")?;
-            let [state_dir] = args.as_slice() else {
-                return Err("rtc needs one STATE directory".into());
-            };
-            let path = Path::new(state_dir).join(PANEL_RTC_FILE);
+        Command::Rtc {
+            state_dir,
+            set: time,
+        } => {
+            let path = state_dir.join(PANEL_RTC_FILE);
             let mut rtc = match state::read_device_file(&path)? {
                 Some(bytes) => PanelRtc::from_bytes(&bytes)?,
                 None => PanelRtc::seed(),
             };
             if let Some(time) = time {
-                rtc.set_calendar(DateTime::parse(text(&time)?)?);
+                rtc.set_calendar(DateTime::parse(&time)?);
                 state::write_device_file(&path, rtc.bytes())?;
             }
             match rtc.calendar() {
@@ -373,7 +397,6 @@ fn run() -> Result<(), String> {
             }
             Ok(())
         }
-        _ => Err(USAGE.into()),
     }
 }
 

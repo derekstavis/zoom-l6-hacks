@@ -3,7 +3,6 @@ use gif::{Encoder, Frame, Repeat};
 use l6fw::Model;
 use l6max_host::{engine::Options, headless::Headless};
 use std::{
-    ffi::OsString,
     fs::{self, OpenOptions},
     path::PathBuf,
     thread,
@@ -91,73 +90,58 @@ fn indexed_screen(raw: &[u8; 1024]) -> Vec<u8> {
     pixels
 }
 
-pub fn run(arguments: Vec<OsString>) -> Result<(), String> {
-    let mut output = None;
-    let mut duration_ms = 12_000u32;
-    let mut fps = 5u32;
-    let mut events = Vec::new();
-    let mut engine_args = Vec::new();
-    let mut isolated_state = false;
-    let mut args = arguments.into_iter();
-    while let Some(argument) = args.next() {
-        match argument.to_str() {
-            Some("--out") => {
-                output = Some(PathBuf::from(args.next().ok_or("--out needs a path")?));
-            }
-            Some("--duration-ms") => {
-                duration_ms = args
-                    .next()
-                    .ok_or("--duration-ms needs an integer")?
-                    .to_str()
-                    .ok_or("duration must be UTF-8")?
-                    .parse()
-                    .map_err(|_| "invalid --duration-ms")?;
-            }
-            Some("--fps") => {
-                fps = args
-                    .next()
-                    .ok_or("--fps needs an integer")?
-                    .to_str()
-                    .ok_or("fps must be UTF-8")?
-                    .parse()
-                    .map_err(|_| "invalid --fps")?;
-            }
-            Some("--tap") => {
-                let value = args.next().ok_or("--tap needs TARGET:AT_MS:HOLD_MS")?;
-                events.push(parse_tap(value.to_str().ok_or("--tap must be UTF-8")?)?);
-            }
-            Some("--encoder") => {
-                let value = args.next().ok_or("--encoder needs CHANNEL:AT_MS:STEPS")?;
-                events.push(parse_encoder(
-                    value.to_str().ok_or("--encoder must be UTF-8")?,
-                )?);
-            }
-            Some("--help" | "-h") => {
-                println!(
-                    "Usage: l6test capture screen --out FILE.gif [--duration-ms N] [--fps N] [--tap TARGET:AT_MS:HOLD_MS]... [--encoder CHANNEL:AT_MS:STEPS]... --volatile [engine options]\n\nRecords the L6max LCD as an animated GIF. Scripted events are relative to the start of capture."
-                );
-                return Ok(());
-            }
-            _ => {
-                isolated_state |= argument == "--volatile" || argument == "--state-dir";
-                engine_args.push(argument);
-            }
-        }
-    }
-    let output = output.ok_or("--out FILE.gif is required")?;
+#[derive(clap::Args)]
+pub struct Args {
+    #[arg(long, value_name = "FILE.gif")]
+    out: PathBuf,
+    #[arg(long, default_value_t = 12_000, value_parser = clap::value_parser!(u32).range(1000..=60_000))]
+    duration_ms: u32,
+    #[arg(long, default_value_t = 5, value_parser = clap::value_parser!(u32).range(1..=15))]
+    fps: u32,
+    #[arg(long, value_parser = parse_tap, value_name = "TARGET:AT_MS:HOLD_MS")]
+    tap: Vec<Event>,
+    #[arg(long, value_parser = parse_encoder, value_name = "CHANNEL:AT_MS:STEPS")]
+    encoder: Vec<Event>,
+    #[command(flatten)]
+    engine: l6max_host::engine::EngineArgs,
+}
+
+pub fn run(args: Args, matches: &clap::ArgMatches) -> Result<(), String> {
+    let Args {
+        out: output,
+        duration_ms,
+        fps,
+        tap,
+        encoder,
+        engine,
+    } = args;
+    let mut ordered = matches
+        .indices_of("tap")
+        .into_iter()
+        .flatten()
+        .zip(tap)
+        .chain(
+            matches
+                .indices_of("encoder")
+                .into_iter()
+                .flatten()
+                .zip(encoder),
+        )
+        .collect::<Vec<_>>();
+    ordered.sort_by_key(|(index, event)| (event.at_ms, *index));
+    let events = ordered
+        .into_iter()
+        .map(|(_, event)| event)
+        .collect::<Vec<_>>();
     if output.extension().and_then(|ext| ext.to_str()) != Some("gif") {
         return Err("--out path must end in .gif".into());
     }
-    if !(1000..=60_000).contains(&duration_ms) || !(1..=15).contains(&fps) {
-        return Err("duration must be 1000..60000 ms and fps must be 1..15".into());
-    }
-    if !isolated_state {
+    if !engine.has_state_choice() {
         return Err("specify --volatile or an isolated --state-dir".into());
     }
     if events.iter().any(|event| event.at_ms >= duration_ms) {
         return Err("scripted event time must be less than --duration-ms".into());
     }
-    events.sort_by_key(|event| event.at_ms);
 
     let parent = output
         .parent()
@@ -167,7 +151,7 @@ pub fn run(arguments: Vec<OsString>) -> Result<(), String> {
     if output.exists() {
         return Err(format!("refusing to overwrite {}", output.display()));
     }
-    let options = Options::parse_args(engine_args).map_err(|error| error.to_string())?;
+    let options = Options::from_cli(engine)?;
     let guest = Headless::start(&options)?;
     if guest.engine.model() != Model::L6max {
         return Err("screen GIF capture requires L6max firmware".into());

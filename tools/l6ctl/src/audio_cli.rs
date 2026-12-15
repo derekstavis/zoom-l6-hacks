@@ -3,7 +3,26 @@ use l6ctl::audio_analysis;
 use serde_json::{Value, json};
 use std::fs;
 
-const USAGE: &str = "usage: l6ctl audio prepare SOURCE.wav DIRECTORY CHANNEL | l6ctl audio inspect SOURCE.wav | l6ctl audio compare SOURCE.wav CAPTURE.s32le | l6ctl audio tone CAPTURE.s32le HZ RATE";
+#[derive(clap::Subcommand)]
+pub enum Command {
+    Prepare {
+        source: String,
+        directory: String,
+        channel: u32,
+    },
+    Inspect {
+        source: String,
+    },
+    Compare {
+        source: String,
+        captured: String,
+    },
+    Tone {
+        captured: String,
+        hz: f64,
+        rate: f64,
+    },
+}
 
 fn capture(path: &str) -> Result<Vec<[f64; 2]>, String> {
     let bytes = fs::read(path).map_err(|error| format!("cannot read capture {path}: {error}"))?;
@@ -13,52 +32,66 @@ fn capture(path: &str) -> Result<Vec<[f64; 2]>, String> {
     Ok(audio_analysis::decode_capture(&bytes))
 }
 
-pub fn run(args: &[String]) -> Result<Value, String> {
-    match args {
-        [command, source, directory, channel] if command == "prepare" => {
-            let channel: u32 = channel.parse().map_err(|_| "invalid audio channel")?;
+pub fn execute(command: Command) -> Result<Value, String> {
+    match command {
+        Command::Prepare {
+            source,
+            directory,
+            channel,
+        } => {
             if !(1..=8).contains(&channel) {
                 return Err("audio channel must be 1..8".into());
             }
-            let directory = std::path::Path::new(directory);
-            l6ctl::audio_input::prepare(directory, channel, std::path::Path::new(source))
+            let directory = std::path::Path::new(&directory);
+            l6ctl::audio_input::prepare(directory, channel, std::path::Path::new(&source))
                 .map_err(|error| error.to_string())?;
             Ok(
                 json!({"channel": channel, "prepared_path": l6ctl::audio_input::channel_path(directory, channel)}),
             )
         }
-        [command, source] if command == "inspect" => {
-            let bytes = fs::read(source)
+        Command::Inspect { source } => {
+            let bytes = fs::read(&source)
                 .map_err(|error| format!("cannot read source {source}: {error}"))?;
             l6ctl::validate_complete_wav(&bytes)?;
             let frames = audio_analysis::decode_wav(&bytes)?;
             Ok(json!({"complete":true,"bytes":bytes.len(),"frames":frames.len()}))
         }
-        [command, source, captured] if command == "compare" => {
-            let bytes = fs::read(source)
+        Command::Compare { source, captured } => {
+            let bytes = fs::read(&source)
                 .map_err(|error| format!("cannot read source {source}: {error}"))?;
             let frames = audio_analysis::decode_wav(&bytes)?;
-            let comparison = audio_analysis::compare(&frames, &capture(captured)?)?;
+            let comparison = audio_analysis::compare(&frames, &capture(&captured)?)?;
             serde_json::to_value(comparison).map_err(|error| error.to_string())
         }
-        [command, captured, hz, rate] if command == "tone" => {
-            let hz: f64 = hz.parse().map_err(|_| "invalid frequency")?;
-            let rate: f64 = rate.parse().map_err(|_| "invalid sample rate")?;
+        Command::Tone { captured, hz, rate } => {
             if !hz.is_finite() || !rate.is_finite() || hz <= 0.0 || rate <= 0.0 || hz > rate / 2.0 {
                 return Err("frequency and rate must be finite and positive; frequency must not exceed Nyquist".into());
             }
-            let frames = capture(captured)?;
+            let frames = capture(&captured)?;
             Ok(
                 json!({"frequency_hz":hz,"sample_rate_hz":rate,"frames":frames.len(),"levels_dbfs":audio_analysis::tone_levels_db(&frames, hz, rate)}),
             )
         }
-        _ => Err(USAGE.into()),
     }
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    fn run(args: &[String]) -> Result<Value, String> {
+        use clap::Parser;
+        #[derive(Parser)]
+        struct Cli {
+            #[command(subcommand)]
+            command: Command,
+        }
+        let cli =
+            Cli::try_parse_from(std::iter::once("audio").chain(args.iter().map(String::as_str)))
+                .map_err(|error| error.to_string())?;
+        execute(cli.command)
+    }
+
     #[test]
     fn compares_files_and_reports_tone_levels() {
         let path = std::env::temp_dir().join(format!("l6ctl-audio-test-{}", std::process::id()));
@@ -120,7 +153,7 @@ mod tests {
 
     #[test]
     fn validates_arguments_before_opening_capture() {
-        assert!(run(&[]).unwrap_err().contains("usage:"));
+        assert!(run(&[]).unwrap_err().contains("Usage:"));
         assert!(
             run(&[
                 "tone".into(),

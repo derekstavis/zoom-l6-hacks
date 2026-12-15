@@ -9,6 +9,7 @@ license.workspace = true
 path = "src/lib.rs"
 
 [dependencies]
+clap.workspace = true
 patch-compile.workspace = true
 patch-core.workspace = true
 l6fw.workspace = true

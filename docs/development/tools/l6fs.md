@@ -20,8 +20,8 @@ All three add the model's system file and refuse to overwrite an existing image.
 `create` can also define the card's contents:
 
 ```sh
-cargo run -p l6fs -- card create emulator/state/pads.img --model l6max \\
-  --file SOUND_PAD/PAD4/KICK.WAV=/path/to/kick.wav \\
+cargo run -p l6fs -- card create emulator/state/pads.img --model l6max \
+  --file SOUND_PAD/PAD4/KICK.WAV=/path/to/kick.wav \
   --sound-pad 4=SOUND_PAD/PAD4/KICK.WAV,mode=loop,level=40
 ```
 
@@ -47,5 +47,6 @@ The firmware must be in USB File Transfer mode. `put` replaces/creates the
 destination file; use a disposable card when experimenting. `--volatile` keeps
 device state temporary while the selected card remains the explicit image.
 
-Run `cargo run -p l6fs -- --help` or use `card --help` / `usb --help` for short
-syntax summaries. See [USB storage behavior](../../emulator/usb.md).
+Use `cargo run -p l6fs -- card create --help` for SD card options or
+`cargo run -p l6fs -- usb -- get --help` for an individual file operation.
+See [USB storage behavior](../../emulator/usb.md).

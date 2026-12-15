@@ -185,15 +185,25 @@ impl Display {
             }
             self.label(label(28), source(part));
             let pending = state.pending_mute & (1 << index) != 0;
+            let inverted = pending && state.mute_blink_inverted;
+            if inverted {
+                self.rect(u32::from(x + 2), 35, u32::from(column_width - 4), 10, true);
+            }
             let status: &[u8] = match state.transport {
-                _ if pending && part.muted => b"PLAY>",
-                _ if pending => b"MUTE>",
+                _ if pending && part.muted => b"PLAY",
+                _ if pending => b"MUTE",
                 _ if part.passes == 0 => b"--",
                 _ if part.muted => b"MUTE",
                 Transport::Stopped => b"READY",
                 _ => b"PLAY",
             };
-            self.label(label(37), status);
+            self.label(
+                Widget {
+                    polarity: u16::from(inverted),
+                    ..label(37)
+                },
+                status,
+            );
         }
         self.rect(4, 48, 120, 1, true);
         self.rect(4, 53, 120, 1, true);

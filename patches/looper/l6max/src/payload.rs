@@ -86,6 +86,7 @@ const WINDOW_ACTIVE: u32 = 0x106;
 // when opening the menu. Notification and busy animation slots stay stock.
 const UPDATE_SLOT: u32 = 3;
 const UI_REFRESH: u32 = 0x4c4f_4f50;
+const MUTE_BLINK_MS: u32 = 300;
 
 #[repr(C)]
 struct Window {
@@ -180,6 +181,8 @@ struct State {
     can_undo: bool,
     redo: bool,
     pending_mute: u8,
+    mute_blink_started: u32,
+    mute_blink_inverted: bool,
     target: usize,
     capture_part: usize,
     in_settings: bool,
@@ -201,6 +204,8 @@ static mut STATE: State = State {
     can_undo: false,
     redo: false,
     pending_mute: 0,
+    mute_blink_started: 0,
+    mute_blink_inverted: false,
     target: 0,
     capture_part: 0,
     in_settings: false,
@@ -223,6 +228,7 @@ impl State {
     fn stop(&mut self) {
         self.start(0, Transport::Stopped);
         self.pending_mute = 0;
+        self.mute_blink_inverted = false;
     }
 
     fn commit(&mut self, length: u32) {
@@ -262,8 +268,11 @@ impl State {
                 _ => (),
             }
         }
-        let changed = self.phase != phase || wrapped;
+        let inverted = self.pending_mute != 0
+            && (now.wrapping_sub(self.mute_blink_started) / MUTE_BLINK_MS).is_multiple_of(2);
+        let changed = self.phase != phase || wrapped || self.mute_blink_inverted != inverted;
         self.phase = phase;
+        self.mute_blink_inverted = inverted;
         changed
     }
 
@@ -305,13 +314,18 @@ impl State {
         }
     }
 
-    fn mute(&mut self, index: usize) {
+    fn mute(&mut self, index: usize, now: u32) {
         let part = &mut self.take.parts[index];
         if part.passes != 0 {
             if self.transport == Transport::Stopped {
                 part.muted = !part.muted;
             } else {
-                self.pending_mute ^= 1 << index;
+                let bit = 1 << index;
+                self.pending_mute ^= bit;
+                if self.pending_mute & bit != 0 {
+                    self.mute_blink_started = now;
+                    self.mute_blink_inverted = true;
+                }
             }
         }
     }
@@ -487,8 +501,9 @@ unsafe fn scene_shortcut(index: usize, edge: u32, performance: bool, settings_op
         }
         state.scene_keys |= bit;
         if performance && notification_active.read() == 0 && notification_busy.read() == 0 {
-            state.tick(xTickCount.read());
-            state.mute(index);
+            let now = xTickCount.read();
+            state.tick(now);
+            state.mute(index, now);
             state.status = b"";
             paint(state);
         }

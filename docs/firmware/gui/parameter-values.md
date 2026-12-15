@@ -67,7 +67,8 @@ The popup shows the setting title above a centered value on the black body
 of the scene. Both lines span the 128-pixel display. The title uses the stock
 12-pixel font. The value starts at Y=30 and uses stock font selector 3, whose
 glyphs are 9 pixels wide and 17 pixels tall. The longest formatted value is
-nine characters, so it occupies 81 pixels.
+nine characters, so it occupies 81 pixels. Effect replacement editors also
+use this value widget for their parameter feedback.
 
 The recorder counter uses selector 4, with 26-pixel glyphs for digits,
 space, minus, and colon. Selector 3 covers the popup's decimal point, plus

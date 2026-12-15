@@ -59500,7 +59500,7 @@
       "sd-matrix",
       "effect-replacement-matrix"
     ],
-    "definition": "dca182b02320f63fd256c7a1408f4a7684b030650622beded652663ad101ffdc"
+    "definition": "0be81a2e44ca68e20fca00e4981c81d483cdb34a85f2a884551167dd1c1ce260"
   },
   {
     "case": "sd-effect-replacement-plateau",
@@ -59510,7 +59510,7 @@
       "sd-matrix",
       "effect-replacement-matrix"
     ],
-    "definition": "e441e8a441c9a1317cff7647918cccfb30cf88b0da7ce97a82845463aa23cc80"
+    "definition": "ed3eae0aa2abdc3162e0c34ebdfaa34497f187b921d597a57035d0d2f48685c8"
   },
   {
     "case": "sd-effect-velvet-ring-scale",

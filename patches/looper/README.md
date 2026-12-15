@@ -54,7 +54,7 @@ To try this after the four-layer exercise, leave D armed. Press **Play/Stop** to
 
 ![Part A is now muted while Part D stays armed](docs/images/mute-applied.png)
 
-Press **Confirm/UNDO** on the performance screen to undo the most recent completed pass. Press it again to redo. Undo and redo keep the current mute settings. Finishing a new pass replaces the previous undo. Undo is available after a queued or active pass ends.
+Press **Confirm/UNDO** on the performance screen to undo the most recent completed pass. Press it again to redo. An outlined **UNDO** or **REDO** briefly appears in the affected layer’s column. Undo and redo keep the current mute settings. Finishing a new pass replaces the previous undo. Undo is available after a queued or active pass ends.
 
 ## Set up a part
 

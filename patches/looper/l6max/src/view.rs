@@ -254,7 +254,12 @@ impl Display {
             };
             self.label(label(30), playback);
 
-            if !capture.is_empty() {
+            let badge = match (capture.is_empty() && state.undo_part == index, state.status) {
+                (true, Status::Undo) => b"UNDO",
+                (true, Status::Redo) => b"REDO",
+                _ => capture,
+            };
+            if !badge.is_empty() {
                 let left = u32::from(x + 2);
                 let width = u32::from(column_width - 3);
                 if recording {
@@ -270,14 +275,8 @@ impl Display {
                         polarity: u16::from(recording),
                         ..action_label(43)
                     },
-                    capture,
+                    badge,
                 );
-            } else if state.undo_part == index {
-                match state.status {
-                    Status::Undo => self.label(action_label(43), b"Undo"),
-                    Status::Redo => self.label(action_label(43), b"Redo"),
-                    _ => (),
-                }
             }
             if state.pending_mute & (1 << index) != 0 {
                 self.label(

@@ -325,6 +325,10 @@ image = "patches/looper/tests/emulator/references/undo-d.png"
 action = "press"
 control = "recorder-function-4"
 
+[[step]]
+action = "expect-display-image"
+image = "patches/looper/tests/emulator/references/redo-d.png"
+
 # Scene D toggles playback once, including on a long press.
 [[step]]
 action = "hold"

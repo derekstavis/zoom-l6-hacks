@@ -27,7 +27,11 @@ While playing, press **REC**. **WAIT** means the pass will start on the next rep
 
 ![The Looper performance screen during a simulated overdub](docs/images/dub.png)
 
-To choose where the next pass goes, press **SCENE A**, **B**, **C**, or **D**. The highlight moves to that part immediately. You can do this while stopped or playing, including from the Looper settings menu. A pass that is queued or in progress stays on the part you already chose.
+When the transport shows **STOP** or **PLAY**, press **SCENE A**, **B**, **C**, or **D** to select where the next pass goes. You can also use the Scene buttons from Looper settings. During **WAIT** or **DUB**, pressing a different Scene shows **Finish pass first**. Press that Scene again after **PLAY** returns. The highlight shows the recording destination. The state in each column shows which parts are playing.
+
+![Parts A and B are playing while empty Part C is selected for the next pass](docs/images/playing-selected-empty.png)
+
+To build four layers, record the first phrase on A. During **PLAY**, press **SCENE B** and then **REC**. After **WAIT** and **DUB** finish and **PLAY** returns, repeat with **SCENE C**, then **SCENE D**.
 
 ![All four part columns show a take, with Part D selected](tests/emulator/references/four-parts.png)
 
@@ -35,11 +39,13 @@ To start a pass from the beginning with the loop stopped, press **REC**. You can
 
 ![The native Record Part list with Part A checked](tests/emulator/references/record-part.png)
 
-Select a part with its **SCENE** button, then press **Up** to mute or restore it. While playing, the change takes effect at the next repeat. Press **Up** again before the repeat to cancel. While stopped, the change is immediate.
+Select a part with its **SCENE** button, then press **Up** to mute or restore it. While playing, **MUTE>** marks a change that takes effect at the next repeat. Press **Up** again before the repeat to cancel. While stopped, the change is immediate. After muting a part, check the highlighted letter before pressing **REC**. Press the Scene for your intended recording destination if needed. An overdub unmutes its destination when the pass starts, even if you later discard the pass.
+
+![MUTE> in Part D signals a mute or restore scheduled for the next repeat](docs/images/mute-pending.png)
 
 ![Part D is muted while the other parts remain ready](tests/emulator/references/mute-d.png)
 
-Press **Confirm/UNDO** on the performance screen to undo the most recent completed pass. Press it again to redo. Finishing a new pass replaces the previous undo. Undo is available after a queued or active pass ends.
+Press **Confirm/UNDO** on the performance screen to undo the most recent completed pass. Press it again to redo. Undo and redo keep the current mute settings. Finishing a new pass replaces the previous undo. Undo is available after a queued or active pass ends.
 
 ## Set up a part
 

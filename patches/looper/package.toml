@@ -1,0 +1,26 @@
+[package]
+author = "derekstavis"
+category = "audio"
+description = "Prototype the L6max Looper screen, recorder controls and two-part transport without audio or MIDI processing."
+emulator_gui = false
+emulator_order = 84
+emulator_sd_models = []
+experimental = true
+firmware_models = ["L6max"]
+kind = "patch"
+models = ["L6max"]
+name = "looper"
+order = 84
+readme = "README.md"
+sd_card_models = []
+summary = "Try the L6max Looper interface in the emulator."
+title = "Looper"
+version = "0.1.0"
+visible = false
+wasm_models = []
+website_order = 84
+website_sd_models = []
+
+[[package.requires]]
+name = "menu-loader"
+version = "1.0.0"

@@ -1,0 +1,53 @@
+# Developing the Looper UI
+
+The prototype targets L6max MAIN 1.10. It is a local, experimental firmware patch. The Looper advances a simulated transport using the stock scheduler clock. The first phrase sets the length, clamped to 250 ms–60 s for the preview. It allocates no audio buffers, creates no files, and changes no MIDI routes.
+
+## Build and start the emulator
+
+Run these commands from the repository root. Supply a local unpacked L6max 1.10 package and a pinned, executable QEMU build. Use a new directory for each run.
+
+```sh
+session=$(mktemp -d /tmp/l6-looper.XXXXXX)
+cargo l6patch firmware "$STOCK_DIR" "$session/firmware" --patch looper
+cargo run --offline --locked -p l6nor -- apply \
+  --firmware "$session/firmware" \
+  --spec tests/emulator/fixtures/states/l6max-setup-complete.toml "$session/state"
+cargo run --offline --locked -p l6max-host -- \
+  --model l6max --firmware-dir "$session/firmware" --state-dir "$session/state" \
+  --no-sd --qemu "$L6_QEMU" --logs "$session/logs" \
+  --control-socket "$session/control.sock"
+```
+
+Supply the same session directory in a second shell. The first Menu press may dismiss the stock No SD Card message at startup. Press again if the recorder home remains visible.
+
+```sh
+cargo l6ctl --socket "$session/control.sock" button recorder-function-1
+cargo l6ctl --socket "$session/control.sock" menu main
+cargo l6ctl --socket "$session/control.sock" button recorder-function-2
+cargo l6ctl --socket "$session/control.sock" button recorder-function-4
+cargo l6ctl --socket "$session/control.sock" button rec-record
+cargo l6ctl --socket "$session/control.sock" recorder-state
+cargo l6ctl --socket "$session/control.sock" symbol-read gui_display_framebuffer 1024
+```
+
+`recorder-state` reports the active window and whether stock notification and busy overlays are active. The framebuffer is a diagnostic read of SSD1306 page bytes. Pixel `(x, y)` is byte `((63-y)/8)*128+x` with bit `(63-y)%8`. A read during publication may span two frames. For stable pixel assertions and images, the suite uses completed emulator OLED frames.
+
+## Firmware integration
+
+- **Window and navigation.** Menu-loader exposes **Menu → Looper**. The action pushes a 28-byte stock-format window record with seven native button callbacks. There is no remapping of mixer controls. Entry checks that recorder commands and sound-pad sampling are idle and that SD transfer is inactive. The exit action pushes the stock recorder home window.
+- **Time and task ownership.** The stock recorder’s periodic UI timer slot 3 forwards a private refresh event to the stock UI queue while Looper owns the recorder controls. DisplayCycle2 remains available to stock animations and notifications. A guarded entry hook consumes the refresh and handles Back from the Looper settings root and Play/Stop while settings are open. The window callbacks, input events and draw calls run on the UI task. The original stock button path retains event normalization, hold/release behavior and notification priority. A recorder-button press can dismiss a stock notification before Looper receives another press.
+- **Settings and confirmation.** The stock menu controller handles lists, scrolling, radio marks and nested Back. Looper provides its own nodes and action callbacks, and temporarily borrows the recorder-menu navigation stack. Clear and Exit present stock choice lists. The patch restores the saved stock navigation context when returning to the performance screen or recorder.
+- **Display.** Native bitmap commands and the stock glyph renderer draw the Looper. A private localized text resource and a borrowed widget slot let the patch draw short, bounded UTF-16 strings. Both pointer-table entries are restored after each synchronous draw. The scene clears layers 2–4 while keeping the stock notification and busy layers above it. Exiting clears the scene and unregisters the periodic callback.
+- **Lamps.** The firmware's Record GPIO and Play/Stop lamp helpers show the simulated transport. Exiting turns both indicators off before the stock window resumes control. BOUNCE is unavailable in Looper mode.
+- **State.** The window descriptor and preview state are stored in writable MAIN image data and initialized at boot. They persist in RAM when leaving the mode and clear at power-off. The patch does not allocate a task or a heap buffer.
+
+The companion research repository documents [the stock window and input ABI](https://github.com/derekstavis/zoom-l6max-research/blob/main/docs/firmware/gui/windows-and-input.md) and [the bitmap and widget formats](https://github.com/derekstavis/zoom-l6max-research/blob/main/docs/firmware/gui/drawing.md). The [shared firmware API](../../api/firmware/l6max/gui.rs) owns the revision-specific addresses.
+
+## Validate
+
+```sh
+cargo l6test list --case looper-ui
+cargo l6test run --case looper-ui --model l6max --backend headless
+```
+
+The case builds the unpublished patch with l6patch against the configured stock package. It compares real OLED output for entry, simulated recording, stop, undo, setup and exit. The [manual](../README.md) includes additional captures from a live control-socket session.

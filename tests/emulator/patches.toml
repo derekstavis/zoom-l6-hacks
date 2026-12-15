@@ -5,4 +5,4 @@
 # midi-recorder's check records takes, which change that screen, so it runs
 # last. Every patch a case can place needs a tests/emulator/checks.toml.
 version = 1
-check_order = ["config-loader", "config-example", "rate-44k1hz", "knob-dialog", "efx-loader", "midi-sync", "din-mixer-control", "dump-rom", "menu-loader", "midi-recorder"]
+check_order = ["config-loader", "config-example", "rate-44k1hz", "knob-dialog", "efx-loader", "midi-sync", "din-mixer-control", "dump-rom", "menu-loader", "looper", "midi-recorder"]

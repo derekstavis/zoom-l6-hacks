@@ -1,0 +1,321 @@
+//! Native settings menus. The firmware owns navigation, radio marks, scroll,
+//! input repeat, and Back. This module only supplies nodes and their actions.
+use super::*;
+
+const SECTIONS: [&[u8]; 7] = [
+    b"Record Part",
+    b"Setup A",
+    b"Setup B",
+    b"Clear A?",
+    b"Clear B?",
+    b"Clear All?",
+    b"Exit Looper?",
+];
+const FIELDS: [&[u8]; 6] = [
+    b"Source",
+    b"Level",
+    b"Input Port",
+    b"Input Channel",
+    b"Output Port",
+    b"Output Channel",
+];
+const SOURCES: [&[u8]; 9] = [
+    b"CH1", b"CH2", b"CH3", b"CH4", b"CH5", b"CH6", b"CH7", b"CH8", b"MIDI",
+];
+const LEVELS: [&[u8]; 11] = [
+    b"0%", b"10%", b"20%", b"30%", b"40%", b"50%", b"60%", b"70%", b"80%", b"90%", b"100%",
+];
+const CHANNELS: [&[u8]; 16] = [
+    b"1", b"2", b"3", b"4", b"5", b"6", b"7", b"8", b"9", b"10", b"11", b"12", b"13", b"14", b"15",
+    b"16",
+];
+const PORTS: [&[u8]; 2] = [b"Jack", b"USB"];
+
+#[repr(C)]
+#[derive(Clone, Copy)]
+struct Node {
+    index: u32,
+    flags: u32,
+    requirements: u32,
+    title: u16,
+    title_padding: u16,
+    children: u32,
+    count: u16,
+    selected: u16,
+    scroll: u16,
+    scroll_padding: u16,
+    refresh: u32,
+    reserved: u32,
+    action: u32,
+}
+
+const _: () = assert!(core::mem::size_of::<Node>() == MENU_NODE_LEN);
+
+impl Node {
+    const EMPTY: Self = Self {
+        index: 0,
+        flags: 0,
+        requirements: 0,
+        title: 0,
+        title_padding: 0,
+        children: 0,
+        count: 0,
+        selected: 0,
+        scroll: 0,
+        scroll_padding: 0,
+        refresh: 0,
+        reserved: 0,
+        action: 0,
+    };
+
+    unsafe fn new(index: usize, title: &[u8], action: unsafe extern "C" fn() -> u32) -> Self {
+        Self {
+            index: index as u32,
+            title: unsafe { menu_text_id(title) } as u16,
+            action: action as u32,
+            ..Self::EMPTY
+        }
+    }
+
+    fn bind(&mut self, links: &[u32], selected: usize, radio: bool) {
+        self.flags = if radio { 4 } else { 0 };
+        self.children = links.as_ptr() as u32;
+        self.count = links.len() as u16;
+        self.selected = selected as u16;
+        self.scroll = 0;
+    }
+}
+
+struct Tree {
+    root: Node,
+    sections: [Node; SECTIONS.len()],
+    fields: [Node; FIELDS.len()],
+    choices: [Node; CHANNELS.len()],
+    root_links: [u32; SECTIONS.len()],
+    part_links: [u32; FIELDS.len()],
+    choice_links: [u32; CHANNELS.len()],
+    field: usize,
+    choice_parent: u32,
+    previous_context: u8,
+    previous_depth: u8,
+    previous_stack: [u32; MENU_CONTROLLER_STACK_LEN],
+}
+
+// Owned by the UI task. Nodes and child arrays remain at fixed addresses
+// until the native tree has been removed from the navigation stack.
+#[unsafe(link_section = ".data.looper")]
+static mut TREE: Tree = Tree {
+    root: Node::EMPTY,
+    sections: [Node::EMPTY; SECTIONS.len()],
+    fields: [Node::EMPTY; FIELDS.len()],
+    choices: [Node::EMPTY; CHANNELS.len()],
+    root_links: [0; SECTIONS.len()],
+    part_links: [0; FIELDS.len()],
+    choice_links: [0; CHANNELS.len()],
+    field: 0,
+    choice_parent: 0,
+    previous_context: 0,
+    previous_depth: 0,
+    previous_stack: [0; MENU_CONTROLLER_STACK_LEN],
+};
+
+// The stock recorder uses context 0. Borrow its stack for the duration
+// of the Looper menu, then restore the recorder's navigation state.
+const CONTEXT: usize = 0;
+const STACK_OFFSET: usize = MENU_CONTROLLER_STACKS + CONTEXT * MENU_CONTROLLER_STACK_LEN * 4;
+
+pub(super) unsafe fn open() {
+    unsafe {
+        let tree = &mut *addr_of_mut!(TREE);
+        let controller = MENU_CONTROLLER as *mut u8;
+        tree.previous_context = read_volatile(controller.add(MENU_CONTROLLER_CONTEXT));
+        tree.previous_depth = read_volatile(controller.add(MENU_CONTROLLER_DEPTHS + CONTEXT));
+        for (index, entry) in tree.previous_stack.iter_mut().enumerate() {
+            *entry = read_volatile(controller.add(STACK_OFFSET + index * 4).cast::<u32>());
+        }
+
+        tree.root = Node::new(0, b"Looper settings", root_action);
+        for (index, name) in SECTIONS.iter().enumerate() {
+            tree.sections[index] = Node::new(index, name, section);
+            tree.root_links[index] = addr_of_mut!(tree.sections[index]) as u32;
+        }
+        tree.root.bind(&tree.root_links, 0, false);
+        (*addr_of_mut!(STATE)).in_settings = true;
+        menu_nav_set(CONTEXT as u32, 0, addr_of_mut!(tree.root) as u32);
+        gui_push_window(GUI_MAIN_MENU_WINDOW);
+    }
+}
+
+pub(super) unsafe fn restore() {
+    unsafe {
+        let tree = &*addr_of_mut!(TREE);
+        let controller = MENU_CONTROLLER as *mut u8;
+        for (index, entry) in tree.previous_stack.iter().enumerate() {
+            write_volatile(
+                controller.add(STACK_OFFSET + index * 4).cast::<u32>(),
+                *entry,
+            );
+        }
+        write_volatile(
+            controller.add(MENU_CONTROLLER_DEPTHS + CONTEXT),
+            tree.previous_depth,
+        );
+        write_volatile(
+            controller.add(MENU_CONTROLLER_CONTEXT),
+            tree.previous_context,
+        );
+        (*addr_of_mut!(STATE)).in_settings = false;
+    }
+}
+
+/// Only the active native value list refers to this bounded pool.
+unsafe fn choices(
+    tree: &mut Tree,
+    parent: *mut Node,
+    names: &[&[u8]],
+    selected: usize,
+    radio: bool,
+) {
+    unsafe {
+        for (index, name) in names.iter().enumerate() {
+            tree.choices[index] = Node::new(index, name, choose);
+            tree.choice_links[index] = addr_of_mut!(tree.choices[index]) as u32;
+        }
+        (*parent).bind(&tree.choice_links[..names.len()], selected, radio);
+        tree.choice_parent = parent as u32;
+    }
+}
+
+fn part_section(section: usize) -> usize {
+    section - 1
+}
+
+unsafe fn bind_setup(tree: &mut Tree, section: usize, midi: bool) {
+    let ids: &[usize] = if midi { &[0, 2, 3, 4, 5] } else { &[0, 1] };
+    for (index, id) in ids.iter().copied().enumerate() {
+        tree.fields[id].index = index as u32;
+        tree.part_links[index] = addr_of_mut!(tree.fields[id]) as u32;
+    }
+    tree.sections[section].bind(&tree.part_links[..ids.len()], 0, false);
+}
+
+unsafe extern "C" fn section() -> u32 {
+    unsafe {
+        let tree = &mut *addr_of_mut!(TREE);
+        let state = &mut *addr_of_mut!(STATE);
+        let index = tree.root.selected as usize;
+        let target = addr_of_mut!(tree.sections[index]);
+        match index {
+            0 => choices(tree, target, &[b"Part A", b"Part B"], state.target, true),
+            1 | 2 => {
+                for (index, name) in FIELDS.iter().enumerate() {
+                    tree.fields[index] = Node::new(index, name, field);
+                }
+                bind_setup(
+                    tree,
+                    index,
+                    state.take.parts[part_section(index)].source == 9,
+                );
+            }
+            3..=5 => {
+                if state.transport != Transport::Stopped {
+                    gui_notification_show(13);
+                    return 0;
+                }
+                choices(tree, target, &[b"Cancel", b"Clear"], 0, false);
+            }
+            _ => choices(tree, target, &[b"Stay", b"Stop & Exit"], 0, false),
+        }
+        menu_open_submenu()
+    }
+}
+
+unsafe extern "C" fn field() -> u32 {
+    unsafe {
+        let tree = &mut *addr_of_mut!(TREE);
+        let state = &*addr_of_mut!(STATE);
+        let section = tree.root.selected as usize;
+        let part = &state.take.parts[part_section(section)];
+        let selected = tree.sections[section].selected as usize;
+        let id = if part.source == 9 && selected != 0 {
+            selected + 1
+        } else {
+            selected
+        };
+        if state.transport != Transport::Stopped && id != 1 {
+            gui_notification_show(13);
+            return 0;
+        }
+        if id == 0 && part.passes != 0 {
+            gui_notification_show(21);
+            return 0;
+        }
+        tree.field = id;
+        let target = addr_of_mut!(tree.fields[id]);
+        let (names, selected): (&[&[u8]], usize) = match id {
+            0 => (&SOURCES, part.source as usize - 1),
+            1 => (&LEVELS, part.level as usize),
+            2 => (&PORTS, usize::from(part.input_usb)),
+            3 => (&CHANNELS, part.input_channel as usize - 1),
+            4 => (&PORTS, usize::from(part.output_usb)),
+            _ => (&CHANNELS, part.output_channel as usize - 1),
+        };
+        choices(tree, target, names, selected, true);
+        menu_open_submenu()
+    }
+}
+
+unsafe extern "C" fn choose() -> u32 {
+    unsafe {
+        let tree = &mut *addr_of_mut!(TREE);
+        let state = &mut *addr_of_mut!(STATE);
+        let section = tree.root.selected as usize;
+        let choice = (*(tree.choice_parent as *const Node)).selected as u8;
+        match section {
+            0 => {
+                state.target = choice as usize;
+                gui_push_window(window());
+            }
+            1 | 2 => {
+                let index = part_section(section);
+                let part = &mut state.take.parts[index];
+                match tree.field {
+                    0 => {
+                        if part.source != choice + 1 && state.redo && state.undo_part == index {
+                            state.can_undo = false;
+                            state.redo = false;
+                        }
+                        part.source = choice + 1;
+                        bind_setup(tree, section, part.source == 9);
+                    }
+                    1 => part.level = choice,
+                    2 => part.input_usb = choice != 0,
+                    3 => part.input_channel = choice + 1,
+                    4 => part.output_usb = choice != 0,
+                    _ => part.output_channel = choice + 1,
+                }
+                return 1;
+            }
+            3..=5 => {
+                if choice == 1 {
+                    state.clear_parts((section - 2) as u8);
+                }
+                gui_push_window(window());
+            }
+            _ => {
+                if choice == 0 {
+                    gui_push_window(window());
+                } else {
+                    restore();
+                    stop_session();
+                    gui_push_window(GUI_RECORDER_WINDOW);
+                }
+            }
+        }
+        0
+    }
+}
+
+unsafe extern "C" fn root_action() -> u32 {
+    0
+}

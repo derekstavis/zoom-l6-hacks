@@ -46,3 +46,15 @@ firmware_variables! {
     /// `l6max_panel_led_value_store`.
     pub sound_pad_lamps: [u16; 4], at 0x805d_b31e;
 }
+
+firmware_functions! {
+    /// Drive the active-low Record lamp via the stock GPIO writer.
+    pub unsafe fn l6max_record_lamp_set(on: u32) at 0x8002_1eb8;
+    /// Set the Play/Stop lamp. States 0 and 1 select off and steady on.
+    pub unsafe fn l6max_play_lamp_set(state: u32) at 0x8000_c680;
+}
+
+/// Route-0 Play/Stop button event. Word 1 is zero on press.
+pub const UI_EVENT_PLAY_STOP: u32 = 44;
+/// Route-0 MENU button event.
+pub const UI_EVENT_MENU: u32 = 46;

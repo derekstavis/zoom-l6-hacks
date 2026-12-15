@@ -9,6 +9,7 @@ const WIDTH: u32 = GUI_DISPLAY_WIDTH;
 const HEIGHT: u32 = GUI_DISPLAY_HEIGHT;
 const PLAY_BITMAP: usize = 41;
 const STOP_BITMAP: usize = 44;
+const PENDING_CORNERS_BITMAP: usize = 88;
 const BLACK: [u16; 1024] = [0xffff; 1024];
 const WHITE: [u16; 1024] = [0xff00; 1024];
 
@@ -64,17 +65,35 @@ impl Display {
         self.bitmap(x, y, width, height, pixels, layer);
     }
 
-    fn stock_icon(&self, id: usize, x: u32, y: u32) {
+    fn stock_bitmap(id: usize) -> &'static StockBitmap {
         // The stock table begins at the address of slot 0. Our fixed IDs point
         // to original descriptors, whose pixel storage outlives the draw.
         let table = gui_bitmap_table_entry_0.address() as *const *const StockBitmap;
-        let icon = unsafe { &*read_volatile(table.add(id)) };
+        unsafe { &*read_volatile(table.add(id)) }
+    }
+
+    fn stock_icon(&self, id: usize, x: u32, y: u32) {
+        let icon = Self::stock_bitmap(id);
         self.bitmap(
             x,
             y,
             u32::from(icon.width),
             u32::from(icon.height),
             icon.pixels,
+            SHAPE_LAYER,
+        );
+    }
+
+    fn pending_corners(&self, x: u32, column_width: u32) {
+        let icon = Self::stock_bitmap(PENDING_CORNERS_BITMAP);
+        // The 4 × 3 bitmap occupies one page. Each half is two pixel words.
+        self.bitmap(x + 3, 35, 2, 3, icon.pixels, SHAPE_LAYER);
+        self.bitmap(
+            x + column_width - 5,
+            43,
+            2,
+            3,
+            unsafe { icon.pixels.add(2) },
             SHAPE_LAYER,
         );
     }
@@ -185,9 +204,8 @@ impl Display {
             }
             self.label(label(28), source(part));
             let pending = state.pending_mute & (1 << index) != 0;
-            let inverted = pending && state.mute_blink_inverted;
-            if inverted {
-                self.rect(u32::from(x + 2), 35, u32::from(column_width - 4), 10, true);
+            if pending {
+                self.pending_corners(u32::from(x), u32::from(column_width));
             }
             let status: &[u8] = match state.transport {
                 _ if pending && part.muted => b"PLAY",
@@ -197,13 +215,7 @@ impl Display {
                 Transport::Stopped => b"READY",
                 _ => b"PLAY",
             };
-            self.label(
-                Widget {
-                    polarity: u16::from(inverted),
-                    ..label(37)
-                },
-                status,
-            );
+            self.label(label(37), status);
         }
         self.rect(4, 48, 120, 1, true);
         self.rect(4, 53, 120, 1, true);

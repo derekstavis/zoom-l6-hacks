@@ -12,6 +12,7 @@ const STOP_BITMAP: usize = 44;
 const PENDING_CORNERS_BITMAP: usize = 88;
 const PART_HEADER_Y: u32 = 24;
 const PART_STATUS_Y: u16 = 48;
+const PART_BOTTOM_Y: u32 = 56;
 const BLACK: [u16; 1024] = [0xffff; 1024];
 const WHITE: [u16; 1024] = [0xff00; 1024];
 
@@ -189,7 +190,13 @@ impl Display {
             let x = index as u16 * column_width;
             let selected = state.target == index;
             if index > 0 {
-                self.rect(u32::from(x), PART_HEADER_Y, 1, 33, true);
+                self.rect(
+                    u32::from(x),
+                    PART_HEADER_Y,
+                    1,
+                    PART_BOTTOM_Y - PART_HEADER_Y + 1,
+                    true,
+                );
             }
             if selected {
                 self.rect(
@@ -215,11 +222,11 @@ impl Display {
                 let marker_x = u32::from(x + 10);
                 match state.transport {
                     Transport::Queued => {
-                        self.rect(marker_x, 35, 4, 1, true);
-                        self.rect(marker_x + 8, 35, 4, 1, true);
+                        self.rect(marker_x, PART_BOTTOM_Y, 4, 1, true);
+                        self.rect(marker_x + 8, PART_BOTTOM_Y, 4, 1, true);
                     }
                     Transport::Recording | Transport::Overdub => {
-                        self.rect(marker_x, 35, 12, 1, true);
+                        self.rect(marker_x, PART_BOTTOM_Y, 12, 1, true);
                     }
                     Transport::Stopped | Transport::Playing => (),
                 }

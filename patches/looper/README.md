@@ -26,7 +26,7 @@ While playing, arm a part with **Up** or **Down**, then press **REC**. **WAIT B*
 | **WAIT** | Cancel the queued pass | Cancel the queue and stop |
 | **DUB** | Keep the addition and continue playback | Discard the unfinished addition and stop |
 
-You can arm the next part during **WAIT** or **DUB**. In the first screen below, the dashed underline under B marks a queued pass. It becomes solid when **DUB B** starts. B still shows `--` because it has no completed take yet. C stays armed throughout. Press **REC** after the play triangle returns to queue C.
+You can arm the next part during **WAIT** or **DUB**. In the first screen below, the dashed line at the bottom of B’s column marks a queued pass. It becomes solid when **DUB B** starts. B still shows `--` because it has no completed take yet. C stays armed throughout. Press **REC** after the play triangle returns to queue C.
 
 ![Part B is queued while Part C is armed for the next pass](docs/images/queued.png)
 ![Part B is overdubbing while Part C is armed for the next pass](docs/images/dub.png)

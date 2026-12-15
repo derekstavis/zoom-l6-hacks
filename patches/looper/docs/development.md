@@ -2,6 +2,8 @@
 
 The prototype targets L6max MAIN 1.10. It is a local, experimental firmware patch. The Looper advances a simulated transport using the stock scheduler clock. The first phrase sets the length, clamped to 250 ms–60 s for the preview. It allocates no audio buffers, creates no files, and changes no MIDI routes.
 
+See the [SD project design](projects-design.md) for the proposed card format, project menu, and playback and capture milestones.
+
 ## Build and start the emulator
 
 Run these commands from the repository root. Supply a local unpacked L6max 1.10 package and a pinned, executable QEMU build. Use a new directory for each run.

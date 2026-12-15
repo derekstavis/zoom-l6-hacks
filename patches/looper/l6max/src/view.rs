@@ -7,14 +7,36 @@ const TEXT_LAYER: u32 = 4;
 const WIDGET_ID: usize = 7;
 const WIDTH: u32 = GUI_DISPLAY_WIDTH;
 const HEIGHT: u32 = GUI_DISPLAY_HEIGHT;
-const PLAY_BITMAP: usize = 41;
-const STOP_BITMAP: usize = 44;
 const CHECKERBOARD_BITMAP: usize = 23;
-const RECORD_BITMAP: usize = 42;
 const PART_HEADER_Y: u32 = 14;
 const PART_HEIGHT: u32 = 49;
 const BLACK: [u16; 1024] = [0xffff; 1024];
 const WHITE: [u16; 1024] = [0xff00; 1024];
+
+const PLAY: [u16; 7] = icon([
+    b"#......", b"###....", b"#####..", b"#######", b"#####..", b"###....", b"#......",
+]);
+const STOP: [u16; 7] = [0xff00; 7];
+const RECORD: [u16; 7] = icon([
+    b"..###..", b".#####.", b"#######", b"#######", b"#######", b".#####.", b"..###..",
+]);
+
+const fn icon(rows: [&[u8; 7]; 7]) -> [u16; 7] {
+    // Each column stores opacity in the high byte. Zero ink draws white.
+    let mut columns = [0; 7];
+    let mut y = 0;
+    while y < rows.len() {
+        let mut x = 0;
+        while x < columns.len() {
+            if rows[y][x] == b'#' {
+                columns[x] |= 1 << (8 + y);
+            }
+            x += 1;
+        }
+        y += 1;
+    }
+    columns
+}
 
 #[repr(C)]
 struct StockBitmap {
@@ -75,18 +97,6 @@ impl Display {
         unsafe { &*read_volatile(table.add(id)) }
     }
 
-    fn stock_icon(&self, id: usize, x: u32, y: u32) {
-        let icon = Self::stock_bitmap(id);
-        self.bitmap(
-            x,
-            y,
-            u32::from(icon.width),
-            u32::from(icon.height),
-            icon.pixels,
-            SHAPE_LAYER,
-        );
-    }
-
     fn bitmap(&self, x: u32, y: u32, width: u32, height: u32, pixels: *const u16, layer: u32) {
         let command = GuiBitmapCommand {
             opcode: 0,
@@ -126,12 +136,25 @@ impl Display {
     }
 
     fn looper(&self, state: &State) {
-        let transport = match state.transport {
-            Transport::Stopped => STOP_BITMAP,
-            Transport::Recording => RECORD_BITMAP,
-            Transport::Playing | Transport::Queued | Transport::Overdub => PLAY_BITMAP,
+        let pixels = match state.transport {
+            Transport::Stopped => &STOP,
+            Transport::Recording => &RECORD,
+            Transport::Playing | Transport::Queued | Transport::Overdub => &PLAY,
         };
-        self.stock_icon(transport, 3, 0);
+        self.bitmap(3, 3, 7, 7, pixels.as_ptr(), SHAPE_LAYER);
+        let minutes = state.elapsed_seconds / 60;
+        let seconds = state.elapsed_seconds % 60;
+        let clock = [
+            b'0' + (minutes / 10) as u8,
+            b'0' + (minutes % 10) as u8,
+            b':',
+            b'0' + (seconds / 10) as u8,
+            b'0' + (seconds % 10) as u8,
+        ];
+        self.label(Widget::text(102, 3, 25), &clock);
+
+        const BAR_X: u32 = 14;
+        const BAR_WIDTH: u32 = 83;
         let notice = match state.status {
             Status::PassInProgress => b"Pass in progress" as &[u8],
             Status::BounceUnavailable => b"Bounce unavailable",
@@ -140,18 +163,18 @@ impl Display {
         let (bar_y, bar_height) = if notice.is_empty() {
             (4, 6)
         } else {
-            self.label(Widget::text(21, 0, 103), notice);
+            self.label(Widget::text(BAR_X as u16, 0, BAR_WIDTH as u16), notice);
             (9, 4)
         };
-        self.rect(21, bar_y, 103, 1, true);
-        self.rect(21, bar_y + bar_height - 1, 103, 1, true);
-        self.rect(21, bar_y + 1, 1, bar_height - 2, true);
-        self.rect(123, bar_y + 1, 1, bar_height - 2, true);
+        self.rect(BAR_X, bar_y, BAR_WIDTH, 1, true);
+        self.rect(BAR_X, bar_y + bar_height - 1, BAR_WIDTH, 1, true);
+        self.rect(BAR_X, bar_y + 1, 1, bar_height - 2, true);
+        self.rect(BAR_X + BAR_WIDTH - 1, bar_y + 1, 1, bar_height - 2, true);
         if state.phase > 0 {
             self.rect(
-                23,
+                BAR_X + 2,
                 bar_y + bar_height / 2 - 1,
-                u32::from(state.phase) * 100 / 24,
+                u32::from(state.phase) * (BAR_WIDTH - 3) / 24,
                 2,
                 true,
             );

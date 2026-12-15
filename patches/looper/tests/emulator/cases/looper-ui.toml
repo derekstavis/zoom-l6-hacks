@@ -104,6 +104,7 @@ image = "patches/looper/tests/emulator/references/recording.png"
 action = "press"
 control = "recorder-function-3"
 
+# A stays in RECORD, B is armed, and the clock advances to 00:01.
 [[step]]
 action = "expect-display-image"
 image = "patches/looper/tests/emulator/references/recording-arm-b.png"
@@ -266,7 +267,7 @@ control = "recorder-function-3"
 action = "press"
 control = "rec-play-stop"
 
-# The transport shows the stock Play triangle with C still armed.
+# The transport shows Play and a reset clock with C still armed.
 [[step]]
 action = "expect-display-image"
 image = "patches/looper/tests/emulator/references/play.png"
@@ -287,7 +288,7 @@ control = "scene-b"
 
 [[step]]
 action = "delay"
-guest_ms = 5800
+guest_ms = 7000
 
 [[step]]
 action = "press"

@@ -200,6 +200,7 @@ struct State {
     epoch: u32,
     last_lap: u32,
     phase: u8,
+    elapsed_seconds: u32,
     status: Status,
     status_since: u32,
 }
@@ -223,6 +224,7 @@ static mut STATE: State = State {
     epoch: 0,
     last_lap: 0,
     phase: 0,
+    elapsed_seconds: 0,
     status: Status::None,
     status_since: 0,
 };
@@ -233,6 +235,7 @@ impl State {
         self.epoch = now;
         self.last_lap = 0;
         self.phase = 0;
+        self.elapsed_seconds = 0;
     }
 
     fn stop(&mut self) {
@@ -266,12 +269,23 @@ impl State {
             self.status = Status::None;
         }
         let length = self.take.length;
-        if length == 0 || matches!(self.transport, Transport::Stopped | Transport::Recording) {
+        if self.transport == Transport::Stopped {
             return status_expired;
         }
         let elapsed = now.wrapping_sub(self.epoch);
+        let position = if length == 0 {
+            elapsed
+        } else {
+            elapsed % length
+        };
+        let seconds = (position / 1000).min(99 * 60 + 59);
+        let clock_changed = self.elapsed_seconds != seconds;
+        self.elapsed_seconds = seconds;
+        if length == 0 {
+            return status_expired || clock_changed;
+        }
         let lap = elapsed / length;
-        let phase = ((elapsed % length) * 24 / length) as u8;
+        let phase = (position * 24 / length) as u8;
         let wrapped = lap != self.last_lap;
         if wrapped {
             self.last_lap = lap;
@@ -291,7 +305,7 @@ impl State {
                 _ => (),
             }
         }
-        let changed = self.phase != phase || wrapped || status_expired;
+        let changed = self.phase != phase || wrapped || status_expired || clock_changed;
         self.phase = phase;
         changed
     }

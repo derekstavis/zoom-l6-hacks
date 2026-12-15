@@ -15,7 +15,7 @@ Try the controls for a live looper with up to four parts. The preview simulates 
 
 ![Empty Looper performance screen with Part A armed](tests/emulator/references/empty.png)
 
-A **part** is one independently recorded layer of the loop. Part A could be an audio drum rhythm and Part B a bass phrase played on a MIDI keyboard. The parts share one loop length and can be muted independently. Parts A–D start on mixer channels 1–4, respectively. Each column shows the part’s source and current playback state. The icons at the top show first-take recording, playback, or stop. The bar beside the icon shows where you are in the loop.
+A **part** is one independently recorded layer of the loop. Part A could be an audio drum rhythm and Part B a bass phrase played on a MIDI keyboard. The parts share one loop length and can be muted independently. Parts A–D start on mixer channels 1–4, respectively. Each column shows the part’s source and current playback state. The top strip shows the transport icon, the progress bar, and an `MM:SS` clock. During the first take the clock counts up. During playback and overdubbing it resets at each repeat. Stopping returns it to `00:00`.
 
 ## Add a pass
 

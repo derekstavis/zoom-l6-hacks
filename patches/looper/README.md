@@ -46,9 +46,9 @@ To start a pass from the beginning with the loop stopped, press **REC**. You can
 
 ## Bring layers in and out
 
-From the performance screen, tap **SCENE A–D** to mute or restore that part. During playback, two corner marks bracket the upcoming **MUTE** or **PLAY** label. The marks disappear when the change takes effect at the next repeat. Tap the same Scene again to cancel, or press **Play/Stop** to cancel pending changes and stop. While stopped, the change is immediate. An empty part has nothing to mute. You can record or discard a pass on a muted part and it stays muted. Tap its Scene when you’re ready to hear it.
+From the performance screen, tap **SCENE A–D** to mute or restore that part. During playback, the upcoming **MUTE** or **PLAY** label blinks inside four steady corners. At the next repeat, the corners disappear and the label stays visible. Tap the same Scene again to cancel, or press **Play/Stop** to cancel pending changes and stop. While stopped, the change is immediate. An empty part has nothing to mute. You can record or discard a pass on a muted part and it stays muted. Tap its Scene when you’re ready to hear it.
 
-To try this after the four-layer exercise, leave D armed. Press **Play/Stop** to restart the loop, then tap **SCENE A**. A shows **MUTE** with corner marks until the next repeat. D stays armed throughout.
+To try this after the four-layer exercise, leave D armed. Press **Play/Stop** to restart the loop, then tap **SCENE A**. A’s **MUTE** label blinks until the next repeat. D stays armed throughout.
 
 ![Corner marks bracket Part A’s MUTE label while its mute is pending](docs/images/mute-pending.png)
 

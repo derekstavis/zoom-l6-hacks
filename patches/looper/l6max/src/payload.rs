@@ -86,6 +86,8 @@ const WINDOW_ACTIVE: u32 = 0x106;
 // when opening the menu. Notification and busy animation slots stay stock.
 const UPDATE_SLOT: u32 = 3;
 const UI_REFRESH: u32 = 0x4c4f_4f50;
+const PENDING_LABEL_VISIBLE_MS: u32 = 400;
+const PENDING_LABEL_PERIOD_MS: u32 = 600;
 
 #[repr(C)]
 struct Window {
@@ -180,6 +182,8 @@ struct State {
     can_undo: bool,
     redo: bool,
     pending_mute: u8,
+    pending_label_started: u32,
+    pending_label_visible: bool,
     target: usize,
     capture_part: usize,
     in_settings: bool,
@@ -201,6 +205,8 @@ static mut STATE: State = State {
     can_undo: false,
     redo: false,
     pending_mute: 0,
+    pending_label_started: 0,
+    pending_label_visible: true,
     target: 0,
     capture_part: 0,
     in_settings: false,
@@ -223,6 +229,7 @@ impl State {
     fn stop(&mut self) {
         self.start(0, Transport::Stopped);
         self.pending_mute = 0;
+        self.pending_label_visible = true;
     }
 
     fn commit(&mut self, length: u32) {
@@ -262,8 +269,12 @@ impl State {
                 _ => (),
             }
         }
-        let changed = self.phase != phase || wrapped;
+        let label_visible = self.pending_mute == 0
+            || now.wrapping_sub(self.pending_label_started) % PENDING_LABEL_PERIOD_MS
+                < PENDING_LABEL_VISIBLE_MS;
+        let changed = self.phase != phase || wrapped || self.pending_label_visible != label_visible;
         self.phase = phase;
+        self.pending_label_visible = label_visible;
         changed
     }
 
@@ -305,13 +316,18 @@ impl State {
         }
     }
 
-    fn mute(&mut self, index: usize) {
+    fn mute(&mut self, index: usize, now: u32) {
         let part = &mut self.take.parts[index];
         if part.passes != 0 {
             if self.transport == Transport::Stopped {
                 part.muted = !part.muted;
             } else {
-                self.pending_mute ^= 1 << index;
+                let bit = 1 << index;
+                self.pending_mute ^= bit;
+                if self.pending_mute & bit != 0 {
+                    self.pending_label_started = now;
+                    self.pending_label_visible = true;
+                }
             }
         }
     }
@@ -487,8 +503,9 @@ unsafe fn scene_shortcut(index: usize, edge: u32, performance: bool, settings_op
         }
         state.scene_keys |= bit;
         if performance && notification_active.read() == 0 && notification_busy.read() == 0 {
-            state.tick(xTickCount.read());
-            state.mute(index);
+            let now = xTickCount.read();
+            state.tick(now);
+            state.mute(index, now);
             state.status = b"";
             paint(state);
         }

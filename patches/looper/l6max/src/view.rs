@@ -87,9 +87,15 @@ impl Display {
     fn pending_corners(&self, x: u32, column_width: u32) {
         let icon = Self::stock_bitmap(PENDING_CORNERS_BITMAP);
         // The 4 × 3 bitmap occupies one page. Each half is two pixel words.
+        let left = unsafe { [*icon.pixels, *icon.pixels.add(1)] };
+        let top_right = [left[1], left[0]];
+        let bottom_left = left.map(flip_corner_column);
+        let right_x = x + column_width - 5;
         self.bitmap(x + 3, 35, 2, 3, icon.pixels, SHAPE_LAYER);
+        self.bitmap(right_x, 35, 2, 3, top_right.as_ptr(), SHAPE_LAYER);
+        self.bitmap(x + 3, 43, 2, 3, bottom_left.as_ptr(), SHAPE_LAYER);
         self.bitmap(
-            x + column_width - 5,
+            right_x,
             43,
             2,
             3,
@@ -206,6 +212,9 @@ impl Display {
             let pending = state.pending_mute & (1 << index) != 0;
             if pending {
                 self.pending_corners(u32::from(x), u32::from(column_width));
+                if !state.pending_label_visible {
+                    continue;
+                }
             }
             let status: &[u8] = match state.transport {
                 _ if pending && part.muted => b"PLAY",
@@ -229,6 +238,11 @@ impl Display {
             self.label(Widget::text(4, 56, 120), state.status);
         }
     }
+}
+
+fn flip_corner_column(column: u16) -> u16 {
+    // Swap the first and third rows in both the ink and opacity bytes.
+    ((column & 0x0101) << 2) | (column & 0x0202) | ((column & 0x0404) >> 2)
 }
 
 fn source(part: &Part) -> &'static [u8] {

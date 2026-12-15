@@ -89,27 +89,32 @@ impl Display {
     }
 
     fn looper(&self, state: &State) {
-        let word: &[u8] = match state.transport {
+        const RECORDING: [&[u8]; PART_COUNT] = [b"REC A", b"REC B", b"REC C", b"REC D"];
+        const QUEUED: [&[u8]; PART_COUNT] = [b"WAIT A", b"WAIT B", b"WAIT C", b"WAIT D"];
+        const OVERDUB: [&[u8]; PART_COUNT] = [b"DUB A", b"DUB B", b"DUB C", b"DUB D"];
+        let title: &[u8] = match state.transport {
             Transport::Stopped if state.take.length == 0 => b"EMPTY",
             Transport::Stopped => b"STOP",
-            Transport::Recording => b"REC",
+            Transport::Recording => RECORDING[state.capture_part],
             Transport::Playing => b"PLAY",
-            Transport::Queued => b"WAIT",
-            Transport::Overdub => b"DUB",
+            Transport::Queued => QUEUED[state.capture_part],
+            Transport::Overdub => OVERDUB[state.capture_part],
         };
+        let mut armed = *b"ARM A";
+        armed[4] = PART_LABELS[state.target][0];
         self.label(
             Widget {
                 font: 1,
                 ..Widget::text(4, 0, 76)
             },
-            b"LOOPER",
+            &armed,
         );
         self.label(
             Widget {
                 font: 1,
                 ..Widget::text(80, 0, 48)
             },
-            word,
+            title,
         );
         self.rect(0, 12, WIDTH, 1, true);
 
@@ -137,9 +142,6 @@ impl Display {
             self.label(label(27), source(part));
             let pending = state.pending_mute & (1 << index) != 0;
             let status: &[u8] = match state.transport {
-                Transport::Recording if state.target == index => b"REC",
-                Transport::Queued if state.target == index => b"NEXT",
-                Transport::Overdub if state.target == index => b"DUB",
                 _ if pending && part.muted => b"PLAY>",
                 _ if pending => b"MUTE>",
                 _ if part.passes == 0 => b"--",
@@ -157,19 +159,9 @@ impl Display {
             self.rect(6, 50, u32::from(state.phase) * 5 - 1, 2, true);
         }
 
-        let status: &[u8] = if !state.status.is_empty() {
-            state.status
-        } else {
-            match state.transport {
-                Transport::Stopped if state.take.length == 0 => b"REC Start   SCENE A-D",
-                Transport::Stopped => b"PLAY Start   UP Mute",
-                Transport::Recording => b"REC Loop   STOP Keep",
-                Transport::Playing => b"REC Queue   UP Mute",
-                Transport::Queued => b"REC Cancel",
-                Transport::Overdub => b"REC Keep   STOP Drop",
-            }
-        };
-        self.label(Widget::text(4, 56, 120), status);
+        if !state.status.is_empty() {
+            self.label(Widget::text(4, 56, 120), state.status);
+        }
     }
 }
 

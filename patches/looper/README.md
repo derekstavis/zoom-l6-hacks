@@ -9,29 +9,28 @@ Try the controls for a live looper with up to four parts. The preview simulates 
 ## Start a loop
 
 1. From the recorder home screen, press **MENU**. Select **Looper**, then press **Confirm/UNDO**. From the top item, **Up** wraps to Looper. When you reopen the stock menu, it can remember Looper as the selected item.
-2. Press **REC** to begin the first phrase. Press **REC** again at the repeat point to begin simulated playback. The red Record and green Play/Stop lamps show the transport state.
-3. Press **Play/Stop** to stop or restart from the beginning. During the first take, **Play/Stop** keeps the phrase and leaves it stopped.
+2. Press **Down** to arm the next part or **Up** to arm the previous one. The selection wraps from D to A and A to D. The **ARM A–D** heading and the highlighted part show where pressing **REC** will record.
+3. Press **REC** to begin the first phrase. Press **REC** again at the repeat point to begin simulated playback. The red Record and green Play/Stop lamps show the transport state.
+4. Press **Play/Stop** to stop or restart from the beginning. During the first take, **Play/Stop** keeps the phrase and leaves it stopped.
 
-![Empty Looper performance screen with REC Start and Part A selected](tests/emulator/references/empty.png)
+![Empty Looper performance screen with Part A armed](tests/emulator/references/empty.png)
 
 A **part** is one independently recorded layer of the loop. Part A could be an audio drum rhythm and Part B a bass phrase played on a MIDI keyboard. The parts share one loop length and can be muted independently. Parts A–D start on mixer channels 1–4, respectively. The OLED shows each part in a column with its source and state. The highlighted letter marks the destination of the next take, and the bar shows where you are in the loop.
 
 ## Add a pass
 
-While playing, press **REC**. **WAIT** means the pass will start on the next repeat. **DUB** means the pass is underway. The pass ends after one repeat, and playback continues.
+While playing, arm a part with **Up** or **Down**, then press **REC**. **WAIT B**, for example, means B will start recording at the next repeat. **DUB B** means B is recording. The pass ends after one repeat, and playback continues.
 
 | Screen | REC | Play/Stop |
 | --- | --- | --- |
 | **WAIT** | Cancel the queued pass | Cancel the queue and stop |
 | **DUB** | Keep the addition and continue playback | Discard the unfinished addition and stop |
 
-![The Looper performance screen during a simulated overdub](docs/images/dub.png)
+You can arm the next part during **WAIT** or **DUB**. The letter beside the transport shows which part owns the current pass. The highlight and **ARM** show where the next pass will go. The state in each column shows which parts are playing.
 
-When the transport shows **STOP** or **PLAY**, press **SCENE A**, **B**, **C**, or **D** to select where the next pass goes. You can also use the Scene buttons from Looper settings. During **WAIT** or **DUB**, pressing a different Scene shows **Finish pass first**. Press that Scene again after **PLAY** returns. The highlight shows the recording destination. The state in each column shows which parts are playing.
+![Part B is overdubbing while Part C is armed for the next pass](docs/images/dub.png)
 
-![Parts A and B are playing while empty Part C is selected for the next pass](docs/images/playing-selected-empty.png)
-
-To build four layers, record the first phrase on A. During **PLAY**, press **SCENE B** and then **REC**. After **WAIT** and **DUB** finish and **PLAY** returns, repeat with **SCENE C**, then **SCENE D**.
+To build four layers, record the first phrase on A. During **PLAY**, press **Down** to arm B, then press **REC**. While B records, press **Down** to arm C. When **PLAY** returns, press **REC** to queue C. Arm D the same way while C records.
 
 ![All four part columns show a take, with Part D selected](tests/emulator/references/four-parts.png)
 
@@ -39,9 +38,11 @@ To start a pass from the beginning with the loop stopped, press **REC**. You can
 
 ![The native Record Part list with Part A checked](tests/emulator/references/record-part.png)
 
-Select a part with its **SCENE** button, then press **Up** to mute or restore it. While playing, **MUTE>** marks a change that takes effect at the next repeat. Press **Up** again before the repeat to cancel. While stopped, the change is immediate. After muting a part, check the highlighted letter before pressing **REC**. Press the Scene for your intended recording destination if needed. An overdub unmutes its destination when the pass starts, even if you later discard the pass.
+## Bring layers in and out
 
-![MUTE> in Part D signals a mute or restore scheduled for the next repeat](docs/images/mute-pending.png)
+From the performance screen, tap **SCENE A–D** to mute or restore that part. For example, tap **SCENE A** to drop A from the mix while D stays armed. During playback, **MUTE>** or **PLAY>** marks a change that takes effect at the next repeat. Tap the same Scene again to cancel, or press **Play/Stop** to cancel pending changes and stop. While stopped, the change is immediate. An empty part has nothing to mute. You can record or discard a pass on a muted part and it stays muted. Tap its Scene when you’re ready to hear it.
+
+![Part A will mute at the next repeat while Part D stays armed](docs/images/mute-pending.png)
 
 ![Part D is muted while the other parts remain ready](tests/emulator/references/mute-d.png)
 
@@ -66,7 +67,7 @@ To clear a phrase, stop playback and select **Clear A?**, **Clear B?**, **Clear 
 
 ![The native Clear All list with the safe Cancel row highlighted](docs/images/clear.png)
 
-Choose **MENU → Exit Looper? → Stop & Exit** to return to the recorder. **Stay** returns to the performance screen. The simulated parts stay in memory until power-off. The sound pads keep playing assigned samples in Looper mode. Scene A–D select Looper parts while it is open. Exit Looper to recall or save mixer scenes, or to use the stock recorder or **BOUNCE**.
+Choose **MENU → Exit Looper? → Stop & Exit** to return to the recorder. **Stay** returns to the performance screen. The simulated parts stay in memory until power-off. The sound pads keep playing assigned samples in Looper mode. Exit Looper to recall or save mixer scenes, or to use the stock recorder or **BOUNCE**.
 
 ![The native Exit Looper list with the safe Stay row highlighted](tests/emulator/references/exit.png)
 

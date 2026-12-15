@@ -20,6 +20,11 @@ action = "wait"
 until = "boot-ready"
 guest_timeout_ms = 60000
 
+# The recorder can show its home screen while a startup notification owns input.
+[[step]]
+action = "include"
+path = "tests/emulator/fragments/l6max-recorder-notification-clear.toml"
+
 # Wait for the stock recorder home.
 [[step]]
 action = "expect-display-image"
@@ -59,14 +64,14 @@ control = "rec-record"
 action = "expect-display-image"
 image = "patches/looper/tests/emulator/references/recording.png"
 
-# Scene B cannot change the destination of a take already in progress.
+# Arm B early while A is still recording.
 [[step]]
 action = "press"
-control = "scene-b"
+control = "recorder-function-3"
 
 [[step]]
 action = "expect-display-image"
-image = "patches/looper/tests/emulator/references/target-locked.png"
+image = "patches/looper/tests/emulator/references/recording-arm-b.png"
 
 # Establish a loop long enough to finish subsequent passes by pressing REC.
 [[step]]
@@ -78,7 +83,16 @@ guest_ms = 1600
 action = "press"
 control = "rec-play-stop"
 
-# Show the stopped first take.
+# A owns the first take and B stays armed.
+[[step]]
+action = "expect-display-image"
+image = "patches/looper/tests/emulator/references/target-b.png"
+
+# Arm A before checking undo and reopening the patch.
+[[step]]
+action = "press"
+control = "recorder-function-2"
+
 [[step]]
 action = "expect-display-image"
 image = "patches/looper/tests/emulator/references/stopped.png"
@@ -180,48 +194,74 @@ control = "recorder-function-1"
 action = "expect-display-image"
 image = "patches/looper/tests/emulator/references/menu.png"
 
-# A Scene B hold selects B once and leaves the settings window. It must
-# never reach the stock scene-save gesture, even after the window changes.
+# Holding Scene A in settings cannot alter playback or open stock scene save.
 [[step]]
 action = "hold"
-control = "scene-b"
+control = "scene-a"
 duration_ms = 2500
 
 [[step]]
 action = "expect-display-image"
-image = "patches/looper/tests/emulator/references/target-b.png"
+image = "patches/looper/tests/emulator/references/menu.png"
 settle_ms = 300
 
-# Scene A switches the recording target back in one press.
 [[step]]
 action = "press"
-control = "scene-a"
+control = "recorder-function-1"
 
 [[step]]
 action = "expect-display-image"
 image = "patches/looper/tests/emulator/references/stopped.png"
 
-# Record an independent pass on each remaining Scene button.
+# Record B from stop.
+[[step]]
+action = "press"
+control = "recorder-function-3"
+
+[[step]]
+action = "include"
+path = "patches/looper/tests/emulator/fragments/add-part.toml"
+
+# Start playing with C armed, queue its pass, then prepare D.
+[[step]]
+action = "press"
+control = "recorder-function-3"
+
+[[step]]
+action = "press"
+control = "rec-play-stop"
+
+[[step]]
+action = "press"
+control = "rec-record"
+
+[[step]]
+action = "press"
+control = "recorder-function-3"
+
+# Mute B while D is armed. Both B's mute and the queued take on C
+# must take effect even though D is selected.
 [[step]]
 action = "press"
 control = "scene-b"
 
 [[step]]
-action = "include"
-path = "patches/looper/tests/emulator/fragments/add-part.toml"
+action = "delay"
+guest_ms = 5800
 
 [[step]]
 action = "press"
-control = "scene-c"
+control = "rec-play-stop"
 
 [[step]]
-action = "include"
-path = "patches/looper/tests/emulator/fragments/add-part.toml"
+action = "expect-display-image"
+image = "patches/looper/tests/emulator/references/queued-c-kept.png"
 
 [[step]]
 action = "press"
-control = "scene-d"
+control = "scene-b"
 
+# Record a pass on D.
 [[step]]
 action = "include"
 path = "patches/looper/tests/emulator/fragments/add-part.toml"
@@ -244,10 +284,33 @@ image = "patches/looper/tests/emulator/references/undo-d.png"
 action = "press"
 control = "recorder-function-4"
 
-# UP mutes the selected part, not the first part.
+# Scene D toggles playback once, including on a long press.
+[[step]]
+action = "hold"
+control = "scene-d"
+duration_ms = 2500
+
+[[step]]
+action = "expect-display-image"
+image = "patches/looper/tests/emulator/references/mute-d.png"
+
+# Starting and discarding an overdub preserves D's mute.
 [[step]]
 action = "press"
-control = "recorder-function-2"
+control = "rec-record"
+
+[[step]]
+action = "press"
+control = "rec-play-stop"
+
+[[step]]
+action = "expect-display-image"
+image = "patches/looper/tests/emulator/references/mute-d.png"
+
+# Keeping the overdub also preserves the mute.
+[[step]]
+action = "include"
+path = "patches/looper/tests/emulator/fragments/add-part.toml"
 
 [[step]]
 action = "expect-display-image"

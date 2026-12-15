@@ -107,7 +107,7 @@ static KEYS: [KeyCallback; 8] = [
     key::<{ RecorderKey::Bounce as u8 }>,
     key::<{ RecorderKey::Menu as u8 }>,
     key::<{ RecorderKey::Up as u8 }>,
-    ignore_key,
+    key::<{ RecorderKey::Down as u8 }>,
     key::<{ RecorderKey::Confirm as u8 }>,
 ];
 
@@ -181,6 +181,7 @@ struct State {
     redo: bool,
     pending_mute: u8,
     target: usize,
+    capture_part: usize,
     in_settings: bool,
     scene_keys: u8,
     transport: Transport,
@@ -201,6 +202,7 @@ static mut STATE: State = State {
     redo: false,
     pending_mute: 0,
     target: 0,
+    capture_part: 0,
     in_settings: false,
     scene_keys: 0,
     transport: Transport::Stopped,
@@ -225,18 +227,12 @@ impl State {
 
     fn commit(&mut self, length: u32) {
         self.previous = self.take;
-        self.undo_part = self.target;
+        self.undo_part = self.capture_part;
         self.can_undo = true;
         self.redo = false;
         self.take.length = length;
-        let part = &mut self.take.parts[self.target];
+        let part = &mut self.take.parts[self.capture_part];
         part.passes = part.passes.saturating_add(1);
-    }
-
-    fn begin_overdub(&mut self) {
-        self.transport = Transport::Overdub;
-        self.take.parts[self.target].muted = false;
-        self.pending_mute &= !(1 << self.target);
     }
 
     fn tick(&mut self, now: u32) -> bool {
@@ -257,7 +253,7 @@ impl State {
             }
             self.pending_mute = 0;
             match self.transport {
-                Transport::Queued => self.begin_overdub(),
+                Transport::Queued => self.transport = Transport::Overdub,
                 Transport::Overdub => {
                     self.commit(length);
                     self.transport = Transport::Playing;
@@ -273,16 +269,23 @@ impl State {
 
     fn record(&mut self, now: u32) {
         match self.transport {
-            Transport::Stopped if self.take.length == 0 => self.start(now, Transport::Recording),
             Transport::Stopped => {
-                self.start(now, Transport::Overdub);
-                self.begin_overdub();
+                self.capture_part = self.target;
+                let transport = if self.take.length == 0 {
+                    Transport::Recording
+                } else {
+                    Transport::Overdub
+                };
+                self.start(now, transport);
             }
             Transport::Recording => {
                 self.commit(now.wrapping_sub(self.epoch).clamp(250, 60_000));
                 self.start(now, Transport::Playing);
             }
-            Transport::Playing => self.transport = Transport::Queued,
+            Transport::Playing => {
+                self.capture_part = self.target;
+                self.transport = Transport::Queued;
+            }
             Transport::Queued => self.transport = Transport::Playing,
             Transport::Overdub => {
                 self.commit(self.take.length);
@@ -372,11 +375,16 @@ extern "C" fn key<const KEY: u8>(edge: u32, _: u32, _: u32) -> u32 {
                     settings::open();
                     return 0;
                 }
-                state.status = b"Finish or stop first";
+                state.status = b"Pass in progress";
             }
-            key if key == RecorderKey::Up as u8 => state.mute(state.target),
+            key if key == RecorderKey::Up as u8 => {
+                state.target = (state.target + PART_COUNT - 1) % PART_COUNT;
+            }
+            key if key == RecorderKey::Down as u8 => {
+                state.target = (state.target + 1) % PART_COUNT;
+            }
             key if key == RecorderKey::Confirm as u8 => state.undo(),
-            key if key == RecorderKey::Bounce as u8 => state.status = b"Exit Looper to bounce",
+            key if key == RecorderKey::Bounce as u8 => state.status = b"Bounce unavailable",
             _ => (),
         }
         paint(state);
@@ -478,22 +486,10 @@ unsafe fn scene_shortcut(index: usize, edge: u32, performance: bool, settings_op
             return false;
         }
         state.scene_keys |= bit;
-        if notification_active.read() != 0 || notification_busy.read() != 0 {
-            return true;
-        }
-
-        state.tick(xTickCount.read());
-        if matches!(state.transport, Transport::Stopped | Transport::Playing) {
-            state.target = index;
+        if performance && notification_active.read() == 0 && notification_busy.read() == 0 {
+            state.tick(xTickCount.read());
+            state.mute(index);
             state.status = b"";
-            if settings_open {
-                gui_push_window(window());
-                return true;
-            }
-        } else {
-            state.status = b"Finish pass first";
-        }
-        if performance {
             paint(state);
         }
         true

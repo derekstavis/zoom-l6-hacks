@@ -86,8 +86,8 @@ const WINDOW_ACTIVE: u32 = 0x106;
 // when opening the menu. Notification and busy animation slots stay stock.
 const UPDATE_SLOT: u32 = 3;
 const UI_REFRESH: u32 = 0x4c4f_4f50;
-const PENDING_LABEL_VISIBLE_MS: u32 = 400;
-const PENDING_LABEL_PERIOD_MS: u32 = 600;
+const PENDING_LABEL_VISIBLE_MS: u32 = 600;
+const PENDING_LABEL_PERIOD_MS: u32 = 1000;
 
 #[repr(C)]
 struct Window {

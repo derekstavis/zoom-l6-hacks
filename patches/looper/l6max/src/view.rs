@@ -10,6 +10,8 @@ const HEIGHT: u32 = GUI_DISPLAY_HEIGHT;
 const PLAY_BITMAP: usize = 41;
 const STOP_BITMAP: usize = 44;
 const PENDING_CORNERS_BITMAP: usize = 88;
+const PART_HEADER_Y: u32 = 24;
+const PART_STATUS_Y: u16 = 48;
 const BLACK: [u16; 1024] = [0xffff; 1024];
 const WHITE: [u16; 1024] = [0xff00; 1024];
 
@@ -91,12 +93,14 @@ impl Display {
         let top_right = [left[1], left[0]];
         let bottom_left = left.map(flip_corner_column);
         let right_x = x + column_width - 5;
-        self.bitmap(x + 3, 35, 2, 3, icon.pixels, SHAPE_LAYER);
-        self.bitmap(right_x, 35, 2, 3, top_right.as_ptr(), SHAPE_LAYER);
-        self.bitmap(x + 3, 43, 2, 3, bottom_left.as_ptr(), SHAPE_LAYER);
+        let top = u32::from(PART_STATUS_Y) - 2;
+        let bottom = u32::from(PART_STATUS_Y) + 6;
+        self.bitmap(x + 3, top, 2, 3, icon.pixels, SHAPE_LAYER);
+        self.bitmap(right_x, top, 2, 3, top_right.as_ptr(), SHAPE_LAYER);
+        self.bitmap(x + 3, bottom, 2, 3, bottom_left.as_ptr(), SHAPE_LAYER);
         self.bitmap(
             right_x,
-            43,
+            bottom,
             2,
             3,
             unsafe { icon.pixels.add(2) },
@@ -172,17 +176,29 @@ impl Display {
             Transport::Queued => transport_label(QUEUED[state.capture_part]),
             Transport::Overdub => transport_label(OVERDUB[state.capture_part]),
         }
-        self.rect(0, 13, WIDTH, 1, true);
+        self.rect(4, 15, 120, 1, true);
+        self.rect(4, 20, 120, 1, true);
+        self.rect(4, 16, 1, 4, true);
+        self.rect(123, 16, 1, 4, true);
+        if state.phase > 0 {
+            self.rect(6, 17, u32::from(state.phase) * 5 - 1, 2, true);
+        }
 
         let column_width = WIDTH as u16 / PART_COUNT as u16;
         for (index, part) in state.take.parts.iter().enumerate() {
             let x = index as u16 * column_width;
             let selected = state.target == index;
             if index > 0 {
-                self.rect(u32::from(x), 15, 1, 30, true);
+                self.rect(u32::from(x), PART_HEADER_Y, 1, 33, true);
             }
             if selected {
-                self.rect(u32::from(x + 2), 15, u32::from(column_width - 4), 10, true);
+                self.rect(
+                    u32::from(x + 2),
+                    PART_HEADER_Y,
+                    u32::from(column_width - 4),
+                    10,
+                    true,
+                );
             }
             let label = |y| Widget {
                 alignment: 1,
@@ -191,7 +207,7 @@ impl Display {
             self.label(
                 Widget {
                     polarity: u16::from(selected),
-                    ..label(17)
+                    ..label(26)
                 },
                 PART_LABELS[index],
             );
@@ -199,16 +215,16 @@ impl Display {
                 let marker_x = u32::from(x + 10);
                 match state.transport {
                     Transport::Queued => {
-                        self.rect(marker_x, 26, 4, 1, true);
-                        self.rect(marker_x + 8, 26, 4, 1, true);
+                        self.rect(marker_x, 35, 4, 1, true);
+                        self.rect(marker_x + 8, 35, 4, 1, true);
                     }
                     Transport::Recording | Transport::Overdub => {
-                        self.rect(marker_x, 26, 12, 1, true);
+                        self.rect(marker_x, 35, 12, 1, true);
                     }
                     Transport::Stopped | Transport::Playing => (),
                 }
             }
-            self.label(label(28), source(part));
+            self.label(label(38), source(part));
             let pending = state.pending_mute & (1 << index) != 0;
             if pending {
                 self.pending_corners(u32::from(x), u32::from(column_width));
@@ -224,18 +240,11 @@ impl Display {
                 Transport::Stopped => b"READY",
                 _ => b"PLAY",
             };
-            self.label(label(37), status);
-        }
-        self.rect(4, 48, 120, 1, true);
-        self.rect(4, 53, 120, 1, true);
-        self.rect(4, 49, 1, 4, true);
-        self.rect(123, 49, 1, 4, true);
-        if state.phase > 0 {
-            self.rect(6, 50, u32::from(state.phase) * 5 - 1, 2, true);
+            self.label(label(PART_STATUS_Y), status);
         }
 
         if !state.status.is_empty() {
-            self.label(Widget::text(4, 56, 120), state.status);
+            self.label(Widget::text(4, 57, 120), state.status);
         }
     }
 }

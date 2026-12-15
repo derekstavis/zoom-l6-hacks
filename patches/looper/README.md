@@ -9,13 +9,13 @@ Try the controls for a live looper with up to four parts. The preview simulates 
 ## Start a loop
 
 1. From the recorder home screen, press **MENU**. Select **Looper**, then press **Confirm/UNDO**. From the top item, **Up** wraps to Looper. When you reopen the stock menu, it can remember Looper as the selected item.
-2. Leave A armed for this example. If a different part is armed, press **Down** to move right or **Up** to move left until you see **ARM A**. The selection wraps at either end.
+2. **ARM A** means part A is ready to receive the next pass. Leave A armed for this example. If a different part is armed, press **Down** to move right or **Up** to move left until you see **ARM A**. The selection wraps at either end.
 3. Press **REC** to begin the first phrase. Press **REC** again at the repeat point to begin simulated playback. The red Record and green Play/Stop lamps show the transport state.
 4. Press **Play/Stop** to stop or restart from the beginning. During the first take, **Play/Stop** keeps the phrase and leaves it stopped.
 
 ![Empty Looper performance screen with Part A armed](tests/emulator/references/empty.png)
 
-A **part** is one independently recorded layer of the loop. Part A could be an audio drum rhythm and Part B a bass phrase played on a MIDI keyboard. The parts share one loop length and can be muted independently. Parts A–D start on mixer channels 1–4, respectively. The OLED shows each part in a column with its source and state. The highlighted letter marks the destination of the next take. In the upper right, the play triangle means the loop is running and the stop square means it’s stopped. The bar shows where you are in the loop.
+A **part** is one independently recorded layer of the loop. Part A could be an audio drum rhythm and Part B a bass phrase played on a MIDI keyboard. The parts share one loop length and can be muted independently. Parts A–D start on mixer channels 1–4, respectively. The OLED shows each part in a column with its source and state. The highlighted letter marks the destination of the next take. In the upper right, the play triangle means the loop is running and the stop square means it’s stopped. The bar above the four parts shows where you are in the loop.
 
 ## Add a pass
 

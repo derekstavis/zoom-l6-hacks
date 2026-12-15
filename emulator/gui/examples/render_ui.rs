@@ -7,7 +7,7 @@ use l6max_host::engine::Options;
 use patches_window::{
     HEIGHT as PATCHES_HEIGHT, PatchesWindow, Selection, Status, WIDTH as PATCHES_WIDTH,
 };
-use std::{path::Path, sync::Arc};
+use std::sync::Arc;
 
 #[allow(dead_code)]
 #[path = "../src/audio_window.rs"]
@@ -120,33 +120,25 @@ impl NativePanel {
     }
 }
 
-fn option<'a>(args: &'a [String], name: &str) -> Option<&'a str> {
-    args.windows(2)
-        .find(|pair| pair[0] == name)
-        .map(|pair| pair[1].as_str())
-}
+#[allow(dead_code)]
+#[path = "../src/render_cli.rs"]
+mod render_cli;
 
-fn list(args: &[String], name: &str) -> Vec<String> {
-    option(args, name)
-        .map(|value| {
-            value
-                .split(',')
-                .filter(|item| !item.is_empty())
-                .map(str::to_owned)
-                .collect()
-        })
-        .unwrap_or_default()
-}
-
-fn effects(args: &[String], name: &str) -> std::collections::BTreeMap<String, String> {
-    option(args, name)
-        .into_iter()
-        .flat_map(|value| value.split(','))
-        .filter_map(|entry| {
-            let (slot, effect) = entry.split_once('=')?;
-            Some((slot.to_owned(), effect.to_owned()))
-        })
-        .collect()
+#[derive(clap::Parser)]
+#[command(about = "Render a LiveTrak emulator window offscreen")]
+struct Cli {
+    #[command(flatten)]
+    panel: render_cli::PanelArgs,
+    #[command(flatten)]
+    patches: render_cli::PatchSelectionArgs,
+    #[arg(long, default_value = "patches", value_parser = ["patches", "panel", "audio", "debug-heap", "debug-tasks", "debug-scheduler", "debug-objects"])]
+    window: String,
+    #[arg(long)]
+    open_menu: Option<String>,
+    #[arg(long)]
+    height: Option<f32>,
+    #[arg(long)]
+    width: Option<f32>,
 }
 
 fn open_audio_window(
@@ -221,7 +213,7 @@ fn open_debug_window(
 fn open_patches_window(
     app: &mut HeadlessAppContext,
     height: f32,
-    args: &[String],
+    args: &Cli,
     status: Status,
     available: Result<Vec<&'static str>, String>,
     selection: Selection,
@@ -232,10 +224,10 @@ fn open_patches_window(
             components::theme::init(cx);
             let patches = cx.new(|_| {
                 let mut window = PatchesWindow::fixed(status, available, selection);
-                if let Some(category) = option(args, "--category") {
+                if let Some(category) = args.patches.category.as_deref() {
                     window.select_category_for_screenshot(category);
                 }
-                if let Some(effect) = option(args, "--open-menu") {
+                if let Some(effect) = args.open_menu.as_deref() {
                     window.open_effect_menu_for_screenshot(effect);
                 }
                 window
@@ -247,31 +239,24 @@ fn open_patches_window(
 }
 
 fn main() -> Result<(), Box<dyn std::error::Error>> {
-    let args = std::env::args().skip(1).collect::<Vec<_>>();
-    if option(&args, "--window") == Some("panel") {
-        headless_screenshot::render(&args).map_err(std::io::Error::other)?;
-        return Ok(());
+    use clap::Parser;
+    let args = Cli::parse();
+    if args.window == "panel" {
+        return headless_screenshot::render(&args.panel)
+            .map_err(|error| std::io::Error::other(error).into());
     }
-    let model = match args.first().map(String::as_str) {
-        Some("l6") => l6fw::Model::L6,
-        Some("l6max") => l6fw::Model::L6max,
-        _ => return Err(
-            "usage: render_patches <l6|l6max> [--effects room=plateau,spring=velvet] --output PATH"
-                .into(),
-        ),
-    };
-    let output = option(&args, "--output").ok_or("missing --output PATH")?;
-    if Path::new(output).exists() {
-        return Err(format!("refusing to overwrite {output}").into());
+    let model = args.panel.model;
+    let output = &args.panel.output;
+    if output.exists() {
+        return Err(format!("refusing to overwrite {}", output.display()).into());
     }
-    let selection = Selection::new(list(&args, "--firmware"), list(&args, "--sd-card"))
-        .with_effect_replacements(effects(&args, "--effects"));
+    let selection = args.patches.selection().unwrap_or_default();
     let status = Status {
         model,
         firmware: "headless".into(),
         can_start: true,
         active: Selection::default(),
-        has_card: !args.iter().any(|arg| arg == "--no-card"),
+        has_card: !args.patches.no_card,
         patch_error: None,
     };
     let available = Ok(match model {
@@ -284,24 +269,17 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         HeadlessAppContext::with_platform(text_system, Arc::new(gpui_kit_assets::Assets), || {
             current_headless_renderer()
         });
-    let audio = option(&args, "--window") == Some("audio");
-    let height = option(&args, "--height")
-        .map(str::parse::<f32>)
-        .transpose()?
+    let audio = args.window == "audio";
+    let height = args
+        .height
         .unwrap_or(if audio { 520.0 } else { PATCHES_HEIGHT });
-    let debug = matches!(
-        option(&args, "--window"),
-        Some("debug-heap" | "debug-tasks" | "debug-scheduler" | "debug-objects")
-    );
+    let debug = args.window.starts_with("debug-");
     let handle = if debug {
         open_debug_window(
             &mut app,
             model,
-            option(&args, "--window").unwrap_or("debug-heap").to_owned(),
-            option(&args, "--width")
-                .map(str::parse::<f32>)
-                .transpose()?
-                .unwrap_or(760.),
+            args.window.clone(),
+            args.width.unwrap_or(760.),
         )?
     } else if audio {
         open_audio_window(&mut app, model, height)?
@@ -312,7 +290,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     let image = app.capture_screenshot(handle.into())?;
     image.save(output)?;
     println!(
-        "Saved {}x{} {} window to {output}",
+        "Saved {}x{} {} window to {}",
         image.width(),
         image.height(),
         if debug {
@@ -321,7 +299,8 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
             "channels and playback"
         } else {
             "patches"
-        }
+        },
+        output.display()
     );
     Ok(())
 }

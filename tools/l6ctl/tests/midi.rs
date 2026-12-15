@@ -15,6 +15,20 @@ fn midi_command_does_not_require_control_socket() {
     assert!(!error.contains("control socket"), "{error}");
 }
 
+#[test]
+fn midi_syntax_errors_remain_json() {
+    let output = Command::new(env!("CARGO_BIN_EXE_l6ctl"))
+        .args([
+            "--socket", "/unused", "midi", "send", "unused", "invalid", "1", "2",
+        ])
+        .output()
+        .expect("run l6ctl");
+    assert_eq!(output.status.code(), Some(2));
+    let details: serde_json::Value = serde_json::from_slice(&output.stderr).unwrap();
+    assert_eq!(details["kind"], "invalid-argument");
+    assert!(details["message"].as_str().unwrap().contains("invalid"));
+}
+
 #[cfg(any(target_os = "macos", target_os = "linux"))]
 #[test]
 #[ignore = "requires a running CoreMIDI or ALSA sequencer service"]

@@ -11,7 +11,6 @@ use ratatui::{
 use smoke_core::progress::{self, AttemptId, CaseEvent, CaseId, Outcome, SuiteEvent, Writer};
 use std::{
     collections::{BTreeMap, BTreeSet},
-    ffi::OsString,
     fs::File,
     io::{self, IsTerminal, Read, Seek, SeekFrom, Write},
     path::{Path, PathBuf},
@@ -746,11 +745,7 @@ impl Drop for RawMode {
     }
 }
 
-pub fn watch(args: &[OsString]) -> Result<(), String> {
-    if args.len() != 1 {
-        return Err("Usage: cargo l6test watch RUN_DIRECTORY".into());
-    }
-    let root = PathBuf::from(&args[0]);
+pub fn watch(root: PathBuf) -> Result<(), String> {
     let path = root.join("progress.jsonl");
     if !path.exists() {
         return Err(format!(

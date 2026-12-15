@@ -1,7 +1,6 @@
 //! Exploratory screen capture through scripted guest buttons; not qualification.
 use l6max_host::{engine::Options, headless::Headless};
 use std::{
-    ffi::OsString,
     fs, thread,
     time::{Duration, Instant},
 };
@@ -21,31 +20,17 @@ fn pump(guest: &Headless, end: u32, frame: &mut Option<[u8; 1024]>) -> std::io::
     }
     Ok(())
 }
-pub fn run(arguments: Vec<OsString>) -> Result<(), Box<dyn std::error::Error>> {
-    if arguments
-        .first()
-        .is_some_and(|arg| matches!(arg.to_str(), Some("--help" | "-h")))
-    {
-        println!(
-            "Usage: l6test probe gui --keys TARGET,... --volatile [engine options]\n\nCaptures exploratory GUI screens while pressing GPIO input targets. This does not qualify a test."
-        );
-        return Ok(());
-    }
-    let mut args = arguments.into_iter();
-    let mut keys = String::new();
-    let mut rest = Vec::new();
-    while let Some(a) = args.next() {
-        if a == "--keys" {
-            keys = args
-                .next()
-                .ok_or("--keys needs comma-separated GPIO IDs")?
-                .into_string()
-                .map_err(|_| "UTF-8 keys required")?;
-        } else {
-            rest.push(a);
-        }
-    }
-    let options = Options::parse_args(rest)?;
+#[derive(clap::Args)]
+pub struct Args {
+    /// GPIO targets to press, separated by commas.
+    #[arg(long, value_delimiter = ',')]
+    keys: Vec<u32>,
+    #[command(flatten)]
+    engine: l6max_host::engine::EngineArgs,
+}
+
+pub fn run(args: Args) -> Result<(), Box<dyn std::error::Error>> {
+    let options = Options::from_cli(args.engine)?;
     if options.state_dir.is_some() {
         return Err("requires --volatile to preserve device state".into());
     }
@@ -59,12 +44,7 @@ pub fn run(arguments: Vec<OsString>) -> Result<(), Box<dyn std::error::Error>> {
     }
     let mut rows = Vec::new();
     for (i, key) in std::iter::once(None)
-        .chain(
-            keys.split(',')
-                .filter(|s| !s.is_empty())
-                .map(|s| s.parse::<u32>().map(Some))
-                .collect::<Result<Vec<_>, _>>()?,
-        )
+        .chain(args.keys.into_iter().map(Some))
         .enumerate()
     {
         if let Some(key) = key {

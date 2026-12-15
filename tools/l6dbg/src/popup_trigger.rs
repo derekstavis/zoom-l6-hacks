@@ -1,14 +1,12 @@
 //! Observe the real recorder polling callback's effect on a live knob popup.
 use firmware_api::l6max;
 use l6max_diagnostics::gdb;
-use l6max_host::headless::Headless;
+use l6max_host::{engine::Options, headless::Headless};
 use std::{
-    ffi::OsString,
     fs, thread,
     time::{Duration, Instant},
 };
-pub fn run(args: Vec<OsString>) -> Result<(), Box<dyn std::error::Error>> {
-    let mut options = crate::probe_options(args)?;
+pub fn run(mut options: Options) -> Result<(), Box<dyn std::error::Error>> {
     if options.state_dir.is_some() {
         return Err("requires --volatile".into());
     }

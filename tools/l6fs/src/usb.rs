@@ -10,33 +10,45 @@ use std::{
     io::Write,
     time::{Duration, Instant},
 };
-pub fn run(args: Vec<OsString>) -> Result<(), Box<dyn std::error::Error>> {
-    if args
-        .first()
-        .is_some_and(|arg| matches!(arg.to_str(), Some("--help" | "-h")))
-    {
-        println!(
-            "Usage: l6fs usb --sd-image CARD.img [engine options] -- list [DIR] | get SD_PATH HOST_PATH | put HOST_PATH SD_PATH"
-        );
-        return Ok(());
-    }
-    let split = args
-        .iter()
-        .position(|arg| arg == "--")
-        .ok_or("Usage: l6fs usb --sd-image CARD.img [engine options] -- list [DIR] | get SD_PATH HOST_PATH | put HOST_PATH SD_PATH")?;
-    let options = Options::parse_args(args[..split].iter().cloned())?;
+#[derive(clap::Args)]
+pub struct Args {
+    #[command(flatten)]
+    engine: l6max_host::engine::EngineArgs,
+    /// File operation after --: list [DIR], get SD_PATH HOST_PATH, or put HOST_PATH SD_PATH.
+    #[arg(last = true, required = true, num_args = 1.., value_name = "FILE_COMMAND")]
+    command: Vec<OsString>,
+}
+
+#[derive(clap::Parser)]
+#[command(name = "l6fs usb --")]
+struct FileCli {
+    #[command(subcommand)]
+    command: FileCommand,
+}
+
+#[derive(clap::Subcommand)]
+enum FileCommand {
+    List {
+        #[arg(default_value = "/")]
+        directory: String,
+    },
+    Get {
+        sd: String,
+        host: std::path::PathBuf,
+    },
+    Put {
+        host: std::path::PathBuf,
+        sd: String,
+    },
+}
+
+pub fn run(args: Args) -> Result<(), Box<dyn std::error::Error>> {
+    use clap::Parser;
+    let command =
+        FileCli::parse_from(std::iter::once("l6fs usb --".into()).chain(args.command)).command;
+    let options = Options::from_cli(args.engine)?;
     if options.sd_image.is_none() {
         return Err("--sd-image is required".into());
-    }
-    let command = args[split + 1..]
-        .iter()
-        .map(|s| s.to_str().ok_or("file command must be UTF-8"))
-        .collect::<Result<Vec<_>, _>>()?;
-    if !matches!(
-        command.as_slice(),
-        ["list"] | ["list", _] | ["get", _, _] | ["put", _, _]
-    ) {
-        return Err("use list [DIR], get SD_PATH HOST_PATH, or put HOST_PATH SD_PATH".into());
     }
     let headless = Headless::start(&options)?;
     headless.file_transfer()?;
@@ -56,9 +68,9 @@ pub fn run(args: Vec<OsString>) -> Result<(), Box<dyn std::error::Error>> {
         .ok_or("firmware is not in USB File Transfer mode")?;
     let disk = UsbDisk::new(MassStorage::new(usb, endpoints))?;
     let mut volume = sd_image::Volume::open(disk)?;
-    match command.as_slice() {
-        ["list"] | ["list", _] => {
-            for entry in volume.entries(command.get(1).copied().unwrap_or("/"))? {
+    match command {
+        FileCommand::List { directory } => {
+            for entry in volume.entries(&directory)? {
                 println!(
                     "{} {:>10} {}",
                     if entry.directory { "dir " } else { "file" },
@@ -67,17 +79,16 @@ pub fn run(args: Vec<OsString>) -> Result<(), Box<dyn std::error::Error>> {
                 );
             }
         }
-        ["get", sd, host] => {
-            let bytes = volume.read(sd)?;
+        FileCommand::Get { sd, host } => {
+            let bytes = volume.read(&sd)?;
             File::create(host)?.write_all(&bytes)?;
             println!("Read {} bytes from {sd}", bytes.len());
         }
-        ["put", host, sd] => {
+        FileCommand::Put { host, sd } => {
             let bytes = std::fs::read(host)?;
-            volume.write(sd, &bytes)?;
+            volume.write(&sd, &bytes)?;
             println!("Wrote {} bytes to {sd}", bytes.len());
         }
-        _ => unreachable!(),
     }
     volume.flush()?;
     Ok(())

@@ -10,17 +10,25 @@ use std::{
     path::{Path, PathBuf},
 };
 
-const HELP: &str =
-    "Usage: l6patch new NAME [--model l6|l6max|both] [--delivery firmware|module|both]
-                        [--effect] [--category display|midi|effects|audio|system]
-                        [--author GITHUB_USER] [--requires PACKAGE]...
-
-Creates a regular firmware patch by default. Without --model, it selects
-every model that supports the requested libraries and delivery mode.
-Use --effect to create an L6max SD effect replacement.
-Repeat --requires to bundle dependencies at their current catalog versions.
-Library aliases are dialog (knob-dialog), config (config-loader), and
-menu (menu-loader). Use --author to set GitHub attribution.";
+#[derive(clap::Args)]
+pub(crate) struct NewArgs {
+    name: String,
+    /// Model scope. The default is inferred from the selected libraries and delivery.
+    #[arg(long, value_parser = ["l6", "l6max", "both"])]
+    model: Option<String>,
+    #[arg(long, value_parser = ["firmware", "module", "both"])]
+    delivery: Option<String>,
+    /// Create an L6max SD effect replacement.
+    #[arg(long)]
+    effect: bool,
+    #[arg(long, value_parser = ["display", "midi", "effects", "audio", "system"])]
+    category: Option<String>,
+    #[arg(long, default_value = "unassigned")]
+    author: String,
+    /// Add a dependency at its current catalog version.
+    #[arg(long, value_name = "PACKAGE")]
+    requires: Vec<String>,
+}
 
 struct Options {
     name: String,
@@ -34,31 +42,17 @@ struct Options {
 }
 
 impl Options {
-    fn parse(mut args: impl Iterator<Item = String>) -> Result<Option<Self>, Box<dyn Error>> {
-        let first = args.next().ok_or(HELP)?;
-        if matches!(first.as_str(), "--help" | "-h") {
-            return Ok(None);
-        }
+    fn from_cli(args: NewArgs) -> Result<Self, Box<dyn Error>> {
+        let NewArgs {
+            name: first,
+            model,
+            delivery,
+            category,
+            author,
+            effect,
+            requires,
+        } = args;
         validate_name(&first)?;
-        let mut model = None;
-        let mut delivery = None;
-        let mut category = None;
-        let mut author = "unassigned".to_owned();
-        let mut effect = false;
-        let mut requires = Vec::new();
-        while let Some(flag) = args.next() {
-            let mut value = || args.next().ok_or_else(|| format!("{flag} needs a value"));
-            match flag.as_str() {
-                "--help" | "-h" => return Ok(None),
-                "--model" => model = Some(value()?),
-                "--delivery" => delivery = Some(value()?),
-                "--category" => category = Some(value()?),
-                "--author" => author = value()?,
-                "--effect" => effect = true,
-                "--requires" => requires.push(value()?),
-                _ => return Err(format!("unknown l6patch new option {flag}\n\n{HELP}").into()),
-            }
-        }
         let models = match model.as_deref() {
             Some("both") => Some(Model::ALL.to_vec()),
             Some(value) => Some(vec![value.parse::<Model>()?]),
@@ -102,7 +96,7 @@ impl Options {
         if effect && effect_id(&first) == "stock" {
             return Err("stock is reserved for the built-in effect".into());
         }
-        Ok(Some(Self {
+        Ok(Self {
             name: first,
             models,
             firmware,
@@ -111,7 +105,7 @@ impl Options {
             category,
             author,
             requires,
-        }))
+        })
     }
 }
 
@@ -139,11 +133,8 @@ fn effect_id(name: &str) -> &str {
     name.strip_prefix("efx-").unwrap_or(name)
 }
 
-pub(crate) fn run(args: impl Iterator<Item = String>) -> Result<(), Box<dyn Error>> {
-    let Some(options) = Options::parse(args)? else {
-        println!("{HELP}");
-        return Ok(());
-    };
+pub(crate) fn run(args: NewArgs) -> Result<(), Box<dyn Error>> {
+    let options = Options::from_cli(args)?;
     let root = crate::prebuilt::repository().canonicalize()?;
     let path = create(&root, &options)?;
     println!("Created {}", path.display());
@@ -417,6 +408,20 @@ fn write_package(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    fn parse(args: &[&str]) -> Result<Option<Options>, Box<dyn Error>> {
+        use clap::Parser;
+        #[derive(Parser)]
+        struct ScaffoldCli {
+            #[command(flatten)]
+            args: NewArgs,
+        }
+        let parsed = ScaffoldCli::try_parse_from(
+            std::iter::once("l6patch new").chain(args.iter().copied()),
+        )?;
+        Options::from_cli(parsed.args).map(Some)
+    }
+
     use std::sync::atomic::{AtomicUsize, Ordering};
 
     struct Checkout(PathBuf);
@@ -455,9 +460,7 @@ mod tests {
     }
 
     fn options(args: &[&str]) -> Options {
-        Options::parse(args.iter().map(|arg| (*arg).into()))
-            .unwrap()
-            .unwrap()
+        parse(args).unwrap().unwrap()
     }
 
     fn manifest(target: &Path) -> PatchPackage {
@@ -584,10 +587,7 @@ mod tests {
             &["sample", "--effect", "--delivery", "firmware"][..],
             &["efx-stock", "--effect"][..],
         ] {
-            assert!(
-                Options::parse(args.iter().map(|arg| (*arg).into())).is_err(),
-                "{args:?}"
-            );
+            assert!(parse(args).is_err(), "{args:?}");
         }
     }
 }

@@ -142,31 +142,33 @@ fn main() {
     }
 }
 
+#[derive(clap::Parser)]
+#[command(about = "Package the LiveTrak emulator for Linux")]
+struct Cli {
+    /// QEMU executable with the LiveTrak board.
+    qemu: PathBuf,
+    #[arg(long)]
+    debug: bool,
+    #[arg(long, default_value = "0.1.0")]
+    version: String,
+    #[arg(long)]
+    appimagetool: Option<PathBuf>,
+    #[arg(long)]
+    runtime: Option<PathBuf>,
+}
+
 fn package() -> Result<(), String> {
-    let mut qemu = None;
-    let mut version = "0.1.0".to_owned();
-    let mut release = true;
-    let mut appimagetool = env::var_os("APPIMAGETOOL").map(PathBuf::from);
-    let mut runtime = env::var_os("APPIMAGE_RUNTIME").map(PathBuf::from);
-    let mut args = env::args().skip(1);
-    while let Some(argument) = args.next() {
-        match argument.as_str() {
-            "--debug" => release = false,
-            "--version" => version = args.next().ok_or("--version requires a value")?,
-            "--appimagetool" => {
-                appimagetool = Some(args.next().ok_or("--appimagetool requires a path")?.into())
-            }
-            "--runtime" => runtime = Some(args.next().ok_or("--runtime requires a path")?.into()),
-            value if !value.starts_with('-') && qemu.is_none() => qemu = Some(PathBuf::from(value)),
-            other => return Err(format!("unexpected argument: {other}")),
-        }
-    }
-    let usage = "Usage: linux-package PATH_TO_qemu-system-arm [--version X.Y.Z] [--debug] [--appimagetool PATH] [--runtime PATH]";
-    let qemu = qemu
-        .ok_or(usage)?
-        .canonicalize()
-        .map_err(|e| e.to_string())?;
-    let version = version.trim_start_matches('v').to_owned();
+    use clap::Parser;
+    let cli = Cli::parse();
+    let qemu = cli.qemu.canonicalize().map_err(|e| e.to_string())?;
+    let version = cli.version.trim_start_matches('v').to_owned();
+    let release = !cli.debug;
+    let appimagetool = cli
+        .appimagetool
+        .or_else(|| env::var_os("APPIMAGETOOL").map(PathBuf::from));
+    let runtime = cli
+        .runtime
+        .or_else(|| env::var_os("APPIMAGE_RUNTIME").map(PathBuf::from));
     let root = Path::new(env!("CARGO_MANIFEST_DIR"))
         .join("../..")
         .canonicalize()

@@ -137,10 +137,132 @@ mod timing_tests {
     }
 }
 
-fn take_path(args: &mut impl Iterator<Item = OsString>, flag: &str) -> Result<PathBuf, String> {
-    args.next()
-        .map(PathBuf::from)
-        .ok_or_else(|| format!("{flag} requires a path"))
+#[derive(clap::Args)]
+pub struct EngineArgs {
+    /// QEMU executable. Can also be supplied with --qemu.
+    #[arg(value_name = "QEMU", conflicts_with = "qemu")]
+    positional_qemu: Option<PathBuf>,
+    /// QEMU executable.
+    #[arg(long)]
+    qemu: Option<PathBuf>,
+    /// QEMU audio backend, including id=.
+    #[arg(long)]
+    audio_device: Option<String>,
+    /// Local configuration file.
+    #[arg(long)]
+    config: Option<PathBuf>,
+    /// Firmware model to select from local configuration.
+    #[arg(long, value_parser = crate::config::parse_model)]
+    model: Option<l6fw::Model>,
+    /// Install a firmware patch. Repeat to select several.
+    #[arg(long, value_name = "NAME")]
+    patch: Vec<String>,
+    /// Install a hosted patch on the card.
+    #[arg(long, value_name = "NAME")]
+    sd_patch: Vec<String>,
+    /// Assign an effect replacement to a slot.
+    #[arg(long, value_name = "SLOT=EFFECT", value_parser = effect_assignment)]
+    effect_replacement: Vec<(String, String)>,
+    /// Disable configured patches and effect replacements.
+    #[arg(long, conflicts_with_all = ["patch", "sd_patch", "effect_replacement"])]
+    no_patches: bool,
+    /// Unpacked firmware directory.
+    #[arg(long)]
+    firmware_dir: Option<PathBuf>,
+    /// Stock update package.
+    #[arg(long)]
+    firmware_package: Option<PathBuf>,
+    /// Target package for an update scenario.
+    #[arg(long)]
+    update_package: Option<PathBuf>,
+    /// Use explicit or packaged inputs and skip automatic preparation.
+    #[arg(long)]
+    no_auto_setup: bool,
+    /// Directory for guest logs.
+    #[arg(long)]
+    logs: Option<PathBuf>,
+    /// Directory for device state.
+    #[arg(long, overrides_with = "volatile")]
+    state_dir: Option<PathBuf>,
+    /// Run without persistent device state.
+    #[arg(long, overrides_with = "state_dir")]
+    volatile: bool,
+    /// SD card image to attach.
+    #[arg(long, conflicts_with = "no_sd")]
+    sd_image: Option<PathBuf>,
+    /// Run without an SD card.
+    #[arg(long)]
+    no_sd: bool,
+    /// Run the replacement update installer.
+    #[arg(long)]
+    update_bootloader: bool,
+    /// Start the native USB MIDI bridge.
+    #[arg(long)]
+    usb: bool,
+    /// Present USB VBUS before boot without starting the USB MIDI bridge.
+    #[arg(long)]
+    usb_cable_at_start: bool,
+    /// Connect native DIN MIDI ports.
+    #[arg(long)]
+    midi: bool,
+    /// Capture SD controller trace output.
+    #[arg(long)]
+    trace_sd: bool,
+    #[arg(long, hide = true)]
+    resource_monitor: bool,
+    /// Run a GUI scenario from a file.
+    #[arg(long)]
+    smoke_scenario: Option<PathBuf>,
+    /// Listen on a local GDB socket.
+    #[arg(long)]
+    gdb_socket: Option<PathBuf>,
+    /// Listen on a local l6ctl socket.
+    #[arg(long)]
+    control_socket: Option<PathBuf>,
+    /// Leave both guests paused after launch.
+    #[arg(long)]
+    start_paused: bool,
+    #[arg(long, hide = true)]
+    ui_input_smoke: bool,
+}
+
+impl EngineArgs {
+    pub fn has_smoke_scenario(&self) -> bool {
+        self.smoke_scenario.is_some()
+    }
+
+    pub fn has_state_choice(&self) -> bool {
+        self.volatile || self.state_dir.is_some()
+    }
+
+    pub fn use_volatile_by_default(&mut self) {
+        if !self.has_state_choice() {
+            self.volatile = true;
+        }
+    }
+
+    pub fn has_log_directory(&self) -> bool {
+        self.logs.is_some()
+    }
+
+    pub fn set_default_logs(&mut self, directory: PathBuf) {
+        self.logs.get_or_insert(directory);
+    }
+}
+
+fn effect_assignment(value: &str) -> Result<(String, String), String> {
+    value
+        .split_once('=')
+        .filter(|(slot, effect)| !slot.is_empty() && !effect.is_empty())
+        .map(|(slot, effect)| (slot.to_owned(), effect.to_owned()))
+        .ok_or_else(|| "--effect-replacement requires SLOT=EFFECT".into())
+}
+
+#[derive(clap::Parser)]
+#[command(name = "l6max", args_override_self = true)]
+struct EngineCommand {
+    #[command(flatten)]
+    engine: EngineArgs,
 }
 
 impl Options {
@@ -244,144 +366,68 @@ impl Options {
         Self::parse_args(env::args_os().skip(1))
     }
     pub fn parse_args(arguments: impl IntoIterator<Item = OsString>) -> Result<Self, String> {
+        use clap::Parser;
+        let args = std::iter::once(OsString::from("l6max")).chain(arguments);
+        let command = match EngineCommand::try_parse_from(args) {
+            Ok(command) => command,
+            Err(error) if !error.use_stderr() => error.exit(),
+            Err(error) => return Err(error.to_string()),
+        };
+        Self::from_cli(command.engine)
+    }
+
+    pub fn from_cli(args: EngineArgs) -> Result<Self, String> {
+        if args.ui_input_smoke {
+            return Err("the standalone UI smoke was migrated; run `cargo run -p l6test -- run --case panel --model MODEL --backend gui` instead".into());
+        }
+        for name in args.patch.iter().chain(&args.sd_patch) {
+            crate::config::check_patch(name)?;
+        }
         let workspace = crate::paths::repository_root();
         let mut options = Self {
-            qemu: env::var_os("L6_QEMU").map(PathBuf::from),
-            audio_device: env::var("L6_AUDIODEV").ok(),
+            qemu: args
+                .qemu
+                .or(args.positional_qemu)
+                .or_else(|| env::var_os("L6_QEMU").map(PathBuf::from))
+                .or_else(crate::setup::existing_qemu),
+            audio_device: args.audio_device.or_else(|| env::var("L6_AUDIODEV").ok()),
             audio_input_dir: env::var_os("L6_AUDIO_INPUT_DIR").map(PathBuf::from),
             config: None,
             defer_input_patch: false,
             config_path: None,
-            patches: None,
-            sd_patches: None,
-            effect_replacements: None,
-            model: None,
-            firmware_dir: workspace.join("unpacked"),
-            firmware_package: env::var_os("L6_FIRMWARE").map(PathBuf::from),
-            update_package: None,
-            auto_setup: true,
-            logs: workspace.join("emulator/logs"),
+            patches: (args.no_patches || !args.patch.is_empty()).then_some(args.patch),
+            sd_patches: (args.no_patches || !args.sd_patch.is_empty()).then_some(args.sd_patch),
+            effect_replacements: (args.no_patches || !args.effect_replacement.is_empty())
+                .then(|| args.effect_replacement.into_iter().collect()),
+            model: args.model,
+            firmware_dir: args
+                .firmware_dir
+                .unwrap_or_else(|| workspace.join("unpacked")),
+            firmware_package: args
+                .firmware_package
+                .or_else(|| env::var_os("L6_FIRMWARE").map(PathBuf::from)),
+            update_package: args.update_package,
+            auto_setup: !args.no_auto_setup,
+            logs: args.logs.unwrap_or_else(|| workspace.join("emulator/logs")),
             fixture_firmware_report: None,
-            sd_image: None,
-            no_sd: false,
-            state_dir: Some(workspace.join("emulator/state")),
-            trace_sd: false,
-            resource_monitor: false,
-            usb_enabled: false,
-            usb_cable_at_start: false,
-            midi_enabled: false,
-            smoke_scenario: None,
-            update_bootloader: false,
-            gdb_socket: None,
-            control_socket: None,
-            start_paused: false,
+            sd_image: args.sd_image,
+            no_sd: args.no_sd,
+            state_dir: (!args.volatile).then(|| {
+                args.state_dir
+                    .unwrap_or_else(|| workspace.join("emulator/state"))
+            }),
+            trace_sd: args.trace_sd,
+            resource_monitor: args.resource_monitor,
+            usb_enabled: args.usb,
+            usb_cable_at_start: args.usb_cable_at_start,
+            midi_enabled: args.midi,
+            smoke_scenario: args.smoke_scenario,
+            update_bootloader: args.update_bootloader,
+            gdb_socket: args.gdb_socket,
+            control_socket: args.control_socket,
+            start_paused: args.start_paused,
         };
-        let mut config_file = None;
-        let mut no_patches = false;
-        let mut args = arguments.into_iter();
-        while let Some(arg) = args.next() {
-            match arg.to_string_lossy().as_ref() {
-                "--config" => config_file = Some(take_path(&mut args, "--config")?),
-                "--model" => {
-                    let name = args.next().ok_or("--model requires l6 or l6max")?;
-                    options.model = Some(crate::config::parse_model(&name.to_string_lossy())?);
-                }
-                "--patch" => {
-                    let name = args.next().ok_or("--patch requires a patch name")?;
-                    let name = name.to_string_lossy().into_owned();
-                    crate::config::check_patch(&name)?;
-                    options.patches.get_or_insert_default().push(name);
-                }
-                "--sd-patch" => {
-                    let name = args.next().ok_or("--sd-patch requires a patch name")?;
-                    let name = name.to_string_lossy().into_owned();
-                    crate::config::check_patch(&name)?;
-                    options.sd_patches.get_or_insert_default().push(name);
-                }
-                "--effect-replacement" => {
-                    let value = args
-                        .next()
-                        .ok_or("--effect-replacement requires SLOT=EFFECT")?
-                        .into_string()
-                        .map_err(|_| "--effect-replacement must be valid UTF-8")?;
-                    let (slot, effect) = value
-                        .split_once('=')
-                        .filter(|(slot, effect)| !slot.is_empty() && !effect.is_empty())
-                        .ok_or("--effect-replacement requires SLOT=EFFECT")?;
-                    options
-                        .effect_replacements
-                        .get_or_insert_default()
-                        .insert(slot.to_owned(), effect.to_owned());
-                }
-                "--no-patches" => no_patches = true,
-                "--ui-input-smoke" => {
-                    return Err("the standalone UI smoke was migrated; run `cargo run -p l6test -- run --case panel --model MODEL --backend gui` instead".into());
-                }
-                "--smoke-scenario" => {
-                    options.smoke_scenario = Some(take_path(&mut args, "--smoke-scenario")?)
-                }
-                "--start-paused" => options.start_paused = true,
-                "--update-bootloader" => options.update_bootloader = true,
-                "--qemu" => options.qemu = Some(take_path(&mut args, "--qemu")?),
-                "--audio-device" => {
-                    options.audio_device = Some(
-                        args.next()
-                            .and_then(|value| value.into_string().ok())
-                            .ok_or("--audio-device requires a QEMU audiodev specification")?,
-                    )
-                }
-                "--firmware-dir" => options.firmware_dir = take_path(&mut args, "--firmware-dir")?,
-                "--firmware-package" => {
-                    options.firmware_package = Some(take_path(&mut args, "--firmware-package")?)
-                }
-                "--update-package" => {
-                    options.update_package = Some(take_path(&mut args, "--update-package")?)
-                }
-                "--no-auto-setup" => options.auto_setup = false,
-                "--logs" => options.logs = take_path(&mut args, "--logs")?,
-                "--gdb-socket" => options.gdb_socket = Some(take_path(&mut args, "--gdb-socket")?),
-                "--control-socket" => {
-                    options.control_socket = Some(take_path(&mut args, "--control-socket")?)
-                }
-                "--usb" => options.usb_enabled = true,
-                "--usb-cable-at-start" => options.usb_cable_at_start = true,
-                "--midi" => options.midi_enabled = true,
-                "--trace-sd" => options.trace_sd = true,
-                "--resource-monitor" => options.resource_monitor = true,
-                "--sd-image" => options.sd_image = Some(take_path(&mut args, "--sd-image")?),
-                "--no-sd" => options.no_sd = true,
-                "--state-dir" => options.state_dir = Some(take_path(&mut args, "--state-dir")?),
-                "--volatile" => options.state_dir = None,
-                "--help" | "-h" => {
-                    println!(
-                        "Engine options: [QEMU] [--qemu PATH] [--audio-device 'driver=...,id=...'] [--config FILE] [--model l6|l6max] [--patch NAME]... [--sd-patch NAME]... [--effect-replacement SLOT=EFFECT]... [--no-patches] [--firmware-dir DIR | --firmware-package PACKAGE] [--update-package PACKAGE] [--no-auto-setup] [--logs DIR] [--state-dir DIR | --volatile] [--sd-image FILE | --no-sd] [--update-bootloader] [--usb] [--midi] [--trace-sd] [--smoke-scenario FILE] [--gdb-socket PATH] [--control-socket PATH] [--start-paused]"
-                    );
-                    std::process::exit(0);
-                }
-                value if value.starts_with('-') => return Err(format!("unknown option: {value}")),
-                _ if options.qemu.is_none() => options.qemu = Some(PathBuf::from(arg)),
-                _ => return Err(format!("unexpected argument: {}", arg.to_string_lossy())),
-            }
-        }
-        if options.no_sd && options.sd_image.is_some() {
-            return Err("--no-sd conflicts with --sd-image".into());
-        }
-        if no_patches {
-            if options.patches.is_some()
-                || options.sd_patches.is_some()
-                || options.effect_replacements.is_some()
-            {
-                return Err(
-                    "--no-patches conflicts with --patch, --sd-patch, and --effect-replacement"
-                        .into(),
-                );
-            }
-            options.patches = Some(Vec::new());
-            options.sd_patches = Some(Vec::new());
-            options.effect_replacements = Some(BTreeMap::new());
-        }
-        options.qemu = options.qemu.or_else(crate::setup::existing_qemu);
-        options.apply_config(config_file, &workspace)?;
+        options.apply_config(args.config, workspace)?;
         Ok(options)
     }
 }

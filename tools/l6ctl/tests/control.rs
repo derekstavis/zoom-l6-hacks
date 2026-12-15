@@ -802,7 +802,13 @@ fn help_lists_knob_popup() {
         .output()
         .expect("run l6ctl help");
     assert!(output.status.success());
-    assert!(String::from_utf8_lossy(&output.stdout).contains("knob-popup [--text]"));
+    assert!(String::from_utf8_lossy(&output.stdout).contains("knob-popup"));
+    let subcommand = std::process::Command::new(env!("CARGO_BIN_EXE_l6ctl"))
+        .args(["knob-popup", "--help"])
+        .output()
+        .expect("run knob-popup help");
+    assert!(subcommand.status.success());
+    assert!(String::from_utf8_lossy(&subcommand.stdout).contains("--text"));
 }
 
 #[test]

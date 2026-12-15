@@ -198,44 +198,67 @@ fn panel_uart_byte_counts(trace: &str, uart: u8) -> (usize, usize) {
 }
 
 fn parse_options() -> Result<Options, String> {
+    use clap::{Arg, ArgAction, Command as Cli};
+    let path = |name: &'static str| {
+        Arg::new(name)
+            .long(name)
+            .value_parser(clap::value_parser!(PathBuf))
+    };
+    let option = |name: &'static str| Arg::new(name).long(name);
+    let repeated = |name: &'static str| option(name).action(ArgAction::Append);
+    let matches = Cli::new("qemu-run")
+        .about("Run firmware with timed input and memory observations")
+        .arg(path("qemu").required(true))
+        .arg(path("firmware-dir"))
+        .arg(path("logs"))
+        .arg(path("sd-image"))
+        .arg(option("audio-device"))
+        .arg(
+            option("seconds")
+                .value_parser(clap::value_parser!(f64))
+                .default_value("2"),
+        )
+        .arg(option("trace-sd").action(ArgAction::SetTrue))
+        .arg(repeated("panel-key").value_name("ROW:COL:START:END"))
+        .arg(repeated("main-key").value_name("NAME:START:END"))
+        .arg(repeated("button").value_name("NAME:START:END"))
+        .arg(repeated("panel-probe").value_name("ADDRESS:SIZE"))
+        .arg(repeated("probe").value_name("ADDRESS:SIZE"))
+        .get_matches();
+    let get_path = |name| matches.get_one::<PathBuf>(name).cloned();
     let mut options = Options {
-        seconds: 2.0,
-        audio_device: env::var("L6_AUDIODEV").ok(),
+        qemu: get_path("qemu"),
+        firmware_dir: get_path("firmware-dir"),
+        logs: get_path("logs"),
+        sd_image: get_path("sd-image"),
+        audio_device: matches
+            .get_one::<String>("audio-device")
+            .cloned()
+            .or_else(|| env::var("L6_AUDIODEV").ok()),
+        seconds: *matches.get_one("seconds").expect("default duration"),
+        trace_sd: matches.get_flag("trace-sd"),
         ..Options::default()
     };
-    let mut args = env::args().skip(1);
-    while let Some(flag) = args.next() {
-        let value =
-            |args: &mut std::iter::Skip<std::env::Args>, name: &str| -> Result<String, String> {
-                args.next()
-                    .ok_or_else(|| format!("{name} requires a value"))
-            };
-        match flag.as_str() {
-            "--qemu" => options.qemu = Some(PathBuf::from(value(&mut args, "--qemu")?)),
-            "--audio-device" => {
-                options.audio_device = Some(value(&mut args, "--audio-device")?);
-            }
-            "--firmware-dir" => {
-                options.firmware_dir = Some(PathBuf::from(value(&mut args, "--firmware-dir")?))
-            }
-            "--logs" => options.logs = Some(PathBuf::from(value(&mut args, "--logs")?)),
-            "--sd-image" => options.sd_image = Some(PathBuf::from(value(&mut args, "--sd-image")?)),
-            "--seconds" => {
-                options.seconds = value(&mut args, "--seconds")?
-                    .parse()
-                    .map_err(|_| "invalid --seconds")?
-            }
-            "--trace-sd" => options.trace_sd = true,
-            "--panel-key" => options.panel_keys.push(value(&mut args, "--panel-key")?),
-            "--main-key" => options.main_keys.push(value(&mut args, "--main-key")?),
-            "--panel-probe" => options
+    let mut events = ["panel-key", "main-key", "button", "panel-probe", "probe"]
+        .into_iter()
+        .flat_map(|id| {
+            matches
+                .indices_of(id)
+                .into_iter()
+                .flatten()
+                .zip(matches.get_many::<String>(id).into_iter().flatten())
+                .map(move |(index, value)| (index, id, value))
+        })
+        .collect::<Vec<_>>();
+    events.sort_by_key(|(index, _, _)| *index);
+    for (_, kind, text) in events {
+        match kind {
+            "panel-key" => options.panel_keys.push(text.clone()),
+            "main-key" => options.main_keys.push(text.clone()),
+            "panel-probe" | "probe" => options
                 .probes
-                .push(parse_probe(&value(&mut args, "--panel-probe")?, true)?),
-            "--probe" => options
-                .probes
-                .push(parse_probe(&value(&mut args, "--probe")?, false)?),
-            "--button" => {
-                let text = value(&mut args, "--button")?;
+                .push(parse_probe(text, kind == "panel-probe")?),
+            "button" => {
                 let parts: Vec<_> = text.split(':').collect();
                 if parts.len() != 3 {
                     return Err("--button expects NAME:START_MS:END_MS".into());
@@ -267,17 +290,8 @@ fn parse_options() -> Result<Options, String> {
                     options.main_keys.push(interval);
                 }
             }
-            "--help" | "-h" => {
-                println!(
-                    "Usage: qemu-run --qemu PATH [--firmware-dir DIR] [--audio-device 'driver=...,id=...'] [--seconds N] [--button NAME:START:END] [--panel-key ROW:COL:START:END] [--main-key NAME:START:END] [--probe ADDRESS:SIZE]"
-                );
-                std::process::exit(0);
-            }
-            _ => return Err(format!("unknown option: {flag}")),
+            _ => unreachable!(),
         }
-    }
-    if options.qemu.is_none() {
-        return Err("--qemu is required".into());
     }
     if !options.seconds.is_finite() || options.seconds <= 0.0 {
         return Err("--seconds must be positive".into());

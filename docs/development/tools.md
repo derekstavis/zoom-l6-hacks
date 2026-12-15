@@ -1,7 +1,8 @@
 # Tool index
 
-This page is an index. Each command page documents its full command syntax and
-options. Run commands from the repository root unless that page says otherwise.
+Run commands from the repository root unless the tool reference says otherwise.
+Use `--help` on a command or subcommand to see its current syntax, options, and
+defaults. For example, run `cargo l6test run --help` or `cargo l6ctl midi send --help`.
 
 ## Emulator and device tools
 

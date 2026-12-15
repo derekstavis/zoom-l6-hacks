@@ -30,6 +30,7 @@ mod imp {
     use firmware_api::l6;
     use l6max_diagnostics::gdb::Gdb;
     use l6max_host::{
+        engine::Options,
         headless::Headless,
         host_midi::{din_port_name_for_model, endpoint_name, port_names_for_model},
         indicators,
@@ -166,8 +167,7 @@ mod imp {
         .collect()
     }
 
-    pub fn run(args: Vec<std::ffi::OsString>) -> Result<(), String> {
-        let mut options = crate::probe_options(args)?;
+    pub fn run(mut options: Options) -> Result<(), String> {
         let trace_din_dispatch = std::env::var_os("L6_DIN_TRACE_DISPATCH").is_some();
         let trace_din_usb_forwarding = std::env::var_os("L6_DIN_USB_FORWARDING").is_some();
         let socket_dir = if trace_din_dispatch && options.gdb_socket.is_none() {
@@ -1014,11 +1014,11 @@ mod imp {
 }
 
 #[cfg(target_os = "macos")]
-pub(crate) fn run(args: Vec<std::ffi::OsString>) -> Result<(), String> {
-    imp::run(args)
+pub(crate) fn run(options: l6max_host::engine::Options) -> Result<(), String> {
+    imp::run(options)
 }
 
 #[cfg(not(target_os = "macos"))]
-pub(crate) fn run(_args: Vec<std::ffi::OsString>) -> Result<(), String> {
+pub(crate) fn run(_options: l6max_host::engine::Options) -> Result<(), String> {
     Err("MIDI diagnostics currently require macOS (CoreMIDI)".into())
 }

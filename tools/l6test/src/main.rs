@@ -42,196 +42,201 @@ use std::{
 };
 use supervise::{interrupt, supervise};
 
+#[derive(clap::Args)]
 struct Args {
+    #[arg(skip)]
     command: String,
-    cache_action: Option<String>,
+    #[arg(long, default_value = l6max_host::config::FILE_NAME)]
     config: PathBuf,
+    #[arg(long, default_value = "quick")]
     suite: String,
-    /// `--suite` was given: with `--case`, only that suite's cases match.
+    #[arg(skip)]
     suite_given: bool,
-    /// `--patch`: generated patch cases run only if they install this patch.
+    /// Keep generated cases that install this patch.
+    #[arg(long)]
     patch: Option<String>,
+    /// Case IDs or globs, separated by commas.
+    #[arg(long)]
     case: Option<String>,
+    #[arg(long, default_value = "headless", value_parser = ["headless", "gui", "both"])]
     backend: String,
+    #[arg(skip)]
     backend_given: bool,
+    #[arg(long, default_value = "all", value_parser = ["l6", "l6max", "all"])]
     model: String,
+    #[arg(skip)]
     model_given: bool,
+    #[arg(long, value_name = "NEW_DIR")]
     output: Option<PathBuf>,
+    #[arg(long = "no-build", action = clap::ArgAction::SetFalse)]
     build: bool,
+    #[arg(long = "jobs", default_value_t = default_jobs(), value_parser = clap::value_parser!(u64).range(1..))]
+    job_count: u64,
+    #[arg(skip)]
     jobs: usize,
+    #[arg(long)]
     qemu: Option<PathBuf>,
+    #[arg(long)]
     app: Option<PathBuf>,
-    /// `list --format json`.
+    #[arg(long, default_value = "text", value_parser = ["text", "json"])]
+    format: String,
+    #[arg(skip)]
     json: bool,
+    #[arg(long, default_value_t = 0)]
     retries: usize,
+    #[arg(long)]
     strict: bool,
+    #[arg(long, value_parser = select::Shard::parse)]
     shard: Option<select::Shard>,
+    #[arg(long, conflicts_with_all = ["suite", "case"])]
     rerun: Option<PathBuf>,
+    #[arg(long = "only", value_name = "OUTCOMES")]
+    only_values: Option<String>,
+    #[arg(skip)]
     only: Vec<Outcome>,
-    /// Build every fixture and compute identities without booting.
+    /// Build fixtures and compute their identities without booting.
+    #[arg(long)]
     fixtures_only: bool,
-    /// Build every fixture per case, without the run cache.
+    #[arg(long)]
     no_cache: bool,
+    #[arg(long)]
     persistent_cache: Option<PathBuf>,
-    /// Replace display references that are missing or differ with the
-    /// rendered display, for review in the diff.
+    /// Replace changed or missing display references for review.
+    #[arg(long)]
     update_references: bool,
+    #[arg(long = "resource-accounting", value_name = "DIRECTORY", num_args = 0..=1)]
+    accounting: Option<Option<PathBuf>>,
+    #[arg(skip)]
     resource_accounting: bool,
+    #[arg(skip)]
     accounting_output: Option<PathBuf>,
 }
-/// Each guest runs one single-threaded TCG engine plus its scenario process.
-/// Leave headroom so concurrent guests keep up with real time.
-fn default_jobs() -> usize {
-    thread::available_parallelism().map_or(1, |cores| (cores.get() / 4).clamp(1, 4))
+
+impl Args {
+    fn resolve(mut self, command: &str, matches: &clap::ArgMatches) -> Result<Self, String> {
+        use clap::parser::ValueSource;
+        let given = |id| matches.value_source(id) == Some(ValueSource::CommandLine);
+        self.command = command.into();
+        self.suite_given = given("suite");
+        self.backend_given = given("backend");
+        self.model_given = given("model");
+        self.json = self.format == "json";
+        self.jobs = usize::try_from(self.job_count).map_err(|_| "job count is too large")?;
+        self.only = self
+            .only_values
+            .as_deref()
+            .map(select::parse_outcomes)
+            .transpose()?
+            .unwrap_or_else(|| select::RERUN_DEFAULT.to_vec());
+        self.resource_accounting = self.accounting.is_some();
+        self.accounting_output = self.accounting.take().flatten();
+        if let Some(directory) = &self.accounting_output {
+            if self.command != "run" || self.fixtures_only {
+                return Err("--resource-accounting DIRECTORY requires an executed test run".into());
+            }
+            if !directory.is_dir() {
+                return Err(format!(
+                    "accounting output is not an existing directory: {}",
+                    directory.display()
+                ));
+            }
+        }
+        if self.rerun.is_some() && !self.backend_given {
+            self.backend = "both".into();
+        }
+        Ok(self)
+    }
 }
+
+#[derive(clap::Parser)]
+#[command(
+    about = "Run and inspect LiveTrak emulator scenarios",
+    arg_required_else_help = true,
+    args_override_self = true
+)]
+struct Cli {
+    #[command(subcommand)]
+    command: CliCommand,
+}
+
+#[derive(clap::Subcommand)]
+enum CliCommand {
+    /// List the case catalog or preview a filtered job selection.
+    List(Args),
+    /// Validate job selection and local configuration.
+    Check(Args),
+    /// Execute a suite or selection of cases.
+    Run(Args),
+    /// Write the scenario schemas.
+    Schema,
+    /// Follow a run's progress stream.
+    Watch { run_directory: PathBuf },
+    /// Manage the local fixture cache.
+    Cache {
+        #[command(subcommand)]
+        command: CacheCommand,
+    },
+    /// Observe the display during scripted interaction.
+    Probe {
+        #[command(subcommand)]
+        command: ProbeCommand,
+    },
+    /// Capture an LCD animation or a GUI screenshot.
+    Capture {
+        #[command(subcommand)]
+        command: CaptureCommand,
+    },
+    #[command(name = "__scenario", hide = true)]
+    Scenario(ScenarioChild),
+    #[command(name = "__supervised-din-scenario", hide = true)]
+    SupervisedDinScenario(ScenarioChild),
+    #[command(name = "__campaign-member", hide = true)]
+    CampaignMember { request: PathBuf },
+}
+
+#[derive(clap::Subcommand)]
+enum CacheCommand {
+    /// Remove this checkout's persistent fixture entries.
+    Clean {
+        #[arg(long)]
+        persistent_cache: PathBuf,
+    },
+}
+
+#[derive(clap::Subcommand)]
+enum ProbeCommand {
+    Gui(gui_probe::Args),
+}
+
+#[derive(clap::Subcommand)]
+enum CaptureCommand {
+    Gui(gui_capture::Args),
+    Screen(screen_gif::Args),
+}
+
+#[derive(clap::Args)]
+struct ScenarioChild {
+    scenario: PathBuf,
+    #[command(flatten)]
+    engine: l6max_host::engine::EngineArgs,
+}
+
+/// Leave CPU headroom for each guest and its scenario process.
+fn default_jobs() -> u64 {
+    thread::available_parallelism().map_or(1, |cores| (cores.get() / 4).clamp(1, 4) as u64)
+}
+
+#[cfg(test)]
 fn parse_args(arguments: impl IntoIterator<Item = String>) -> Result<Args, String> {
-    let mut args = arguments.into_iter().peekable();
-    let command = args.next().unwrap_or_else(|| "help".into());
-    let cache_action = if command == "cache" {
-        Some(args.next().ok_or("cache needs an action: clean")?)
-    } else {
-        None
-    };
-    let mut result = Args {
-        command,
-        cache_action,
-        config: PathBuf::from(l6max_host::config::FILE_NAME),
-        suite: "quick".into(),
-        suite_given: false,
-        patch: None,
-        case: None,
-        backend: "headless".into(),
-        backend_given: false,
-        model: "all".into(),
-        model_given: false,
-        output: None,
-        build: true,
-        jobs: default_jobs(),
-        qemu: None,
-        app: None,
-        json: false,
-        retries: 0,
-        strict: false,
-        shard: None,
-        rerun: None,
-        only: select::RERUN_DEFAULT.to_vec(),
-        fixtures_only: false,
-        no_cache: false,
-        persistent_cache: None,
-        update_references: false,
-        resource_accounting: false,
-        accounting_output: None,
-    };
-    while let Some(arg) = args.next() {
-        match arg.as_str() {
-            "--config" => {
-                result.config = PathBuf::from(args.next().ok_or("--config needs a file")?)
-            }
-            "--suite" => {
-                result.suite = args.next().ok_or("--suite needs a name")?;
-                result.suite_given = true;
-            }
-            "--case" => result.case = Some(args.next().ok_or("--case needs a name")?),
-            "--patch" => result.patch = Some(args.next().ok_or("--patch needs a patch name")?),
-            "--backend" => {
-                result.backend = args.next().ok_or("--backend needs headless, gui or both")?;
-                result.backend_given = true;
-            }
-            "--model" => {
-                result.model = args.next().ok_or("--model needs l6, l6max or all")?;
-                result.model_given = true;
-            }
-            "--output" => {
-                result.output = Some(PathBuf::from(
-                    args.next().ok_or("--output needs a directory")?,
-                ))
-            }
-            "--no-build" => result.build = false,
-            "--qemu" => {
-                result.qemu = Some(PathBuf::from(args.next().ok_or("--qemu needs a binary")?))
-            }
-            "--app" => {
-                result.app = Some(PathBuf::from(
-                    args.next().ok_or("--app needs a packaged application")?,
-                ))
-            }
-            "--format" => match args.next().as_deref() {
-                Some("json") => result.json = true,
-                Some("text") => result.json = false,
-                _ => return Err("--format needs text or json".into()),
-            },
-            "--retries" => {
-                result.retries = args
-                    .next()
-                    .and_then(|value| value.parse().ok())
-                    .ok_or("--retries needs a number")?
-            }
-            "--strict" => result.strict = true,
-            "--fixtures-only" => result.fixtures_only = true,
-            "--resource-accounting" => {
-                result.resource_accounting = true;
-                if args.peek().is_some_and(|next| !next.starts_with('-')) {
-                    result.accounting_output = args.next().map(PathBuf::from);
-                }
-            }
-            "--no-cache" => result.no_cache = true,
-            "--persistent-cache" => {
-                result.persistent_cache = Some(PathBuf::from(
-                    args.next().ok_or("--persistent-cache needs a directory")?,
-                ))
-            }
-            "--update-references" => result.update_references = true,
-            "--shard" => {
-                result.shard = Some(select::Shard::parse(
-                    &args.next().ok_or("--shard needs I/N")?,
-                )?)
-            }
-            "--rerun" => {
-                result.rerun = Some(PathBuf::from(
-                    args.next()
-                        .ok_or("--rerun needs a report or run directory")?,
-                ))
-            }
-            "--only" => {
-                result.only = select::parse_outcomes(&args.next().ok_or("--only needs outcomes")?)?
-            }
-            "--jobs" => {
-                result.jobs = args
-                    .next()
-                    .and_then(|value| value.parse().ok())
-                    .filter(|jobs| *jobs > 0)
-                    .ok_or("--jobs needs a positive number")?
-            }
-            _ => return Err(format!("unknown argument {arg}")),
-        }
-    }
-    if !["headless", "gui", "both"].contains(&result.backend.as_str())
-        || !["l6", "l6max", "all"].contains(&result.model.as_str())
-    {
-        return Err("invalid backend or model".into());
-    }
-    if result.rerun.is_some() && result.suite_given {
-        return Err("--rerun selects cases itself; do not combine it with --suite".into());
-    }
-    if result.rerun.is_some() && result.case.is_some() {
-        return Err("--rerun selects cases itself; do not combine it with --case".into());
-    }
-    if let Some(directory) = &result.accounting_output {
-        if result.command != "run" || result.fixtures_only {
-            return Err("--resource-accounting DIRECTORY requires an executed test run".into());
-        }
-        if !directory.is_dir() {
-            return Err(format!(
-                "accounting output is not an existing directory: {}",
-                directory.display()
-            ));
-        }
-    }
-    if result.rerun.is_some() && !result.backend_given {
-        result.backend = "both".into();
-    }
-    Ok(result)
+    use clap::{CommandFactory, FromArgMatches};
+    let matches = Cli::command()
+        .try_get_matches_from(std::iter::once("l6test".to_owned()).chain(arguments))
+        .map_err(|error| error.to_string())?;
+    let (name, sub) = matches.subcommand().ok_or("missing subcommand")?;
+    let args = Args::from_arg_matches(sub).map_err(|error| error.to_string())?;
+    args.resolve(name, sub)
 }
+
 fn git(root: &Path, args: &[&str]) -> Result<Vec<u8>, String> {
     let command = format!("git {}", args.join(" "));
     let output = Command::new("git")
@@ -270,11 +275,9 @@ fn git_provenance(root: &Path) -> Result<Value, String> {
     }))
 }
 
-fn child_scenario(supervised_din: bool) -> Result<(), String> {
-    let mut args = env::args_os().skip(2);
-    let path = PathBuf::from(args.next().ok_or("missing scenario")?);
-    let options = Options::parse_args(args)?;
-    let scenario = Scenario::load_for_case(&path)?;
+fn child_scenario(args: ScenarioChild, supervised_din: bool) -> Result<(), String> {
+    let options = Options::from_cli(args.engine)?;
+    let scenario = Scenario::load_for_case(&args.scenario)?;
     if scenario
         .step
         .iter()
@@ -389,44 +392,8 @@ fn select_jobs(
     Ok(jobs)
 }
 
-fn execute() -> Result<i32, String> {
-    let args = parse_args(env::args().skip(1))?;
+fn execute(args: Args) -> Result<i32, String> {
     let root = l6max_host::paths::repository_root();
-    if args.command == "cache" {
-        if args.cache_action.as_deref() != Some("clean") {
-            return Err("unknown cache action; use cache clean".into());
-        }
-        let path = args
-            .persistent_cache
-            .as_ref()
-            .ok_or("cache clean needs --persistent-cache DIRECTORY")?;
-        let removed = RunCache::clean(path, root)?;
-        println!(
-            "{}",
-            if removed {
-                "Removed this checkout's fixture cache."
-            } else {
-                "No fixture cache for this checkout."
-            }
-        );
-        return Ok(0);
-    }
-    if args.command == "schema" {
-        schema::write(root)?;
-        return Ok(0);
-    }
-    if matches!(args.command.as_str(), "help" | "--help" | "-h") {
-        println!(
-            "Usage: cargo l6test list [--format text|json] [selection options]\n       cargo l6test schema\n       cargo l6test watch RUN_DIRECTORY\n       cargo l6test cache clean --persistent-cache DIRECTORY\n       cargo l6test check|run [--config config.toml] [--suite NAME] [--case ID,GLOB,... | --rerun RUN [--only OUTCOMES]] [--patch NAME] [--model l6|l6max|all] [--backend headless|gui|both] [--shard I/N] [--retries N] [--strict] [--fixtures-only] [--no-cache | --persistent-cache DIRECTORY] [--update-references] [--resource-accounting [DIRECTORY]] [--output NEW_DIR] [--no-build] [--jobs N] [--qemu BINARY] [--app PACKAGED_APP]\n       cargo l6test probe gui --keys TARGET,... --volatile [engine options]\n       cargo l6test capture screen --out FILE.gif [capture options] --volatile [engine options]"
-        );
-        return Ok(0);
-    }
-    if !matches!(args.command.as_str(), "run" | "check" | "list") {
-        return Err(format!(
-            "unknown command {}; see cargo l6test help",
-            args.command
-        ));
-    }
     let catalog_started = Instant::now();
     let mut catalog = catalog::load(root)?;
     let catalog_s = catalog_started.elapsed().as_secs_f64();
@@ -907,9 +874,12 @@ struct Job<'a> {
     dir: PathBuf,
 }
 fn main() {
-    let cli_args = env::args_os().skip(1).collect::<Vec<_>>();
-    if cli_args.first().is_some_and(|arg| arg == "watch") {
-        if let Err(error) = progress::watch(&cli_args[1..]) {
+    use clap::{CommandFactory, FromArgMatches};
+    let mut command = Cli::command();
+    let matches = command.get_matches_mut();
+    let cli = Cli::from_arg_matches(&matches).unwrap_or_else(|error| error.exit());
+    if let CliCommand::Watch { run_directory } = cli.command {
+        if let Err(error) = progress::watch(run_directory) {
             eprintln!("{error}");
             std::process::exit(2);
         }
@@ -921,67 +891,71 @@ fn main() {
     }
     let context = l6max_host::logging::context("driver");
     let _entered = context.enter();
-    if cli_args
-        .first()
-        .is_some_and(|arg| arg == "__campaign-member")
-    {
-        let result = cli_args
-            .get(1)
-            .ok_or_else(|| "missing campaign request".to_string())
-            .and_then(|path| case::campaign_member_entry(std::path::Path::new(path)));
-        if let Err(error) = result {
+    let (name, sub) = matches.subcommand().expect("required subcommand");
+    let root = l6max_host::paths::repository_root();
+    let result = match cli.command {
+        CliCommand::Schema => schema::write(root).map(|()| 0),
+        CliCommand::Cache {
+            command: CacheCommand::Clean { persistent_cache },
+        } => RunCache::clean(&persistent_cache, root).map(|removed| {
+            println!(
+                "{}",
+                if removed {
+                    "Removed this checkout's fixture cache."
+                } else {
+                    "No fixture cache for this checkout."
+                }
+            );
+            0
+        }),
+        CliCommand::CampaignMember { request } => case::campaign_member_entry(&request).map(|()| 0),
+        CliCommand::Scenario(args) => child_scenario(args, false).map(|()| 0),
+        CliCommand::SupervisedDinScenario(args) => child_scenario(args, true).map(|()| 0),
+        CliCommand::Probe {
+            command: ProbeCommand::Gui(args),
+        } => gui_probe::run(args)
+            .map(|()| 0)
+            .map_err(|error| error.to_string()),
+        CliCommand::Capture {
+            command: CaptureCommand::Gui(args),
+        } => gui_capture::run(args).map(|()| 0),
+        CliCommand::Capture {
+            command: CaptureCommand::Screen(args),
+        } => {
+            let (_, screen) = sub.subcommand().expect("screen capture arguments");
+            screen_gif::run(args, screen).map(|()| 0)
+        }
+        CliCommand::Run(args) | CliCommand::Check(args) | CliCommand::List(args) => {
+            unsafe {
+                libc::signal(libc::SIGINT, interrupt as *const () as libc::sighandler_t);
+                libc::signal(libc::SIGTERM, interrupt as *const () as libc::sighandler_t);
+            }
+            args.resolve(name, sub).and_then(execute)
+        }
+        CliCommand::Watch { .. } => unreachable!(),
+    };
+    match result {
+        Ok(code) => std::process::exit(code),
+        Err(error) if name == "__campaign-member" => {
             eprintln!("{error}");
             std::process::exit(1);
         }
-        return;
-    }
-    if cli_args.first().is_some_and(|arg| arg == "__scenario") {
-        if let Err(error) = child_scenario(false) {
-            tracing::error!(event="scenario_failed",%error,"scenario failed");
-            std::process::exit(1);
-        }
-        return;
-    }
-    if cli_args
-        .first()
-        .is_some_and(|arg| arg == "__supervised-din-scenario")
-    {
-        if let Err(error) = child_scenario(true) {
-            tracing::error!(event="scenario_failed",%error,"scenario failed");
-            std::process::exit(1);
-        }
-        return;
-    }
-    if cli_args.len() >= 2 && cli_args[0] == "probe" && cli_args[1] == "gui" {
-        if let Err(error) = gui_probe::run(cli_args[2..].to_vec()) {
-            tracing::error!(event="gui_probe_failed",%error,"GUI screen probe failed");
-            std::process::exit(1);
-        }
-        return;
-    }
-    if cli_args.len() >= 2 && cli_args[0] == "capture" && cli_args[1] == "screen" {
-        if let Err(error) = screen_gif::run(cli_args[2..].to_vec()) {
-            tracing::error!(event="screen_capture_failed",%error,"L6max screen GIF capture failed");
-            std::process::exit(1);
-        }
-        return;
-    }
-    if cli_args.len() >= 2 && cli_args[0] == "capture" && cli_args[1] == "gui" {
-        if let Err(error) = gui_capture::run(cli_args[2..].to_vec()) {
-            tracing::error!(event="gui_capture_failed",%error,"GPUI GUI capture failed");
-            std::process::exit(1);
-        }
-        return;
-    }
-    unsafe {
-        libc::signal(libc::SIGINT, interrupt as *const () as libc::sighandler_t);
-        libc::signal(libc::SIGTERM, interrupt as *const () as libc::sighandler_t);
-    }
-    match execute() {
-        Ok(code) => std::process::exit(code),
         Err(error) => {
-            tracing::error!(event="run_blocked",%error,"smoke run blocked");
-            std::process::exit(2);
+            let (event, message, code) = match (name, sub.subcommand_name()) {
+                ("__scenario" | "__supervised-din-scenario", _) => {
+                    ("scenario_failed", "scenario failed", 1)
+                }
+                ("probe", _) => ("gui_probe_failed", "GUI screen probe failed", 1),
+                ("capture", Some("screen")) => (
+                    "screen_capture_failed",
+                    "L6max screen GIF capture failed",
+                    1,
+                ),
+                ("capture", _) => ("gui_capture_failed", "GPUI GUI capture failed", 1),
+                _ => ("run_blocked", "smoke run blocked", 2),
+            };
+            tracing::error!(event, %error, "{message}");
+            std::process::exit(code);
         }
     }
 }

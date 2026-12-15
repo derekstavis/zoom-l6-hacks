@@ -1,7 +1,6 @@
 //! Run the device host without creating a graphical application.
 use l6max_host::{engine::Options, headless::Headless};
 use std::{
-    ffi::OsString,
     sync::atomic::{AtomicBool, Ordering},
     thread,
     time::{Duration, Instant},
@@ -12,28 +11,33 @@ extern "C" fn stop(_: libc::c_int) {
     STOP.store(true, Ordering::Relaxed);
 }
 
+#[derive(clap::Parser)]
+#[command(
+    about = "Run the LiveTrak emulator headless",
+    args_override_self = true
+)]
+struct Cli {
+    /// Stop after this many guest seconds.
+    #[arg(long, value_name = "GUEST_SECONDS")]
+    seconds: Option<u32>,
+    /// Press CH4 MONO twice during L6 startup for the direct MIDI scenario.
+    #[arg(long)]
+    auto_usb_unlock: bool,
+    #[command(flatten)]
+    engine: l6max_host::engine::EngineArgs,
+}
+
 fn run() -> Result<(), Box<dyn std::error::Error>> {
-    let mut engine_args = Vec::<OsString>::new();
-    let mut seconds = None;
-    let mut auto_usb_unlock = false;
-    let mut args = std::env::args_os().skip(1);
-    while let Some(arg) = args.next() {
-        if arg == "--seconds" {
-            let value = args.next().ok_or("--seconds requires a guest duration")?;
-            let value: u32 = value.to_str().ok_or("invalid duration")?.parse()?;
-            seconds = Some(value.checked_mul(1000).ok_or("duration is too large")?);
-        } else if arg == "--auto-usb-unlock" {
-            auto_usb_unlock = true;
-        } else if arg == "--help" || arg == "-h" {
-            println!(
-                "Usage: l6max-host [--seconds GUEST_SECONDS] [--auto-usb-unlock] [engine options]\nRuns until SIGINT/SIGTERM, power-off, or the guest duration expires.\n--auto-usb-unlock presses CH4 MONO twice during boot, same as l6-direct-midi-sync's\nscenario steps, instead of needing it clicked by hand in the GUI. Confirmed NOT needed\nfor basic USB MIDI editor connect (that just needs patience past enumeration); its\nactual purpose is still unconfirmed, so treat this as untested outside that scenario."
-            );
-            engine_args.push(arg);
-        } else {
-            engine_args.push(arg);
-        }
-    }
-    let options = Options::parse_args(engine_args)?;
+    use clap::Parser;
+    let Cli {
+        seconds,
+        auto_usb_unlock,
+        engine,
+    } = Cli::parse();
+    let seconds = seconds
+        .map(|seconds| seconds.checked_mul(1000).ok_or("duration is too large"))
+        .transpose()?;
+    let options = Options::from_cli(engine)?;
     unsafe {
         libc::signal(libc::SIGINT, stop as *const () as libc::sighandler_t);
         libc::signal(libc::SIGTERM, stop as *const () as libc::sighandler_t);

@@ -2,7 +2,6 @@
 use l6max_host::{engine::Options, headless::Headless};
 use serde_json::json;
 use std::{
-    ffi::OsString,
     fs,
     path::{Path, PathBuf},
     process::Command,
@@ -10,61 +9,37 @@ use std::{
     time::{Duration, Instant},
 };
 
-pub fn run(arguments: Vec<OsString>) -> Result<(), String> {
-    let mut args = arguments.into_iter();
-    let mut output = None;
-    let mut wait_guest_ms = 45_000u32;
-    let mut isolated_state = false;
-    let mut has_logs = false;
-    let mut engine_args = Vec::new();
-    while let Some(argument) = args.next() {
-        match argument.to_str() {
-            Some("--out") => {
-                output = Some(PathBuf::from(
-                    args.next().ok_or("--out requires a PNG path")?,
-                ));
-            }
-            Some("--wait-guest-ms") => {
-                wait_guest_ms = args
-                    .next()
-                    .ok_or("--wait-guest-ms requires a value")?
-                    .to_str()
-                    .ok_or("wait duration must be UTF-8")?
-                    .parse()
-                    .map_err(|_| "invalid --wait-guest-ms value")?;
-            }
-            Some("--help" | "-h") => {
-                println!(
-                    "Usage: l6test capture gui --out FILE.png --volatile|--state-dir DIR [--wait-guest-ms N] [engine options]\n\nBoots an isolated L6max guest, samples its live panel and LCD, then renders the emulator UI with GPUI's offscreen renderer. No display server is required."
-                );
-                return Ok(());
-            }
-            _ => {
-                isolated_state |= argument == "--volatile" || argument == "--state-dir";
-                has_logs |= argument == "--logs";
-                engine_args.push(argument);
-            }
-        }
-    }
-    let output = output.ok_or("--out FILE.png is required")?;
+#[derive(clap::Args)]
+pub struct Args {
+    #[arg(long, value_name = "FILE.png")]
+    out: PathBuf,
+    #[arg(long, default_value_t = 45_000, value_parser = clap::value_parser!(u32).range(1..=600_000))]
+    wait_guest_ms: u32,
+    #[command(flatten)]
+    engine: l6max_host::engine::EngineArgs,
+}
+
+pub fn run(args: Args) -> Result<(), String> {
+    let Args {
+        out: output,
+        wait_guest_ms,
+        mut engine,
+    } = args;
     if output.extension().and_then(|ext| ext.to_str()) != Some("png") {
         return Err("--out path must end in .png".into());
     }
     if output.exists() {
         return Err(format!("refusing to overwrite {}", output.display()));
     }
-    if !isolated_state {
+    if !engine.has_state_choice() {
         return Err("specify --volatile or a disposable --state-dir".into());
-    }
-    if wait_guest_ms == 0 || wait_guest_ms > 600_000 {
-        return Err("--wait-guest-ms must be 1..600000".into());
     }
     let parent = output
         .parent()
         .filter(|path| !path.as_os_str().is_empty())
         .unwrap_or(Path::new("."));
     fs::create_dir_all(parent).map_err(|error| error.to_string())?;
-    if !has_logs {
+    if !engine.has_log_directory() {
         let logs = output.with_extension("logs");
         if logs.exists() {
             return Err(format!(
@@ -72,10 +47,9 @@ pub fn run(arguments: Vec<OsString>) -> Result<(), String> {
                 logs.display()
             ));
         }
-        engine_args.push(OsString::from("--logs"));
-        engine_args.push(logs.into_os_string());
+        engine.set_default_logs(logs);
     }
-    let options = Options::parse_args(engine_args)?;
+    let options = Options::from_cli(engine)?;
     let guest = Headless::start(&options)?;
     if guest.engine.model() != l6fw::Model::L6max {
         return Err("GUI capture requires L6max firmware".into());

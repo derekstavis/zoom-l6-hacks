@@ -2,6 +2,8 @@
 
 Design proposal for L6max MAIN 1.10. The current Looper is a transport and UI prototype. The first implementation should let someone select a saved loop, play it, record a new first take, and reopen that take after power-off. Audio and MIDI still originate from live capture in the Looper workflow.
 
+The [stock audio analysis](stock-audio-design.md) tracks the recorder and bounce internals, the reuse boundaries, and the probes to run before implementing an audio hook.
+
 ## What the recorder does
 
 The stock recorder groups media and settings in a timestamped folder under `RECORDER/`. It writes mono and stereo WAV tracks and can also write a stereo master. The numbered file suffix identifies the take within the project. Its **Project** menu provides **Create Empty**, **Select**, and maintenance actions such as rename, copy, protect, and delete. Its home-screen arrows also browse projects. [Zoom L6max project layout](https://zoomcorp.com/documents/3789/E_L6max.pdf#page=97) · [Project selection](https://zoomcorp.com/documents/3789/E_L6max.pdf#page=101)

@@ -17,7 +17,7 @@ summary = "Record and layer live audio and MIDI loops."
 title = "Looper"
 version = "0.1.0"
 visible = true
-wasm_models = []
+wasm_models = ["L6max"]
 website_order = 84
 website_sd_models = []
 demo_image = "looper.gif"
@@ -26,7 +26,20 @@ demo_image = "looper.gif"
 name = "menu-loader"
 version = "1.0.0"
 
+[[package.feature_groups]]
+id = "transport"
+label = "Transport"
+default = "sd-playback"
+selection = "one"
+
 [[package.features]]
 id = "sd-playback"
-label = "Experimental SD Audio and MIDI"
+label = "Live audio and MIDI"
+group = "transport"
+models = ["L6max"]
+
+[[package.features]]
+id = "ui-preview"
+label = "Simulated transport"
+group = "transport"
 models = ["L6max"]

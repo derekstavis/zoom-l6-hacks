@@ -1275,6 +1275,7 @@ fn prebuilt_cases(model: Model, all: &Checks) -> Result<Vec<GeneratedCase>, Stri
             }));
         }
     }
+    let mut fits_loader = std::collections::BTreeMap::new();
     let mut cases = Vec::new();
     let mut factors = Vec::new();
     let mut weights = Vec::new();
@@ -1286,6 +1287,17 @@ fn prebuilt_cases(model: Model, all: &Checks) -> Result<Vec<GeneratedCase>, Stri
                 || Plan::new(model, Delivery::Browser, firmware, &[]).is_err()
             {
                 continue;
+            }
+            if !sd.is_empty() || !effects.is_empty() {
+                let fits = match fits_loader.entry(firmware) {
+                    std::collections::btree_map::Entry::Occupied(entry) => *entry.get(),
+                    std::collections::btree_map::Entry::Vacant(entry) => {
+                        *entry.insert(patch_wasm::firmware_fits_loader(model, firmware)?)
+                    }
+                };
+                if !fits {
+                    continue;
+                }
             }
             let combination = Combination {
                 firmware: firmware.clone(),

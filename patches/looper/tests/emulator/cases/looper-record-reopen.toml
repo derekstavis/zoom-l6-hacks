@@ -2,7 +2,7 @@ version = 1
 name = "looper-record-reopen"
 models = ["l6max"]
 backends = ["headless"]
-patches = ["looper+sd-playback"]
+patches = ["looper"]
 card = "empty"
 state = "volume-meter-ready"
 

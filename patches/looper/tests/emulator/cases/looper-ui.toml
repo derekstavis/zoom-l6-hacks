@@ -2,7 +2,7 @@ version = 1
 name = "looper-ui"
 models = ["l6max"]
 backends = ["headless"]
-patches = ["looper"]
+patches = ["looper+ui-preview"]
 
 [case]
 suites = []

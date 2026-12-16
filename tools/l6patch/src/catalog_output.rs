@@ -164,7 +164,8 @@ mod tests {
                 "din-mixer-control",
                 "midi-sync",
                 "midi-recorder",
-                "rate-44k1hz"
+                "rate-44k1hz",
+                "looper"
             ]
         );
         assert!(packages.iter().any(|p| p["name"] == "menu-loader"

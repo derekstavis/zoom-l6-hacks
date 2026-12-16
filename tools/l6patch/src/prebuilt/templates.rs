@@ -46,6 +46,7 @@ struct HookRow {
     symbol: String,
     length: usize,
     continuation_kind: String,
+    absolute: bool,
     continuation_site: Option<String>,
     continuation_handler: Option<String>,
     continuation_slot_offset: Option<usize>,
@@ -109,10 +110,12 @@ fn compile_hook_rows(
                 })
                 .transpose()?
                 .map(|address| usize::try_from(address).unwrap());
+            let absolute = window.absolute();
             let continuation_kind = match window.continuation {
                 0 => "linear".to_owned(),
                 1 => "cbz".to_owned(),
                 2 => "relocated_bl".to_owned(),
+                _ if absolute => "linear".to_owned(),
                 strategy => {
                     return Err(format!("unsupported continuation strategy {strategy}").into());
                 }
@@ -141,6 +144,7 @@ fn compile_hook_rows(
                 symbol: window.target_symbol,
                 length: window.length,
                 continuation_kind,
+                absolute,
                 continuation_site: chain_site,
                 continuation_handler,
                 continuation_slot_offset,
@@ -382,6 +386,7 @@ fn build_loader_template(
                 _ => "linear",
             }
             .to_owned(),
+            absolute: false,
             continuation_site: None,
             continuation_handler: None,
             continuation_slot_offset: None,
@@ -408,6 +413,7 @@ fn build_loader_template(
                 } else {
                     "linear".to_owned()
                 },
+                absolute: false,
                 continuation_site: None,
                 continuation_handler: None,
                 continuation_slot_offset: None,
@@ -551,6 +557,7 @@ fn model_templates(
         rows: Vec<HookRow>,
         sentinel_source: PathBuf,
         value_to_address: HashMap<u8, u32>,
+        workspaces: Vec<patch_core::startup::Workspace>,
     }
 
     let output = scratch.join("compile-out");
@@ -577,6 +584,8 @@ fn model_templates(
         };
         let root = root.canonicalize()?;
         let rows = compile_hook_rows(source, &root, &output, name, firmware, firmware_base)?;
+        let workspaces =
+            patch_compile::startup_workspaces(&output.join(format!("probe-{name}.payload.elf")))?;
         let (sentinel, value_to_address) = build_sentinel_firmware(firmware, &rows, firmware_base);
         let sentinel_source = scratch.join(format!("{name}-sentinel"));
         fs::create_dir_all(&sentinel_source)?;
@@ -588,6 +597,7 @@ fn model_templates(
                 rows,
                 sentinel_source,
                 value_to_address,
+                workspaces,
             },
         );
     }
@@ -712,7 +722,7 @@ fn model_templates(
             .iter()
             .zip(&patches[unit.name].rows)
             .map(|((address, target, length), row)| {
-                serde_json::json!({
+                let mut hook = serde_json::json!({
                     "address": format!("{address:#x}"),
                     "target": format!("{target:#x}"),
                     "length": length,
@@ -720,7 +730,11 @@ fn model_templates(
                     "continuation_site": row.continuation_site,
                     "continuation_handler": row.continuation_handler,
                     "continuation_slot_offset": row.continuation_slot_offset,
-                })
+                });
+                if row.absolute {
+                    hook["absolute"] = serde_json::json!(true);
+                }
+                hook
             })
             .collect();
         let mut metadata = serde_json::json!({
@@ -734,6 +748,9 @@ fn model_templates(
             "patch_info_offset": unit.patch_info_offset,
             "window_byte_total": unit.windows.iter().map(|window| window.length).sum::<usize>(),
         });
+        if !patches[unit.name].workspaces.is_empty() {
+            metadata["workspaces"] = serde_json::json!(patches[unit.name].workspaces);
+        }
         if let Some(offset) = unit.knob_callback_offset {
             metadata["knob_callback_offset"] = serde_json::json!(offset);
         }

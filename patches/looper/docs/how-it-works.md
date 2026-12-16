@@ -8,7 +8,7 @@ Start from an [unpacked stock MAIN 1.10 package](../../../docs/development/tools
 
 ```sh
 session=$(mktemp -d /tmp/l6-looper.XXXXXX)
-cargo l6patch firmware "$STOCK_DIR" "$session/firmware" --patch looper+sd-playback
+cargo l6patch firmware "$STOCK_DIR" "$session/firmware" --patch looper
 cargo run --offline --locked -p l6nor -- apply \
   --firmware "$session/firmware" \
   --spec tests/emulator/fixtures/states/l6max-setup-complete.toml "$session/state"
@@ -17,7 +17,7 @@ cargo run --offline --locked -p l6max-host -- \
   --qemu "$L6_QEMU" --sd-image "$SD_IMAGE" --logs "$session/logs"
 ```
 
-For the simulated controls use `--patch looper` and `--no-sd`. The preview keeps its simulated takes in RAM for the session. The live build is experimental. Physical SDRAM backing, DMA behavior, storage timing, and power-cut durability still need hardware validation.
+For the simulated controls use `--patch looper+ui-preview` and `--no-sd`. The preview keeps its simulated takes in RAM for the session. The live build is experimental. Physical SDRAM backing, DMA behavior, storage timing, and power-cut durability still need hardware validation.
 
 ## Transport, audio, and MIDI
 
@@ -29,7 +29,7 @@ A MIDI part captures channel messages from one selected input port and channel. 
 
 ## Fixed media workspace
 
-The live firmware build extends the guarded stock startup zero-fill descriptor by 128 KiB. The Looper range is `0x83be4000..0x83c04000`, immediately after the recorder capture lanes.
+The live payload declares a guarded startup workspace. The native and browser builders extend the stock zero-fill descriptor by 128 KiB from this declaration. The Looper range is `0x83be4000..0x83c04000`, immediately after the recorder capture lanes.
 
 | Region | Use |
 | --- | --- |
@@ -58,3 +58,20 @@ Each project manifest is 58 bytes. Integers are little-endian.
 A part record contains a 32-bit media revision, then six bytes for source, level, mute, MIDI input route, MIDI output route, and a reserved zero byte. Revision zero marks an empty part. Sources 1–8 select CH1–CH8 and 9 selects MIDI. The level is 0–10 in 10% steps. The mute flag is 0 or 1. In each route byte, bits 0–3 store the zero-based MIDI channel and bit 4 selects USB.
 
 The worker closes new media before writing the inactive manifest slot, `LOOP0.L6P` or `LOOP1.L6P`. On reopen it uses the newest valid generation whose files pass format and length checks. A structurally incomplete generation can fall back to the older slot. A filesystem I/O error aborts the load. Removing or inserting a card invalidates the current request and loaded project.
+
+## Hardware qualification
+
+Test the candidate built by the catalog on an L6max with stock MAIN 1.10 as the
+input package. Record the exact update SHA-256 and whether the stock updater
+accepts it. Use a dedicated microSD card, then exercise these workflows.
+
+- Record and reopen mono and stereo audio. Check loop length, stereo separation,
+  playback level, and continuity while overdubbing or changing another part.
+- Record and play back physical-jack and USB MIDI, including held notes, sustain,
+  and release at stop, mute, and wrap. Play MIDI and audio together.
+- Fill all four parts and exercise overdub, undo, redo, mute, project switching,
+  card removal and reinsertion, and reopening after a power cycle.
+- Exit Looper and check normal recording, bounce, scene recall, and pads.
+  Repeat with the resident loader if testing a build alongside SD patches.
+
+The release remains gated on the hardware results.

@@ -2,7 +2,7 @@ version = 1
 name = "looper-projects"
 models = ["l6max"]
 backends = ["headless"]
-patches = ["looper+sd-playback"]
+patches = ["looper"]
 card = "looper-projects"
 state = "volume-meter-ready"
 

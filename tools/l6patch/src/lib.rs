@@ -5,16 +5,14 @@ mod catalog_output;
 pub mod hook_report;
 pub mod prebuilt;
 mod scaffold;
-mod startup;
 use patch_compile::{
     FunctionHookSiteMetadata, HookRegistration, compile, compile_l6_patch_loader,
     compile_sd_relocatable_composed, compile_with_continuations, decode_thumb_bl_target,
     function_hook_sites, hook_registrations, symbol,
 };
 use patch_core::{
-    catalog::{package_name, selection_features},
     compose::{Continuation, Image, Loader, LoaderHook, Unit, UnitHook, compose},
-    patch_package, verify_firmware_for,
+    verify_firmware_for,
 };
 use sha2::{Digest, Sha256};
 use std::{
@@ -647,7 +645,8 @@ pub fn build(options: BuildRequest) -> Result<(), Box<dyn std::error::Error>> {
     let mut base = end;
     for (name, root) in patches.iter().zip(&roots) {
         let (payload, symbols) = compile(&source, root, &output, name, base)?;
-        let sites = function_hook_sites(&output.join(format!("{name}.payload.elf")))?;
+        let elf = output.join(format!("{name}.payload.elf"));
+        let sites = function_hook_sites(&elf)?;
         let registrations = hook_registrations(&symbols)?;
         let hooks = resolve_compiled_hooks(
             &stock_firmware,
@@ -694,6 +693,7 @@ pub fn build(options: BuildRequest) -> Result<(), Box<dyn std::error::Error>> {
             base,
             payload,
             hooks: unit_hooks,
+            workspaces: patch_compile::startup_workspaces(&elf)?,
             identity: symbol(&symbols, patch_compile::PATCH_INFO_SYMBOL)?,
         });
         let knob_callback = if name == "knob-dialog" {
@@ -746,15 +746,8 @@ pub fn build(options: BuildRequest) -> Result<(), Box<dyn std::error::Error>> {
         if let Some(callback) = knob_callback {
             entry["knob_callback"] = serde_json::json!(callback);
         }
-        if package_name(name) == "looper"
-            && selection_features(
-                patch_package("looper").ok_or("Looper package missing")?,
-                name,
-            )?
-            .iter()
-            .any(|feature| feature.id == "sd-playback")
-        {
-            entry["workspace"] = startup::reserve_looper_workspace(&mut firmware, firmware_base)?;
+        if !placed.workspaces.is_empty() {
+            entry["workspaces"] = serde_json::json!(placed.workspaces);
         }
         applied.push(entry);
     }

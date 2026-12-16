@@ -1,0 +1,93 @@
+{
+  "base": "0x8010c5f0",
+  "hooks": [
+    {
+      "address": "0x80041a58",
+      "continuation_handler": "looper_usb_input",
+      "continuation_site": "din_midi_queue_send",
+      "continuation_slot_offset": 28808,
+      "length": 4,
+      "symbol": "looper_usb_input",
+      "target": "0x8010cc08"
+    },
+    {
+      "absolute": true,
+      "address": "0x80104de4",
+      "continuation_handler": "looper_output",
+      "continuation_site": "dsp_live_ainr_veneer",
+      "continuation_slot_offset": 28820,
+      "length": 10,
+      "symbol": "looper_output",
+      "target": "0x8010c6ec"
+    },
+    {
+      "absolute": true,
+      "address": "0x800fc108",
+      "continuation_handler": "looper_input",
+      "continuation_site": "dsp_live_frame_mixer",
+      "continuation_slot_offset": 28832,
+      "length": 10,
+      "symbol": "looper_input",
+      "target": "0x8010c638"
+    },
+    {
+      "address": "0x80036a40",
+      "continuation_handler": "looper_panel_event",
+      "continuation_site": "panel_handle_main_button_event",
+      "continuation_slot_offset": 28844,
+      "length": 4,
+      "symbol": "looper_panel_event",
+      "target": "0x8010c9ac"
+    },
+    {
+      "address": "0x8003e90a",
+      "continuation_handler": null,
+      "continuation_site": null,
+      "continuation_slot_offset": null,
+      "length": 4,
+      "symbol": "__l6_offset_veneer_looper_din_input",
+      "target": "0x8010cce0"
+    }
+  ],
+  "model": "L6max",
+  "name": "looper",
+  "patch_info_offset": 1812,
+  "payload_file": "looper-8010c5f0.bin",
+  "payload_length": 46352,
+  "window_byte_total": 32,
+  "windows": [
+    {
+      "firmware_address": "0x8003e90a",
+      "length": 4,
+      "payload_offset": 1792
+    },
+    {
+      "firmware_address": "0x80041a58",
+      "length": 4,
+      "payload_offset": 28708
+    },
+    {
+      "firmware_address": "0x80104de4",
+      "length": 10,
+      "payload_offset": 28732
+    },
+    {
+      "firmware_address": "0x800fc108",
+      "length": 10,
+      "payload_offset": 28756
+    },
+    {
+      "firmware_address": "0x80036a40",
+      "length": 4,
+      "payload_offset": 28788
+    }
+  ],
+  "workspaces": [
+    {
+      "row_address": 2148437096,
+      "stock_row_sha256": "2c6812a6ca5dad564692196cd1802a95881a8562a7c1761355ec97be8bfe7500",
+      "workspace_address": 2210283520,
+      "workspace_bytes": 131072
+    }
+  ]
+}

@@ -133,6 +133,14 @@ loader. The complete catalog stays in the build ELF; only the ordered
 dynamic-site projection reaches the loader payload. Do not reorder dynamic
 sites without an explicit compatibility change.
 
+A static patch that extends a stock startup zero-fill range declares the
+workspace in its own payload with `rust::workspace::startup_zero_fill`. Keep
+the `.patch_workspaces` section in the patch linker script with
+`KEEP(*(.patch_workspaces))`. The compiler reads the declaration from the ELF,
+strips the section from the payload, and includes it in browser template
+metadata. Both builders verify the stock descriptor hash and reject reservations
+that overlap. SD modules cannot extend startup workspaces.
+
 A function catalog entry does not identify each instruction inside it.
 Offset hooks retain their own offset, displaced length and guard. Call hooks
 retain the caller's instruction address. The builder uses the model catalog

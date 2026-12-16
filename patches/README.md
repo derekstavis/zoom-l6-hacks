@@ -12,9 +12,9 @@ models, installation methods, and publication settings. The CLI, web catalog,
 emulator, and test driver consume the shared package catalog.
 
 - Set `title`, `category`, and `visible` for the website. A gallery card
-  requires `visible = true`, a category other than `system`, and either a
-  direct browser firmware build or a published website SD module. The
-  build-facing `kind` is a separate field.
+  requires `visible = true` and a category other than `system`. To offer installation,
+  publish a browser firmware build or a website SD module. The build-facing
+  `kind` is a separate field.
 - Use `requires` for dependencies bundled by the builder. Requirements can
   apply to a package or to one of its features.
 - Use `[[package.peers]]` to record relationships with separately installed

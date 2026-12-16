@@ -89,6 +89,12 @@ pub struct HookWindow {
     pub continuation: u8,
 }
 
+impl HookWindow {
+    pub fn absolute(&self) -> bool {
+        matches!(self.continuation, ABSOLUTE_TAIL | ABSOLUTE_LINEAR)
+    }
+}
+
 /// The active toolchain's `bin` directory, which holds `rust-lld` and, with the
 /// `llvm-tools` component (listed in `rust-toolchain.toml`), `llvm-nm` and
 /// `llvm-objcopy`.
@@ -1143,7 +1149,12 @@ fn compile_payload_pass(
         HOMEBREW_OBJCOPY,
         "llvm-objcopy",
     )?)
-    .args(["--remove-section=.patch_hooks", "-O", "binary"])
+    .args([
+        "--remove-section=.patch_hooks",
+        "--remove-section=.patch_workspaces",
+        "-O",
+        "binary",
+    ])
     .arg(&elf)
     .arg(&blob))?;
     Ok((fs::read(blob)?, symbols))
@@ -1236,12 +1247,12 @@ fn generate_continuations_from_metadata(
             .into());
         }
 
-        if site.absolute() && (dynamic || site.dynamic_dispatch || !validate_guards) {
-            return Err(
-                format!("{name}: absolute continuation requires a guarded static build").into(),
-            );
+        if site.absolute() && (dynamic || site.dynamic_dispatch) {
+            return Err(format!("{name}: absolute continuation requires a static build").into());
         }
-        if site.continuation == ABSOLUTE_TAIL {
+        // The real build checks the tail's shape. Template probing replaces
+        // the copied bytes with sentinels and never executes that payload.
+        if site.continuation == ABSOLUTE_TAIL && validate_guards {
             let word = |off: usize| u16::from_le_bytes([displaced[off], displaced[off + 1]]);
             if displaced.len() != 10
                 || word(0) & 0xfbf0 != 0xf240
@@ -2087,6 +2098,27 @@ pub fn function_hook_sites(
         offset += RECORD_LEN;
     }
     Ok(records)
+}
+
+/// Read patch-owned static startup reservations from the non-runtime ELF section.
+pub fn startup_workspaces(
+    elf: &Path,
+) -> Result<Vec<patch_core::startup::Workspace>, Box<dyn std::error::Error>> {
+    let readelf = llvm_tool("L6_LLVM_READELF", HOMEBREW_READELF, "llvm-readelf")?;
+    let sections = run(Command::new(readelf).args(["--wide", "-S"]).arg(elf))?;
+    if !sections.contains(".patch_workspaces") {
+        return Ok(Vec::new());
+    }
+    let objcopy = llvm_tool("L6_LLVM_OBJCOPY", HOMEBREW_OBJCOPY, "llvm-objcopy")?;
+    let metadata_path = elf.with_extension("patch-workspaces.tmp");
+    let section_arg = format!(
+        "--dump-section=.patch_workspaces={}",
+        metadata_path.display()
+    );
+    run(Command::new(objcopy).arg(section_arg).arg(elf))?;
+    let bytes = fs::read(&metadata_path)?;
+    fs::remove_file(metadata_path)?;
+    Ok(patch_core::startup::Workspace::from_elf_section(&bytes)?)
 }
 
 /// Decode hook-attribute registration symbols from `llvm-nm` output.

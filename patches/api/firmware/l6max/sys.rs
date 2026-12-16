@@ -1,12 +1,8 @@
 // L6max MAIN 1.10 startup bindings.
 
-pub const LOOPER_WORKSPACE_BYTES: usize = 128 * 1024;
-
 firmware_symbols! {
     /// Scatter-load descriptor that zeroes the stock high SDRAM workspaces.
     pub startup_high_zi_row at 0x800e_8c68;
-    /// First byte after the stock high ZI region. Reserved by looper+sd-playback.
-    pub looper_workspace at 0x83be_4000;
 }
 
 firmware_functions! {

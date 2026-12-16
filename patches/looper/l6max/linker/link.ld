@@ -11,6 +11,7 @@ SECTIONS {
   }
   .looper_data : { KEEP(*(.data.looper)) }
   .patch_hooks : { KEEP(*(.patch_hooks)) }
+  .patch_workspaces : { KEEP(*(.patch_workspaces)) }
   .state (NOLOAD) : { *(.data*) *(.bss*) }
   ASSERT(SIZEOF(.state) == 0, "looper state must be image-backed")
   /DISCARD/ : { *(.ARM.exidx*) *(.ARM.extab*) *(.comment*) }

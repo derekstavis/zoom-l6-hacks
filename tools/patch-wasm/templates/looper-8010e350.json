@@ -5,7 +5,7 @@
       "address": "0x80041a58",
       "continuation_handler": "looper_usb_input",
       "continuation_site": "din_midi_queue_send",
-      "continuation_slot_offset": 28808,
+      "continuation_slot_offset": 28800,
       "length": 4,
       "symbol": "looper_usb_input",
       "target": "0x8010e968"
@@ -15,7 +15,7 @@
       "address": "0x80104de4",
       "continuation_handler": "looper_output",
       "continuation_site": "dsp_live_ainr_veneer",
-      "continuation_slot_offset": 28820,
+      "continuation_slot_offset": 28812,
       "length": 10,
       "symbol": "looper_output",
       "target": "0x8010e44c"
@@ -25,7 +25,7 @@
       "address": "0x800fc108",
       "continuation_handler": "looper_input",
       "continuation_site": "dsp_live_frame_mixer",
-      "continuation_slot_offset": 28832,
+      "continuation_slot_offset": 28824,
       "length": 10,
       "symbol": "looper_input",
       "target": "0x8010e398"
@@ -34,7 +34,7 @@
       "address": "0x80036a40",
       "continuation_handler": "looper_panel_event",
       "continuation_site": "panel_handle_main_button_event",
-      "continuation_slot_offset": 28844,
+      "continuation_slot_offset": 28836,
       "length": 4,
       "symbol": "looper_panel_event",
       "target": "0x8010e70c"
@@ -53,7 +53,7 @@
   "name": "looper",
   "patch_info_offset": 1812,
   "payload_file": "looper-8010e350.bin",
-  "payload_length": 46352,
+  "payload_length": 46512,
   "window_byte_total": 32,
   "windows": [
     {
@@ -64,30 +64,30 @@
     {
       "firmware_address": "0x80041a58",
       "length": 4,
-      "payload_offset": 28708
+      "payload_offset": 28700
     },
     {
       "firmware_address": "0x80104de4",
       "length": 10,
-      "payload_offset": 28732
+      "payload_offset": 28724
     },
     {
       "firmware_address": "0x800fc108",
       "length": 10,
-      "payload_offset": 28756
+      "payload_offset": 28748
     },
     {
       "firmware_address": "0x80036a40",
       "length": 4,
-      "payload_offset": 28788
+      "payload_offset": 28780
     }
   ],
   "workspaces": [
     {
-      "row_address": 2148437096,
-      "stock_row_sha256": "2c6812a6ca5dad564692196cd1802a95881a8562a7c1761355ec97be8bfe7500",
-      "workspace_address": 2210283520,
-      "workspace_bytes": 131072
+      "align": 16,
+      "bytes": 131072,
+      "name": "MEDIA",
+      "slot_offset": 46508
     }
   ]
 }

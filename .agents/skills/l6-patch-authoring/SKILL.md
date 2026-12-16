@@ -22,6 +22,8 @@ behavior. Reuse an existing patch, hook site, or fixture before adding one.
   relevant. Check `report.json` before reporting a result.
 - Read the [patch API](../../../docs/development/patch-api.md) before choosing a
   hook. Put verified model-and-revision addresses in the shared firmware API.
+  Use [`static_buffers!`](../../../docs/development/patch-api.md#boot-reserved-static-buffers)
+  for large boot-reserved buffers in firmware-installed patches.
   For custom DSP, read the [effect contract](../../../docs/development/effect-replacements.md).
 - Keep firmware, SD images, state, and raw diagnostic output local. Scope
   claims to the cases, model, revision, and backend that actually ran.

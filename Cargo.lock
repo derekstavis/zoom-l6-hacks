@@ -5109,6 +5109,7 @@ dependencies = [
 name = "patch-core"
 version = "0.1.0"
 dependencies = [
+ "firmware-api",
  "l6fw",
  "serde",
  "serde_json",

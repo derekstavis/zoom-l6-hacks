@@ -9393,15 +9393,6 @@
     "definition": "ce2385367993d216bbaf7037b39e27f1f136a3d145bcca6b293c8a99cd045060"
   },
   {
-    "case": "patches-l6max_knob-dialog.fw_midi-sync.fw_midi-recorder.sd_din-mixer-control.fw_rate-44k1hz.selectable-native.fw_looper.fw.prebuilt",
-    "model": "l6max",
-    "backend": "headless",
-    "suites": [
-      "patches"
-    ],
-    "definition": "db50b71011794b8cbe1df63b5104493e4fb4bd2f1508c0a365ddf75467f1b81c"
-  },
-  {
     "case": "patches-l6max_knob-dialog.fw_midi-sync.fw_midi-recorder.sd_din-mixer-control.fw_rate-44k1hz.selectable-native.fw_looper.ui-preview.fw.prebuilt",
     "model": "l6max",
     "backend": "headless",

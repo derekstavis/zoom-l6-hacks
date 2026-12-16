@@ -516,6 +516,7 @@ pub fn apply_patches_with_loader(
         base = next;
     }
     let image = Image {
+        model,
         firmware: &mut firmware,
         original_length,
         padding: &padding,

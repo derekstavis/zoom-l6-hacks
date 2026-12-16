@@ -59,9 +59,9 @@ and start from an existing case for that delivery path.
 2. Build the patch with [`l6patch`](tools/l6patch.md#firmware-and-sd-modules)
    and review `patch.json` for the selected members, firmware identity,
    placement, hook guards, and memory usage. Before combining patches, check
-   shared resources such as RAM, heap, locks, and callbacks. See
-   [patch resource checks](testing.md#patch-resource-checks) for measuring
-   heap use under the intended workload.
+   shared resources such as RAM, heap, locks, and callbacks. For large fixed
+   buffers in firmware-installed patches, use [`static_buffers!`](patch-api.md#boot-reserved-static-buffers).
+   Measure heap use under the intended workload with the [patch resource checks](testing.md#patch-resource-checks).
 3. Add a named case under the patch's `tests/emulator/cases/`. Reuse fragments,
    isolate persistent state, and use a meaningful assertion after readiness.
    If the feature changes the OLED, compare the rendered image with

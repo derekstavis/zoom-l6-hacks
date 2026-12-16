@@ -693,7 +693,7 @@ pub fn build(options: BuildRequest) -> Result<(), Box<dyn std::error::Error>> {
             base,
             payload,
             hooks: unit_hooks,
-            workspaces: patch_compile::startup_workspaces(&elf)?,
+            workspaces: patch_compile::startup_workspaces(&elf, base)?,
             identity: symbol(&symbols, patch_compile::PATCH_INFO_SYMBOL)?,
         });
         let knob_callback = if name == "knob-dialog" {
@@ -705,6 +705,7 @@ pub fn build(options: BuildRequest) -> Result<(), Box<dyn std::error::Error>> {
         base = next;
     }
     let image = Image {
+        model,
         firmware: &mut firmware,
         original_length,
         padding: &padding,

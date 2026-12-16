@@ -2103,12 +2103,42 @@ pub fn function_hook_sites(
 /// Read patch-owned static startup reservations from the non-runtime ELF section.
 pub fn startup_workspaces(
     elf: &Path,
+    payload_base: u32,
 ) -> Result<Vec<patch_core::startup::Workspace>, Box<dyn std::error::Error>> {
     let readelf = llvm_tool("L6_LLVM_READELF", HOMEBREW_READELF, "llvm-readelf")?;
     let sections = run(Command::new(readelf).args(["--wide", "-S"]).arg(elf))?;
-    if !sections.contains(".patch_workspaces") {
-        return Ok(Vec::new());
-    }
+    let slots = sections.lines().find_map(|line| {
+        line.split_whitespace()
+            .find(|word| *word == ".patch_workspace_slots")
+            .and_then(|name| line.split_once(name).map(|(_, fields)| fields))
+    });
+    let records = sections
+        .split_whitespace()
+        .any(|word| word == ".patch_workspaces");
+    let slots = match (slots, records) {
+        (None, false) => return Ok(Vec::new()),
+        (Some(slots), true) => slots,
+        _ => {
+            return Err(
+                "static_buffers! requires both .patch_workspace_slots and .patch_workspaces".into(),
+            );
+        }
+    };
+    let mut fields = slots.split_whitespace();
+    let address = u32::from_str_radix(
+        fields.nth(1).ok_or("missing static buffer slot address")?,
+        16,
+    )?;
+    let length = u32::from_str_radix(
+        fields.nth(1).ok_or("missing static buffer slot length")?,
+        16,
+    )?;
+    let slot_start = address
+        .checked_sub(payload_base)
+        .ok_or("static buffer slots precede payload")?;
+    let slot_end = slot_start
+        .checked_add(length)
+        .ok_or("static buffer slot range overflows")?;
     let objcopy = llvm_tool("L6_LLVM_OBJCOPY", HOMEBREW_OBJCOPY, "llvm-objcopy")?;
     let metadata_path = elf.with_extension("patch-workspaces.tmp");
     let section_arg = format!(
@@ -2118,7 +2148,18 @@ pub fn startup_workspaces(
     run(Command::new(objcopy).arg(section_arg).arg(elf))?;
     let bytes = fs::read(&metadata_path)?;
     fs::remove_file(metadata_path)?;
-    Ok(patch_core::startup::Workspace::from_elf_section(&bytes)?)
+    let requests = patch_core::startup::Workspace::from_elf_section(&bytes, payload_base)?;
+    let offsets = requests
+        .iter()
+        .map(|request| request.slot_offset)
+        .collect::<std::collections::BTreeSet<_>>();
+    if !length.is_multiple_of(4)
+        || offsets.len() != requests.len()
+        || !offsets.into_iter().eq((slot_start..slot_end).step_by(4))
+    {
+        return Err("static buffer declarations must match the linked address slots".into());
+    }
+    Ok(requests)
 }
 
 /// Decode hook-attribute registration symbols from `llvm-nm` output.

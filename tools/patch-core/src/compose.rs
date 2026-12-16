@@ -4,7 +4,10 @@
 //! they produce the same image.
 use std::collections::{BTreeMap, BTreeSet};
 
-use crate::{HookEdit, PatchEdits, apply_patch_with_map, link_identity_ring, startup::Workspace};
+use crate::{
+    HookEdit, PatchEdits, apply_patch_with_map, link_identity_ring,
+    startup::{PlacedWorkspace, StaticBuffers, Workspace},
+};
 
 /// Where a hook continues once its handler returns.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -65,6 +68,7 @@ pub struct Loader {
 
 /// The fixed facts about the image the units go into.
 pub struct Image<'a> {
+    pub model: l6fw::Model,
     pub firmware: &'a mut Vec<u8>,
     /// MAIN's length before any payload.
     pub original_length: usize,
@@ -82,7 +86,7 @@ pub struct Placed {
     /// Indices into the unit's hooks of those it installed. A hook on a site
     /// an earlier hook already holds is reached through the chain instead.
     pub installed: Vec<usize>,
-    pub workspaces: Vec<Workspace>,
+    pub workspaces: Vec<PlacedWorkspace>,
 }
 
 #[derive(Debug)]
@@ -163,7 +167,17 @@ pub fn compose(
     let mut claimed = loader_ranges.clone();
     let mut installed_sites = BTreeSet::new();
     let mut placed = Vec::with_capacity(units.len());
+    let mut buffers = units
+        .iter()
+        .any(|unit| !unit.workspaces.is_empty())
+        .then(|| StaticBuffers::new(image.model))
+        .transpose()?;
     for unit in &mut units {
+        let workspaces = if let Some(buffers) = &mut buffers {
+            buffers.assign(&unit.name, &mut unit.workspaces, &mut unit.payload)?
+        } else {
+            Vec::new()
+        };
         let mut installed = Vec::new();
         for (index, hook) in unit.hooks.iter().enumerate() {
             if !installed_sites.insert(hook.address) {
@@ -221,7 +235,7 @@ pub fn compose(
             base: applied.base,
             payload_len: applied.payload_len,
             installed,
-            workspaces: std::mem::take(&mut unit.workspaces),
+            workspaces,
         });
         next_base = applied.next_base;
     }
@@ -232,23 +246,11 @@ pub fn compose(
         .chain(units.iter().map(|unit| unit.identity))
         .collect::<Vec<_>>();
     link_identity_ring(image.firmware, image.firmware_base, &identities)?;
-    let mut reservations = Vec::new();
-    for workspace in placed.iter().flat_map(|patch| &patch.workspaces) {
-        let start = u64::from(workspace.workspace_address);
-        let end = start + u64::from(workspace.workspace_bytes);
-        if reservations
-            .iter()
-            .any(|&(other_start, other_end)| start < other_end && other_start < end)
-        {
-            return Err(format!(
-                "startup workspace at {start:#x} overlaps another workspace"
-            ));
-        }
-        workspace.apply(
+    if let Some(buffers) = buffers {
+        buffers.extend_startup(
             &mut image.firmware[..image.original_length],
             image.firmware_base,
         )?;
-        reservations.push((start, end));
     }
     if let Some(loader) = loader {
         let reserve = loader
@@ -388,6 +390,7 @@ mod tests {
             ),
         ];
         let image = Image {
+            model: l6fw::Model::L6max,
             firmware: &mut firmware,
             original_length: 0x80,
             padding: &padding,
@@ -426,6 +429,7 @@ mod tests {
                 reserve_end: BASE + 0x120,
             };
             let image = Image {
+                model: l6fw::Model::L6max,
                 firmware: &mut firmware,
                 original_length: 0x80,
                 padding: &[0xff; 0x180],
@@ -449,6 +453,7 @@ mod tests {
         let compose_units = |units| {
             let mut firmware = vec![0; 0x40];
             let image = Image {
+                model: l6fw::Model::L6max,
                 firmware: &mut firmware,
                 original_length: 0x40,
                 padding: &padding,

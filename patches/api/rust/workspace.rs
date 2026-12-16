@@ -1,30 +1,90 @@
-//! Link metadata for a workspace cleared by the stock startup sequence.
+//! Boot-reserved buffers for firmware-installed patches.
 
-/// Encode a declaration for a non-runtime `.patch_workspaces` section.
-/// The linker must retain the section in the ELF. The patch compiler strips
-/// it from the payload and applies it when constructing the firmware image.
-pub const fn startup_zero_fill(
-    row_address: u32,
-    workspace_address: u32,
-    workspace_bytes: u32,
-    stock_row_sha256: &[u8; 64],
-) -> [u8; 76] {
-    let words = [row_address, workspace_address, workspace_bytes];
-    let mut result = [0; 76];
-    let mut word = 0;
-    while word < words.len() {
-        let bytes = words[word].to_le_bytes();
-        let mut byte = 0;
-        while byte < bytes.len() {
-            result[4 * word + byte] = bytes[byte];
-            byte += 1;
+use core::cell::UnsafeCell;
+
+/// A buffer whose address is assigned by the firmware composer.
+#[repr(transparent)]
+pub struct StaticBuffer<const BYTES: usize>(UnsafeCell<u32>);
+
+// The composer fills the address word before boot. The payload only reads it.
+unsafe impl<const BYTES: usize> Sync for StaticBuffer<BYTES> {}
+
+impl<const BYTES: usize> StaticBuffer<BYTES> {
+    #[doc(hidden)]
+    pub const fn unassigned() -> Self {
+        Self(UnsafeCell::new(0))
+    }
+
+    pub const fn len(&self) -> usize {
+        BYTES
+    }
+
+    pub const fn is_empty(&self) -> bool {
+        BYTES == 0
+    }
+
+    /// Returns the assigned address. The caller manages access to the buffer.
+    pub fn as_mut_ptr(&self) -> *mut u8 {
+        unsafe { core::ptr::read_volatile(self.0.get()) as *mut u8 }
+    }
+}
+
+#[doc(hidden)]
+#[repr(C)]
+pub struct StaticBufferRecord {
+    magic: u32,
+    bytes: u32,
+    align: u32,
+    slot: *const (),
+    name: [u8; 32],
+}
+
+// The record is immutable link metadata, and its pointer is never dereferenced.
+unsafe impl Sync for StaticBufferRecord {}
+
+impl StaticBufferRecord {
+    #[doc(hidden)]
+    pub const fn new<const BYTES: usize>(
+        buffer: &'static StaticBuffer<BYTES>,
+        align: usize,
+        name: &str,
+    ) -> Self {
+        assert!(BYTES > 0 && BYTES <= u32::MAX as usize);
+        assert!(align.is_power_of_two() && align <= u32::MAX as usize);
+        let source = name.as_bytes();
+        assert!(source.len() <= 32);
+        let mut bytes = [0; 32];
+        let mut index = 0;
+        while index < source.len() {
+            bytes[index] = source[index];
+            index += 1;
         }
-        word += 1;
+        Self {
+            magic: u32::from_le_bytes(*b"L6SB"),
+            bytes: BYTES as u32,
+            align: align as u32,
+            slot: (buffer as *const StaticBuffer<BYTES>).cast(),
+            name: bytes,
+        }
     }
-    let mut byte = 0;
-    while byte < stock_row_sha256.len() {
-        result[12 + byte] = stock_row_sha256[byte];
-        byte += 1;
-    }
-    result
+}
+
+/// Declare buffers for the firmware composer to assign from verified SDRAM.
+#[macro_export]
+macro_rules! static_buffers {
+    ($($vis:vis static $name:ident { bytes: $bytes:expr, align: $align:expr $(,)? })+) => {
+        $(
+            #[used]
+            #[unsafe(link_section = ".patch_workspace_slots")]
+            $vis static $name: $crate::rust::workspace::StaticBuffer<{ $bytes }> =
+                $crate::rust::workspace::StaticBuffer::unassigned();
+
+            const _: () = {
+                #[used]
+                #[unsafe(link_section = ".patch_workspaces")]
+                static REQUEST: $crate::rust::workspace::StaticBufferRecord =
+                    $crate::rust::workspace::StaticBufferRecord::new(&$name, $align, stringify!($name));
+            };
+        )+
+    };
 }

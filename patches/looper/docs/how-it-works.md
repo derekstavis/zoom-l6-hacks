@@ -29,7 +29,7 @@ A MIDI part captures channel messages from one selected input port and channel. 
 
 ## Fixed media workspace
 
-The live payload declares a guarded startup workspace. The native and browser builders extend the stock zero-fill descriptor by 128 KiB from this declaration. The Looper range is `0x83be4000..0x83c04000`, immediately after the recorder capture lanes.
+The live payload requests 128 KiB with [`static_buffers!`](../../../docs/development/patch-api.md#boot-reserved-static-buffers). For the current build, the composer places it at `0x83be4000..0x83c04000`, immediately after the recorder capture lanes, and extends the guarded stock zero-fill descriptor.
 
 | Region | Use |
 | --- | --- |

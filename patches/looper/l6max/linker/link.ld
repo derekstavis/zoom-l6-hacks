@@ -10,6 +10,7 @@ SECTIONS {
     *(.text*) *(.rodata*)
   }
   .looper_data : { KEEP(*(.data.looper)) }
+  .patch_workspace_slots : { KEEP(*(.patch_workspace_slots)) }
   .patch_hooks : { KEEP(*(.patch_hooks)) }
   .patch_workspaces : { KEEP(*(.patch_workspaces)) }
   .state (NOLOAD) : { *(.data*) *(.bss*) }

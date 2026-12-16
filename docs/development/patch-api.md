@@ -27,6 +27,7 @@ addresses once in the matching model and subsystem under
 | Inject at a function instruction offset | `#[function_offset_hook(function, at = OFFSET)]` | Generates a register-preserving static veneer; `hook_continue()` replays displaced instructions and `hook_done()` skips them. |
 | Add behavior around a call to a function | `#[function_call_pre_hook(function, at = ADDRESS)]`, `#[function_call_post_hook(...)]` | Adds typed handler calls selected by the caller return address; the original `BL` stays in place. |
 | Call a generated stock continuation | `call_original!(function, args...)` | Calls the guarded stock path without requiring a repeated ABI signature. |
+| Reserve large scratch or media buffers at boot | [`static_buffers!`](#boot-reserved-static-buffers) | Assigns fixed, aligned SDRAM addresses to firmware-installed patches. |
 | Use the stock filesystem | `File` | Owns a handle, preserves firmware status codes, and closes explicitly. |
 | Work with the stock scheduler | `Semaphore`, `critical_section`, `spawn_task` | Uses the model's task-context FreeRTOS calls, including explicit semaphore deletion. |
 | Add L6max menu items | `menu_items! { PARENT => "Title" => action(function); }` | Records items that [menu-loader](../../patches/menu-loader/README.md) adds to a stock menu; needs no hook. |
@@ -132,14 +133,6 @@ control flow. `dynamic_dispatch` marks sites supported by the resident Patch
 loader. The complete catalog stays in the build ELF; only the ordered
 dynamic-site projection reaches the loader payload. Do not reorder dynamic
 sites without an explicit compatibility change.
-
-A static patch that extends a stock startup zero-fill range declares the
-workspace in its own payload with `rust::workspace::startup_zero_fill`. Keep
-the `.patch_workspaces` section in the patch linker script with
-`KEEP(*(.patch_workspaces))`. The compiler reads the declaration from the ELF,
-strips the section from the payload, and includes it in browser template
-metadata. Both builders verify the stock descriptor hash and reject reservations
-that overlap. SD modules cannot extend startup workspaces.
 
 A function catalog entry does not identify each instruction inside it.
 Offset hooks retain their own offset, displaced length and guard. Call hooks
@@ -396,6 +389,43 @@ and `reset` methods work in both profiles. Declaring a key or reading its
 default needs no table slot. Saving is asynchronous and separate from menu
 presentation. Existing built-in clients can still use the raw
 `crate::rust::config::find` and `ConfigKey` interface.
+
+## Boot-reserved static buffers
+
+Use `static_buffers!` for large, fixed-size scratch or media buffers that
+a firmware-installed patch needs without taking space from the RTOS heap.
+Each entry requests a byte count and a power-of-two byte alignment.
+
+```rust
+crate::static_buffers! {
+    static CAPTURE { bytes: 16 * 1024, align: 16 }
+    static PLAYBACK { bytes: 32 * 1024, align: 16 }
+}
+```
+
+A handle exposes `.as_mut_ptr()` and `.len()`. Its address is fixed for the
+firmware image. The stock startup routine zeroes the memory at boot. The
+patch owns bounds, access synchronization, initialization of typed data,
+and any clearing it needs between sessions. Use the existing image-backed
+state convention for small control state or initialized data.
+
+Put the address slots with the image-backed payload data, before non-runtime
+metadata such as `.patch_hooks`. Keep the request metadata after the payload
+data. The composer fills the address slots in the shipped payload. The compiler
+reads the request metadata from the ELF and removes it from the flat binary.
+
+```ld
+.patch_workspace_slots : { KEEP(*(.patch_workspace_slots)) }
+.patch_workspaces : { KEEP(*(.patch_workspaces)) }
+```
+
+The native and browser builders allocate in patch order and then linked
+slot order within each patch. The composer accounts for alignment gaps
+and extends the model's guarded stock zero-fill descriptor once. L6max
+MAIN 1.10 has a verified 128 KiB arena. The builder rejects configurations
+that exceed this range, as well as requests on targets without an arena.
+SD modules cannot reserve startup buffers. In `patch.json`, each patch’s
+`workspaces` lists its buffer names, assigned addresses, sizes, and alignments.
 
 ## Calling an original continuation
 

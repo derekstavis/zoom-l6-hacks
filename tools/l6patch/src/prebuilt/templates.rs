@@ -540,6 +540,7 @@ struct Unit<'a> {
     /// Offset of the payload's identity record from `base`.
     patch_info_offset: u32,
     knob_callback_offset: Option<u32>,
+    workspaces: Vec<patch_core::startup::Workspace>,
 }
 
 /// Build all combinations the browser offers for one model, both with and
@@ -557,7 +558,6 @@ fn model_templates(
         rows: Vec<HookRow>,
         sentinel_source: PathBuf,
         value_to_address: HashMap<u8, u32>,
-        workspaces: Vec<patch_core::startup::Workspace>,
     }
 
     let output = scratch.join("compile-out");
@@ -584,8 +584,6 @@ fn model_templates(
         };
         let root = root.canonicalize()?;
         let rows = compile_hook_rows(source, &root, &output, name, firmware, firmware_base)?;
-        let workspaces =
-            patch_compile::startup_workspaces(&output.join(format!("probe-{name}.payload.elf")))?;
         let (sentinel, value_to_address) = build_sentinel_firmware(firmware, &rows, firmware_base);
         let sentinel_source = scratch.join(format!("{name}-sentinel"));
         fs::create_dir_all(&sentinel_source)?;
@@ -597,7 +595,6 @@ fn model_templates(
                 rows,
                 sentinel_source,
                 value_to_address,
-                workspaces,
             },
         );
     }
@@ -636,6 +633,10 @@ fn model_templates(
                     std::collections::hash_map::Entry::Vacant(entry) => {
                         let patch = &patches[name];
                         let (real, symbols) = compile(source, &patch.root, &output, name, base)?;
+                        let workspaces = patch_compile::startup_workspaces(
+                            &output.join(format!("{name}.payload.elf")),
+                            base,
+                        )?;
                         let (sentinel, _) = compile_sentinel(
                             &patch.sentinel_source,
                             &patch.root,
@@ -688,6 +689,7 @@ fn model_templates(
                             hooks,
                             patch_info_offset,
                             knob_callback_offset,
+                            workspaces,
                         })
                     }
                 };
@@ -748,8 +750,8 @@ fn model_templates(
             "patch_info_offset": unit.patch_info_offset,
             "window_byte_total": unit.windows.iter().map(|window| window.length).sum::<usize>(),
         });
-        if !patches[unit.name].workspaces.is_empty() {
-            metadata["workspaces"] = serde_json::json!(patches[unit.name].workspaces);
+        if !unit.workspaces.is_empty() {
+            metadata["workspaces"] = serde_json::json!(unit.workspaces);
         }
         if let Some(offset) = unit.knob_callback_offset {
             metadata["knob_callback_offset"] = serde_json::json!(offset);

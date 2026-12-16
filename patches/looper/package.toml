@@ -16,10 +16,11 @@ sd_card_models = []
 summary = "Record and layer live audio and MIDI loops."
 title = "Looper"
 version = "0.1.0"
-visible = false
+visible = true
 wasm_models = []
 website_order = 84
 website_sd_models = []
+demo_image = "looper.gif"
 
 [[package.requires]]
 name = "menu-loader"

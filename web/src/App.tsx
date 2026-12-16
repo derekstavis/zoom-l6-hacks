@@ -1,6 +1,6 @@
 import { Fragment, useLayoutEffect, useRef, useState, type ReactNode } from 'react'
 import { zipSync } from 'fflate'
-import { AlertTriangle, Download, ExternalLink, LoaderCircle, Moon, Sun, Upload } from 'lucide-react'
+import { AlertTriangle, Download, ExternalLink, LoaderCircle, Moon, Play, Square, Sun, Upload } from 'lucide-react'
 import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert'
 import { Button } from '@/components/ui/button'
 import { Card, CardContent, CardHeader } from '@/components/ui/card'
@@ -117,10 +117,14 @@ const categoryLabels: Record<string, string> = {
   all: 'All', audio: 'Audio', display: 'Display', midi: 'MIDI', effects: 'Effects', system: 'System', other: 'Other',
 }
 
+function hasPublishedDelivery(patch: { firmwareModels: readonly FirmwareModel[]; sdModels: readonly FirmwareModel[] }) {
+  return patch.firmwareModels.length > 0 || patch.sdModels.length > 0
+}
+
 function galleryForModel(model: FirmwareModel | null) {
   const compatible = (item: { models: readonly FirmwareModel[] }) => model === null || item.models.includes(model)
   const patches = PATCHES.filter((patch) => compatible(patch) &&
-    (model === null || patch.firmwareModels.includes(model) || patch.sdModels.includes(model)))
+    (model === null || !hasPublishedDelivery(patch) || patch.firmwareModels.includes(model) || patch.sdModels.includes(model)))
   const effects = EFFECT_REPLACEMENTS.filter(compatible)
   const categories = ['all', ...new Set([
     ...patches.map((patch) => patch.category),
@@ -130,10 +134,26 @@ function galleryForModel(model: FirmwareModel | null) {
 }
 
 function PatchPreview({ title, category, image }: { title: string; category: string; image?: string }) {
-  if (image) return (
-    <img src={`${import.meta.env.BASE_URL}demos/${image}`} alt={`${title} demo`} loading="lazy" data-patch-category={category}
-      className="patch-category-image bg-muted h-36 w-full rounded-lg border object-contain" />
-  )
+  const [playing, setPlaying] = useState(true)
+  const imageClass = "patch-category-image bg-muted h-36 w-full rounded-lg border object-contain"
+  if (image) {
+    const src = `${import.meta.env.BASE_URL}demos/${image}`
+    if (image.endsWith('.gif')) return (
+      <div className="relative">
+        <picture>
+          {playing && <source media="(prefers-reduced-motion: no-preference)" srcSet={src} />}
+          <img src={src.replace(/\.gif$/, '.png')} alt={`${title} demo`} loading="lazy"
+            data-patch-category={category} className={imageClass} />
+        </picture>
+        <Button type="button" size="icon-sm" variant="secondary"
+          className="absolute right-2 bottom-2 z-10 motion-reduce:hidden"
+          aria-label={`${playing ? 'Stop' : 'Play'} ${title} demo`} onClick={() => setPlaying(!playing)}>
+          {playing ? <Square aria-hidden="true" /> : <Play aria-hidden="true" />}
+        </Button>
+      </div>
+    )
+    return <img src={src} alt={`${title} demo`} loading="lazy" data-patch-category={category} className={imageClass} />
+  }
   return (
     <div data-patch-category={category} className="patch-category-surface flex h-36 items-center justify-center gap-2 rounded-lg border text-base font-medium" aria-hidden="true">
       <PatchCategoryIcon category={category} className="size-6" />{categoryLabels[category] ?? category}
@@ -615,7 +635,7 @@ export default function App() {
                 <GalleryCard key={patch.id} title={patch.title} author={patch.author} version={patch.version}
                   description={patch.summary} models={patch.models} category={patch.category} image={patch.demoImage}
                   onRemove={added && !required ? () => removePatch(patch.id) : undefined}
-                  action={<PatchOptionsDialog
+                  action={sdAvailable || firmwareAvailable ? <PatchOptionsDialog
                     key={model ?? 'browse'} patch={patch} model={model} added={added} required={required}
                     sdAvailable={sdAvailable} firmwareAvailable={firmwareAvailable} initial={{ selection: current, fromSd }}
                     session={patchLink.id === patch.id ? patchLink.session : null}
@@ -624,6 +644,13 @@ export default function App() {
                     blocked={(options) => wouldOverflow(patchChanges(patch.id, options))}
                     onSave={(options) => savePatch(patch.id, options)}
                     onRemove={() => removePatch(patch.id)}
+                  /> : <PatchGuideDialog item={patch}
+                    trigger={<Button type="button" size="sm" variant="outline"
+                      className="after:absolute after:inset-0 after:rounded-xl focus-visible:after:ring-2 focus-visible:after:ring-ring"
+                      aria-label={`View ${patch.title} details`}>Details</Button>}
+                    session={patchLink.id === patch.id ? patchLink.session : null}
+                    onOpenChange={(open) => patchLink.setOpen(patch.id, open)}
+                    onFollowPatch={followPatch}
                   />}
                 />
               )

@@ -114,7 +114,7 @@ export function patchDependencies(roots: Iterable<string>): Set<string> {
 }
 
 const visiblePackages = catalog.packages
-  .filter((patch) => patch.standalone)
+  .filter((patch) => patch.visible && patch.category !== 'system')
   .toSorted((left, right) => left.website_order - right.website_order)
 
 export const PATCHES: PatchInfo[] = visiblePackages.map((patch) => ({

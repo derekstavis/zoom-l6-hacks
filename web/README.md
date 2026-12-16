@@ -39,6 +39,12 @@ icon. These pages load the same patcher and open the linked dialog. Older
 `/?patch=<id>` links still open the dialog in the browser. Use the dialog's copy
 link action for the URL that supports social previews.
 
+Set `package.visible` to show a patch in the gallery. The card opens its
+manual when the catalog has no published installation method for it.
+Set `package.demo_image` to an asset in [public/demos](public/demos) to show
+it on the card. For a GIF, include a PNG with the same basename for the
+still shown when motion is reduced or the preview is stopped.
+
 ## Loading patches from an SD card
 
 The site also distributes individual version-8 dynamic modules under

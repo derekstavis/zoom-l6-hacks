@@ -141,6 +141,7 @@ pub struct HookEdit {
     pub address: u32,
     pub target: u32,
     pub length: usize,
+    pub absolute: bool,
 }
 
 /// Everything needed to splice one already-compiled patch payload into a
@@ -191,12 +192,37 @@ pub fn apply_patch_with_map(
     if consumed > padding.len() || padding[..consumed].iter().any(|&b| b != 0xff) {
         return Err("payload would overwrite non-erased reserved bytes".into());
     }
+    for hook in &edits.hooks {
+        let start = hook
+            .address
+            .checked_sub(firmware_base)
+            .ok_or("hook precedes MAIN")? as usize;
+        let minimum = if hook.absolute { 8 } else { 4 };
+        if hook.length < minimum
+            || hook.length % 2 != 0
+            || hook.address % (if hook.absolute { 4 } else { 2 }) != 0
+            || start
+                .checked_add(hook.length)
+                .is_none_or(|end| end > original_length)
+        {
+            return Err(format!("invalid hook window at {:#x}", hook.address));
+        }
+    }
     firmware.resize(offset, 0xff);
     firmware.extend_from_slice(payload);
     for hook in &edits.hooks {
         let off = (hook.address - firmware_base) as usize;
-        firmware[off..off + 4].copy_from_slice(&branch(hook.address, hook.target, false));
-        for chunk in firmware[off + 4..off + hook.length].chunks_exact_mut(2) {
+        let used = if hook.absolute {
+            // LDR.W PC, [PC, #0] uses the adjacent absolute Thumb address
+            // even after the aligned veneer is copied to its runtime address.
+            firmware[off..off + 4].copy_from_slice(&[0xdf, 0xf8, 0, 0xf0]);
+            firmware[off + 4..off + 8].copy_from_slice(&(hook.target | 1).to_le_bytes());
+            8
+        } else {
+            firmware[off..off + 4].copy_from_slice(&branch(hook.address, hook.target, false));
+            4
+        };
+        for chunk in firmware[off + used..off + hook.length].chunks_exact_mut(2) {
             chunk.copy_from_slice(&[0, 0xbf]);
         }
     }
@@ -529,6 +555,7 @@ mod tests {
             address: 0x80000100,
             target: 0x80108010,
             length: 6,
+            absolute: false,
         }]);
         let payload = vec![0xaa; 16];
         let applied = apply_patch_with_map(
@@ -553,6 +580,34 @@ mod tests {
     }
 
     #[test]
+    fn absolute_tail_contains_a_thumb_pointer_independent_of_its_address() {
+        let base = 0x8000_0000;
+        let mut firmware = vec![0xaa; 32];
+        let edits = PatchEdits::new(vec![HookEdit {
+            address: base + 4,
+            target: base + 32,
+            length: 10,
+            absolute: true,
+        }]);
+        apply_patch_with_map(
+            &mut firmware,
+            32,
+            base + 32,
+            &[0; 16],
+            &edits,
+            &[0xff; 16],
+            base,
+            base + 48,
+        )
+        .unwrap();
+        assert_eq!(
+            &firmware[4..14],
+            &[0xdf, 0xf8, 0, 0xf0, 0x21, 0, 0, 0x80, 0, 0xbf]
+        );
+        assert_eq!(firmware[14], 0xaa);
+    }
+
+    #[test]
     fn l6_payload_and_hook_offsets_use_the_l6_loaded_base() {
         let mut firmware = vec![0u8; 0x20];
         let padding = vec![0xff; 0x100];
@@ -564,6 +619,7 @@ mod tests {
             address: 0x80001010,
             target,
             length: 4,
+            absolute: false,
         }]);
         let payload = [0xaa; 16];
         let applied = apply_patch_with_map(

@@ -24,3 +24,8 @@ website_sd_models = []
 [[package.requires]]
 name = "menu-loader"
 version = "1.0.0"
+
+[[package.features]]
+id = "sd-playback"
+label = "Experimental Mono SD Playback"
+models = ["L6max"]

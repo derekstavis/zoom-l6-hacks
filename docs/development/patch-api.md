@@ -120,6 +120,11 @@ The guard covers the bytes replaced by a function-entry redirect. `Linear`
 replays ordinary instructions and resumes after them. `Cbz` relocates a
 displaced CBZ/CBNZ; `PushCbz` replays an initial PUSH and relocates the
 following CBZ/CBNZ; `RelocatedBl` re-encodes displaced Thumb BL instructions.
+`AbsoluteTail` redirects an aligned Thumb veneer ending in
+`MOVW r12; MOVT r12; BX r12`. The fixed Thumb pointer survives when the
+firmware copies the veneer to a different address at boot. The static builder
+preserves the guarded tail in the stock continuation. These sites require
+`dynamic_dispatch: false`.
 Use an explicit strategy when the displaced instructions contain PC-relative
 control flow. `dynamic_dispatch` marks sites supported by the resident Patch
 loader. The complete catalog stays in the build ELF; only the ordered

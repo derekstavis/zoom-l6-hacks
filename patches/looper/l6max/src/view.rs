@@ -158,6 +158,12 @@ impl Display {
         let notice = match state.status {
             Status::PassInProgress => b"Pass in progress" as &[u8],
             Status::BounceUnavailable => b"Bounce unavailable",
+            #[cfg(patch_feature = "sd-playback")]
+            Status::LoadingClip => b"Loading loop",
+            #[cfg(patch_feature = "sd-playback")]
+            Status::ClipUnavailable => b"Loop unavailable",
+            #[cfg(patch_feature = "sd-playback")]
+            Status::CaptureUnavailable => b"Capture unavailable",
             _ => b"",
         };
         let (bar_y, bar_height) = if notice.is_empty() {

@@ -117,6 +117,7 @@ fn parse_unit(payload: &[u8], metadata_json: &str) -> Result<Unit, String> {
                 address: parse_hex(&h["address"])?,
                 target: parse_hex(&h["target"])?,
                 length: h["length"].as_u64().ok_or("hook missing length")? as usize,
+                absolute: false,
             })
         })
         .collect::<Result<Vec<_>, String>>()?;
@@ -475,6 +476,7 @@ pub fn apply_patches_with_loader(
                 address: hook.address,
                 target: hook.target,
                 length: hook.length,
+                absolute: hook.absolute,
                 continuation: slot.as_ref().map(|slot| Continuation {
                     site: slot.site.clone(),
                     slot: slot.offset,

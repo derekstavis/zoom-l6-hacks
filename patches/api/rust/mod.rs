@@ -436,6 +436,7 @@ macro_rules! define_function_hooks {
     (@strategy Cbz) => { 1 };
     (@strategy RelocatedBl) => { 2 };
     (@strategy PushCbz) => { 3 };
+    (@strategy AbsoluteTail) => { 4 };
 }
 
 #[macro_export]

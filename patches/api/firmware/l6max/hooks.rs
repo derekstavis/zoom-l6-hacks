@@ -1,6 +1,12 @@
 // Hookable L6max MAIN 1.10 function entries and loader metadata.
 
 define_function_hooks! {
+    dsp_live_ainr_veneer {
+        displaced_len: 10,
+        guard_sha256: "15e90d4a5ad98f574f192879d326db04051c2c6c76c1a69acc1eaa92e5aff3cf",
+        continuation: AbsoluteTail,
+        dynamic_dispatch: false,
+    };
     fs_mount {
         displaced_len: 4,
         guard_sha256: "cfa045938b57940b57930f97cd7cdf3e1a8c3b1ddb72c2609b95b97c1b1921ed",

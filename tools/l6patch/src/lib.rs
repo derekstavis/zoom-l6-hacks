@@ -25,6 +25,7 @@ struct ResolvedHook {
     symbol: String,
     target: u32,
     length: usize,
+    absolute: bool,
     guard_sha256: String,
     continuation_site: Option<String>,
     continuation_handler: Option<String>,
@@ -70,6 +71,7 @@ fn resolve_compiled_hooks(
                 symbol: format!("call_dispatch:{function}"),
                 target: symbol(symbols, &format!("__l6_call_dispatch_{function}"))?,
                 length,
+                absolute: false,
                 guard_sha256,
                 continuation_site: Some(function.clone()),
                 continuation_handler: None,
@@ -151,6 +153,8 @@ fn resolve_compiled_hooks(
             symbol: handler.clone(),
             target: symbol(symbols, &target_symbol)?,
             length,
+            absolute: matches!(registration, HookRegistration::Entry { .. })
+                && site.continuation == patch_compile::ABSOLUTE_TAIL,
             guard_sha256,
             continuation_site: match registration {
                 HookRegistration::Entry { site, .. } => Some(site.clone()),
@@ -678,6 +682,7 @@ pub fn build(options: BuildRequest) -> Result<(), Box<dyn std::error::Error>> {
                     address: hook.address,
                     target: hook.target,
                     length: hook.length,
+                    absolute: hook.absolute,
                     continuation,
                 })
             })

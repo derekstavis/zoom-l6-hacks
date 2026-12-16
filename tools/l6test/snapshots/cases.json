@@ -960,6 +960,13 @@
     "definition": "95ad4d64f70eb29d84fe730f5f55fc37a747a6b8a7ba506800823b9159a73336"
   },
   {
+    "case": "looper-sd-playback",
+    "model": "l6max",
+    "backend": "headless",
+    "suites": [],
+    "definition": "bd092fa6f4a7368a6daff8cacf0641c29c48e8ad395fbc0646848f56de672313"
+  },
+  {
     "case": "looper-ui",
     "model": "l6max",
     "backend": "headless",

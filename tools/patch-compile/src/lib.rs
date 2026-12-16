@@ -69,6 +69,9 @@ pub enum HookRegistration {
     },
 }
 
+/// Reuse a stock MOVW/MOVT/BX tail veneer under an absolute static redirect.
+pub const ABSOLUTE_TAIL: u8 = 4;
+
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct HookWindow {
     pub address: u32,
@@ -1225,6 +1228,23 @@ fn generate_continuations_from_metadata(
             .into());
         }
 
+        if site.continuation == ABSOLUTE_TAIL {
+            if dynamic || site.dynamic_dispatch || !validate_guards {
+                return Err(
+                    format!("{name}: absolute tail requires a guarded static build").into(),
+                );
+            }
+            let word = |off: usize| u16::from_le_bytes([displaced[off], displaced[off + 1]]);
+            if displaced.len() != 10
+                || word(0) & 0xfbf0 != 0xf240
+                || word(2) & 0x8f00 != 0x0c00
+                || word(4) & 0xfbf0 != 0xf2c0
+                || word(6) & 0x8f00 != 0x0c00
+                || word(8) != 0x4760
+            {
+                return Err(format!("{name}: expected a MOVW/MOVT/BX r12 tail").into());
+            }
+        }
         let original = format!("original_{name}");
         externs.push(format!("unsafe extern \"C\" {{ fn {original}(); }}"));
         if dynamic && site.dynamic_dispatch {
@@ -1259,6 +1279,7 @@ fn generate_continuations_from_metadata(
                     resume,
                 )?,
                 3 => emit_push_cbz_continuation(&mut assembly, site.address, displaced, resume)?,
+                ABSOLUTE_TAIL => emit_bytes(&mut assembly, displaced),
                 value => return Err(format!("unsupported continuation strategy {value}").into()),
             }
         } else {
@@ -1287,6 +1308,7 @@ fn generate_continuations_from_metadata(
                     resume,
                 )?,
                 3 => emit_push_cbz_continuation(&mut assembly, site.address, displaced, resume)?,
+                ABSOLUTE_TAIL => emit_bytes(&mut assembly, displaced),
                 value => return Err(format!("unsupported continuation strategy {value}").into()),
             }
         }
@@ -1395,6 +1417,9 @@ fn generate_continuations_from_metadata(
             .ok_or_else(|| {
                 format!("offset hook function {function} is missing from define_function_hooks!")
             })?;
+        if site.continuation == ABSOLUTE_TAIL {
+            return Err("absolute tail supports only entry hooks".into());
+        }
         let address = site
             .address
             .checked_add(*instruction_offset)
@@ -1459,6 +1484,9 @@ fn generate_continuations_from_metadata(
                 .ok_or_else(|| {
                     format!("call hook function {function} is missing from define_function_hooks!")
                 })?;
+            if site.continuation == ABSOLUTE_TAIL {
+                return Err("absolute tail supports only entry hooks".into());
+            }
             for (_, call_address, _, _) in &handlers {
                 let actual = decode_thumb_bl_target(firmware, main_base, *call_address)?;
                 if actual != site.address {
@@ -2015,7 +2043,7 @@ pub fn function_hook_sites(
         let guard_sha256 = std::str::from_utf8(guard_bytes)?.to_owned();
         if address & 1 != 0
             || displaced_len < 2
-            || !matches!(continuation, 0 | 1 | 2 | 3)
+            || !matches!(continuation, 0 | 1 | 2 | 3 | ABSOLUTE_TAIL)
             || !matches!(dynamic_dispatch, 0 | 1)
             || name.is_empty()
             || guard_sha256.len() != 64
@@ -2176,6 +2204,9 @@ pub fn hook_windows(
                             "call hook function {function} is absent from define_function_hooks!"
                         )
                     })?;
+                if site.continuation == ABSOLUTE_TAIL {
+                    return Err("absolute tail supports only entry hooks".into());
+                }
                 windows.push(HookWindow {
                     address: site.address,
                     target_symbol: format!("__l6_call_dispatch_{function}"),

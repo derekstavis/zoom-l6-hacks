@@ -1,10 +1,14 @@
 # L6max Looper UI preview
 
-Try the controls for a live looper with up to four parts. The preview simulates recording, playback and overdubbing against the firmware clock. You can explore the audio and MIDI settings. The patch does not capture or play sound or MIDI.
+Try the controls for a live looper with up to four parts. The preview simulates recording, playback and overdubbing against the firmware clock. You can explore the audio and MIDI settings. Audio and MIDI are simulated in this build. The optional SD playback build plays a real audio clip.
 
 **Works on** L6max MAIN 1.10 in the emulator. The local firmware build includes [Custom menus](../menu-loader/README.md). See [build and emulator instructions](docs/development.md).
 
 ![Annotated emulator mixer panel, with Scene A–D, the recorder controls, and the sound pads highlighted, showing a real Looper OLED frame](docs/images/mixer-panel.png)
+
+## Try SD playback
+
+Build the firmware with `--patch looper+sd-playback` using the [emulator instructions](docs/development.md#sd-playback). Put a mono 48 kHz IEEE float WAV, between 250 ms and 60 seconds long, at `LOOPER/DEMO/A.WAV` on the card. Open **Menu → Looper** and press **Play/Stop** to load and repeat the clip on Part A. Tap **SCENE A** to mute or restore it at the next repeat. **Setup A → Level** adjusts the clip level. Press **Play/Stop** again to stop. This build supports playback of the fixed demo clip. The remaining exercises use the UI preview build.
 
 ## Start a loop
 

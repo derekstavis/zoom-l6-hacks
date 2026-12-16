@@ -1,8 +1,8 @@
 # Looper projects on microSD
 
-Design proposal for L6max MAIN 1.10. The current Looper is a transport and UI prototype. The first implementation should let someone select a saved loop, play it, record a new first take, and reopen that take after power-off. Audio and MIDI still originate from live capture in the Looper workflow.
+Design proposal for L6max MAIN 1.10. The current Looper provides a UI preview and an opt-in fixed-clip SD playback build. The first implementation should let someone select a saved loop, play it, record a new first take, and reopen that take after power-off. Audio and MIDI still originate from live capture in the Looper workflow.
 
-The [stock audio analysis](stock-audio-design.md) tracks the recorder and bounce internals, the reuse boundaries, and the probes to run before implementing an audio hook.
+The [stock audio analysis](stock-audio-design.md) tracks the recorder and bounce internals, the reuse boundaries, and the probes behind the audio hooks. The [probe results](audio-probe-results.md) record what the emulator has verified.
 
 ## What the recorder does
 

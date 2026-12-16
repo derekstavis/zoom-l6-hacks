@@ -1,0 +1,8 @@
+version = 1
+model = "l6max"
+
+# 12,001 frames, with 125 cycles at 0.05 peak. The repeat moves by
+# 33 frames relative to a 64-frame mixer block.
+[[file]]
+path = "LOOPER/DEMO/A.WAV"
+copy = "patches/looper/tests/emulator/fixtures/mono-loop.wav"

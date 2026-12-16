@@ -1,6 +1,6 @@
 # L6max Looper audio and SD probe results
 
-The first implementation probes used MAIN 1.10 and disposable firmware, state, and cards. The Looper UI still runs the simulated transport. [Stock audio design](stock-audio-design.md)
+The first implementation probes used MAIN 1.10 and disposable firmware, state, and cards. The default Looper UI runs the simulated transport. The optional SD playback build uses the verified return path. [Stock audio design](stock-audio-design.md)
 
 ## Audio boundary
 
@@ -27,6 +27,8 @@ On the existing Looper build, holding **REC + Pad 1** on the Looper screen left 
 
 ## Integration boundary
 
-The diagnostic replaced the revision-checked veneer copied into relocated audio code with an absolute jump and called the original AINR dispatcher. The standard static patch builder emits a PC-relative branch at an image address. That edit cannot be used unchanged for a veneer that executes at a different runtime address. The first production-facing slice needs a revision-guarded way to express the absolute redirect, an independent Looper loader task, and a bounded, owned playback buffer. Scope playback to the active Looper session and verify coexistence with stock recorder and bounce workflows. The diagnostic was never an update package and it used the stock REC callback only to run the preload experiment in task context.
+The diagnostic replaced the revision-checked veneer copied into relocated audio code with an absolute jump and called the original AINR dispatcher. The diagnostic used the stock REC callback to run the preload experiment in task context. The [integrated SD build](development.md#sd-playback) instead uses a guarded absolute redirect and a dedicated worker. The emulator captured 880,000 consecutive frames across 73 complete repeats of the same 12,001-frame fixture. The output matched within 1.21 integer PCM counts after fitting a fixed gain per lane. An empty card produced zero nonzero output frames. The 32 KiB ring was released on Stop. The stock Quick Bounce and Real-Time Bounce scenarios passed with the playback hook installed and Looper idle.
+
+A second trace compared the input workspace at the frame mixer entry and the post-AINR return. Across 5,615 paired blocks, all twelve planes matched in only 595 blocks. Use a separate capture tap at the frame mixer entry. In MAIN 1.10 its image entry is `0x800fc108`, copied to `0x202276c0`. The first ten bytes contain three complete PC-independent instructions, a register push, a stack adjustment, and a VFP register push. A capture hook at this entry would need to replay them and resume in the relocated code. The existing playback veneer has a different continuation because its displaced instructions already form a terminating absolute jump. A disposable entry hook replayed the mixer prologue and resumed at the relocated continuation. It copied 1,024 consecutive CH1 samples, all of which matched the corresponding stock recorder WAV samples after normalizing the firmware’s float scale.
 
 Project listing, recording into Looper files, saves and recovery, stereo, and MIDI are subsequent milestones. [SD project design](projects-design.md)

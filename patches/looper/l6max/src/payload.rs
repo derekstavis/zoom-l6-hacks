@@ -3,6 +3,10 @@ use core::ptr::{addr_of_mut, read_volatile, write_volatile};
 
 use crate::rust::prelude::*;
 
+#[cfg(patch_feature = "sd-playback")]
+#[path = "audio.rs"]
+mod audio;
+
 #[path = "settings.rs"]
 mod settings;
 #[path = "view.rs"]
@@ -140,6 +144,12 @@ enum Status {
     Redo,
     PassInProgress,
     BounceUnavailable,
+    #[cfg(patch_feature = "sd-playback")]
+    LoadingClip,
+    #[cfg(patch_feature = "sd-playback")]
+    ClipUnavailable,
+    #[cfg(patch_feature = "sd-playback")]
+    CaptureUnavailable,
 }
 
 #[derive(Clone, Copy)]
@@ -239,6 +249,8 @@ impl State {
     }
 
     fn stop(&mut self) {
+        #[cfg(patch_feature = "sd-playback")]
+        audio::stop();
         self.start(0, Transport::Stopped);
         self.pending_mute = 0;
     }
@@ -262,6 +274,18 @@ impl State {
         part.passes = part.passes.saturating_add(1);
     }
 
+    #[cfg(patch_feature = "sd-playback")]
+    fn tick(&mut self, now: u32) -> bool {
+        let changed = audio::update(self, now);
+        let expired = !matches!(self.status, Status::None | Status::LoadingClip)
+            && now.wrapping_sub(self.status_since) >= STATUS_MS;
+        if expired {
+            self.status = Status::None;
+        }
+        changed || expired
+    }
+
+    #[cfg(not(patch_feature = "sd-playback"))]
     fn tick(&mut self, now: u32) -> bool {
         let status_expired =
             self.status != Status::None && now.wrapping_sub(self.status_since) >= STATUS_MS;
@@ -310,6 +334,7 @@ impl State {
         changed
     }
 
+    #[cfg(not(patch_feature = "sd-playback"))]
     fn record(&mut self, now: u32) {
         match self.transport {
             Transport::Stopped => {
@@ -337,6 +362,7 @@ impl State {
         }
     }
 
+    #[cfg(not(patch_feature = "sd-playback"))]
     fn play_stop(&mut self, now: u32) {
         if self.transport == Transport::Recording {
             self.commit(now.wrapping_sub(self.epoch).clamp(250, 60_000));
@@ -348,6 +374,7 @@ impl State {
         }
     }
 
+    #[cfg(not(patch_feature = "sd-playback"))]
     fn mute(&mut self, index: usize) {
         let part = &mut self.take.parts[index];
         if part.passes != 0 {
@@ -416,8 +443,16 @@ extern "C" fn key<const KEY: u8>(edge: u32, _: u32, _: u32) -> u32 {
         let now = xTickCount.read();
         state.tick(now);
         match KEY {
+            #[cfg(not(patch_feature = "sd-playback"))]
             key if key == RecorderKey::Record as u8 => state.record(now),
+            #[cfg(not(patch_feature = "sd-playback"))]
             key if key == RecorderKey::PlayStop as u8 => state.play_stop(now),
+            #[cfg(patch_feature = "sd-playback")]
+            key if key == RecorderKey::PlayStop as u8 => audio::play_stop(state, now),
+            #[cfg(patch_feature = "sd-playback")]
+            key if key == RecorderKey::Record as u8 => {
+                state.show_status(Status::CaptureUnavailable, now);
+            }
             key if key == RecorderKey::Up as u8 => {
                 state.target = (state.target + PART_COUNT - 1) % PART_COUNT;
             }
@@ -565,7 +600,10 @@ unsafe fn scene_shortcut(index: usize, edge: u32, performance: bool, settings_op
         state.scene_keys |= bit;
         if performance && notification_active.read() == 0 && notification_busy.read() == 0 {
             state.tick(xTickCount.read());
+            #[cfg(not(patch_feature = "sd-playback"))]
             state.mute(index);
+            #[cfg(patch_feature = "sd-playback")]
+            audio::mute(state, index);
             state.status = Status::None;
             paint(state);
         }

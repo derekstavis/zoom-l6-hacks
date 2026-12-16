@@ -1,6 +1,6 @@
 # Developing the Looper UI
 
-The prototype targets L6max MAIN 1.10. It is a local, experimental firmware patch. The Looper advances a simulated transport using the stock scheduler clock. The first phrase sets the length, clamped to 250 ms–60 s for the preview. It allocates no audio buffers, creates no files, and changes no MIDI routes.
+The prototype targets L6max MAIN 1.10. It is a local, experimental firmware patch. The default UI preview advances a simulated transport using the stock scheduler clock. The first phrase sets the length, clamped to 250 ms–60 s for the preview. It allocates no audio buffers, creates no files, and changes no MIDI routes.
 
 See the [SD project design](projects-design.md) for the proposed card format, project menu, and playback and capture milestones.
 
@@ -41,15 +41,27 @@ cargo l6ctl --socket "$session/control.sock" symbol-read gui_display_framebuffer
 - **Settings and confirmation.** A MENU tap opens the Looper settings list on release. The UI refresh opens Setup for the armed part after MENU has been held for 600 ms of guest time. The stock menu controller handles lists, scrolling, radio marks and nested Back. Looper supplies its own nodes and action callbacks, and temporarily borrows the recorder-menu navigation stack. Clear and Exit present stock choice lists. The patch restores the saved stock navigation context when returning to the performance screen or recorder.
 - **Display.** Native bitmap commands and the stock glyph renderer draw the Looper. The top transport strip uses 7 × 7 Play, Record and Stop bitmaps and a stock-font clock. The clock uses guest time and shares its loop position with the progress bar. The one-pixel column dividers use one column of stock bitmap 23. Each part has independent rows for playback state, recording state and pending playback changes. The affected part’s recording row shows an outlined UNDO or REDO for one second of guest time. Global notices appear beside the transport icon for one second of guest time and the progress bar shrinks beneath them. A private localized text resource and a borrowed widget slot let the patch draw short, bounded UTF-16 strings. Both pointer-table entries are restored after each synchronous draw. The scene clears layers 2–4 while keeping the stock notification and busy layers above it. Exiting clears the scene and unregisters the periodic callback.
 - **Lamps.** The firmware's Record GPIO and Play/Stop lamp helpers show the simulated transport. Exiting turns both indicators off before the stock window resumes control. BOUNCE is unavailable in Looper mode.
-- **State.** The window descriptor and preview state are stored in writable MAIN image data and initialized at boot. They persist in RAM when leaving the mode and clear at power-off. The patch does not allocate a task or a heap buffer.
+- **State.** The window descriptor and preview state are stored in writable MAIN image data and initialized at boot. They persist in RAM when leaving the mode and clear at power-off. The UI preview uses only this static storage.
 
 The companion research repository documents [the stock window and input ABI](https://github.com/derekstavis/zoom-l6max-research/blob/main/docs/firmware/gui/windows-and-input.md) and [the bitmap and widget formats](https://github.com/derekstavis/zoom-l6max-research/blob/main/docs/firmware/gui/drawing.md). The [shared firmware API](../../api/firmware/l6max/gui.rs) owns the revision-specific addresses.
+
+## SD playback
+
+Build the optional playback feature from the same stock package and boot with a writable FAT SD image in place of `--no-sd`.
+
+```sh
+cargo l6patch firmware "$STOCK_DIR" "$session/firmware" --patch looper+sd-playback
+```
+
+Use `--sd-image "$SD_IMAGE"` with the emulator. The [manual](../README.md#try-sd-playback) gives the clip path, format, and controls. Play opens and validates the WAV through the firmware SD API on a lower-priority worker. A 32 KiB ring bridges the worker and the audio task. A guarded absolute entry redirect wraps the stock post-AINR call, then mixes ready samples into the live output and advances the source clock. Stop invalidates the playback request immediately and the worker closes the file and releases the ring. Project management, capture, and MIDI are separate milestones in the [SD project design](projects-design.md).
 
 ## Validate
 
 ```sh
-cargo l6test list --case looper-ui
-cargo l6test run --case looper-ui --model l6max --backend headless
+cargo l6test list --case looper-ui,looper-sd-playback
+cargo l6test run --case looper-ui,looper-sd-playback --model l6max --backend headless
 ```
 
-The case builds the unpublished patch with l6patch against the configured stock package. It compares real OLED output for entry, simulated recording, stop, undo, setup and exit. Holding MENU opens Setup D, and Back returns to the settings list with Setup D selected. The case checks that the active first take and a queued overdub keep their destinations while another part is armed, that Scene gestures stay inside Looper, and that mute survives keeping or discarding a pass. It also checks undo and clear on Part D against the four-column display. The [manual](../README.md) includes additional captures from a live control-socket session.
+The UI case builds the unpublished patch with l6patch against the configured stock package. It compares real OLED output for entry, simulated recording, stop, undo, setup and exit. Holding MENU opens Setup D, and Back returns to the settings list with Setup D selected. The case checks that the active first take and a queued overdub keep their destinations while another part is armed, that Scene gestures stay inside Looper, and that mute survives keeping or discarding a pass. It also checks undo and clear on Part D against the four-column display. The [manual](../README.md) includes additional captures from a live control-socket session.
+
+The SD playback case supplies a checked-in mono fixture, starts playback with the recorder controls, checks the resulting digital output, then verifies the stopped display and silence.

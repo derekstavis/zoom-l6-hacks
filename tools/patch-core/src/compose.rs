@@ -21,6 +21,7 @@ pub struct UnitHook {
     pub target: u32,
     /// Bytes the branch to `target` displaces.
     pub length: usize,
+    pub absolute: bool,
     pub continuation: Option<Continuation>,
 }
 
@@ -138,6 +139,7 @@ pub fn compose(
                     address: hook.address,
                     target: hook.target,
                     length: hook.length,
+                    absolute: false,
                 })
                 .collect(),
         );
@@ -190,6 +192,7 @@ pub fn compose(
                         address: hook.address,
                         target: hook.target,
                         length: hook.length,
+                        absolute: hook.absolute,
                     }
                 })
                 .collect(),
@@ -267,7 +270,10 @@ fn chain(units: &mut [Unit], loader: Option<&BTreeMap<u32, u32>>) -> Result<(), 
                         units[unit].name, hook.address
                     ));
                 };
-                if prior.length != hook.length || prior_continuation.site != continuation.site {
+                if prior.length != hook.length
+                    || prior.absolute != hook.absolute
+                    || prior_continuation.site != continuation.site
+                {
                     return Err(format!(
                         "incompatible hooks share {:#x}: {}",
                         hook.address, units[unit].name
@@ -307,6 +313,7 @@ mod tests {
             address,
             target,
             length: 4,
+            absolute: false,
             continuation: slot.map(|slot| Continuation {
                 site: "midi_in".into(),
                 slot,

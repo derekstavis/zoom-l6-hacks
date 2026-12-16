@@ -888,6 +888,12 @@ impl UsbHost {
     pub fn send(&self, endpoint: u8, data: &[u8]) -> io::Result<()> {
         self.token(4, endpoint & 15, data.len(), data).map(|_| ())
     }
+    /// One OUT transaction. An unprimed endpoint returns EAGAIN at once
+    /// instead of retrying for up to 5 s like [`Self::send`].
+    pub fn try_send(&self, endpoint: u8, data: &[u8]) -> io::Result<()> {
+        self.request(4, u32::from(endpoint & 15), data.len(), data)
+            .map(|_| ())
+    }
     pub fn control(&self, setup: [u8; 8]) -> io::Result<Vec<u8>> {
         let _control = self.control_lock.lock().unwrap();
         self.request(2, 0, 8, &setup)

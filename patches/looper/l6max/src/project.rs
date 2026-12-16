@@ -8,10 +8,10 @@ use super::{
     fs_ready, sys_read_clock,
 };
 
-const LEGACY_MAGIC: &[u8; 8] = b"L6LOOP01";
-const AUDIO_MAGIC: &[u8; 8] = b"L6LOOP02";
-const MAGIC: &[u8; 8] = b"L6LOOP03";
-const MANIFEST_BODY_LEN: usize = 56;
+const MAGIC: &[u8; 6] = b"L6LP01";
+const HEADER_LEN: usize = MAGIC.len() + 8;
+const PART_LEN: usize = 10;
+const MANIFEST_BODY_LEN: usize = HEADER_LEN + PART_COUNT * PART_LEN;
 const MANIFEST_LEN: usize = MANIFEST_BODY_LEN + 4;
 pub(super) const MIDI_EVENT_LIMIT: u32 = 1024;
 const MAX_GENERATION: u32 = 0x0fff_ffff;
@@ -425,10 +425,10 @@ impl SavedProject {
 
     pub unsafe fn save(self, folder: Folder, request: u32) -> Result<(), ()> {
         let mut bytes = [0u8; MANIFEST_LEN];
-        put(&mut bytes[..8], MAGIC);
-        put(&mut bytes[8..12], &self.generation.to_le_bytes());
-        put(&mut bytes[12..16], &self.frames.to_le_bytes());
-        let fields = bytes[16..MANIFEST_BODY_LEN].chunks_exact_mut(10);
+        put(&mut bytes[..MAGIC.len()], MAGIC);
+        put(&mut bytes[6..10], &self.generation.to_le_bytes());
+        put(&mut bytes[10..14], &self.frames.to_le_bytes());
+        let fields = bytes[HEADER_LEN..MANIFEST_BODY_LEN].chunks_exact_mut(PART_LEN);
         for (part, field) in self.parts.iter().zip(fields) {
             put(&mut field[..4], &part.revision.to_le_bytes());
             field[4] = part.source;
@@ -455,13 +455,20 @@ impl SavedProject {
 
     unsafe fn load_slot(folder: Folder, slot: u32) -> Option<Self> {
         let mut file = unsafe { File::open_read(Self::manifest(folder, slot).as_ptr()) }.ok()?;
-        let mut bytes = [0u8; MANIFEST_LEN];
+        let mut bytes = [0u8; MANIFEST_LEN + 1];
         let read = unsafe { file.read(&mut bytes) };
         let close = unsafe { file.close() };
         let count = read.ok()?;
         close.ok()?;
-        let generation = u32::from_le_bytes(bytes[8..12].try_into().unwrap());
-        let frames = u32::from_le_bytes(bytes[12..16].try_into().unwrap());
+        if count != MANIFEST_LEN
+            || &bytes[..MAGIC.len()] != MAGIC
+            || checksum(&bytes[..MANIFEST_BODY_LEN]).to_le_bytes()
+                != bytes[MANIFEST_BODY_LEN..MANIFEST_LEN]
+        {
+            return None;
+        }
+        let generation = u32::from_le_bytes(bytes[6..10].try_into().unwrap());
+        let frames = u32::from_le_bytes(bytes[10..14].try_into().unwrap());
         if generation == 0
             || generation > MAX_GENERATION
             || generation & 1 != slot
@@ -474,60 +481,23 @@ impl SavedProject {
             frames,
             ..Self::EMPTY
         };
-        match (&bytes[..8], count) {
-            (magic, 24)
-                if magic == LEGACY_MAGIC
-                    && matches!(bytes[16], 1 | 2)
-                    && bytes[17..20] == [0; 3]
-                    && checksum(&bytes[..20]).to_le_bytes() == bytes[20..24] =>
-            {
-                project.parts[0] = SavedPart {
-                    revision: generation,
-                    ..SavedPart::empty(bytes[16])
-                };
-            }
-            (magic, 52)
-                if magic == AUDIO_MAGIC
-                    && checksum(&bytes[..48]).to_le_bytes() == bytes[48..52] =>
-            {
-                for (part, field) in project.parts.iter_mut().zip(bytes[16..48].chunks_exact(8)) {
-                    if field[7] != 0 {
-                        return None;
-                    }
-                    *part = Self::decode_part(field, generation, 8)?;
-                }
-            }
-            (magic, MANIFEST_LEN)
-                if magic == MAGIC
-                    && checksum(&bytes[..MANIFEST_BODY_LEN]).to_le_bytes()
-                        == bytes[MANIFEST_BODY_LEN..] =>
-            {
-                let fields = bytes[16..MANIFEST_BODY_LEN].chunks_exact(10);
-                for (part, field) in project.parts.iter_mut().zip(fields) {
-                    if field[9] != 0 {
-                        return None;
-                    }
-                    *part = Self::decode_part(field, generation, MIDI_SOURCE)?;
-                    part.input = MidiPort::decode(field[7])?;
-                    part.output = MidiPort::decode(field[8])?;
-                }
-            }
-            _ => return None,
+        let fields = bytes[HEADER_LEN..MANIFEST_BODY_LEN].chunks_exact(PART_LEN);
+        for (part, field) in project.parts.iter_mut().zip(fields) {
+            *part = Self::decode_part(field, generation)?;
         }
-        if frames == 0
-            && (&bytes[..8] != MAGIC || project.parts.iter().any(|part| part.revision != 0))
-        {
+        if frames == 0 && project.parts.iter().any(|part| part.revision != 0) {
             return None;
         }
         Some(project)
     }
 
-    fn decode_part(field: &[u8], generation: u32, max_source: u8) -> Option<SavedPart> {
+    fn decode_part(field: &[u8], generation: u32) -> Option<SavedPart> {
         let revision = u32::from_le_bytes(field[..4].try_into().unwrap());
         if revision > generation
-            || !(1..=max_source).contains(&field[4])
+            || !(1..=MIDI_SOURCE).contains(&field[4])
             || field[5] > 10
             || field[6] > 1
+            || field[9] != 0
         {
             return None;
         }
@@ -535,7 +505,9 @@ impl SavedProject {
             revision,
             level: field[5],
             muted: field[6] != 0,
-            ..SavedPart::empty(field[4])
+            source: field[4],
+            input: MidiPort::decode(field[7])?,
+            output: MidiPort::decode(field[8])?,
         })
     }
 

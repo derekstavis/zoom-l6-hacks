@@ -784,7 +784,7 @@ struct Reader {
 }
 
 impl Reader {
-    unsafe fn open(path: &[u16], expected: u32, format: Format) -> Result<(Self, u32), ()> {
+    unsafe fn open(path: &[u16], expected: u32, format: Format) -> Result<Self, ()> {
         let file = unsafe { File::open_read(path.as_ptr()) }.map_err(|_| ())?;
         let mut reader = Self {
             file: Some(file),
@@ -795,11 +795,11 @@ impl Reader {
             frames,
             format: actual,
         } = unsafe { wave::read_header(reader.file.as_mut().unwrap()) }?;
-        if (expected != 0 && expected != frames) || actual != format {
+        if expected != frames || actual != format {
             return Err(());
         }
         reader.start = offset;
-        Ok((reader, frames))
+        Ok(reader)
     }
 
     unsafe fn read(&mut self, position: u32, samples: &mut [f32]) -> Result<(), ()> {
@@ -841,42 +841,27 @@ unsafe fn play_file(
     let mut readers: [Option<Reader>; PART_COUNT] = [const { None }; PART_COUNT];
     let mut midi = midi::Playback::new(request);
     let restore_settings = RESTORE_SETTINGS.load(Relaxed) != 0;
-    let project = if let Some(mut project) = unsafe { SavedProject::load(folder) } {
-        if project.frames == 0 {
-            return Err(());
-        }
-        if !restore_settings {
-            unsafe { (&raw const PLAY_CONTROLS).read() }.apply(&mut project);
-        }
-        if project.parts.iter().any(|part| part.is_midi()) {
-            midi.enable(project.frames);
-        }
-        for (index, part) in project.parts.iter().enumerate() {
-            if part.revision == 0 {
-                continue;
-            }
-            let path = part.media(folder, index);
-            if part.is_midi() {
-                unsafe { midi.load(index, &path, project.frames, part.output) }?;
-            } else {
-                readers[index] =
-                    Some(unsafe { Reader::open(&path, project.frames, part.format()) }?.0);
-            }
-        }
-        project
-    } else if folder == Folder::DEMO {
-        let (reader, frames) = unsafe { Reader::open(&folder.path(b"A.WAV"), 0, Format::Mono) }?;
-        readers[0] = Some(reader);
-        let mut project = SavedProject {
-            frames,
-            ..SavedProject::EMPTY
-        };
-        // The imported demo is a playback fallback, not a saved generation.
-        project.parts[0].revision = 1;
-        project
-    } else {
+    let mut project = unsafe { SavedProject::load(folder) }.ok_or(())?;
+    if project.frames == 0 {
         return Err(());
-    };
+    }
+    if !restore_settings {
+        unsafe { (&raw const PLAY_CONTROLS).read() }.apply(&mut project);
+    }
+    if project.parts.iter().any(|part| part.is_midi()) {
+        midi.enable(project.frames);
+    }
+    for (index, part) in project.parts.iter().enumerate() {
+        if part.revision == 0 {
+            continue;
+        }
+        let path = part.media(folder, index);
+        if part.is_midi() {
+            unsafe { midi.load(index, &path, project.frames, part.output) }?;
+        } else {
+            readers[index] = Some(unsafe { Reader::open(&path, project.frames, part.format()) }?);
+        }
+    }
     if restore_settings {
         let mut muted = 0;
         for (index, part) in project.parts.iter().enumerate() {

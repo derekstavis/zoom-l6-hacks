@@ -24,7 +24,9 @@ The stock wildcard search returned both folders and regular files for `A:\LOOPER
 
 ## On-card layout
 
-Each folder uses the two manifest filenames below and generation-specific WAVs. The 24-byte `L6LOOP01` manifest records one mono slot, the generation, frame count, capture source, and a CRC32. The reader still accepts it. Audio-only preview saves used a 52-byte `L6LOOP02` manifest with an 8-byte magic, a 32-bit generation and frame count, an 8-byte record for each part, and a CRC32. Each part record contains a 32-bit media revision, an input channel, a return level, a mute byte, and a reserved byte. Revision zero indicates an empty part. The reader still accepts both formats. Current saves use `L6LOOP03` with four 10-byte part records, expanding the manifest to 60 bytes. Each record adds an input and output MIDI route. The low four bits carry the zero-based channel and bit four selects USB. All versions use little-endian integers and a fixed 48 kHz frame clock. Clearing the last part saves a zero-length project.
+Each project manifest is 58 bytes. It starts with the six ASCII bytes `L6LP01`, followed by the little-endian 32-bit generation at byte 6 and the frame count at byte 10. Four 10-byte part records start at byte 14, in A–D order. A little-endian CRC-32 at byte 54 covers bytes 0–53.
+
+Each part record contains a little-endian 32-bit media revision, source, return level, mute flag, MIDI input route, MIDI output route, and a zero reserved byte. Revision zero marks an empty part. Source values 1–8 select CH1–CH8 and 9 selects MIDI. Return level is 0–10 in 10% steps and the mute flag is 0 or 1. Each route byte holds the zero-based MIDI channel in bits 0–3 and selects USB in bit 4. The frame clock is fixed at 48 kHz. Clearing the last part saves a zero-length project.
 
 Use the recorder’s folder-per-project convention under a sibling directory on the same card. Stock recorder software can continue to manage `RECORDER/` independently. Looper owns a separate manifest because its loop length, part routing, and MIDI data need a different schema from the recorder’s mixer settings. This example contains audio on A and MIDI on D.
 

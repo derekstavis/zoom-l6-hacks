@@ -11,9 +11,10 @@ suites = []
 wall_timeout_s = 240
 environment = { L6_AUDIO_RAW_CAPTURE = "{logs}/sai-output.s32" }
 
+# A whole number of cycles per 64-frame block keeps the loop seam phase continuous.
 [[audio_input]]
 channel = 1
-loop-tone = { hz = 800.0, seconds = 1.0, amplitude = 0.025 }
+loop-tone = { hz = 750.0, seconds = 1.0, amplitude = 0.025 }
 
 [[step]]
 action = "include"
@@ -122,7 +123,7 @@ guest_ms = 1750
 
 [[step]]
 action = "expect-output-tone"
-hz = 800.0
+hz = 750.0
 left_db = -27.46
 right_db = -27.46
 tolerance_db = 1.0

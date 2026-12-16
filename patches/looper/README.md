@@ -28,7 +28,7 @@ While stopped, tap **MENU → Project → Select Project**. Use **Up** and **Dow
 
 Choose **MENU → Project → Create Empty** to start another project. Looper uses the mixer clock to name its folder on the card when you record the first take. The other projects remain available in **Select Project**.
 
-On first entry, the build uses `LOOPER/DEMO` for compatibility with the earlier audio preview. Put a mono 48 kHz IEEE float WAV at `LOOPER/DEMO/A.WAV` to try playback before recording. You can also follow the exercises below with the UI preview. [Build and emulator instructions](docs/development.md#sd-playback)
+On first entry, Looper selects `LOOPER/DEMO` for the first recording. You can also follow the exercises below with the UI preview. [Build and emulator instructions](docs/development.md#sd-playback)
 
 ## Start a loop
 

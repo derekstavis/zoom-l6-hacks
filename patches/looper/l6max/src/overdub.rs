@@ -356,12 +356,9 @@ impl Job {
                 unsafe { midi::switch(index, written, media, next.frames, part.output) }?;
             } else {
                 readers[index] = if part.revision != 0 {
-                    Some(
-                        unsafe {
-                            Reader::open(&part.media(folder, index), next.frames, part.format())
-                        }?
-                        .0,
-                    )
+                    Some(unsafe {
+                        Reader::open(&part.media(folder, index), next.frames, part.format())
+                    }?)
                 } else {
                     None
                 };
@@ -411,16 +408,12 @@ impl MidiDub {
 
 impl Capture {
     unsafe fn open(folder: Folder, project: SavedProject) -> Result<Self, ()> {
-        if project.generation == 0 {
-            return Err(());
-        }
         let index = PART.load(Relaxed) as usize;
         let part = project.parts[index];
         let backing = if part.revision != 0 {
-            Some(
-                unsafe { Reader::open(&part.media(folder, index), project.frames, part.format()) }?
-                    .0,
-            )
+            Some(unsafe {
+                Reader::open(&part.media(folder, index), project.frames, part.format())
+            }?)
         } else {
             None
         };

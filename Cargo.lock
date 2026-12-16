@@ -3852,6 +3852,7 @@ name = "l6patch"
 version = "0.1.0"
 dependencies = [
  "clap",
+ "firmware-api",
  "l6fw",
  "patch-abi",
  "patch-compile",

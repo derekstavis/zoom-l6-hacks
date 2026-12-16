@@ -1,6 +1,6 @@
 //! Capture live channel messages against the Looper's frame clock.
 use core::cell::UnsafeCell;
-use core::ptr::{self, NonNull};
+use core::ptr;
 use core::sync::atomic::{
     AtomicPtr, AtomicU32,
     Ordering::{Acquire, Relaxed, Release},
@@ -66,18 +66,16 @@ fn data_bytes(status: u8) -> u8 {
     if matches!(status, 0xc0..=0xdf) { 1 } else { 2 }
 }
 
-pub(super) struct Capture(NonNull<Event>);
+pub(super) struct Capture;
 
 impl Capture {
-    pub unsafe fn new(input: MidiPort) -> Result<Self, ()> {
-        let size = MIDI_EVENT_LIMIT as usize * size_of::<Event>();
-        let buffer = NonNull::new(unsafe { pvPortMalloc(size) }.cast::<Event>()).ok_or(())?;
+    pub unsafe fn new(input: MidiPort) -> Self {
         let port = u32::from(input.channel()) | (u32::from(input.usb()) << 4);
         INPUT_PORT.store(port, Relaxed);
         EVENTS.store(0, Relaxed);
         unsafe { (&raw mut USB_PARSER).write(Parser::EMPTY) };
-        BUFFER.store(buffer.as_ptr(), Relaxed);
-        Ok(Self(buffer))
+        BUFFER.store(workspace::capture().cast(), Relaxed);
+        Self
     }
 
     pub unsafe fn save(
@@ -98,7 +96,7 @@ impl Capture {
         };
         let mut remaining = MIDI_EVENT_LIMIT - count;
         for index in 0..count as usize {
-            let mut event = unsafe { self.0.as_ptr().add(index).read() };
+            let mut event = unsafe { workspace::capture().cast::<Event>().add(index).read() };
             event.frame = event.frame.min(frames - 1);
             while let Some(prior) = old.filter(|prior| prior.frame <= event.frame) {
                 unsafe { write_backing(&mut writer, &mut remaining, prior) }?;
@@ -125,7 +123,6 @@ unsafe fn write_backing(writer: &mut Writer, remaining: &mut u32, event: Event) 
 impl Drop for Capture {
     fn drop(&mut self) {
         BUFFER.store(ptr::null_mut(), Relaxed);
-        unsafe { vPortFree(self.0.as_ptr().cast()) };
     }
 }
 
@@ -194,17 +191,15 @@ pub(super) fn wants_usb() -> bool {
 }
 
 struct Clip {
-    events: NonNull<Event>,
+    events: workspace::ClipSlot,
     len: usize,
     route: MidiPort,
 }
 
 impl Clip {
-    unsafe fn load(path: &[u16], frames: u32, route: MidiPort) -> Result<Self, ()> {
-        let size = MIDI_EVENT_LIMIT as usize * size_of::<Event>();
-        let events = NonNull::new(unsafe { pvPortMalloc(size) }.cast::<Event>()).ok_or(())?;
+    unsafe fn load(path: &[u16], frames: u32, route: MidiPort, slots: usize) -> Result<Self, ()> {
         let mut clip = Self {
-            events,
+            events: workspace::ClipSlot::acquire(slots)?,
             len: 0,
             route,
         };
@@ -213,7 +208,7 @@ impl Clip {
             if clip.len == MIDI_EVENT_LIMIT as usize {
                 return Err(());
             }
-            unsafe { clip.events.as_ptr().add(clip.len).write(event) };
+            unsafe { clip.events.events().add(clip.len).write(event) };
             clip.len += 1;
         }
         unsafe { file.close()? };
@@ -221,13 +216,7 @@ impl Clip {
     }
 
     fn event(&self, index: usize) -> Option<Event> {
-        (index < self.len).then(|| unsafe { self.events.as_ptr().add(index).read() })
-    }
-}
-
-impl Drop for Clip {
-    fn drop(&mut self) {
-        unsafe { vPortFree(self.events.as_ptr().cast()) };
+        (index < self.len).then(|| unsafe { self.events.events().add(index).read() })
     }
 }
 
@@ -239,6 +228,7 @@ pub(super) struct Playback {
     clips: UnsafeCell<Clips>,
     request: u32,
     frames: u32,
+    slots: usize,
 }
 
 #[unsafe(link_section = ".data.looper")]
@@ -268,11 +258,13 @@ pub(super) unsafe fn switch(
     frames: u32,
     route: MidiPort,
 ) -> Result<(), ()> {
-    if PLAYBACK.load(Acquire).is_null() || EDIT_READY.load(Acquire) != 0 {
+    let plan = PLAYBACK.load(Acquire);
+    if plan.is_null() || edit_pending() {
         return Err(());
     }
+    let slots = unsafe { (*plan).slots };
     let clip = match path {
-        Some(path) => Some(unsafe { Clip::load(path, frames, route) }?),
+        Some(path) => Some(unsafe { Clip::load(path, frames, route, slots) }?),
         None => None,
     };
     unsafe { (&raw mut PLAY_EDIT).write(Some(Edit { index, at, clip })) };
@@ -280,21 +272,26 @@ pub(super) unsafe fn switch(
     Ok(())
 }
 
+pub(super) fn edit_pending() -> bool {
+    EDIT_READY.load(Acquire) != 0
+}
+
 unsafe fn take_edit() -> Option<Edit> {
-    if EDIT_READY.load(Acquire) == 0 {
+    if !edit_pending() {
         return None;
     }
-    let edit = unsafe { (&mut *(&raw mut PLAY_EDIT)).take() };
-    EDIT_READY.store(0, Release);
-    edit
+    // Keep the edit pending while it is held by the sender. The next pass
+    // can reuse the replacement slot only after the old clip has dropped.
+    unsafe { (&mut *(&raw mut PLAY_EDIT)).take() }
 }
 
 impl Playback {
-    pub const fn new(request: u32) -> Self {
+    pub const fn new(request: u32, frames: u32, slots: usize) -> Self {
         Self {
             clips: UnsafeCell::new([const { None }; PART_COUNT]),
             request,
-            frames: 0,
+            frames,
+            slots,
         }
     }
 
@@ -305,17 +302,12 @@ impl Playback {
         frames: u32,
         route: MidiPort,
     ) -> Result<(), ()> {
-        self.frames = frames;
-        self.clips.get_mut()[index] = Some(unsafe { Clip::load(path, frames, route) }?);
+        self.clips.get_mut()[index] = Some(unsafe { Clip::load(path, frames, route, self.slots) }?);
         Ok(())
     }
 
-    pub fn enable(&mut self, frames: u32) {
-        self.frames = frames;
-    }
-
     pub unsafe fn run(&mut self, run_audio: impl FnOnce() -> Result<(), ()>) -> Result<(), ()> {
-        if self.frames == 0 {
+        if self.slots == 0 {
             return run_audio();
         }
         let wake = unsafe { sender_wake() }?;
@@ -328,7 +320,8 @@ impl Playback {
         while SENDER_ACTIVE.load(Acquire) != 0 {
             unsafe { wake.take(1) };
         }
-        let _ = unsafe { take_edit() };
+        drop(unsafe { take_edit() });
+        EDIT_READY.store(0, Release);
         result
     }
 }
@@ -408,6 +401,7 @@ unsafe fn dispatch(plan: &Playback, wake: &Semaphore) {
             {
                 let update = edit.take().unwrap();
                 clips[update.index] = update.clip;
+                EDIT_READY.store(0, Release);
             }
             position = (position + count % plan.frames) % plan.frames;
             next = [0; PART_COUNT];
@@ -434,6 +428,7 @@ unsafe fn dispatch(plan: &Playback, wake: &Semaphore) {
                 unsafe { notes.release(clips, update.index) };
                 next[update.index] = 0;
                 clips[update.index] = update.clip;
+                EDIT_READY.store(0, Release);
             }
             let chunk = count.min(plan.frames - position);
             let end = position + chunk;

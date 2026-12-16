@@ -5,14 +5,16 @@ mod catalog_output;
 pub mod hook_report;
 pub mod prebuilt;
 mod scaffold;
+mod startup;
 use patch_compile::{
     FunctionHookSiteMetadata, HookRegistration, compile, compile_l6_patch_loader,
     compile_sd_relocatable_composed, compile_with_continuations, decode_thumb_bl_target,
     function_hook_sites, hook_registrations, symbol,
 };
 use patch_core::{
+    catalog::{package_name, selection_features},
     compose::{Continuation, Image, Loader, LoaderHook, Unit, UnitHook, compose},
-    verify_firmware_for,
+    patch_package, verify_firmware_for,
 };
 use sha2::{Digest, Sha256};
 use std::{
@@ -743,6 +745,16 @@ pub fn build(options: BuildRequest) -> Result<(), Box<dyn std::error::Error>> {
         let mut entry = serde_json::json!({"name":name,"payload_address":format!("{:#x}", placed.base),"payload_length":placed.payload_len,"hooks":applied_hooks,"call_site_hooks":call_site_hooks});
         if let Some(callback) = knob_callback {
             entry["knob_callback"] = serde_json::json!(callback);
+        }
+        if package_name(name) == "looper"
+            && selection_features(
+                patch_package("looper").ok_or("Looper package missing")?,
+                name,
+            )?
+            .iter()
+            .any(|feature| feature.id == "sd-playback")
+        {
+            entry["workspace"] = startup::reserve_looper_workspace(&mut firmware, firmware_base)?;
         }
         applied.push(entry);
     }

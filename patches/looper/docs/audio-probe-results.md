@@ -2,6 +2,8 @@
 
 The first implementation probes used MAIN 1.10 and disposable firmware, state, and cards. The default Looper UI runs the simulated transport. The optional SD playback build uses the verified return path. [Stock audio design](stock-audio-design.md)
 
+The earlier probes below used heap-backed rings. The [fixed workspace results](#fixed-media-workspace) record the current build separately.
+
 ## Audio boundary
 
 - The instruction trace saw one mixer entry, one post-AINR return, and one output handoff per complete block in the observed run. At mixer entry, the sample planes start 16 bytes into the input workspace. They use float samples scaled by `2^31`. With CH1 and CH2 driven by separate sweeps and a CH1 fader change, dividing the captured values by `2^31` produced bit-for-bit matches with both stock mono WAVs across two aligned windows totaling 66,000 samples per channel. This probe establishes the mono path for those two channels and leaves stereo mapping and the remaining input channels open.
@@ -77,3 +79,18 @@ The stereo card also contained an occupied filename for Part A's next revision. 
 The four stereo tracks contained the same in-phase sine wave, each at 0.95 peak with the Looper levels at 100%. The captured digital output reached full scale and clipped. The Looper retains the stock mixing path and its existing per-part levels. Set lower levels on loud parts to leave room for the other layers and the live inputs.
 
 In a separate normal-firmware run, Play/Stop arrived after Undo committed and before the playback boundary. The old revision was already selected on the card. Redo while stopped restored the newer revision. Changing the return level while playing and pressing Play/Stop from Settings then saved the new level. A diagnostic build delayed the storage task before it claimed Save Project. Ejecting that card and inserting another during the delay released the command slot and preserved both cards' manifests byte-for-byte. A second diagnostic stopped playback while the worker was stalled during refill. The DIN trace recorded both note-offs and sustain release while the worker was still blocked.
+
+
+## Fixed media workspace
+
+The L6max emulator booted the preview and live packages with a nonzero
+pattern across the 128 KiB workspace and a different pattern in the
+following 4 KiB. The preview retained both patterns. The live build zeroed
+all 128 KiB, and the adjacent 4 KiB retained its original pattern.
+
+The same two-stereo-and-two-MIDI fixture described above was played and
+overdubbed on the live build. Free heap was 154,536 bytes before the two
+workers started and 142,728 bytes during the stereo overdub and after Stop.
+The probe saw no playback underruns or capture overruns. The storage and
+MIDI workers together accounted for 11,808 bytes of heap. The live package
+hash prefix was `5b8029291b42`. QEMU was `592e8d425902`.

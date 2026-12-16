@@ -10,6 +10,7 @@ path = "src/lib.rs"
 
 [dependencies]
 clap.workspace = true
+firmware-api.workspace = true
 patch-compile.workspace = true
 patch-core.workspace = true
 l6fw.workspace = true

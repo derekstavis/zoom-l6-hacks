@@ -2,7 +2,7 @@
 
 This design applies to L6max MAIN 1.10. It complements the [SD project design](projects-design.md). Looper uses the stock live mixer, card filesystem, and MIDI routes. Looper owns the loop position, four-part state, and media under `LOOPER/`.
 
-The Looper now uses the live audio boundary, stock filesystem, and native UI described here. The [audio and SD probe results](audio-probe-results.md) record the captured waveforms and focused emulator checks. The [recorder runtime research](https://github.com/derekstavis/zoom-l6max-research/blob/main/docs/firmware/recorder-runtime-state.md) tracks the stock stream controls and workspace ownership. Looper's own playback and capture buffers currently use the FreeRTOS heap.
+The Looper now uses the live audio boundary, stock filesystem, and native UI described here. The [audio and SD probe results](audio-probe-results.md) record the captured waveforms and focused emulator checks. The [recorder runtime research](https://github.com/derekstavis/zoom-l6max-research/blob/main/docs/firmware/recorder-runtime-state.md) tracks the stock stream controls and workspace ownership. Looper's PCM and MIDI buffers use a [dedicated startup-zeroed workspace](development.md#fixed-media-workspace).
 
 ## Recorder and bounce paths
 

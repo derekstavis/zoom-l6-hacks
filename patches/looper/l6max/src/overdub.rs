@@ -14,7 +14,7 @@ const EDIT: u32 = 8;
 const KEEP: u32 = 1;
 const CANCEL: u32 = 2;
 const OVERRUN: u32 = 3;
-const IO_FRAMES: u32 = 512;
+use workspace::OVERDUB_IO_FRAMES as IO_FRAMES;
 
 counter!(
     DUB_PHASE,
@@ -173,21 +173,19 @@ pub(super) fn midi_capture_frame() -> Option<u32> {
 pub(super) fn audible(read: u32) {
     if DUB_PHASE.load(Acquire) == WAIT_BOUNDARY
         && (read.wrapping_sub(SWITCH_FRAME.load(Relaxed)) as i32) > 0
+        && !midi::edit_pending()
     {
         DUB_PHASE.store(DONE, Release);
     }
 }
 
-unsafe fn free_ring() {
-    let ring = CAPTURE_RING.swap(ptr::null_mut(), Relaxed);
-    if !ring.is_null() {
-        unsafe { vPortFree(ring.cast()) };
-    }
+fn withdraw_ring() {
+    CAPTURE_RING.store(ptr::null_mut(), Relaxed);
 }
 
-pub(super) unsafe fn release() {
+pub(super) fn release() {
     DUB_PHASE.store(IDLE, Release);
-    unsafe { free_ring() };
+    withdraw_ring();
 }
 
 struct Capture {
@@ -240,10 +238,10 @@ impl Job {
         if matches!(command, CANCEL | OVERRUN) {
             if matches!(phase, PREPARE | QUEUED | CAPTURING | SAVING) {
                 // A cancelled or overrun producer stops at COMMAND before the
-                // worker closes its files or returns the allocation.
+                // worker closes its files or reuses the workspace.
                 self.capture = None;
                 self.midi = None;
-                unsafe { free_ring() };
+                withdraw_ring();
                 DUB_PHASE.store(if command == OVERRUN { ERROR } else { IDLE }, Release);
             }
             return;
@@ -265,14 +263,14 @@ impl Job {
         if phase == PREPARE {
             if INPUT.load(Relaxed) == u32::from(MIDI_SOURCE) {
                 let index = PART.load(Relaxed) as usize;
-                match unsafe { midi::Capture::new(project.parts[index].input) } {
-                    Ok(capture) => {
-                        self.midi = Some(MidiDub { capture, index });
-                        CAPTURED.store(0, Relaxed);
-                        DUB_PHASE.store(QUEUED, Release);
-                    }
-                    Err(()) => DUB_PHASE.store(ERROR, Release),
+                if !project.parts[index].is_midi() {
+                    DUB_PHASE.store(ERROR, Release);
+                    return;
                 }
+                let capture = unsafe { midi::Capture::new(project.parts[index].input) };
+                self.midi = Some(MidiDub { capture, index });
+                CAPTURED.store(0, Relaxed);
+                DUB_PHASE.store(QUEUED, Release);
             } else {
                 let result = unsafe { Capture::open(folder, *project, request) };
                 match result {
@@ -314,7 +312,7 @@ impl Job {
             Ok(false) => (),
             Ok(true) => {
                 let mut capture = self.capture.take().unwrap();
-                unsafe { free_ring() };
+                withdraw_ring();
                 if REQUEST.load(Acquire) == request
                     && unsafe { capture.commit(folder, request) }.is_ok()
                 {
@@ -330,7 +328,7 @@ impl Job {
             Err(()) => {
                 DUB_PHASE.store(ERROR, Release);
                 self.capture = None;
-                unsafe { free_ring() };
+                withdraw_ring();
             }
         }
     }
@@ -436,13 +434,10 @@ impl Capture {
         unsafe { capture.file.as_mut().unwrap().write_all(&[0; 44]) }.map_err(|_| ())?;
         // Put the SD write buffer behind the capture ring so filesystem
         // calls never share the worker stack with a large PCM buffer.
-        let bytes = ((CAPACITY + IO_FRAMES) * format.bytes_per_frame()) as usize;
-        let ring = NonNull::new(unsafe { pvPortMalloc(bytes) }.cast::<f32>()).ok_or(())?;
-        capture.scratch = ring
-            .as_ptr()
-            .wrapping_add((CAPACITY * format.channels()) as usize);
+        let ring = workspace::capture().cast::<f32>();
+        capture.scratch = ring.wrapping_add((CAPACITY * format.channels()) as usize);
         unsafe { ptr::write_bytes(capture.scratch, 0, (IO_FRAMES * format.channels()) as usize) };
-        CAPTURE_RING.store(ring.as_ptr(), Relaxed);
+        CAPTURE_RING.store(ring, Relaxed);
         CAPTURED.store(0, Relaxed);
         DRAINED.store(0, Relaxed);
         Ok(capture)

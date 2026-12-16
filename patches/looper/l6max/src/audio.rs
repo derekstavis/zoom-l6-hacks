@@ -1,6 +1,6 @@
 //! AudioProcess moves blocks between the firmware planes and the shared ring.
-//! The lower-priority storage task owns file handles and the ring allocation.
-use core::ptr::{self, NonNull};
+//! The lower-priority storage task owns file handles and publishes the rings.
+use core::ptr;
 use core::sync::atomic::{
     AtomicBool, AtomicPtr, AtomicU32,
     Ordering::{Acquire, Relaxed, Release},
@@ -14,7 +14,7 @@ use super::{
 
 const RATE: u32 = 48_000;
 pub(super) const BLOCK: u32 = 64;
-const CAPACITY: u32 = 4096;
+pub(super) const CAPACITY: u32 = 4096;
 const MASK: u32 = CAPACITY - 1;
 const LOAD_CHUNK: u32 = 1024;
 pub(super) const SCALE: f32 = 2_147_483_648.0;
@@ -842,21 +842,15 @@ unsafe extern "C" fn worker(_: *mut u8) {
                 _ => Err(()),
             };
             // This task has lower priority than AudioProcess on single-core
-            // MAIN. A block already using the ring finishes before we free it.
+            // MAIN. A block already using the ring finishes before we withdraw it.
             ACTIVE.store(0, Release);
             if kind == PLAY {
-                unsafe { overdub::release() };
+                overdub::release();
                 for lane in &PLAY_RINGS {
-                    let ring = lane.swap(ptr::null_mut(), Relaxed);
-                    if !ring.is_null() {
-                        unsafe { vPortFree(ring.cast()) };
-                    }
+                    lane.store(ptr::null_mut(), Relaxed);
                 }
             }
-            let ring = RING.swap(ptr::null_mut(), Relaxed);
-            if !ring.is_null() {
-                unsafe { vPortFree(ring.cast()) };
-            }
+            RING.store(ptr::null_mut(), Relaxed);
             WORKING.store(0, Release);
             if result.is_err() {
                 FAILED.store(sequence, Release);
@@ -1024,7 +1018,6 @@ unsafe fn play_file(
         return Err(());
     }
     let mut readers: [Option<Reader>; PART_COUNT] = [const { None }; PART_COUNT];
-    let mut midi = midi::Playback::new(request);
     let mut project = unsafe { SavedProject::load(folder)? }.ok_or(())?;
     let restore_settings = UI_GENERATION.load(Relaxed) != project.generation;
     if restore_settings {
@@ -1036,9 +1029,14 @@ unsafe fn play_file(
     if !restore_settings {
         unsafe { (&raw const PLAY_CONTROLS).read() }.apply(&mut project);
     }
-    if project.parts.iter().any(|part| part.is_midi()) {
-        midi.enable(project.frames);
-    }
+    let layout = Layout::new(project);
+    let midi_parts = layout
+        .formats
+        .iter()
+        .filter(|format| format.is_none())
+        .count();
+    let clip_slots = workspace::clip_slots(layout.pcm_samples(PART_COUNT), midi_parts)?;
+    let mut midi = midi::Playback::new(request, project.frames, clip_slots);
     for (index, part) in project.parts.iter().enumerate() {
         if part.revision == 0 {
             continue;
@@ -1060,6 +1058,7 @@ unsafe fn play_file(
         MUTE_REQUEST.store(muted, Relaxed);
     }
     unsafe { (&raw mut CREATED_PROJECT).write(project) };
+    unsafe { (&raw mut PLAY_LAYOUT).write(layout) };
     let result =
         unsafe { midi.run(|| stream(&mut readers, wake, request, folder, project, history)) };
     ACTIVE.store(0, Release);
@@ -1123,7 +1122,7 @@ unsafe fn write_midi_take(
     wake: &Semaphore,
     request: u32,
 ) -> Result<u32, ()> {
-    let capture = unsafe { midi::Capture::new(part.input) }?;
+    let capture = unsafe { midi::Capture::new(part.input) };
     WRITTEN.store(0, Relaxed);
     ACTIVE.store(request, Release);
     let result = loop {
@@ -1156,11 +1155,8 @@ unsafe fn write_take(
         return Err(());
     }
     unsafe { file.write_all(&[0; 44]) }.map_err(|_| ())?;
-    let ring = NonNull::new(
-        unsafe { pvPortMalloc((CAPACITY * format.bytes_per_frame()) as usize) }.cast::<f32>(),
-    )
-    .ok_or(())?;
-    RING.store(ring.as_ptr(), Relaxed);
+    let ring = workspace::capture().cast::<f32>();
+    RING.store(ring, Relaxed);
     READ.store(0, Relaxed);
     WRITTEN.store(0, Relaxed);
     OVERRUN.store(0, Relaxed);
@@ -1191,9 +1187,7 @@ unsafe fn write_take(
         let count = available.min(CAPACITY - slot).min(LOAD_CHUNK);
         let samples = unsafe {
             core::slice::from_raw_parts(
-                ring.as_ptr()
-                    .add((slot * format.channels()) as usize)
-                    .cast::<u8>(),
+                ring.add((slot * format.channels()) as usize).cast::<u8>(),
                 (format.bytes_per_frame() * count) as usize,
             )
         };
@@ -1211,8 +1205,8 @@ unsafe fn write_take(
     Ok(read)
 }
 
-/// The maximum configured width bounds the eventual allocation. Empty
-/// audio parts acquire their own lanes only when first used.
+/// Every configured audio part has a fixed range computed at Play.
+/// Empty parts publish their lane only when first used.
 #[derive(Clone, Copy)]
 struct Layout {
     formats: [Option<Format>; PART_COUNT],
@@ -1236,6 +1230,14 @@ impl Layout {
     fn mask(self) -> u32 {
         self.capacity - 1
     }
+
+    fn pcm_samples(self, before: usize) -> usize {
+        self.formats[..before]
+            .iter()
+            .flatten()
+            .map(|format| (format.channels() * self.capacity) as usize)
+            .sum()
+    }
 }
 
 #[unsafe(link_section = ".data.looper")]
@@ -1252,9 +1254,9 @@ unsafe fn ensure_play_lane(index: usize, format: Format) -> Result<(), ()> {
     let lane = &PLAY_RINGS[index];
     if lane.load(Relaxed).is_null() {
         let samples = (layout.capacity * format.channels()) as usize;
-        let ring = NonNull::new(unsafe { pvPortMalloc(samples * 4) }.cast::<f32>()).ok_or(())?;
-        unsafe { ptr::write_bytes(ring.as_ptr(), 0, samples) };
-        lane.store(ring.as_ptr(), Release);
+        let ring = workspace::pcm(layout.pcm_samples(index));
+        unsafe { ptr::write_bytes(ring, 0, samples) };
+        lane.store(ring, Release);
     }
     Ok(())
 }
@@ -1268,8 +1270,7 @@ unsafe fn stream(
     history: &mut Option<History>,
 ) -> Result<(), ()> {
     let length = project.frames;
-    let layout = Layout::new(project);
-    unsafe { (&raw mut PLAY_LAYOUT).write(layout) };
+    let layout = unsafe { (&raw const PLAY_LAYOUT).read() };
     for (index, reader) in readers.iter().enumerate() {
         if reader.is_some() {
             unsafe { ensure_play_lane(index, layout.formats[index].unwrap())? };

@@ -1,6 +1,6 @@
-<svg xmlns="http://www.w3.org/2000/svg" width="513" height="567" viewBox="271 30 152 168" role="img" aria-labelledby="title description">
+<svg xmlns="http://www.w3.org/2000/svg" width="344" height="493" viewBox="325.8 37.8 86 123.2" role="img" aria-labelledby="title description">
   <title id="title">Looper controls on the L6max top panel</title>
-  <desc id="description">The highlighted controls are Scene A–D above the recorder, the Menu, Up, Down and Confirm/Undo buttons below the display, and Play/Stop and Record to the left of Bounce.</desc>
+  <desc id="description">The Looper controls sit beside the master meter and below the output jacks. The screen shows Part B recording a MIDI pass in Band Rehearsal.</desc>
   <style>
     svg { color: #282432; --accent: #6934b6; --reverse: white; --record: #cf2039 }
     @media (prefers-color-scheme: dark) {
@@ -31,14 +31,6 @@
     <g id="headphones" class="rim">
       <path d="M-2 1V0a2 2 0 0 1 4 0v1M-1.4.3v1.4M1.4.3v1.4"/>
     </g>
-    <g id="knob">
-      <circle class="line" r="9.35"/>
-      <circle class="rim" r="7.9" stroke-dasharray=".14 .57"/>
-      <circle class="line" r="7.3"/>
-      <rect class="ink" x="-1" y="-7.8" width="2" height="6.4" rx=".3"/>
-      <circle class="ink" cx="-5.8" cy="9.7" r=".75"/>
-      <circle class="ink" cx="5.8" cy="9.7" r=".75"/>
-    </g>
     <g id="button">
       <rect class="line" x="-7.6" y="-3.95" width="15.2" height="7.9" rx="1.5"/>
       <rect class="line" x="-6.8" y="-3.15" width="13.6" height="6.3" rx="1.1"/>
@@ -62,20 +54,16 @@
     <path id="skip" class="ink" d="M-3-1.2 0 0v-1.2L3 0 0 1.2V0l-3 1.2Zm5.8-.1h.4v2.6h-.4Z"/>
   </defs>
 
-  <!-- Right edge of the enclosure and channel strips. -->
+  <!-- The MASTER, MONITOR and SUB-OUT strips orient the recorder controls. -->
   <g class="context">
-    <path class="rim" d="M271 32.6h134.35a14.75 14.75 0 0 1 14.75 14.75v132.9A14.75 14.75 0 0 1 405.35 195H271"/>
-    <path class="rim" d="M272.6 38v150m26.9-150v150m26.85-150v150m26.9-150v61m26.85-61v61M407 38v61m-53.75 62v27m26.85-27v27m26.9-27v27"/>
-    <rect class="ink" x="299.5" y="38" width="107.5" height="5.4"/>
-    <path class="reverse" d="M326 38h.75v5.4H326zm26.9 0h.75v5.4h-.75zm26.85 0h.75v5.4h-.75z"/>
-    <text class="reverse label" x="312.9" y="42.1">AUX SEND</text>
+    <path class="rim" d="M326.35 38v122m26.9-122v61m26.85-61v61M407 38v61"/>
+    <rect class="ink" x="326.35" y="38" width="80.65" height="5.4"/>
+    <path class="reverse" d="M352.9 38h.75v5.4h-.75zm26.85 0h.75v5.4h-.75z"/>
     <text class="reverse label" x="339.8" y="42.1">MASTER</text>
     <text class="reverse label" x="366.65" y="42.1">MONITOR</text>
     <text class="reverse label" x="393.55" y="42.1">SUB-OUT</text>
-    <use href="#jack" x="312.9" y="54.75"/><use href="#jack" x="312.9" y="80.6"/>
     <use href="#jack" x="339.8" y="54.75"/><use href="#jack" x="339.8" y="80.6"/>
     <use href="#jack" x="366.65" y="54.75"/><use href="#jack" x="393.55" y="54.75"/>
-    <text x="303" y="68.6">1</text><text x="303" y="94.3">2</text>
     <text x="330" y="68.6">L</text><text x="330" y="94.3">R</text>
     <use href="#headphones" x="357.9" y="66.9"/><use href="#headphones" x="384.7" y="66.9"/>
     <text x="393.55" y="75.6">MASTER</text>
@@ -84,46 +72,6 @@
     <circle class="rim" cx="393.55" cy="83.55" r="2.5"/>
     <circle class="ink" cx="393.55" cy="91.6" r=".7"/>
     <text x="393.55" y="96.6">SUB-MIX</text>
-
-    <!-- MIDI and USB sockets, sound pads, effects and master meter. -->
-    <text x="286.05" y="42">MIDI</text>
-    <text x="280" y="54.8">IN</text><text x="279.5" y="74">OUT</text>
-    <g class="line">
-      <circle cx="286.05" cy="47.2" r="3.85"/><circle cx="286.05" cy="47.2" r="2.7"/>
-      <circle cx="286.05" cy="66.4" r="3.85"/><circle cx="286.05" cy="66.4" r="2.7"/>
-      <path d="M286.05 52.5V61"/>
-      <rect x="280.15" y="82.3" width="11.8" height="3.55" rx="1.1"/>
-      <rect x="281.05" y="83.2" width="10" height="1.75" rx=".5"/>
-      <rect x="282.5" y="93.6" width="4" height="2.8" rx=".25"/>
-      <rect x="288.4" y="93.9" width="1.6" height="3" rx=".25"/>
-      <path d="M282 97.25h5m-.95 14.5v4.4m0 9.6v4.4m0 9.6v4.4m0 9.6v8.9"/>
-    </g>
-    <g class="ink">
-      <circle cx="282.55" cy="78.7" r=".7"/><circle cx="286.6" cy="77.1" r=".5"/>
-      <path d="M289 78v1.4l1.25-.7zM287 79.7h1v1h-1z"/>
-      <path class="line" d="M282.6 78.7h6.6m-5.8 0c1.6 0 .7-1.6 3.2-1.6m-2.1 1.6c1.6 0 .7 1.5 2.7 1.5"/>
-    </g>
-    <text class="small" x="286.05" y="91.2">AUDIO/MIDI</text>
-    <use href="#button" x="286.05" y="106.9"/><use href="#button" x="286.05" y="120.9"/>
-    <use href="#button" x="286.05" y="134.9"/><use href="#button" x="286.05" y="148.95"/>
-    <text x="286.05" y="108.3">1</text><text x="286.05" y="122.3">2</text>
-    <text x="286.05" y="136.3">3</text><text x="286.05" y="150.35">4</text>
-    <rect class="ink" x="307.1" y="98.15" width="11.6" height="3.6" rx=".35"/>
-    <text class="fine reverse" x="312.9" y="101">LEARN</text>
-    <use href="#button" x="312.9" y="106.9"/><text x="312.9" y="108.3">TAP</text>
-    <g class="line">
-      <circle cx="303.6" cy="116.45" r="1.25"/>
-      <circle cx="303.6" cy="122.2" r="1.25"/><circle cx="303.6" cy="126.5" r="1.25"/>
-      <circle cx="303.6" cy="130.8" r="1.25"/><circle cx="303.6" cy="135.1" r="1.25"/>
-      <circle cx="303.6" cy="139.35" r="1.25"/>
-    </g>
-    <rect class="ink" x="306.25" y="113.3" width="16.6" height="6.5" rx=".4"/>
-    <text class="fine reverse" x="314.55" y="116">AI Noise</text><text class="fine reverse" x="314.55" y="119">Reduction</text>
-    <text class="small" x="312.9" y="123.4">Hall</text><text class="small" x="312.9" y="127.7">Room</text>
-    <text class="small" x="312.9" y="132">Spring</text><text class="small" x="312.9" y="136.3">Delay</text>
-    <text class="small" x="312.9" y="140.55">Echo</text>
-    <path class="line" d="M312.9 141.6v2.5"/>
-    <use href="#button" x="312.9" y="148.95"/><text x="312.9" y="150.35">SEL</text>
     <rect class="line" x="335.2" y="102.25" width="9.2" height="37.25" rx="1.4"/>
     <use href="#meter" x="339.8" y="106.1"/><use href="#meter" x="339.8" y="112"/>
     <use href="#meter" x="339.8" y="117.9"/><use href="#meter" x="339.8" y="123.8"/>
@@ -131,21 +79,6 @@
     <text class="small" x="333" y="108">0</text><text class="small" x="332" y="114">-6</text>
     <text class="small" x="331.4" y="137.5">-48</text>
     <use href="#button" x="339.8" y="148.95"/><text x="339.8" y="150.35">COMP</text>
-
-    <use href="#knob" x="286.05" y="172.9"/><use href="#knob" x="312.9" y="172.9"/>
-    <use href="#knob" x="339.8" y="172.9"/><use href="#knob" x="366.65" y="172.9"/>
-    <use href="#knob" x="393.55" y="172.9"/>
-    <text class="small" x="305.3" y="186.6">OFF</text>
-    <g class="ink">
-      <circle cx="339.8" cy="161.6" r=".75"/>
-      <circle cx="331.2" cy="165.7" r=".75"/><circle cx="348.4" cy="165.7" r=".75"/>
-      <circle cx="328.6" cy="175" r=".75"/><circle cx="351" cy="175" r=".75"/>
-    </g>
-    <text class="small" x="330.3" y="163.7">-20</text><text class="small" x="349.3" y="163.7">0</text>
-    <text class="small" x="332.2" y="186.6">-∞</text><text class="small" x="347.6" y="186.6">+20</text>
-    <text x="286.05" y="192.7">SOUND PAD</text><text x="312.9" y="192.7">EFX RTN</text>
-    <text x="339.8" y="192.7">MASTER</text><text x="366.65" y="192.7">MONITOR</text>
-    <text x="393.55" y="192.7">SUB-OUT</text>
   </g>
 
   <g class="focus">
@@ -158,20 +91,11 @@
 
   <!-- Recorder bezel, OLED and the markings printed above and below the keys. -->
   <rect class="rim" x="349.8" y="100.45" width="60.6" height="59.5" rx="1.65"/>
-  <rect class="ink" x="362.4" y="106" width="35.4" height="19.8" rx="1.2"/>
-  <g class="reverse">
-    <rect x="364.1" y="108.3" width="2.3" height="2.3"/>
-    <rect x="368" y="108.65" width="19.5" height="1.6" stroke="var(--reverse)" stroke-width=".35" fill="none"/>
-    <text class="reverse small" x="392.5" y="110.65">0:00</text>
-    <rect x="363.6" y="112.35" width="7.7" height="4.5"/>
-  </g>
-  <text class="label" x="367.45" y="116">A</text>
-  <g class="reverse">
-    <text class="reverse label" x="375.9" y="116">B</text>
-    <text class="reverse label" x="384.3" y="116">C</text>
-    <text class="reverse label" x="392.75" y="116">D</text>
-    <path d="M371.6 112.35h.3v11.4h-.3zm8.4 0h.3v11.4h-.3zm8.4 0h.3v11.4h-.3z"/>
-  </g>
+  <!-- Embed dub.png so the OLED is visible when the SVG is loaded as an image. -->
+  <rect x="362.4" y="106" width="35.4" height="19.8" rx="1.2"
+        fill="#000" stroke="currentColor" stroke-opacity=".55" stroke-width=".35"/>
+  <image x="363" y="107.35" width="34.2" height="17.1" style="image-rendering:pixelated"
+         href="data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAIAAAABACAAAAAD3vSCjAAAB5ElEQVRo3u1Yy7aEIAxLPP7/L+cueKMFRmX03LErNLSUUNoq8MrNQgDi9GUEUADzkZPVwUwTZ2zRL6pylBzIXLicjHJLW7LXNJG7HFzr0dbaEqH5gYC9I15rz+b6sbW+Vq8nRGG0q2r0yisABoJebEYMe3m8h8fsw54J2fpqb6UJL+iIAECSZUGAQNK6Wm51E3YOCGmCBDmrOUVpTJAECZDc2ZnXl1ToxwUCHp4XD8dyyIrwwnO6gipA9Daioyz0adRX1Sl/QZ6hys2mQYPiXhT38N0YUD0OMbBzJbSvL7XxyoF4Yluvj+yQ2REYeHTCx4BdjNV4yt9II/rJh7BgfQRUiIgyigv/CVA+cmnoV7dIsTVTbc2D1kUX24lIbGcasZ2IBvqPdiru65+UXu9wFn++/A4Dks/tyirF6A6jshvlJnp4ygNG6hrLhAxFCsxL2wA+1g9MxJfNTJV91hgDilohgYpj+LpZqSp4Yz2f7XAP7x7BB9WQR/DSAdnVzmTAUhzEny+/kwnvYuD2fuD2TDggvoqEzxAp+3w6b36IgbzzFVN2jP3gCQauzISH8I9igCxLBfVlBsIRxGd+mYEZ+IC4Rs1FfB7919yCh/wj6jJwRv+kPCAGbpaXgZeBl4GXgX/PwB9PsxXx8pM6VQAAAABJRU5ErkJggg=="/>
   <g class="focus">
     <use href="#function" x="357.3" y="134.9"/><use href="#function" x="372.5" y="134.9"/>
     <use href="#function" x="387.7" y="134.9"/><use href="#function" x="402.9" y="134.9"/>

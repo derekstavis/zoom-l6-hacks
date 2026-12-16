@@ -290,7 +290,7 @@
 }
 
 .patch-readme-figures figure.patch-readme-diagram {
-    inline-size: min(100%, 24rem);
+    inline-size: min(100%, 19rem);
 }
 
 .patch-readme-figures img {

@@ -113,6 +113,16 @@ export function patchDependencies(roots: Iterable<string>): Set<string> {
   return dependencies
 }
 
+function galleryFeatureOptions(patch: Package): Pick<PatchInfo, 'features' | 'featureGroups'> {
+  const metadata: FeatureMetadata = patch as Package & FeatureMetadata
+  // Looper's transport profiles are build and emulator options. The gallery uses the live default.
+  const visibleGroup = (group?: string) => patch.name !== 'looper' || group !== 'transport'
+  return {
+    features: (metadata.features ?? []).filter((feature) => visibleGroup(feature.group)),
+    featureGroups: (metadata.feature_groups ?? []).filter((group) => visibleGroup(group.id)),
+  }
+}
+
 const visiblePackages = catalog.packages
   .filter((patch) => patch.visible && patch.category !== 'system')
   .toSorted((left, right) => left.website_order - right.website_order)
@@ -125,8 +135,7 @@ export const PATCHES: PatchInfo[] = visiblePackages.map((patch) => ({
   sdModels: models(patch.website_sd_models),
   author: patch.author,
   version: patch.version,
-  features: (patch as Package & FeatureMetadata).features ?? [],
-  featureGroups: (patch as Package & FeatureMetadata).feature_groups ?? [],
+  ...galleryFeatureOptions(patch),
   description: patch.description,
   summary: patch.summary,
   category: patch.category || 'other',

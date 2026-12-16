@@ -5,10 +5,9 @@ Build a loop from up to four parts of live audio, MIDI, or both. The first take 
 ## Install
 
 Use the [patch catalog](https://l6-patches.stavis.me/patch/looper/) with a stock
-L6max 1.10 update. Add Looper and download the patched firmware. Keep
-**Live audio and MIDI** selected for recording and playing loops on the mixer.
-Looper saves its projects to the mixer’s microSD card. Keep the mixer’s native
-sample rate at 48 kHz when using Looper.
+L6max 1.10 update. Add Looper and download the patched firmware. Looper saves
+its projects to the mixer’s microSD card. Keep the mixer’s native sample rate
+at 48 kHz when using Looper.
 
 ## Controls
 

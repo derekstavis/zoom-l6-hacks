@@ -1,15 +1,19 @@
-//! The first saved audio take uses two manifest slots. Each commit references
-//! a generation-specific file so the previous manifest and WAV stay readable.
-use super::audio::{MAX_FRAMES, MIN_FRAMES};
+//! Two manifest slots publish each project’s immutable WAV and MIDI revisions.
+use super::audio::{MAX_FRAMES, MIN_FRAMES, can_commit};
+use super::smf;
 use super::wave::{self, Format, Wave, read_exact};
 use super::{
-    FS_ATTR_DIRECTORY, FS_FIND_NOT_FOUND, File, PART_COUNT, Part, Take, fs_create_directory,
-    fs_directory_defaults, fs_find_close, fs_find_first, fs_find_next, fs_ready, sys_read_clock,
+    FS_ATTR_DIRECTORY, FS_FIND_NOT_FOUND, File, MIDI_SOURCE, PART_COUNT, Part, Take,
+    fs_create_directory, fs_directory_defaults, fs_find_close, fs_find_first, fs_find_next,
+    fs_ready, sys_read_clock,
 };
 
 const LEGACY_MAGIC: &[u8; 8] = b"L6LOOP01";
-const MAGIC: &[u8; 8] = b"L6LOOP02";
-const MANIFEST_LEN: usize = 52;
+const AUDIO_MAGIC: &[u8; 8] = b"L6LOOP02";
+const MAGIC: &[u8; 8] = b"L6LOOP03";
+const MANIFEST_BODY_LEN: usize = 56;
+const MANIFEST_LEN: usize = MANIFEST_BODY_LEN + 4;
+pub(super) const MIDI_EVENT_LIMIT: u32 = 1024;
 const MAX_GENERATION: u32 = 0x0fff_ffff;
 const ROOT: &[u8] = b"A:\\LOOPER";
 const ROOT_LEN: usize = ROOT.len();
@@ -299,12 +303,38 @@ impl ProjectPage {
     }
 }
 
+/// Low four bits hold the zero-based MIDI channel. Bit four means USB.
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub(super) struct MidiPort(u8);
+
+impl MidiPort {
+    pub const DEFAULT: Self = Self(0);
+
+    pub fn new(usb: bool, channel: u8) -> Self {
+        Self((u8::from(usb) << 4) | (channel - 1))
+    }
+
+    fn decode(value: u8) -> Option<Self> {
+        (value < 32).then_some(Self(value))
+    }
+
+    pub fn usb(self) -> bool {
+        self.0 & 16 != 0
+    }
+
+    pub fn channel(self) -> u8 {
+        self.0 & 15
+    }
+}
+
 #[derive(Clone, Copy)]
 pub(super) struct SavedPart {
     pub revision: u32,
     pub source: u8,
     pub level: u8,
     pub muted: bool,
+    pub input: MidiPort,
+    pub output: MidiPort,
 }
 
 impl SavedPart {
@@ -318,11 +348,21 @@ impl SavedPart {
             source,
             level: 10,
             muted: false,
+            input: MidiPort::DEFAULT,
+            output: MidiPort::DEFAULT,
         }
     }
 
+    pub fn is_midi(self) -> bool {
+        self.source == MIDI_SOURCE
+    }
+
     pub fn media(self, folder: Folder, index: usize) -> Path {
-        let mut name = *b"A0000000.WAV";
+        let mut name = if self.is_midi() {
+            *b"A0000000.MID"
+        } else {
+            *b"A0000000.WAV"
+        };
         name[0] += index as u8;
         let mut revision = self.revision;
         for digit in name[1..8].iter_mut().rev() {
@@ -369,6 +409,10 @@ impl SavedProject {
             part.passes = u8::from(media.revision != 0);
             part.level = media.level;
             part.muted = media.muted;
+            part.input_usb = media.input.usb();
+            part.input_channel = media.input.channel() + 1;
+            part.output_usb = media.output.usb();
+            part.output_channel = media.output.channel() + 1;
         }
         take
     }
@@ -379,23 +423,34 @@ impl SavedProject {
         folder.path(&name)
     }
 
-    pub unsafe fn save(self, folder: Folder) -> Result<(), ()> {
+    pub unsafe fn save(self, folder: Folder, request: u32) -> Result<(), ()> {
         let mut bytes = [0u8; MANIFEST_LEN];
         put(&mut bytes[..8], MAGIC);
         put(&mut bytes[8..12], &self.generation.to_le_bytes());
         put(&mut bytes[12..16], &self.frames.to_le_bytes());
-        for (part, field) in self.parts.iter().zip(bytes[16..48].chunks_exact_mut(8)) {
+        let fields = bytes[16..MANIFEST_BODY_LEN].chunks_exact_mut(10);
+        for (part, field) in self.parts.iter().zip(fields) {
             put(&mut field[..4], &part.revision.to_le_bytes());
             field[4] = part.source;
             field[5] = part.level;
             field[6] = u8::from(part.muted);
+            field[7] = part.input.0;
+            field[8] = part.output.0;
         }
-        let crc = checksum(&bytes[..48]).to_le_bytes();
-        put(&mut bytes[48..], &crc);
+        let crc = checksum(&bytes[..MANIFEST_BODY_LEN]).to_le_bytes();
+        put(&mut bytes[MANIFEST_BODY_LEN..], &crc);
+        if !can_commit(request) {
+            return Err(());
+        }
         let mut file = unsafe { File::create(Self::manifest(folder, self.generation).as_ptr()) }
             .map_err(|_| ())?;
-        let write = unsafe { file.write_all(&bytes) }.map_err(|_| ());
-        write.and(unsafe { file.close() }.map_err(|_| ()))
+        let write = if can_commit(request) {
+            unsafe { file.write_all(&bytes) }.map_err(|_| ())
+        } else {
+            Err(())
+        };
+        write.and(unsafe { file.close() }.map_err(|_| ()))?;
+        can_commit(request).then_some(()).ok_or(())
     }
 
     unsafe fn load_slot(folder: Folder, slot: u32) -> Option<Self> {
@@ -410,7 +465,7 @@ impl SavedProject {
         if generation == 0
             || generation > MAX_GENERATION
             || generation & 1 != slot
-            || !(MIN_FRAMES..=MAX_FRAMES).contains(&frames)
+            || (frames != 0 && !(MIN_FRAMES..=MAX_FRAMES).contains(&frames))
         {
             return None;
         }
@@ -431,30 +486,67 @@ impl SavedProject {
                     ..SavedPart::empty(bytes[16])
                 };
             }
-            (magic, MANIFEST_LEN)
-                if magic == MAGIC && checksum(&bytes[..48]).to_le_bytes() == bytes[48..] =>
+            (magic, 52)
+                if magic == AUDIO_MAGIC
+                    && checksum(&bytes[..48]).to_le_bytes() == bytes[48..52] =>
             {
                 for (part, field) in project.parts.iter_mut().zip(bytes[16..48].chunks_exact(8)) {
-                    let revision = u32::from_le_bytes(field[..4].try_into().unwrap());
-                    if revision > generation
-                        || !matches!(field[4], 1..=8)
-                        || field[5] > 10
-                        || field[6] > 1
-                        || field[7] != 0
-                    {
+                    if field[7] != 0 {
                         return None;
                     }
-                    *part = SavedPart {
-                        revision,
-                        source: field[4],
-                        level: field[5],
-                        muted: field[6] != 0,
-                    };
+                    *part = Self::decode_part(field, generation, 8)?;
+                }
+            }
+            (magic, MANIFEST_LEN)
+                if magic == MAGIC
+                    && checksum(&bytes[..MANIFEST_BODY_LEN]).to_le_bytes()
+                        == bytes[MANIFEST_BODY_LEN..] =>
+            {
+                let fields = bytes[16..MANIFEST_BODY_LEN].chunks_exact(10);
+                for (part, field) in project.parts.iter_mut().zip(fields) {
+                    if field[9] != 0 {
+                        return None;
+                    }
+                    *part = Self::decode_part(field, generation, MIDI_SOURCE)?;
+                    part.input = MidiPort::decode(field[7])?;
+                    part.output = MidiPort::decode(field[8])?;
                 }
             }
             _ => return None,
         }
+        if frames == 0
+            && (&bytes[..8] != MAGIC || project.parts.iter().any(|part| part.revision != 0))
+        {
+            return None;
+        }
         Some(project)
+    }
+
+    fn decode_part(field: &[u8], generation: u32, max_source: u8) -> Option<SavedPart> {
+        let revision = u32::from_le_bytes(field[..4].try_into().unwrap());
+        if revision > generation
+            || !(1..=max_source).contains(&field[4])
+            || field[5] > 10
+            || field[6] > 1
+        {
+            return None;
+        }
+        Some(SavedPart {
+            revision,
+            level: field[5],
+            muted: field[6] != 0,
+            ..SavedPart::empty(field[4])
+        })
+    }
+
+    unsafe fn validate_midi(self, path: &[u16]) -> Result<(), ()> {
+        let mut clip = unsafe { smf::Reader::open(path, self.frames, MIDI_EVENT_LIMIT) }?;
+        for _ in 0..=MIDI_EVENT_LIMIT {
+            if unsafe { clip.next()? }.is_none() {
+                return Ok(());
+            }
+        }
+        Err(())
     }
 
     unsafe fn validate_media(self, folder: Folder) -> bool {
@@ -462,8 +554,11 @@ impl SavedProject {
             if part.revision == 0 {
                 return true;
             }
-            let Ok(mut file) = (unsafe { File::open_read(part.media(folder, index).as_ptr()) })
-            else {
+            let path = part.media(folder, index);
+            if part.is_midi() {
+                return unsafe { self.validate_midi(&path) }.is_ok();
+            }
+            let Ok(mut file) = (unsafe { File::open_read(path.as_ptr()) }) else {
                 return false;
             };
             let result = (|| {
@@ -483,6 +578,17 @@ impl SavedProject {
             })();
             let close = unsafe { file.close() };
             result.is_ok() && close.is_ok()
+        })
+    }
+
+    pub unsafe fn has_manifest(folder: Folder) -> bool {
+        (0..=1).any(|slot| {
+            let Ok(file) = (unsafe { File::open_read(Self::manifest(folder, slot).as_ptr()) })
+            else {
+                return false;
+            };
+            let _ = unsafe { file.close() };
+            true
         })
     }
 

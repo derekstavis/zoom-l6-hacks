@@ -1,22 +1,24 @@
-# L6max Looper UI preview
+# L6max Looper
 
-Try the controls for a live looper with up to four parts. The preview simulates recording, playback and overdubbing against the firmware clock. You can explore the audio and MIDI settings. Audio and MIDI are simulated in this build. The optional SD build records and plays up to four audio parts from a saved project.
+The Looper records and plays up to four live audio or MIDI parts in a microSD project. The first phrase sets a common repeat length. Each Scene button mutes or restores its part. The default build is a UI preview that simulates the transport, and the optional SD build runs the live engine.
 
-**Works on** L6max MAIN 1.10 in the emulator. The local firmware build includes [Custom menus](../menu-loader/README.md). See [build and emulator instructions](docs/development.md).
+**Works on** L6max MAIN 1.10 at 48 kHz in the emulator. The local firmware build includes [Custom menus](../menu-loader/README.md). See [build and emulator instructions](docs/development.md).
 
 ![Annotated emulator mixer panel, with Scene A–D, the recorder controls, and the sound pads highlighted, showing a real Looper OLED frame](docs/images/mixer-panel.png)
 
 ## Record and reopen a take on microSD
 
-Build with `--patch looper+sd-playback` and start the emulator with a writable card. Open **Menu → Looper** and leave Part A armed. Record from CH1, or choose another input under **Setup A → Source**. CH1–CH4 record mono and CH5–CH8 record stereo. Press **REC** and wait for the Record lamp before starting the phrase. The experimental build records a first take from 250 ms to 60 seconds.
+Build with `--patch looper+sd-playback` and start the emulator with a writable card. Open **Menu → Looper** and leave Part A armed. Record from CH1, or choose another input under **Setup A → Source**. CH1–CH4 record mono and CH5–CH8 record stereo. For MIDI, choose **MIDI** and set the input port and channel, then set the port and channel for playback. Press **REC** and wait for the Record lamp before starting the phrase. The experimental build records a first take from 250 ms to 60 seconds.
 
 - Press **Play/Stop** to save the take and stay stopped, or press **REC** to save and start repeating it.
 - After **Take saved**, press **Play/Stop** to play. After a restart, reopen Looper and select the saved project before playing it.
-- While playing, arm another part and press **REC** to queue a pass at the next repeat. Recording again on a part adds to its existing audio. Wait for **Take saved** before queuing another pass.
+- While playing, arm another part and press **REC** to queue a pass at the next repeat. Recording again on a part adds to its existing phrase. Wait for **Take saved** before queuing another pass.
 - Tap a **SCENE** button to mute or restore the corresponding part at the next repeat. Adjust the playback level in that part’s **Setup**. Stop playback to save those changes, or choose **Project → Save Project** while stopped.
 - Use **Confirm/UNDO** to undo or redo the latest pass in the current project session. During playback the change takes effect at a repeat after its save completes.
 
 ![Four audio parts playing from an SD project, with Part B muted and Part D armed](docs/images/sd-four-parts.png)
+
+![Audio on Part A and MIDI on Part B playing together from a saved project](docs/images/mixed-playback.png)
 
 ### Switch projects
 
@@ -26,13 +28,13 @@ While stopped, tap **MENU → Project → Select Project**. Use **Up** and **Dow
 
 Choose **MENU → Project → Create Empty** to start another project. Looper uses the mixer clock to name its folder on the card when you record the first take. The other projects remain available in **Select Project**.
 
-On first entry, the build uses `LOOPER/DEMO` for compatibility with the earlier audio preview. Put a mono 48 kHz IEEE float WAV at `LOOPER/DEMO/A.WAV` to try playback before recording. The exercises below also cover the UI preview, including the MIDI settings. In the SD build, a cleared project keeps its current repeat length. Choose **Create Empty** to record a new length. [Build and emulator instructions](docs/development.md#sd-playback)
+On first entry, the build uses `LOOPER/DEMO` for compatibility with the earlier audio preview. Put a mono 48 kHz IEEE float WAV at `LOOPER/DEMO/A.WAV` to try playback before recording. You can also follow the exercises below with the UI preview. [Build and emulator instructions](docs/development.md#sd-playback)
 
 ## Start a loop
 
 1. From the recorder home screen, press **MENU**. Select **Looper**, then press **Confirm/UNDO**. From the top item, **Up** wraps to Looper. When you reopen the stock menu, it can remember Looper as the selected item.
 2. The highlighted heading shows the armed part, which will receive the next pass. Leave A armed for this example. If a different part is armed, press **Down** to move right or **Up** to move left until A’s heading is highlighted. The selection wraps at either end.
-3. Press **REC** to begin the first phrase. Press **REC** again at the repeat point to begin simulated playback. The red Record and green Play/Stop lamps show the transport state.
+3. Press **REC** to begin the first phrase. Press **REC** again at the repeat point to keep the phrase and start playback. The red Record and green Play/Stop lamps show the transport state.
 4. Press **Play/Stop** to stop or restart from the beginning. During the first take, **Play/Stop** keeps the phrase and leaves it stopped.
 
 ![Empty Looper performance screen with Part A armed](tests/emulator/references/empty.png)
@@ -89,7 +91,7 @@ Hold **MENU** on the performance screen to open Setup for the armed part. For ex
 ![Native Looper settings menu with Record Part, Setup A and Setup B](tests/emulator/references/menu.png)
 
 - **Audio**. Open **Source** and choose **CH1** through **CH8**. Adjust **Level** to try the loop return setting from 0% to 100%.
-- **MIDI**. Choose **MIDI** under **Source**. Press **MENU** to return to Setup. Use the **Input Port**, **Output Port**, and channel lists. Choose **Jack** for the physical MIDI connection, or **USB** for USB MIDI.
+- **MIDI**. Choose **MIDI** under **Source**. Press **MENU** to return to Setup. Use the **Input Port**, **Output Port**, and channel lists. Choose **Jack** for the physical MIDI connection, or **USB** for the MIDI IN/OUT port over USB. A MIDI part captures one input channel and can play on a different output channel. The Looper saves channel messages, including notes, control changes and pitch bend, with up to 1,024 messages in one part. An over-limit pass leaves the previous saved phrase available.
 - **Confirm** selects the highlighted value. **MENU** takes you back one level.
 
 ![The native Source list with CH2 checked](docs/images/audio-source.png)
@@ -97,11 +99,11 @@ Hold **MENU** on the performance screen to open Setup for the armed part. For ex
 
 ## Clear a part or exit
 
-To clear a phrase, stop playback and select **Clear A?**, **Clear B?**, **Clear C?**, **Clear D?**, or **Clear All?** in Looper settings. The list opens on **Cancel**. In the UI preview, clearing the final part frees the loop length for the next phrase.
+To clear a phrase, stop playback and select **Clear A?**, **Clear B?**, **Clear C?**, **Clear D?**, or **Clear All?** in Looper settings. The list opens on **Cancel**. Clearing the final part frees the loop length for the next phrase.
 
 ![The native Clear All list with the safe Cancel row highlighted](docs/images/clear.png)
 
-Choose **MENU → Exit Looper? → Stop & Exit** to return to the recorder. **Stay** returns to the performance screen. The simulated parts stay in memory until power-off. The sound pads keep playing assigned samples in Looper mode. Exit Looper to recall or save mixer scenes, or to use the stock recorder or **BOUNCE**.
+Choose **MENU → Exit Looper? → Stop & Exit** to return to the recorder. **Stay** returns to the performance screen. The UI preview keeps its simulated parts in memory until power-off. The live build keeps saved parts on the card. The sound pads keep playing assigned samples in Looper mode. Exit Looper to recall or save mixer scenes, or to use the stock recorder or **BOUNCE**.
 
 ![The native Exit Looper list with the safe Stay row highlighted](tests/emulator/references/exit.png)
 

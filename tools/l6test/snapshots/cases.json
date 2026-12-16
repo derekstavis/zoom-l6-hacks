@@ -960,11 +960,25 @@
     "definition": "95ad4d64f70eb29d84fe730f5f55fc37a747a6b8a7ba506800823b9159a73336"
   },
   {
+    "case": "looper-audio-midi",
+    "model": "l6max",
+    "backend": "headless",
+    "suites": [],
+    "definition": "92ac89e4e5f63cd94802a022eefc0dcd570930f3a0104d341525bcd4bf968fb5"
+  },
+  {
     "case": "looper-audio-parts",
     "model": "l6max",
     "backend": "headless",
     "suites": [],
     "definition": "0da93aabcf370d53942152e4d89659efa2207b742ed66cc08946ad362c01354f"
+  },
+  {
+    "case": "looper-midi",
+    "model": "l6max",
+    "backend": "headless",
+    "suites": [],
+    "definition": "417d2b750c6e0a82e75c1a678ed64b8e7b4c5f431516fa030354e673eedff14d"
   },
   {
     "case": "looper-projects",

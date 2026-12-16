@@ -277,7 +277,7 @@ unsafe extern "C" fn field() -> u32 {
         let section = tree.root.selected as usize;
         let part = &state.take.parts[part_section(section)];
         let selected = tree.sections[section].selected as usize;
-        let id = if part.source == 9 && selected != 0 {
+        let id = if part.source == MIDI_SOURCE && selected != 0 {
             selected + 1
         } else {
             selected
@@ -330,7 +330,7 @@ unsafe extern "C" fn choose() -> u32 {
                             state.project_dirty |= part.source != choice + 1;
                         }
                         part.source = choice + 1;
-                        bind_setup(tree, section, part.source == 9);
+                        bind_setup(tree, section, part.source == MIDI_SOURCE);
                     }
                     1 => {
                         #[cfg(patch_feature = "sd-playback")]
@@ -339,10 +339,31 @@ unsafe extern "C" fn choose() -> u32 {
                         }
                         part.level = choice;
                     }
-                    2 => part.input_usb = choice != 0,
-                    3 => part.input_channel = choice + 1,
-                    4 => part.output_usb = choice != 0,
-                    _ => part.output_channel = choice + 1,
+                    _ => {
+                        #[cfg(patch_feature = "sd-playback")]
+                        let before = (
+                            part.input_usb,
+                            part.input_channel,
+                            part.output_usb,
+                            part.output_channel,
+                        );
+                        match tree.field {
+                            2 => part.input_usb = choice != 0,
+                            3 => part.input_channel = choice + 1,
+                            4 => part.output_usb = choice != 0,
+                            _ => part.output_channel = choice + 1,
+                        }
+                        #[cfg(patch_feature = "sd-playback")]
+                        {
+                            let after = (
+                                part.input_usb,
+                                part.input_channel,
+                                part.output_usb,
+                                part.output_channel,
+                            );
+                            state.project_dirty |= before != after;
+                        }
+                    }
                 }
                 return 1;
             }

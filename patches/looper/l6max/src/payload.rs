@@ -12,6 +12,14 @@ mod audio;
 mod wave;
 
 #[cfg(patch_feature = "sd-playback")]
+#[path = "smf.rs"]
+mod smf;
+
+#[cfg(patch_feature = "sd-playback")]
+#[path = "midi.rs"]
+mod midi;
+
+#[cfg(patch_feature = "sd-playback")]
 #[path = "project.rs"]
 mod project;
 
@@ -93,6 +101,7 @@ menu_items! {
 
 // Menu-loader installs up to 64 items from one payload group.
 const _: () = assert!(__L6_MENU_ITEMS.len() <= 64);
+const MIDI_SOURCE: u8 = 9;
 const PART_COUNT: usize = 4;
 const PART_LABELS: [&[u8]; PART_COUNT] = [b"A", b"B", b"C", b"D"];
 
@@ -101,6 +110,8 @@ const WINDOW_ACTIVE: u32 = 0x106;
 // The recorder owns this slot while its window is active and releases it
 // when opening the menu. Notification and busy animation slots stay stock.
 const UPDATE_SLOT: u32 = 3;
+#[cfg(patch_feature = "sd-playback")]
+const UI_EVENT_SD_CARD: u32 = 0x45;
 const UI_REFRESH: u32 = 0x4c4f_4f50;
 const MENU_HOLD_MS: u32 = 600;
 const STATUS_MS: u32 = 1000;
@@ -295,7 +306,12 @@ impl State {
 
     fn can_open_menu(&self) -> bool {
         #[cfg(patch_feature = "sd-playback")]
-        if audio::project_busy() || matches!(self.status, Status::PreparingCapture | Status::SavingTake) {
+        if audio::project_busy()
+            || matches!(
+                self.status,
+                Status::LoadingClip | Status::PreparingCapture | Status::SavingTake
+            )
+        {
             return false;
         }
         matches!(self.transport, Transport::Stopped | Transport::Playing)
@@ -675,6 +691,20 @@ unsafe extern "C" fn looper_panel_event(event: *const u32, context: *mut u32) {
             let current = current_window.read();
             let performance = current == window();
             let settings_open = is_settings && current == GUI_MAIN_MENU_WINDOW;
+            #[cfg(patch_feature = "sd-playback")]
+            if key == UI_EVENT_SD_CARD {
+                audio::media_changed();
+                let state = &mut *addr_of_mut!(STATE);
+                state.stop();
+                state.project = Some(project::Folder::DEMO);
+                state.project_dirty = false;
+                state.take = Take::new();
+                state.can_undo = false;
+                state.redo = false;
+                if performance {
+                    paint(state);
+                }
+            }
             if (UI_EVENT_SCENE_A..UI_EVENT_SCENE_A + PART_COUNT as u32).contains(&key)
                 && scene_shortcut(
                     (key - UI_EVENT_SCENE_A) as usize,

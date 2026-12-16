@@ -31,7 +31,7 @@ The diagnostic replaced the revision-checked veneer copied into relocated audio 
 
 A second trace compared the input workspace at the frame mixer entry and the post-AINR return. Across 5,615 paired blocks, all twelve planes matched in only 595 blocks. Use a separate capture tap at the frame mixer entry. In MAIN 1.10 its image entry is `0x800fc108`, copied to `0x202276c0`. The first ten bytes contain three complete PC-independent instructions, a register push, a stack adjustment, and a VFP register push. A capture hook at this entry would need to replay them and resume in the relocated code. The existing playback veneer has a different continuation because its displaced instructions already form a terminating absolute jump. A disposable entry hook replayed the mixer prologue and resumed at the relocated continuation. It copied 1,024 consecutive CH1 samples, all of which matched the corresponding stock recorder WAV samples after normalizing the firmware’s float scale.
 
-The sections below document project listing, capture and manifest fallback. The later probes verify stereo channel mapping and the integrated capture path. MIDI remains to be integrated. [SD project design](projects-design.md)
+The sections below document project listing, capture and manifest fallback. The later probes verify stereo channel mapping and the integrated audio and MIDI paths. [SD project design](projects-design.md)
 
 ## Live capture and reopen
 
@@ -58,3 +58,7 @@ A separate stock trace drove each side of CH5–CH8 with a distinct sweep. After
 The integrated stereo case recorded asymmetric CH5 levels and preserved their left/right separation at the mixer output. An overdub increased both by 6 dB, and a fresh emulator reproduced the resulting levels from the saved project.
 
 A separate session recorded Parts A–D from CH5–CH8. Each saved WAV held 90,432 stereo frames. All eight distinct test tones reached their respective mixer output sides. A fresh emulator reopened Part B muted and restored both of its tones when Scene B was tapped.
+
+## Live MIDI and mixed projects
+
+Separate emulator sessions saved live DIN and USB channel messages as SMF clips, with one tick per 48 kHz audio frame. The MIDI-only case observed a held note released on Stop and at the repeat boundary. It also observed silence while the part was muted, including after restart. The mixed case measured the audio return while the DIN output played the MIDI part. It overdubbed the MIDI part, removed just the new notes with Undo, restored them with Redo, and reopened both parts on a fresh guest.

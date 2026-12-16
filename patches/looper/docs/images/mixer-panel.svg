@@ -1,0 +1,91 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 440 372" role="img" aria-labelledby="title description">
+  <title id="title">Looper controls on the L6max top panel</title>
+  <desc id="description">A detail of the right side. The Scene group sits above the left edge of the recorder, next to the Sub-Mix switch. Below the screen are four function buttons and three transport buttons.</desc>
+  <style>
+    svg { color: #292531; --accent: #7544b5 }
+    @media (prefers-color-scheme: dark) { svg { color: #ede8f5; --accent: #bda0ef } }
+    .line { fill: none; stroke: currentColor; stroke-width: 1.5; stroke-linejoin: round; stroke-linecap: round }
+    .ink { fill: currentColor }
+    text { fill: currentColor; font: 650 10px system-ui, sans-serif; text-anchor: middle }
+    .key { font-size: 11px; font-weight: 750 }
+    .context { opacity: .43 }
+    .guide { fill: none; stroke: var(--accent); stroke-width: 2; stroke-linejoin: round }
+  </style>
+  <defs>
+    <g id="jack" class="line">
+      <path d="M-16-10l6-6h20l6 6v20l-6 6h-20l-6-6z"/>
+      <circle r="12"/><circle r="8"/>
+    </g>
+    <g id="dial" class="line">
+      <circle r="18"/><circle r="14"/><path d="M0-14v9"/>
+      <path d="M-17 12l-3 2m37-2 3 2"/>
+    </g>
+    <rect id="scene" class="line" width="26" height="16" rx="3"/>
+    <rect id="function" class="line" width="31" height="17" rx="3"/>
+    <rect id="transport" class="line" width="46" height="20" rx="3"/>
+  </defs>
+
+  <!-- Adjacent hardware gives the control groups a physical reference. -->
+  <g class="context">
+    <path class="line" d="M6 8h411a17 17 0 0 1 17 17v322a17 17 0 0 1-17 17H6m76-350v344m79-344v344m259-334v320"/>
+    <text x="121" y="27">AUX SEND</text><text x="199" y="27">MASTER</text>
+    <text x="279" y="27">MONITOR</text><text x="374" y="27">SUB-OUT</text>
+    <use href="#jack" x="121" y="52"/><use href="#jack" x="121" y="105"/>
+    <use href="#jack" x="198" y="52"/><use href="#jack" x="198" y="105"/>
+    <use href="#jack" x="279" y="52"/><use href="#jack" x="374" y="52"/>
+    <text x="27" y="114">USB</text>
+    <rect class="line" x="14" y="120" width="26" height="8" rx="4"/>
+    <g class="line">
+      <rect x="24" y="167" width="33" height="16" rx="3"/><rect x="24" y="196" width="33" height="16" rx="3"/>
+      <rect x="24" y="225" width="33" height="16" rx="3"/><rect x="24" y="254" width="33" height="16" rx="3"/>
+      <path d="M41 183v13m0 16v13m0 16v13m0 16v24"/>
+      <rect x="106" y="160" width="30" height="15" rx="3"/><rect x="106" y="254" width="30" height="16" rx="3"/>
+      <path d="M111 185v52"/>
+      <rect x="185" y="158" width="26" height="84" rx="4"/>
+      <path d="M192 168v65m12-65v65m-12-60h12m-12 10h12m-12 10h12m-12 10h12m-12 10h12m-12 10h12"/>
+      <rect x="178" y="254" width="40" height="16" rx="3"/>
+      <rect x="367" y="100" width="15" height="28" rx="7.5"/>
+      <circle cx="374.5" cy="107.5" r="4"/>
+    </g>
+    <text x="40.5" y="179">1</text><text x="40.5" y="208">2</text>
+    <text x="40.5" y="237">3</text><text x="40.5" y="266">4</text>
+    <text x="121" y="171">TAP</text><text x="121" y="266">SEL</text>
+    <text x="198" y="266">COMP</text><text x="375" y="142">SUB-MIX</text>
+    <use href="#dial" x="41" y="323"/><use href="#dial" x="121" y="323"/>
+    <use href="#dial" x="198" y="323"/><use href="#dial" x="279" y="323"/><use href="#dial" x="374" y="323"/>
+    <text x="41" y="354">SOUND PAD</text><text x="121" y="354">EFX RTN</text>
+    <text x="198" y="354">MASTER</text><text x="279" y="354">MONITOR</text><text x="374" y="354">SUB-OUT</text>
+  </g>
+
+  <rect class="guide" x="234" y="79" width="90" height="68" rx="7"/>
+  <text x="279" y="93">SCENE</text>
+  <use href="#scene" x="250" y="99"/><use href="#scene" x="282" y="99"/>
+  <use href="#scene" x="250" y="120"/><use href="#scene" x="282" y="120"/>
+  <text class="key" x="263" y="111">A</text><text class="key" x="295" y="111">B</text>
+  <text class="key" x="263" y="132">C</text><text class="key" x="295" y="132">D</text>
+
+  <rect class="line" x="234" y="151" width="179" height="148" rx="9"/>
+  <rect class="line" x="266" y="161" width="115" height="44" rx="3"/>
+  <path class="ink" d="M272 168v8l7-4z"/>
+  <path class="line" d="M283 170h68v4h-68zm12 11v17m28-17v17m28-17v17"/>
+  <text x="365" y="175">0:00</text>
+  <text x="282" y="193">A</text><text x="309" y="193">B</text>
+  <text x="337" y="193">C</text><text x="365" y="193">D</text>
+
+  <rect class="guide" x="239" y="213" width="169" height="43" rx="5"/>
+  <use href="#function" x="245" y="219"/><use href="#function" x="287" y="219"/>
+  <use href="#function" x="329" y="219"/><use href="#function" x="371" y="219"/>
+  <path class="line" d="M256 224h9m-9 3.5h9m-9 3.5h9m32-2 5-4 5 4m32-3 5 4 5-4m32 2 3 3 6-7"/>
+  <text x="260.5" y="249">MENU</text><text x="302.5" y="249">UP</text>
+  <text x="344.5" y="249">DOWN</text><text x="386.5" y="249">UNDO</text>
+
+  <rect class="guide" x="239" y="260" width="113" height="27" rx="5"/>
+  <use href="#transport" x="244" y="263"/><use href="#transport" x="301" y="263"/>
+  <path class="ink" d="M255 268v10l8-5zm14 1h8v8h-8z"/>
+  <circle class="ink" cx="324" cy="273" r="5"/>
+  <g class="context">
+    <use href="#transport" x="356" y="263"/>
+    <text x="379" y="277">BOUNCE</text>
+  </g>
+  <text x="324" y="295">RECORDER</text>
+</svg>

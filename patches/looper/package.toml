@@ -1,7 +1,7 @@
 [package]
 author = "derekstavis"
 category = "audio"
-description = "Preview the L6max Looper controls or enable live four-part audio and MIDI with microSD project storage."
+description = "Build four-part audio and MIDI loops with overdubs, mute, undo, and microSD projects."
 emulator_gui = false
 emulator_order = 84
 emulator_sd_models = []
@@ -13,7 +13,7 @@ name = "looper"
 order = 84
 readme = "README.md"
 sd_card_models = []
-summary = "Try the L6max Looper interface in the emulator."
+summary = "Record and layer live audio and MIDI loops."
 title = "Looper"
 version = "0.1.0"
 visible = false

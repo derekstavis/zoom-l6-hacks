@@ -1,6 +1,6 @@
 # How the L6max Looper works
 
-Looper uses the stock L6max 1.10 menu controller, live mixer, MIDI routes, and microSD filesystem. It owns four parts and a common repeat clock. The [operator manual](../README.md) covers playing and recording.
+Looper targets L6max MAIN 1.10 and uses the stock menu controller, live mixer, MIDI routes, and microSD filesystem. It owns four parts and a common repeat clock. The [operator manual](../README.md) covers playing and recording.
 
 ## Build and run in the emulator
 

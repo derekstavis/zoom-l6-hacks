@@ -2,12 +2,14 @@
 
 Build a loop from up to four parts of live audio, MIDI, or both. The first take sets the repeat length for all four parts.
 
-**Availability.** The experimental live build, `looper+sd-playback`, runs at 48 kHz in the L6max MAIN 1.10 emulator with a writable microSD image. The `looper` build simulates the controls without recording or saving. The steps below use the live build. [Build and run in the emulator](docs/how-it-works.md#build-and-run-in-the-emulator)
+## Controls
+
+![Scene A–D, Menu, Up, Down, Undo, Play/Stop and Record on the L6max panel](docs/images/mixer-panel.svg)
 
 ## Record your first loop
 
 1. From the recorder home screen, press **MENU**, select **Looper**, and press **Confirm/UNDO**.
-2. In the live build, choose **MENU → Project → Create Empty** to start a new loop and keep any projects already on the card. When you return to the performance screen, the highlighted heading shows the armed part. Leave A armed on **CH1** for this take.
+2. Choose **MENU → Project → Create Empty** to start a new loop and keep any projects already on the card. When you return to the performance screen, the highlighted heading shows the armed part. Leave A armed on **CH1** for this take.
 3. Press **REC**. When the red Record lamp lights, play a phrase on CH1. The first take can be 250 ms to 60 s.
 4. At the end of the phrase, press **REC** to keep it and start repeating. Wait for **PLAY**. To keep the take and stay stopped, press **Play/Stop** instead and wait for **Take saved**.
 
@@ -37,7 +39,7 @@ You can arm a different part while a pass is queued or recording. The pass stays
 
 ![B is queued for the next repeat while A plays CH1](docs/images/queued.png)
 ![B is recording its first MIDI pass while A plays CH1](docs/images/dub.png)
-![A and B are both playing after the MIDI pass is saved](docs/images/mixed-playback.png)
+![Take saved confirms that B’s MIDI pass is ready and both parts are playing](docs/images/take-saved.png)
 
 ## Mute, undo, and redo
 
@@ -45,7 +47,8 @@ Tap **SCENE A–D** to mute or restore the corresponding part. While playing, **
 
 Press **Confirm/UNDO** on the performance screen to undo the latest saved pass. Press it again to redo. During playback, the change takes effect at a repeat and the affected part briefly shows **UNDO** or **REDO**. A new pass replaces that one step of history.
 
-![Part B still shows PLAY, with TO MUTE queued for the next repeat](docs/images/mute-pending.png)
+![TO MUTE queues B to go silent at the next repeat](docs/images/mute-pending.png)
+![TO PLAY queues the muted B to return at the next repeat](docs/images/restore-pending.png)
 
 ## Save, reopen, or exit
 
@@ -59,4 +62,4 @@ Press **Confirm/UNDO** on the performance screen to undo the latest saved pass. 
 
 If you skip **Create Empty**, Looper uses `LOOPER/DEMO` for the first recording on an empty card. If DEMO already contains a project, open it with **Select Project** or **Play/Stop** before editing it.
 
-[Panel button layout](docs/images/mixer-panel.png) · [How the patch works](docs/how-it-works.md)
+[How the patch works](docs/how-it-works.md)

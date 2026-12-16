@@ -544,7 +544,13 @@ fn checks_for(
         if patch.walks_menus {
             if prebuilt || !combination.uses_legacy_checks() {
                 let plan = menu_plan(combination, all, &patch.stock_system_items)?;
-                include(text, "tests/emulator/fragments/patch-matrix-menu-open.toml");
+                let looper = combination.installs("looper");
+                let menu_open = if looper {
+                    "patches/looper/tests/emulator/fragments/patch-matrix-menu-open.toml"
+                } else {
+                    "tests/emulator/fragments/patch-matrix-menu-open.toml"
+                };
+                include(text, menu_open);
                 step(text, "action = \"capture-menu\"\nmenu = \"system\"");
                 step(
                     text,
@@ -557,9 +563,16 @@ fn checks_for(
                 let rate = plan.items.iter().any(|item| item == "Sample Rate");
                 if !plan.actions.is_empty() || rate {
                     select_menu_item(text, "main", "System");
+                    let system_screen = if looper {
+                        "patches/looper/tests/emulator/references/main-system.png"
+                    } else {
+                        "tests/smoke/images/l6max-patch-menu/main-system.png"
+                    };
                     step(
                         text,
-                        "action = \"expect-display-image\"\nimage = \"tests/smoke/images/l6max-patch-menu/main-system.png\"\nguest_timeout_ms = 30000\nwall_timeout_s = 300",
+                        &format!(
+                            "action = \"expect-display-image\"\nimage = {system_screen:?}\nguest_timeout_ms = 30000\nwall_timeout_s = 300",
+                        ),
                     );
                     press(text, "recorder.confirm", 1);
                     step(text, "action = \"expect-display-after-press\"");

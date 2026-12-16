@@ -67,6 +67,8 @@ The firmware builder extends the stock high-SDRAM scatter-load zero-fill row by 
 
 The workspace stays reserved until reset. Stop and Exit withdraw the pointers and release clip slots after the consumers finish, so the next request can reuse the same addresses. FreeRTOS still provides the lazily created storage and MIDI tasks and their semaphores. Both workers stay available until reset. The storage task uses an 8 KiB stack for filesystem calls.
 
+When firmware includes the Patch loader, all resident payloads share its 64 KiB MAIN window. The live Looper payload uses about 45 KiB of that window. Large combinations can exceed that limit and the firmware builder rejects them. The 128 KiB workspace is in SDRAM and uses a separate address range.
+
 ### MIDI capture and playback
 
 The DIN receive hook sees completed channel messages. The USB hook captures host messages sent to the stock DIN queue on route 0 and excludes the Looper sender task. Both use the audio frame counter. The DIN task runs at priority 27 and the USB cable 0 receive task at priority 13, above the SD worker at priority 12. The capture hooks do no blocking work while reading the capture buffer. The SD worker writes single-track SMF clips and loads their bounded event tables before playing. A separate FreeRTOS task sends the notes through the stock MIDI queues. It releases notes and sustain at repeats and on Stop. A stop or card change wakes the MIDI sender directly so release can start while the worker is still unwinding its file operations. Coordinated playback changes take effect at the same repeat as the audio lanes.

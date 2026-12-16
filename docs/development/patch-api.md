@@ -124,7 +124,9 @@ following CBZ/CBNZ; `RelocatedBl` re-encodes displaced Thumb BL instructions.
 `MOVW r12; MOVT r12; BX r12`. The fixed Thumb pointer survives when the
 firmware copies the veneer to a different address at boot. The static builder
 preserves the guarded tail in the stock continuation. These sites require
-`dynamic_dispatch: false`.
+`dynamic_dispatch: false`. `AbsoluteLinear(runtime_address)` also uses an
+absolute redirect. It replays a guarded, PC-independent prologue and resumes
+at the corresponding address in the copied runtime code.
 Use an explicit strategy when the displaced instructions contain PC-relative
 control flow. `dynamic_dispatch` marks sites supported by the resident Patch
 loader. The complete catalog stays in the build ELF; only the ordered

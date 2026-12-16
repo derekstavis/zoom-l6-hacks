@@ -1,14 +1,20 @@
 # L6max Looper UI preview
 
-Try the controls for a live looper with up to four parts. The preview simulates recording, playback and overdubbing against the firmware clock. You can explore the audio and MIDI settings. Audio and MIDI are simulated in this build. The optional SD playback build plays a real audio clip.
+Try the controls for a live looper with up to four parts. The preview simulates recording, playback and overdubbing against the firmware clock. You can explore the audio and MIDI settings. Audio and MIDI are simulated in this build. The optional SD build records and plays a real mono audio take.
 
 **Works on** L6max MAIN 1.10 in the emulator. The local firmware build includes [Custom menus](../menu-loader/README.md). See [build and emulator instructions](docs/development.md).
 
 ![Annotated emulator mixer panel, with Scene A–D, the recorder controls, and the sound pads highlighted, showing a real Looper OLED frame](docs/images/mixer-panel.png)
 
-## Try SD playback
+## Record and reopen a take on microSD
 
-Build the firmware with `--patch looper+sd-playback` using the [emulator instructions](docs/development.md#sd-playback). Put a mono 48 kHz IEEE float WAV, between 250 ms and 60 seconds long, at `LOOPER/DEMO/A.WAV` on the card. Open **Menu → Looper** and press **Play/Stop** to load and repeat the clip on Part A. Tap **SCENE A** to mute or restore it at the next repeat. **Setup A → Level** adjusts the clip level. Press **Play/Stop** again to stop. This build supports playback of the fixed demo clip. The remaining exercises use the UI preview build.
+Build with `--patch looper+sd-playback` and start the emulator with a writable card. Open **Menu → Looper** and leave Part A armed. Record from CH1, or choose CH2 under **Setup A → Source**. Press **REC** and wait for the Record lamp before starting the phrase. The experimental build records a mono take from 250 ms to 60 seconds.
+
+- Press **Play/Stop** to save the take and stay stopped, or press **REC** to save and start repeating it.
+- After **Take saved**, press **Play/Stop** to play. After a restart, reopen Looper and press **Play/Stop** to load the latest saved take from the card.
+- Tap **SCENE A** to mute or restore the part at the next repeat. **Setup A → Level** adjusts playback level.
+
+This build uses one project under `LOOPER/DEMO`. To try playback before recording a take, put a mono 48 kHz IEEE float WAV at `LOOPER/DEMO/A.WAV`. The remaining exercises use the UI preview build. [Build and emulator instructions](docs/development.md#sd-playback)
 
 ## Start a loop
 

@@ -47,21 +47,23 @@ The companion research repository documents [the stock window and input ABI](htt
 
 ## SD playback
 
-Build the optional playback feature from the same stock package and boot with a writable FAT SD image in place of `--no-sd`.
+Build the optional audio feature from the same stock package and boot with a writable FAT SD image in place of `--no-sd`.
 
 ```sh
 cargo l6patch firmware "$STOCK_DIR" "$session/firmware" --patch looper+sd-playback
 ```
 
-Use `--sd-image "$SD_IMAGE"` with the emulator. The [manual](../README.md#try-sd-playback) gives the clip path, format, and controls. Play opens and validates the WAV through the firmware SD API on a lower-priority worker. A 32 KiB ring bridges the worker and the audio task. A guarded absolute entry redirect wraps the stock post-AINR call, then mixes ready samples into the live output and advances the source clock. Stop invalidates the playback request immediately and the worker closes the file and releases the ring. Project management, capture, and MIDI are separate milestones in the [SD project design](projects-design.md).
+Use `--sd-image "$SD_IMAGE"` with the emulator. The [manual](../README.md#record-and-reopen-a-take-on-microsd) gives the controls. A 32 KiB ring bridges the storage worker and AudioProcess. During playback, the worker validates and preloads the WAV, and the guarded post-AINR hook mixes ready samples into the live output and advances the source clock. Stop invalidates playback immediately, then the worker closes the file and releases the ring.
+
+During capture, the ring runs in the opposite direction. The guarded mixer-entry hook copies and normalizes the selected CH1 or CH2 pre-fader plane before calling the original mixer. The worker creates the demo directories through the stock filesystem, writes complete blocks, then finalizes and closes the WAV before publishing a checksummed generation to the inactive manifest slot. A missing or truncated current take can fall back to the previous valid generation. An overrun or failed write leaves the new generation unpublished. Card removal during a write and power-cut durability need separate fault tests. The [SD project design](projects-design.md) describes the broader project workflow.
 
 ## Validate
 
 ```sh
-cargo l6test list --case looper-ui,looper-sd-playback
-cargo l6test run --case looper-ui,looper-sd-playback --model l6max --backend headless
+cargo l6test list --case looper-ui,looper-sd-playback,looper-record-reopen
+cargo l6test run --case looper-ui,looper-sd-playback,looper-record-reopen --model l6max --backend headless
 ```
 
 The UI case builds the unpublished patch with l6patch against the configured stock package. It compares real OLED output for entry, simulated recording, stop, undo, setup and exit. Holding MENU opens Setup D, and Back returns to the settings list with Setup D selected. The case checks that the active first take and a queued overdub keep their destinations while another part is armed, that Scene gestures stay inside Looper, and that mute survives keeping or discarding a pass. It also checks undo and clear on Part D against the four-column display. The [manual](../README.md) includes additional captures from a live control-socket session.
 
-The SD playback case supplies a checked-in mono fixture, starts playback with the recorder controls, checks the resulting digital output, then verifies the stopped display and silence.
+The SD playback case supplies a checked-in mono fixture, starts playback with the recorder controls, checks the resulting digital output, then verifies the stopped display and silence. The live-take case starts with a blank card, records a prepared input, restarts the guest, and checks the saved audio at the mixer output while the input is stopped.

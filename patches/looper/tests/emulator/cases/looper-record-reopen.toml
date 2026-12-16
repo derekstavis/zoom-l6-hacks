@@ -1,0 +1,86 @@
+version = 1
+name = "looper-record-reopen"
+models = ["l6max"]
+backends = ["headless"]
+patches = ["looper+sd-playback"]
+card = "empty"
+state = "volume-meter-ready"
+
+[case]
+suites = []
+wall_timeout_s = 240
+environment = { L6_AUDIO_RAW_CAPTURE = "{logs}/sai-output.s32" }
+
+[[audio_input]]
+channel = 1
+loop-tone = { hz = 500.0, seconds = 1.0, amplitude = 0.05 }
+
+[[step]]
+action = "include"
+path = "patches/looper/tests/emulator/fragments/open-looper-with-card.toml"
+
+[[step]]
+action = "audio-input-transport"
+command = "play"
+
+[[step]]
+action = "wait-audio-input"
+playing = true
+min_ms = 250
+max_ms = 999
+
+[[step]]
+action = "press"
+control = "rec-record"
+
+[[step]]
+action = "delay"
+guest_ms = 2300
+
+[[step]]
+action = "press"
+control = "rec-play-stop"
+
+[[step]]
+action = "audio-input-transport"
+command = "stop"
+
+[[step]]
+action = "expect-display-image"
+image = "patches/looper/tests/emulator/references/stopped.png"
+guest_timeout_ms = 12000
+
+[[step]]
+action = "checkpoint"
+name = "first-live-take-saved"
+
+[[step]]
+action = "restart"
+
+[[step]]
+action = "include"
+path = "patches/looper/tests/emulator/fragments/open-looper-with-card.toml"
+
+[[step]]
+action = "expect-output-tone"
+hz = 500.0
+
+[[step]]
+action = "press"
+control = "rec-play-stop"
+
+[[step]]
+action = "delay"
+guest_ms = 1750
+
+# The stock input stage adds 15 dB before the Looper return reaches Master.
+[[step]]
+action = "expect-output-tone"
+hz = 500.0
+left_db = -21.44
+right_db = -21.44
+tolerance_db = 1.0
+
+[[step]]
+action = "checkpoint"
+name = "live-take-plays-from-card-after-restart"

@@ -32,3 +32,11 @@ The diagnostic replaced the revision-checked veneer copied into relocated audio 
 A second trace compared the input workspace at the frame mixer entry and the post-AINR return. Across 5,615 paired blocks, all twelve planes matched in only 595 blocks. Use a separate capture tap at the frame mixer entry. In MAIN 1.10 its image entry is `0x800fc108`, copied to `0x202276c0`. The first ten bytes contain three complete PC-independent instructions, a register push, a stack adjustment, and a VFP register push. A capture hook at this entry would need to replay them and resume in the relocated code. The existing playback veneer has a different continuation because its displaced instructions already form a terminating absolute jump. A disposable entry hook replayed the mixer prologue and resumed at the relocated continuation. It copied 1,024 consecutive CH1 samples, all of which matched the corresponding stock recorder WAV samples after normalizing the firmware’s float scale.
 
 Project listing, recording into Looper files, saves and recovery, stereo, and MIDI are subsequent milestones. [SD project design](projects-design.md)
+
+## Live capture and reopen
+
+The integrated entry hook recorded 120,320 CH1 frames on a blank card. The worker created the project directory using the same filesystem search and creation calls as the stock recorder. A fresh emulator reopened the card. Its output matched four complete repeats of the saved WAV within 2.05 integer PCM counts after the fixed gain on each output lane.
+
+Recording a second generation left the first WAV byte-for-byte intact. On a disposable copy, corrupting the second generation's manifest caused a fresh emulator to load the first take. Its output matched three complete repeats within the same error. Filesystem durability during a power cut remains unverified.
+
+Quick Bounce and Real-Time Bounce also passed with both Looper audio hooks installed and Looper idle.

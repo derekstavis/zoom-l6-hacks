@@ -262,6 +262,7 @@ pub struct FunctionHookSiteMetadata {
     pub dynamic_dispatch: u8,
     pub name: [u8; 48],
     pub guard_sha256: [u8; 64],
+    pub runtime_address: u32,
 }
 
 pub const fn hook_name_bytes(name: &str) -> [u8; 48] {
@@ -388,7 +389,7 @@ macro_rules! define_function_hooks {
             $function:ident {
                 displaced_len: $length:expr,
                 guard_sha256: $guard:literal,
-                continuation: $continuation:ident $(,)?
+                continuation: $continuation:ident $(($runtime:expr))? $(,)?
                 dynamic_dispatch: $dynamic_dispatch:literal $(,)?
             }
         );+ $(;)?
@@ -426,6 +427,7 @@ macro_rules! define_function_hooks {
                     dynamic_dispatch: $dynamic_dispatch as u8,
                     name: $crate::rust::hook_name_bytes(stringify!($function)),
                     guard_sha256: $crate::rust::hook_guard_bytes($guard),
+                    runtime_address: $crate::define_function_hooks!(@runtime $($runtime)?),
                 },
             )+
         ];
@@ -437,6 +439,9 @@ macro_rules! define_function_hooks {
     (@strategy RelocatedBl) => { 2 };
     (@strategy PushCbz) => { 3 };
     (@strategy AbsoluteTail) => { 4 };
+    (@strategy AbsoluteLinear) => { 5 };
+    (@runtime) => { 0 };
+    (@runtime $runtime:expr) => { $runtime as u32 };
 }
 
 #[macro_export]

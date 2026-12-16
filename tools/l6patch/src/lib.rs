@@ -153,8 +153,7 @@ fn resolve_compiled_hooks(
             symbol: handler.clone(),
             target: symbol(symbols, &target_symbol)?,
             length,
-            absolute: matches!(registration, HookRegistration::Entry { .. })
-                && site.continuation == patch_compile::ABSOLUTE_TAIL,
+            absolute: matches!(registration, HookRegistration::Entry { .. }) && site.absolute(),
             guard_sha256,
             continuation_site: match registration {
                 HookRegistration::Entry { site, .. } => Some(site.clone()),

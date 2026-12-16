@@ -4,6 +4,9 @@
 pub const DSP_EFFECT_WORKSPACE_BYTES: usize = 0x000b_b800;
 
 firmware_functions! {
+    /// Live frame mixer entry, copied to OCRAM during initialization.
+    pub unsafe fn dsp_live_frame_mixer() at 0x800f_c108;
+
     /// Image veneer copied to OCRAM, where the live mixer calls the two
     /// in-place AINR planes. The hook continuation replays its stock tail.
     pub unsafe fn dsp_live_ainr_veneer(input: *mut f32, output: *mut f32, plane: u32) -> u32,
@@ -40,6 +43,9 @@ firmware_functions! {
 }
 
 firmware_variables! {
+    /// Pre-fader input planes, observed at the entry to the live mixer.
+    pub dsp_live_input_planes: [f32; 768], at 0x2000_e410;
+
     /// Adjacent left and right native-scale float planes, 64 frames each.
     pub mut dsp_live_ainr_planes: [f32; 128], at 0x2001_1010;
 
@@ -52,5 +58,7 @@ firmware_variables! {
 }
 
 firmware_symbols! {
+    /// Runtime address of the copied frame mixer entry.
+    pub dsp_live_frame_mixer_runtime at 0x2022_76c0;
     pub audio_ring_consumer at 0x8001_49b0;
 }

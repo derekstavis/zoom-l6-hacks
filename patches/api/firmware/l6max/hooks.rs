@@ -1,6 +1,12 @@
 // Hookable L6max MAIN 1.10 function entries and loader metadata.
 
 define_function_hooks! {
+    dsp_live_frame_mixer {
+        displaced_len: 10,
+        guard_sha256: "f785c9f81202db27e3a055a9f96f22b531f193870867916f5f897fd099508c9d",
+        continuation: AbsoluteLinear(crate::firmware::dsp_live_frame_mixer_runtime::ADDRESS),
+        dynamic_dispatch: false,
+    };
     dsp_live_ainr_veneer {
         displaced_len: 10,
         guard_sha256: "15e90d4a5ad98f574f192879d326db04051c2c6c76c1a69acc1eaa92e5aff3cf",

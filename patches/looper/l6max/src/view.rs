@@ -164,6 +164,14 @@ impl Display {
             Status::ClipUnavailable => b"Loop unavailable",
             #[cfg(patch_feature = "sd-playback")]
             Status::CaptureUnavailable => b"Capture unavailable",
+            #[cfg(patch_feature = "sd-playback")]
+            Status::PreparingCapture => b"Preparing REC",
+            #[cfg(patch_feature = "sd-playback")]
+            Status::SavingTake => b"Saving take",
+            #[cfg(patch_feature = "sd-playback")]
+            Status::TakeSaved => b"Take saved",
+            #[cfg(patch_feature = "sd-playback")]
+            Status::SaveFailed => b"Save failed",
             _ => b"",
         };
         let (bar_y, bar_height) = if notice.is_empty() {

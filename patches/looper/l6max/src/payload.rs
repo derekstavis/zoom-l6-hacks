@@ -7,6 +7,10 @@ use crate::rust::prelude::*;
 #[path = "audio.rs"]
 mod audio;
 
+#[cfg(patch_feature = "sd-playback")]
+#[path = "project.rs"]
+mod project;
+
 #[path = "settings.rs"]
 mod settings;
 #[path = "view.rs"]
@@ -150,6 +154,14 @@ enum Status {
     ClipUnavailable,
     #[cfg(patch_feature = "sd-playback")]
     CaptureUnavailable,
+    #[cfg(patch_feature = "sd-playback")]
+    PreparingCapture,
+    #[cfg(patch_feature = "sd-playback")]
+    SavingTake,
+    #[cfg(patch_feature = "sd-playback")]
+    TakeSaved,
+    #[cfg(patch_feature = "sd-playback")]
+    SaveFailed,
 }
 
 #[derive(Clone, Copy)]
@@ -256,6 +268,10 @@ impl State {
     }
 
     fn can_open_menu(&self) -> bool {
+        #[cfg(patch_feature = "sd-playback")]
+        if matches!(self.status, Status::PreparingCapture | Status::SavingTake) {
+            return false;
+        }
         matches!(self.transport, Transport::Stopped | Transport::Playing)
     }
 
@@ -277,7 +293,7 @@ impl State {
     #[cfg(patch_feature = "sd-playback")]
     fn tick(&mut self, now: u32) -> bool {
         let changed = audio::update(self, now);
-        let expired = !matches!(self.status, Status::None | Status::LoadingClip)
+        let expired = !matches!(self.status, Status::None | Status::LoadingClip | Status::PreparingCapture | Status::SavingTake)
             && now.wrapping_sub(self.status_since) >= STATUS_MS;
         if expired {
             self.status = Status::None;
@@ -450,9 +466,7 @@ extern "C" fn key<const KEY: u8>(edge: u32, _: u32, _: u32) -> u32 {
             #[cfg(patch_feature = "sd-playback")]
             key if key == RecorderKey::PlayStop as u8 => audio::play_stop(state, now),
             #[cfg(patch_feature = "sd-playback")]
-            key if key == RecorderKey::Record as u8 => {
-                state.show_status(Status::CaptureUnavailable, now);
-            }
+            key if key == RecorderKey::Record as u8 => audio::record(state, now),
             key if key == RecorderKey::Up as u8 => {
                 state.target = (state.target + PART_COUNT - 1) % PART_COUNT;
             }

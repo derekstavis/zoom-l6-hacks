@@ -1,13 +1,12 @@
-//! First SD playback slice. The storage task owns the file and supplies a
-//! single-producer ring. Only AudioProcess consumes frames or touches the
-//! firmware output planes.
+//! AudioProcess moves blocks between the firmware planes and the shared ring.
+//! The lower-priority storage task owns file handles and the ring allocation.
 use core::ptr::{self, NonNull};
 use core::sync::atomic::{
     AtomicPtr, AtomicU32,
     Ordering::{Acquire, Relaxed, Release},
 };
 
-use super::*;
+use super::{project::SavedTake, *};
 
 const RATE: u32 = 48_000;
 const BLOCK: u32 = 64;
@@ -15,16 +14,14 @@ const CAPACITY: u32 = 8192;
 const MASK: u32 = CAPACITY - 1;
 const LOAD_CHUNK: u32 = 1024;
 const SCALE: f32 = 2_147_483_648.0;
-const PATH: [u16; 21] = {
-    let bytes = b"A:\\LOOPER\\DEMO\\A.WAV\0";
-    let mut path = [0; 21];
-    let mut index = 0;
-    while index < bytes.len() {
-        path[index] = bytes[index] as u16;
-        index += 1;
-    }
-    path
-};
+pub(super) const MIN_FRAMES: u32 = RATE / 4;
+pub(super) const MAX_FRAMES: u32 = RATE * 60;
+const KIND: u32 = 3;
+const PLAY: u32 = 1;
+const RECORD: u32 = 2;
+const FINISH: u32 = 3;
+
+const MONO_FORMAT: [u8; 16] = [3, 0, 1, 0, 128, 187, 0, 0, 0, 238, 2, 0, 4, 0, 32, 0];
 
 macro_rules! counter {
     ($($name:ident),+) => {$(
@@ -36,6 +33,10 @@ counter!(
     REQUEST,
     ACTIVE,
     FAILED,
+    SAVED,
+    SOURCE,
+    OVERRUN,
+    RESTART,
     LENGTH,
     POSITION,
     READ,
@@ -57,11 +58,18 @@ fn playable() -> bool {
 }
 
 pub(super) fn play_stop(state: &mut State, now: u32) {
-    let previous = REQUEST.load(Relaxed);
-    if previous & 1 != 0 {
-        state.stop();
-        state.status = Status::None;
-        return;
+    match REQUEST.load(Relaxed) & KIND {
+        PLAY => {
+            state.stop();
+            state.status = Status::None;
+            return;
+        }
+        RECORD => {
+            finish(state, now, false);
+            return;
+        }
+        FINISH => return,
+        _ => {}
     }
     if !unsafe { ensure_worker() } {
         state.show_status(Status::ClipUnavailable, now);
@@ -70,9 +78,46 @@ pub(super) fn play_stop(state: &mut State, now: u32) {
     MUTED.store(u32::from(state.take.parts[0].muted), Relaxed);
     MUTE_REQUEST.store(MUTED.load(Relaxed), Relaxed);
     LEVEL.store(u32::from(state.take.parts[0].level), Relaxed);
-    REQUEST.store(previous.wrapping_add(1), Release);
+    start_request(PLAY);
     state.show_status(Status::LoadingClip, now);
+}
+
+pub(super) fn record(state: &mut State, now: u32) {
+    match REQUEST.load(Relaxed) & KIND {
+        RECORD => {
+            finish(state, now, true);
+            return;
+        }
+        FINISH => return,
+        _ => {}
+    }
+    let source = state.take.parts[0].source;
+    if REQUEST.load(Relaxed) & KIND != 0
+        || state.transport != Transport::Stopped
+        || state.target != 0
+        || !matches!(source, 1 | 2)
+        || !unsafe { ensure_worker() }
+    {
+        state.show_status(Status::CaptureUnavailable, now);
+        return;
+    }
+    SOURCE.store(u32::from(source), Relaxed);
+    state.capture_part = 0;
+    start_request(RECORD);
+    state.show_status(Status::PreparingCapture, now);
+}
+
+fn start_request(kind: u32) {
+    let sequence = (REQUEST.load(Relaxed) & !KIND).wrapping_add(KIND + 1).max(KIND + 1);
+    REQUEST.store(sequence | kind, Release);
     unsafe { (&*(&raw const WAKE)).as_ref().unwrap().give() };
+}
+
+fn finish(state: &mut State, now: u32, restart: bool) {
+    RESTART.store(u32::from(restart), Relaxed);
+    let request = REQUEST.load(Relaxed);
+    REQUEST.store((request & !KIND) | FINISH, Release);
+    state.show_status(Status::SavingTake, now);
 }
 
 unsafe fn ensure_worker() -> bool {
@@ -84,7 +129,7 @@ unsafe fn ensure_worker() -> bool {
             return false;
         };
         (&raw mut WAKE).write(Some(wake));
-        if spawn_task(worker, c"LoopSD", 768, ptr::null_mut(), 12).is_err() {
+        if spawn_task(worker, c"LoopSD", 1024, ptr::null_mut(), 12).is_err() {
             (&mut *(&raw mut WAKE)).take().unwrap().delete();
             return false;
         }
@@ -94,18 +139,23 @@ unsafe fn ensure_worker() -> bool {
 
 pub(super) fn stop() {
     let request = REQUEST.load(Relaxed);
-    REQUEST.store(request.wrapping_add(request & 1), Release);
+    REQUEST.store(request & !KIND, Release);
 }
 
 pub(super) fn update(state: &mut State, now: u32) -> bool {
     let request = REQUEST.load(Relaxed);
-    if request & 1 == 0 {
+    let kind = request & KIND;
+    if kind == 0 {
         return false;
     }
-    if FAILED.load(Acquire) == request {
+    let sequence = request & !KIND;
+    if FAILED.load(Acquire) == sequence {
         state.stop();
-        state.show_status(Status::ClipUnavailable, now);
+        state.show_status(if kind == PLAY { Status::ClipUnavailable } else { Status::SaveFailed }, now);
         return true;
+    }
+    if kind != PLAY {
+        return update_capture(state, now, sequence, kind);
     }
     if ACTIVE.load(Acquire) != request {
         let changed = state.status != Status::LoadingClip;
@@ -130,10 +180,41 @@ pub(super) fn update(state: &mut State, now: u32) -> bool {
     state.transport = Transport::Playing;
     state.take.length = length.div_ceil(RATE / 1000);
     state.take.parts[0].passes = 1;
+    state.take.parts[0].source = SOURCE.load(Relaxed) as u8;
     state.phase = phase;
     state.elapsed_seconds = seconds;
     state.take.parts[0].muted = muted;
     state.pending_mute = pending;
+    changed
+}
+
+fn update_capture(state: &mut State, now: u32, sequence: u32, kind: u32) -> bool {
+    if SAVED.load(Acquire) == sequence {
+        let restart = kind == FINISH && RESTART.load(Relaxed) != 0;
+        let frames = WRITTEN.load(Relaxed);
+        state.stop();
+        state.take.length = frames.div_ceil(RATE / 1000);
+        state.take.parts[0].passes = 1;
+        state.take.parts[0].muted = false;
+        state.show_status(Status::TakeSaved, now);
+        if restart {
+            play_stop(state, now);
+        }
+        return true;
+    }
+    let active = ACTIVE.load(Acquire) == sequence | RECORD;
+    let (transport, status) = if kind == FINISH || (active && WRITTEN.load(Relaxed) == MAX_FRAMES) {
+        (Transport::Stopped, Status::SavingTake)
+    } else if active {
+        (Transport::Recording, Status::None)
+    } else {
+        (Transport::Stopped, Status::PreparingCapture)
+    };
+    let seconds = if transport == Transport::Recording { WRITTEN.load(Relaxed) / RATE } else { 0 };
+    let changed = state.transport != transport || state.status != status || state.elapsed_seconds != seconds;
+    state.transport = transport;
+    state.status = status;
+    state.elapsed_seconds = seconds;
     changed
 }
 
@@ -151,7 +232,7 @@ pub(super) fn mute(state: &mut State, index: usize) {
 unsafe fn looper_output(input: *mut f32, output: *mut f32, plane: u32) -> u32 {
     let result = hook_continue(input, output, plane);
     let request = REQUEST.load(Acquire);
-    if request & 1 != 0
+    if request & KIND == PLAY
         && ACTIVE.load(Acquire) == request
         && plane == 1
         && input == output
@@ -164,6 +245,30 @@ unsafe fn looper_output(input: *mut f32, output: *mut f32, plane: u32) -> u32 {
         unsafe { mix_block(output) };
     }
     result
+}
+
+#[function_entry_hook(dsp_live_frame_mixer)]
+unsafe fn looper_input() {
+    let request = REQUEST.load(Acquire);
+    if request & KIND == RECORD && ACTIVE.load(Acquire) == request && playable() {
+        let written = WRITTEN.load(Relaxed);
+        if written < MAX_FRAMES {
+            if written.wrapping_sub(READ.load(Acquire)) <= CAPACITY - BLOCK {
+                let ring = RING.load(Relaxed);
+                let source = SOURCE.load(Relaxed) - 1;
+                let plane = (dsp_live_input_planes.address() as *const f32)
+                    .wrapping_add((source * BLOCK) as usize);
+                let destination = ring.wrapping_add((written & MASK) as usize);
+                for frame in 0..BLOCK as usize {
+                    unsafe { destination.add(frame).write(plane.add(frame).read() * (1.0 / SCALE)) };
+                }
+                WRITTEN.store(written + BLOCK, Release);
+            } else {
+                OVERRUN.store(1, Release);
+            }
+        }
+    }
+    hook_continue()
 }
 
 unsafe fn mix_block(right: *mut f32) {
@@ -201,9 +306,15 @@ unsafe extern "C" fn worker(_: *mut u8) {
     let mut handled = 0;
     loop {
         let request = REQUEST.load(Acquire);
-        if request != handled && request & 1 != 0 {
-            handled = request;
-            let result = unsafe { play_file(wake, request) };
+        let sequence = request & !KIND;
+        let kind = request & KIND;
+        if sequence != handled && kind != 0 {
+            handled = sequence;
+            let result = match kind {
+                PLAY => unsafe { play_file(wake, request) },
+                RECORD => unsafe { record_file(wake, request) },
+                _ => Err(()),
+            };
             // This task has lower priority than AudioProcess on single-core
             // MAIN. A block already using the ring finishes before we free it.
             ACTIVE.store(0, Release);
@@ -212,7 +323,9 @@ unsafe extern "C" fn worker(_: *mut u8) {
                 unsafe { vPortFree(ring.cast()) };
             }
             if result.is_err() {
-                FAILED.store(request, Release);
+                FAILED.store(sequence, Release);
+            } else if kind == RECORD && REQUEST.load(Acquire) & KIND != 0 {
+                SAVED.store(sequence, Release);
             }
         } else {
             unsafe { wake.take(10) };
@@ -224,12 +337,106 @@ unsafe fn play_file(wake: &Semaphore, request: u32) -> Result<(), ()> {
     if !playable() || unsafe { fs_ready() } == 0 {
         return Err(());
     }
-    let mut file = unsafe { File::open_read(PATH.as_ptr()) }.map_err(|_| ())?;
+    let path = match unsafe { SavedTake::load() } {
+        Some(take) => {
+            SOURCE.store(u32::from(take.source), Relaxed);
+            take.media()
+        }
+        None => {
+            SOURCE.store(1, Relaxed);
+            project::DEMO
+        }
+    };
+    let mut file = unsafe { File::open_read(path.as_ptr()) }.map_err(|_| ())?;
     let result = unsafe { stream(&mut file, wake, request) };
     // Disable consumption before a blocking close.
     ACTIVE.store(0, Release);
     let close = unsafe { file.close() }.map_err(|_| ());
     result.and(close)
+}
+
+unsafe fn record_file(wake: &Semaphore, request: u32) -> Result<(), ()> {
+    if !playable() || unsafe { fs_ready() } == 0 {
+        return Err(());
+    }
+    unsafe { project::ensure_directory()? };
+    let previous = unsafe { SavedTake::load() };
+    let mut take = SavedTake::next(previous, SOURCE.load(Relaxed) as u8)?;
+    if REQUEST.load(Acquire) != request {
+        return Err(());
+    }
+    let mut file = unsafe { File::create(take.media().as_ptr()) }.map_err(|_| ())?;
+    let result = unsafe { write_take(&mut file, wake, request) };
+    ACTIVE.store(0, Release);
+    let close = unsafe { file.close() }.map_err(|_| ());
+    take.frames = result.and_then(|frames| close.map(|()| frames))?;
+    let pending = REQUEST.load(Acquire);
+    if pending & !KIND != request & !KIND || pending & KIND == 0
+        || !playable() || unsafe { fs_ready() } == 0 {
+        return Err(());
+    }
+    unsafe { take.save() }
+}
+
+unsafe fn write_take(file: &mut File, wake: &Semaphore, request: u32) -> Result<u32, ()> {
+    // A provisional file has no valid RIFF header and no manifest reference.
+    unsafe { file.write_all(&[0; 44]) }.map_err(|_| ())?;
+    let ring =
+        NonNull::new(unsafe { pvPortMalloc((CAPACITY * 4) as usize) }.cast::<f32>()).ok_or(())?;
+    RING.store(ring.as_ptr(), Relaxed);
+    READ.store(0, Relaxed);
+    WRITTEN.store(0, Relaxed);
+    OVERRUN.store(0, Relaxed);
+    ACTIVE.store(request, Release);
+
+    let mut read = 0;
+    loop {
+        let pending = REQUEST.load(Acquire);
+        let written = WRITTEN.load(Acquire);
+        let finishing = pending == (request & !KIND) | FINISH || written == MAX_FRAMES;
+        if (pending != request && !finishing) || OVERRUN.load(Acquire) != 0
+            || !playable() || unsafe { fs_ready() } == 0 {
+            return Err(());
+        }
+        let available = written - read;
+        if available == 0 && finishing {
+            break;
+        }
+        if available < LOAD_CHUNK && !finishing {
+            unsafe { wake.take(2) };
+            continue;
+        }
+        let slot = read & MASK;
+        let count = available.min(CAPACITY - slot).min(LOAD_CHUNK);
+        let samples = unsafe {
+            core::slice::from_raw_parts(
+                ring.as_ptr().add(slot as usize).cast::<u8>(),
+                (4 * count) as usize,
+            )
+        };
+        unsafe { file.write_all(samples) }.map_err(|_| ())?;
+        read += count;
+        READ.store(read, Release);
+    }
+    if read < MIN_FRAMES {
+        return Err(());
+    }
+    let mut header = *b"RIFF....WAVEfmt ....................data....";
+    for (byte, value) in header[4..8].iter_mut().zip((36 + read * 4).to_le_bytes().iter()) {
+        *byte = *value;
+    }
+    for (byte, value) in header[16..20].iter_mut().zip(16u32.to_le_bytes().iter()) {
+        *byte = *value;
+    }
+    for (byte, value) in header[20..36].iter_mut().zip(MONO_FORMAT.iter()) {
+        *byte = *value;
+    }
+    for (byte, value) in header[40..44].iter_mut().zip((read * 4).to_le_bytes().iter()) {
+        *byte = *value;
+    }
+    unsafe { file.seek_from_start(0) }.map_err(|_| ())?;
+    unsafe { file.write_all(&header) }.map_err(|_| ())?;
+    Ok(read)
 }
 
 unsafe fn stream(file: &mut File, wake: &Semaphore, request: u32) -> Result<(), ()> {
@@ -281,14 +488,14 @@ unsafe fn stream(file: &mut File, wake: &Semaphore, request: u32) -> Result<(), 
     Ok(())
 }
 
-unsafe fn read_exact(file: &mut File, bytes: &mut [u8]) -> Result<(), ()> {
+pub(super) unsafe fn read_exact(file: &mut File, bytes: &mut [u8]) -> Result<(), ()> {
     match unsafe { file.read(bytes) } {
         Ok(count) if count == bytes.len() => Ok(()),
         _ => Err(()),
     }
 }
 
-unsafe fn read_wave(file: &mut File) -> Result<(u32, u32), ()> {
+pub(super) unsafe fn read_wave(file: &mut File) -> Result<(u32, u32), ()> {
     let mut riff = [0; 12];
     unsafe { read_exact(file, &mut riff) }?;
     if &riff[..4] != b"RIFF" || &riff[8..] != b"WAVE" {
@@ -316,9 +523,9 @@ unsafe fn read_wave(file: &mut File) -> Result<(u32, u32), ()> {
             b"fmt " if bytes >= 16 => {
                 let mut format = [0; 16];
                 unsafe { read_exact(file, &mut format) }?;
-                float_mono = format == [3, 0, 1, 0, 128, 187, 0, 0, 0, 238, 2, 0, 4, 0, 32, 0];
+                float_mono = format == MONO_FORMAT;
             }
-            b"data" if float_mono && bytes % 4 == 0 && (RATE / 4..=60 * RATE).contains(&(bytes / 4)) => {
+            b"data" if float_mono && bytes % 4 == 0 && (MIN_FRAMES..=MAX_FRAMES).contains(&(bytes / 4)) => {
                 return Ok((offset, bytes / 4));
             }
             _ => {}

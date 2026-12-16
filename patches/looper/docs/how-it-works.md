@@ -1,0 +1,60 @@
+# How the L6max Looper works
+
+Looper uses the stock L6max 1.10 menu controller, live mixer, MIDI routes, and microSD filesystem. It owns four parts and a common repeat clock. The [operator manual](../README.md) covers playing and recording.
+
+## Build and run in the emulator
+
+Start from an [unpacked stock MAIN 1.10 package](../../../docs/development/tools/l6patch.md) and run from the repository root. Set `STOCK_DIR` to the unpacked package, `L6_QEMU` to a compatible emulator executable, and `SD_IMAGE` to a writable FAT card image.
+
+```sh
+session=$(mktemp -d /tmp/l6-looper.XXXXXX)
+cargo l6patch firmware "$STOCK_DIR" "$session/firmware" --patch looper+sd-playback
+cargo run --offline --locked -p l6nor -- apply \
+  --firmware "$session/firmware" \
+  --spec tests/emulator/fixtures/states/l6max-setup-complete.toml "$session/state"
+cargo run --offline --locked -p l6max-host -- \
+  --model l6max --firmware-dir "$session/firmware" --state-dir "$session/state" \
+  --qemu "$L6_QEMU" --sd-image "$SD_IMAGE" --logs "$session/logs"
+```
+
+For the simulated controls use `--patch looper` and `--no-sd`. The preview keeps its simulated takes in RAM for the session. The live build is experimental. Physical SDRAM backing, DMA behavior, storage timing, and power-cut durability still need hardware validation.
+
+## Transport, audio, and MIDI
+
+The first captured phrase sets the loop length at 48 kHz. The same frame counter drives the repeat, progress display, scheduled overdubs, mute changes, and MIDI. A queued overdub owns its destination even when the performer arms another part.
+
+The live mixer copies input before the channel fader and mixes the loop return after the stock noise reduction stage. The storage worker preloads WAV data into rings and writes new takes separately from the mixer callback. It prioritizes playback refill over overdub I/O. If a refill falls behind, the live mixer keeps running while the Looper clock pauses so audio and MIDI resume together. Looper requires the stock recorder and card-reader mode to be idle.
+
+A MIDI part captures channel messages from one selected input port and channel. A separate worker plays them through the selected stock output route and tracks notes and sustain by part. It releases them when the part stops, mutes, changes take, or wraps. Audio and MIDI edits take effect at a repeat. Overdubbing saves a new version of the part. A partial kept pass preserves the previous phrase outside the captured interval. Undo and redo swap the latest part revision in the current session.
+
+## Fixed media workspace
+
+The live firmware build extends the guarded stock startup zero-fill descriptor by 128 KiB. The Looper range is `0x83be4000..0x83c04000`, immediately after the recorder capture lanes.
+
+| Region | Use |
+| --- | --- |
+| First 36 KiB | Shared audio or MIDI capture. A stereo overdub uses a 4,096-frame ring and 512-frame SD write buffer. MIDI capture uses a 1,024-event table. |
+| Playback PCM, up to 64 KiB | Rings have 4,096 frames per audio part for up to four combined sample lanes, and 2,048 frames per part above that. |
+| MIDI slots from the end | Each configured MIDI part has capacity for 1,024 events in 8 KiB. One additional slot holds a replacement until the sender switches clips. |
+
+The largest layout reserves 124 KiB. Stop and Exit release access to the media buffers so the next request can reuse their addresses. FreeRTOS provides the storage and MIDI workers and semaphores on demand. The workers remain available until reset.
+
+With the Patch loader installed, firmware payloads share a separate 64 KiB resident window. The live Looper payload uses about 45 KiB. The builder rejects combinations that exceed the window.
+
+## Projects on microSD
+
+Each project lives in a folder under `LOOPER/`, alongside the stock recorder’s separate `RECORDER/` tree. **Create Empty** creates a folder on the first recording using the mixer clock. Audio parts use 48 kHz IEEE float WAV. MIDI parts use single-track Standard MIDI Files with one tick per audio frame at 120 BPM. Media filenames combine a part letter and a seven-digit hexadecimal revision, as in `A0000001.WAV` or `D0000002.MID`.
+
+Each project manifest is 58 bytes. Integers are little-endian.
+
+| Byte offset | Field |
+| --- | --- |
+| 0 | Six ASCII bytes `L6LP01` |
+| 6 | 32-bit generation |
+| 10 | 32-bit loop length in 48 kHz frames |
+| 14 | Four 10-byte part records in A–D order |
+| 54 | CRC-32 of bytes 0–53 |
+
+A part record contains a 32-bit media revision, then six bytes for source, level, mute, MIDI input route, MIDI output route, and a reserved zero byte. Revision zero marks an empty part. Sources 1–8 select CH1–CH8 and 9 selects MIDI. The level is 0–10 in 10% steps. The mute flag is 0 or 1. In each route byte, bits 0–3 store the zero-based MIDI channel and bit 4 selects USB.
+
+The worker closes new media before writing the inactive manifest slot, `LOOP0.L6P` or `LOOP1.L6P`. On reopen it uses the newest valid generation whose files pass format and length checks. A structurally incomplete generation can fall back to the older slot. A filesystem I/O error aborts the load. Removing or inserting a card invalidates the current request and loaded project.

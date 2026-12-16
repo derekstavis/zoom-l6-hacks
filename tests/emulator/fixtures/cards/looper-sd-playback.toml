@@ -10,3 +10,13 @@ copy = "patches/looper/tests/emulator/fixtures/mono-loop.wav"
 [[file]]
 path = "LOOPER/DEMO/LOOP1.L6P"
 copy = "patches/looper/tests/emulator/fixtures/single-take.l6p"
+
+# Generation 2 has a valid manifest and WAV header, but no PCM data.
+# Playback must recover generation 1.
+[[file]]
+path = "LOOPER/DEMO/A0000002.WAV"
+copy = "patches/looper/tests/emulator/fixtures/truncated-loop.wav"
+
+[[file]]
+path = "LOOPER/DEMO/LOOP0.L6P"
+copy = "patches/looper/tests/emulator/fixtures/truncated-take.l6p"

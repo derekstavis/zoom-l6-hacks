@@ -1,6 +1,6 @@
 //! On-card PCM layout and the stock pre-fader channel mapping.
-use super::audio::{BLOCK, MAX_FRAMES, MIN_FRAMES, SCALE};
-use super::{File, dsp_live_input_planes};
+use super::audio::{BLOCK, MAX_FRAMES, MIN_FRAMES, SCALE, can_commit};
+use super::{File, dsp_live_input_planes, project::MediaError};
 
 #[derive(Clone, Copy, PartialEq, Eq)]
 pub(super) enum Format {
@@ -68,7 +68,12 @@ pub(super) unsafe fn capture_block(source: u8, destination: *mut f32) {
     }
 }
 
-pub(super) unsafe fn write_header(file: &mut File, format: Format, frames: u32) -> Result<(), ()> {
+pub(super) unsafe fn write_header(
+    file: &mut File,
+    format: Format,
+    frames: u32,
+    request: u32,
+) -> Result<(), ()> {
     let bytes = frames * format.bytes_per_frame();
     let mut header = *b"RIFF....WAVEfmt ....................data....";
     for (byte, value) in header[4..8]
@@ -87,21 +92,45 @@ pub(super) unsafe fn write_header(file: &mut File, format: Format, frames: u32) 
         *byte = *value;
     }
     unsafe { file.seek_from_start(0) }.map_err(|_| ())?;
+    if !can_commit(request) {
+        return Err(());
+    }
     unsafe { file.write_all(&header) }.map_err(|_| ())
 }
 
-pub(super) unsafe fn read_exact(file: &mut File, bytes: &mut [u8]) -> Result<(), ()> {
+pub(super) unsafe fn read(file: &mut File, bytes: &mut [u8]) -> Result<usize, MediaError> {
+    const END_OF_FILE: i32 = -0x28a7;
     match unsafe { file.read(bytes) } {
-        Ok(count) if count == bytes.len() => Ok(()),
-        _ => Err(()),
+        Ok(count) => Ok(count),
+        Err(END_OF_FILE) => Ok(0),
+        Err(_) => Err(MediaError::Io),
     }
 }
 
-pub(super) unsafe fn read_header(file: &mut File) -> Result<Wave, ()> {
+pub(super) unsafe fn read_exact(file: &mut File, bytes: &mut [u8]) -> Result<(), MediaError> {
+    if unsafe { read(file, bytes)? } == bytes.len() {
+        Ok(())
+    } else {
+        Err(MediaError::Invalid)
+    }
+}
+
+pub(super) unsafe fn seek_for_read(file: &mut File, offset: u32) -> Result<(), MediaError> {
+    // MAIN 1.10 returns this status for a read-only seek beyond the file.
+    // The parser bounds offsets to i32::MAX before attempting the seek.
+    const SEEK_OUT_OF_RANGE: i32 = -0x28a1;
+    match unsafe { file.seek_from_start(offset as i32) } {
+        Ok(()) => Ok(()),
+        Err(SEEK_OUT_OF_RANGE) => Err(MediaError::Invalid),
+        Err(_) => Err(MediaError::Io),
+    }
+}
+
+pub(super) unsafe fn read_header(file: &mut File) -> Result<Wave, MediaError> {
     let mut riff = [0; 12];
     unsafe { read_exact(file, &mut riff) }?;
     if &riff[..4] != b"RIFF" || &riff[8..] != b"WAVE" {
-        return Err(());
+        return Err(MediaError::Invalid);
     }
     let end = u32::from_le_bytes(riff[4..8].try_into().unwrap())
         .checked_add(8)
@@ -134,7 +163,7 @@ pub(super) unsafe fn read_header(file: &mut File) -> Result<Wave, ()> {
                 let stride = format.bytes_per_frame();
                 let frames = bytes / stride;
                 if bytes % stride != 0 || !(MIN_FRAMES..=MAX_FRAMES).contains(&frames) {
-                    return Err(());
+                    return Err(MediaError::Invalid);
                 }
                 return Ok(Wave {
                     offset,
@@ -144,8 +173,8 @@ pub(super) unsafe fn read_header(file: &mut File) -> Result<Wave, ()> {
             }
             _ => {}
         }
-        unsafe { file.seek_from_start(next as i32) }.map_err(|_| ())?;
+        unsafe { seek_for_read(file, next)? };
         offset = next;
     }
-    Err(())
+    Err(MediaError::Invalid)
 }

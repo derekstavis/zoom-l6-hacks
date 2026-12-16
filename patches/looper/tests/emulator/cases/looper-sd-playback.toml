@@ -15,6 +15,43 @@ environment = { L6_AUDIO_RAW_CAPTURE = "{logs}/sai-output.s32" }
 action = "include"
 path = "patches/looper/tests/emulator/fragments/open-looper-with-card.toml"
 
+# An unresolved DEMO must not be cleared through the empty UI state.
+[[step]]
+action = "press"
+control = "recorder-function-1"
+
+[[step]]
+action = "press"
+control = "recorder-function-2"
+
+[[step]]
+action = "press"
+control = "recorder-function-2"
+
+[[step]]
+action = "press"
+control = "recorder-function-4"
+
+[[step]]
+action = "press"
+control = "recorder-function-3"
+
+[[step]]
+action = "press"
+control = "recorder-function-4"
+
+[[step]]
+action = "include"
+path = "tests/emulator/fragments/l6max-recorder-notification-clear.toml"
+
+[[step]]
+action = "press"
+control = "recorder-function-1"
+
+[[step]]
+action = "press"
+control = "recorder-function-1"
+
 # Loading and buffering happen on the SD worker.
 [[step]]
 action = "press"

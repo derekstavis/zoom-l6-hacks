@@ -13,7 +13,7 @@ Build with `--patch looper+sd-playback` and start the emulator with a writable c
 - Press **Play/Stop** to save the take and stay stopped, or press **REC** to save and start repeating it.
 - After **Take saved**, press **Play/Stop** to play. After a restart, reopen Looper and select the saved project before playing it.
 - While playing, arm another part and press **REC** to queue a pass at the next repeat. Recording again on a part adds to its existing phrase. Wait for **Take saved** before queuing another pass.
-- Tap a **SCENE** button to mute or restore the corresponding part at the next repeat. Adjust the playback level in that part’s **Setup**. Stop playback to save those changes, or choose **Project → Save Project** while stopped.
+- Tap a **SCENE** button to mute or restore the corresponding part at the next repeat. Adjust the playback level in that part’s **Setup**. Stop playback to save those changes, or choose **Project → Save Project** while stopped. Loud layers can clip when they play together. Lower their **Level** settings to leave room for the live inputs.
 - Use **Confirm/UNDO** to undo or redo the latest pass in the current project session. During playback the change takes effect at a repeat after its save completes.
 
 ![Four audio parts playing from an SD project, with Part B muted and Part D armed](docs/images/sd-four-parts.png)
@@ -28,7 +28,7 @@ While stopped, tap **MENU → Project → Select Project**. Use **Up** and **Dow
 
 Choose **MENU → Project → Create Empty** to start another project. Looper uses the mixer clock to name its folder on the card when you record the first take. The other projects remain available in **Select Project**.
 
-On first entry, Looper selects `LOOPER/DEMO` for the first recording. You can also follow the exercises below with the UI preview. [Build and emulator instructions](docs/development.md#sd-playback)
+On first entry, Looper uses `LOOPER/DEMO` as the default location for a first recording. If DEMO already has a saved project, use **Select Project** to load it before saving settings, clearing parts, or recording into it. **Play/Stop** also loads DEMO when it contains a take. To start another loop, choose **Create Empty**. You can follow the exercises below with the UI preview. [Build and emulator instructions](docs/development.md#sd-playback)
 
 ## Start a loop
 

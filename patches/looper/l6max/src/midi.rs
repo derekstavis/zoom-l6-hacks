@@ -85,12 +85,13 @@ impl Capture {
         path: &[u16],
         frames: u32,
         mut backing: Option<Reader>,
+        request: u32,
     ) -> Result<(), ()> {
         let count = EVENTS.load(Acquire);
         if count > MIDI_EVENT_LIMIT {
             return Err(());
         }
-        let mut writer = unsafe { Writer::create(path) }?;
+        let mut writer = unsafe { Writer::create(path, request) }?;
         let mut old = match &mut backing {
             Some(reader) => unsafe { reader.next() }?,
             None => None,
@@ -108,6 +109,9 @@ impl Capture {
         while let Some(prior) = old {
             unsafe { write_backing(&mut writer, &mut remaining, prior) }?;
             old = unsafe { backing.as_mut().unwrap().next() }?;
+        }
+        if let Some(reader) = backing {
+            unsafe { reader.close()? };
         }
         unsafe { writer.finish(frames) }
     }
@@ -212,6 +216,7 @@ impl Clip {
             unsafe { clip.events.as_ptr().add(clip.len).write(event) };
             clip.len += 1;
         }
+        unsafe { file.close()? };
         Ok(clip)
     }
 
@@ -342,6 +347,12 @@ unsafe fn sender_wake() -> Result<&'static Semaphore, ()> {
     }
 }
 
+pub(super) fn wake_sender() {
+    if !PLAYBACK.load(Acquire).is_null() {
+        unsafe { (&*(&raw const MIDI_WAKE)).as_ref().unwrap().give() };
+    }
+}
+
 pub(super) fn audio_advanced(read: u32) {
     if !PLAYBACK.load(Relaxed).is_null() && (read.wrapping_sub(NEXT_WAKE.load(Relaxed)) as i32) >= 0
     {
@@ -359,7 +370,7 @@ unsafe extern "C" fn sender(_: *mut u8) {
     loop {
         unsafe { wake.take(100) };
         let plan = PLAYBACK.load(Acquire);
-        if !plan.is_null() {
+        if !plan.is_null() && audio::play_requested(unsafe { (*plan).request }) {
             SENDER_ACTIVE.store(1, Release);
             unsafe { dispatch(&*plan, wake) };
             SENDER_ACTIVE.store(0, Release);
@@ -375,7 +386,7 @@ unsafe fn dispatch(plan: &Playback, wake: &Semaphore) {
     let mut read = 0u32;
     let mut position = 0u32;
     let mut muted = 0;
-    while ptr::eq(PLAYBACK.load(Acquire), plan) {
+    'play: while ptr::eq(PLAYBACK.load(Acquire), plan) && audio::play_requested(plan.request) {
         let Some((end, current_mute)) = audio::midi_play_clock(plan.request) else {
             unsafe { wake.take(10) };
             continue;
@@ -427,6 +438,9 @@ unsafe fn dispatch(plan: &Playback, wake: &Semaphore) {
             let chunk = count.min(plan.frames - position);
             let end = position + chunk;
             while let Some((index, event)) = next_event(clips, &next, end) {
+                if !audio::play_requested(plan.request) {
+                    break 'play;
+                }
                 if muted & (1 << index) == 0 {
                     unsafe { notes.send(clips, index, event) };
                 }

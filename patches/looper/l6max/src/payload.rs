@@ -240,6 +240,10 @@ struct State {
     project: Option<project::Folder>,
     #[cfg(patch_feature = "sd-playback")]
     project_dirty: bool,
+    #[cfg(patch_feature = "sd-playback")]
+    project_generation: Option<u32>,
+    #[cfg(patch_feature = "sd-playback")]
+    save_on_stop: bool,
     take: Take,
     previous: Take,
     undo_part: usize,
@@ -268,6 +272,10 @@ static mut STATE: State = State {
     project: Some(project::Folder::DEMO),
     #[cfg(patch_feature = "sd-playback")]
     project_dirty: false,
+    #[cfg(patch_feature = "sd-playback")]
+    project_generation: None,
+    #[cfg(patch_feature = "sd-playback")]
+    save_on_stop: false,
     take: Take::new(),
     previous: Take::new(),
     undo_part: 0,
@@ -335,8 +343,10 @@ impl State {
     #[cfg(patch_feature = "sd-playback")]
     fn tick(&mut self, now: u32) -> bool {
         let changed = audio::update(self, now);
-        let expired = !matches!(self.status, Status::None | Status::LoadingClip | Status::PreparingCapture | Status::SavingTake)
-            && now.wrapping_sub(self.status_since) >= STATUS_MS;
+        let expired = !matches!(
+            self.status,
+            Status::None | Status::LoadingClip | Status::PreparingCapture | Status::SavingTake
+        ) && now.wrapping_sub(self.status_since) >= STATUS_MS;
         if expired {
             self.status = Status::None;
         }
@@ -698,6 +708,8 @@ unsafe extern "C" fn looper_panel_event(event: *const u32, context: *mut u32) {
                 state.stop();
                 state.project = Some(project::Folder::DEMO);
                 state.project_dirty = false;
+                state.project_generation = None;
+                state.save_on_stop = false;
                 state.take = Take::new();
                 state.can_undo = false;
                 state.redo = false;
@@ -768,7 +780,11 @@ unsafe extern "C" fn looper_panel_event(event: *const u32, context: *mut u32) {
             }
             if settings_open && key == UI_EVENT_PLAY_STOP {
                 if *event.add(1) == 0 {
-                    (*addr_of_mut!(STATE)).stop();
+                    let state = &mut *addr_of_mut!(STATE);
+                    #[cfg(patch_feature = "sd-playback")]
+                    audio::stop_and_save(state);
+                    #[cfg(not(patch_feature = "sd-playback"))]
+                    state.stop();
                     gui_push_window(window());
                 }
                 return hook_done();

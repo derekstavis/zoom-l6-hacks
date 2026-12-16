@@ -999,7 +999,7 @@
     "model": "l6max",
     "backend": "headless",
     "suites": [],
-    "definition": "f6c021635820672c96de186a2a7adba2931e2d680bcec6406fbc597c21407e1f"
+    "definition": "f5d9f48af178994bd5d49aa6fa423660d29a01015a25f02dbd7dd6a3788cedca"
   },
   {
     "case": "looper-stereo",

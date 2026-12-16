@@ -1,5 +1,5 @@
 //! Two manifest slots publish each project’s immutable WAV and MIDI revisions.
-use super::audio::{MAX_FRAMES, MIN_FRAMES, can_commit};
+use super::audio::{MAX_FRAMES, MIN_FRAMES, can_commit, same_media, storage_call};
 use super::smf;
 use super::wave::{self, Format, Wave, read_exact};
 use super::{
@@ -22,6 +22,43 @@ const SEARCH_WORDS: usize = 283;
 const MAX_ENTRIES: usize = 1024;
 pub(super) const PAGE_SIZE: usize = 8;
 type Path = [u16; ROOT_LEN + 1 + NAME_LEN + 1 + 13];
+
+#[derive(Clone, Copy)]
+pub(super) enum MediaError {
+    Invalid,
+    Io,
+}
+
+impl From<()> for MediaError {
+    fn from(_: ()) -> Self {
+        Self::Invalid
+    }
+}
+
+impl From<MediaError> for () {
+    fn from(_: MediaError) {}
+}
+
+unsafe fn exists(path: &[u16]) -> Result<bool, MediaError> {
+    match unsafe { open_media(path) } {
+        Ok(file) => {
+            unsafe { file.close() }.map_err(|_| MediaError::Io)?;
+            Ok(true)
+        }
+        Err(MediaError::Invalid) => Ok(false),
+        Err(error) => Err(error),
+    }
+}
+
+pub(super) unsafe fn open_media(path: &[u16]) -> Result<File, MediaError> {
+    match unsafe { File::open_read(path.as_ptr()) } {
+        Ok(file) => Ok(file),
+        // On MAIN 1.10, open and directory search share this missing-entry
+        // status. Any other open failure leaves the file's existence unknown.
+        Err(FS_FIND_NOT_FOUND) => Err(MediaError::Invalid),
+        Err(_) => Err(MediaError::Io),
+    }
+}
 
 #[derive(Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
 pub(super) struct Folder([u8; NAME_LEN]);
@@ -166,23 +203,26 @@ fn build_path(folder: &[u8], file: &[u8]) -> Path {
     result
 }
 
-unsafe fn ensure_root() -> Result<(), ()> {
+unsafe fn ensure_root(request: u32) -> Result<(), ()> {
     let mut root = build_path(b"", b"");
     root[ROOT_LEN] = 0;
-    unsafe { ensure_one_directory(root.as_ptr()) }
+    unsafe { ensure_one_directory(root.as_ptr(), request) }
 }
 
-pub(super) unsafe fn ensure_directory(folder: Folder) -> Result<(), ()> {
-    unsafe { ensure_root()? };
-    unsafe { ensure_one_directory(folder.path(b"").as_ptr()) }
+pub(super) unsafe fn ensure_directory(folder: Folder, request: u32) -> Result<(), ()> {
+    unsafe { ensure_root(request)? };
+    unsafe { ensure_one_directory(folder.path(b"").as_ptr(), request) }
 }
 
-unsafe fn ensure_one_directory(path: *const u16) -> Result<(), ()> {
+unsafe fn ensure_one_directory(path: *const u16, request: u32) -> Result<(), ()> {
     let mut search = [0u32; SEARCH_WORDS];
     let search = search.as_mut_ptr().cast();
     let result = unsafe { fs_find_first(path, FS_ATTR_DIRECTORY, search) };
     unsafe { fs_find_close(search) };
     let status = if result == FS_FIND_NOT_FOUND {
+        if !can_commit(request) {
+            return Err(());
+        }
         unsafe { fs_create_directory(path, fs_directory_defaults(), 0) }
     } else {
         result
@@ -214,8 +254,8 @@ unsafe fn scan(mut visit: impl FnMut(Folder) -> Result<(), ()>) -> Result<(), ()
     result
 }
 
-pub(super) unsafe fn new_folder() -> Result<Folder, ()> {
-    unsafe { ensure_root()? };
+pub(super) unsafe fn new_folder(request: u32) -> Result<Folder, ()> {
+    unsafe { ensure_root(request)? };
     let mut date = [0; 6];
     unsafe { sys_read_clock(date.as_mut_ptr()) };
     let timestamp = Folder::stamp(date);
@@ -269,7 +309,7 @@ impl ProjectPage {
                     } else {
                         folder <= boundary
                     }
-                }) || SavedProject::load(folder).is_none()
+                }) || !SavedProject::has_header(folder)?
                 {
                     return Ok(());
                 }
@@ -400,6 +440,31 @@ impl SavedProject {
         Ok(self)
     }
 
+    pub unsafe fn next_media(
+        self,
+        folder: Folder,
+        index: usize,
+        source: u8,
+        request: u32,
+    ) -> Result<Self, ()> {
+        let mut next = self.next()?;
+        for _ in 0..MAX_ENTRIES {
+            next.parts[index].source = source;
+            next.parts[index].revision = next.generation;
+            let path = next.parts[index].media(folder, index);
+            if !can_commit(request) {
+                return Err(());
+            }
+            if !unsafe { exists(&path)? } {
+                return Ok(next);
+            }
+            // Stay in the slot opposite the valid manifest while skipping
+            // filenames left by interrupted or structurally invalid takes.
+            next = next.next()?.next()?;
+        }
+        Err(())
+    }
+
     pub fn take(self) -> Take {
         let mut take = Take::new();
         take.length = self.frames.div_ceil(48);
@@ -445,27 +510,31 @@ impl SavedProject {
         let mut file = unsafe { File::create(Self::manifest(folder, self.generation).as_ptr()) }
             .map_err(|_| ())?;
         let write = if can_commit(request) {
-            unsafe { file.write_all(&bytes) }.map_err(|_| ())
+            storage_call(|| unsafe { file.write_all(&bytes) }).map_err(|_| ())
         } else {
             Err(())
         };
-        write.and(unsafe { file.close() }.map_err(|_| ()))?;
-        can_commit(request).then_some(()).ok_or(())
+        write.and(storage_call(|| unsafe { file.close() }).map_err(|_| ()))?;
+        same_media(request).then_some(()).ok_or(())
     }
 
-    unsafe fn load_slot(folder: Folder, slot: u32) -> Option<Self> {
-        let mut file = unsafe { File::open_read(Self::manifest(folder, slot).as_ptr()) }.ok()?;
+    unsafe fn load_slot(folder: Folder, slot: u32) -> Result<Option<Self>, MediaError> {
+        let mut file = match unsafe { open_media(&Self::manifest(folder, slot)) } {
+            Ok(file) => file,
+            Err(MediaError::Invalid) => return Ok(None),
+            Err(error) => return Err(error),
+        };
         let mut bytes = [0u8; MANIFEST_LEN + 1];
-        let read = unsafe { file.read(&mut bytes) };
+        let read = unsafe { wave::read(&mut file, &mut bytes) };
         let close = unsafe { file.close() };
-        let count = read.ok()?;
-        close.ok()?;
+        let count = read?;
+        close.map_err(|_| MediaError::Io)?;
         if count != MANIFEST_LEN
             || &bytes[..MAGIC.len()] != MAGIC
             || checksum(&bytes[..MANIFEST_BODY_LEN]).to_le_bytes()
                 != bytes[MANIFEST_BODY_LEN..MANIFEST_LEN]
         {
-            return None;
+            return Ok(None);
         }
         let generation = u32::from_le_bytes(bytes[6..10].try_into().unwrap());
         let frames = u32::from_le_bytes(bytes[10..14].try_into().unwrap());
@@ -474,7 +543,7 @@ impl SavedProject {
             || generation & 1 != slot
             || (frames != 0 && !(MIN_FRAMES..=MAX_FRAMES).contains(&frames))
         {
-            return None;
+            return Ok(None);
         }
         let mut project = Self {
             generation,
@@ -483,12 +552,15 @@ impl SavedProject {
         };
         let fields = bytes[HEADER_LEN..MANIFEST_BODY_LEN].chunks_exact(PART_LEN);
         for (part, field) in project.parts.iter_mut().zip(fields) {
-            *part = Self::decode_part(field, generation)?;
+            let Some(decoded) = Self::decode_part(field, generation) else {
+                return Ok(None);
+            };
+            *part = decoded;
         }
         if frames == 0 && project.parts.iter().any(|part| part.revision != 0) {
-            return None;
+            return Ok(None);
         }
-        Some(project)
+        Ok(Some(project))
     }
 
     fn decode_part(field: &[u8], generation: u32) -> Option<SavedPart> {
@@ -511,28 +583,31 @@ impl SavedProject {
         })
     }
 
-    unsafe fn validate_midi(self, path: &[u16]) -> Result<(), ()> {
+    unsafe fn validate_midi(self, path: &[u16]) -> Result<(), MediaError> {
         let mut clip = unsafe { smf::Reader::open(path, self.frames, MIDI_EVENT_LIMIT) }?;
-        for _ in 0..=MIDI_EVENT_LIMIT {
-            if unsafe { clip.next()? }.is_none() {
-                return Ok(());
+        let result = (|| {
+            for _ in 0..=MIDI_EVENT_LIMIT {
+                if unsafe { clip.next()? }.is_none() {
+                    return Ok(());
+                }
             }
-        }
-        Err(())
+            Err(MediaError::Invalid)
+        })();
+        unsafe { clip.close()? };
+        result
     }
 
-    unsafe fn validate_media(self, folder: Folder) -> bool {
-        self.parts.iter().copied().enumerate().all(|(index, part)| {
+    unsafe fn validate_media(self, folder: Folder) -> Result<(), MediaError> {
+        for (index, part) in self.parts.iter().copied().enumerate() {
             if part.revision == 0 {
-                return true;
+                continue;
             }
             let path = part.media(folder, index);
             if part.is_midi() {
-                return unsafe { self.validate_midi(&path) }.is_ok();
+                unsafe { self.validate_midi(&path)? };
+                continue;
             }
-            let Ok(mut file) = (unsafe { File::open_read(path.as_ptr()) }) else {
-                return false;
-            };
+            let mut file = unsafe { open_media(&path) }?;
             let result = (|| {
                 let Wave {
                     offset,
@@ -540,41 +615,45 @@ impl SavedProject {
                     format,
                 } = unsafe { wave::read_header(&mut file) }?;
                 if frames != self.frames || format != part.format() {
-                    return Err(());
+                    return Err(MediaError::Invalid);
                 }
+                let last = offset + frames * format.bytes_per_frame() - 1;
                 unsafe {
-                    file.seek_from_start((offset + frames * format.bytes_per_frame() - 1) as i32)
+                    wave::seek_for_read(&mut file, last)?;
+                    read_exact(&mut file, &mut [0])
                 }
-                .map_err(|_| ())?;
-                unsafe { read_exact(&mut file, &mut [0]) }
             })();
-            let close = unsafe { file.close() };
-            result.is_ok() && close.is_ok()
+            unsafe { file.close() }.map_err(|_| MediaError::Io)?;
+            result?;
+        }
+        Ok(())
+    }
+
+    pub unsafe fn has_manifest(folder: Folder) -> Result<bool, MediaError> {
+        Ok(unsafe { exists(&Self::manifest(folder, 0))? || exists(&Self::manifest(folder, 1))? })
+    }
+
+    unsafe fn has_header(folder: Folder) -> Result<bool, MediaError> {
+        Ok(unsafe {
+            Self::load_slot(folder, 0)?.is_some() || Self::load_slot(folder, 1)?.is_some()
         })
     }
 
-    pub unsafe fn has_manifest(folder: Folder) -> bool {
-        (0..=1).any(|slot| {
-            let Ok(file) = (unsafe { File::open_read(Self::manifest(folder, slot).as_ptr()) })
-            else {
-                return false;
-            };
-            let _ = unsafe { file.close() };
-            true
-        })
-    }
-
-    pub unsafe fn load(folder: Folder) -> Option<Self> {
-        let mut slots = [unsafe { Self::load_slot(folder, 0) }, unsafe {
-            Self::load_slot(folder, 1)
+    pub unsafe fn load(folder: Folder) -> Result<Option<Self>, MediaError> {
+        let mut slots = [unsafe { Self::load_slot(folder, 0)? }, unsafe {
+            Self::load_slot(folder, 1)?
         }];
         if slots[0].map_or(0, |take| take.generation) < slots[1].map_or(0, |take| take.generation) {
             slots.swap(0, 1);
         }
-        slots
-            .into_iter()
-            .flatten()
-            .find(|take| unsafe { take.validate_media(folder) })
+        for project in slots.into_iter().flatten() {
+            match unsafe { project.validate_media(folder) } {
+                Ok(()) => return Ok(Some(project)),
+                Err(MediaError::Invalid) => (),
+                Err(error) => return Err(error),
+            }
+        }
+        Ok(None)
     }
 }
 

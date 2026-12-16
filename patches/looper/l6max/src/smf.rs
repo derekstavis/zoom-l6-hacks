@@ -1,5 +1,10 @@
 //! The Looper's format-0 MIDI clips use one tick per 48 kHz audio frame.
-use super::{File, wave::read_exact};
+use super::{
+    File,
+    audio::can_commit,
+    project::{MediaError, open_media},
+    wave::read_exact,
+};
 
 const HEADER: &[u8; 18] = b"MThd\0\0\0\x06\0\0\0\x01\x5d\xc0MTrk";
 const TEMPO: &[u8; 7] = b"\0\xff\x51\x03\x07\xa1\x20";
@@ -48,22 +53,33 @@ pub(super) struct Writer {
     position: u32,
     length: u32,
     filled: usize,
+    request: u32,
     buffer: [u8; 256],
 }
 
 impl Writer {
-    pub unsafe fn create(path: &[u16]) -> Result<Self, ()> {
+    pub unsafe fn create(path: &[u16], request: u32) -> Result<Self, ()> {
+        if !can_commit(request) {
+            return Err(());
+        }
         let mut writer = Self {
             file: Some(unsafe { File::create(path.as_ptr()) }.map_err(|_| ())?),
             position: 0,
             length: 0,
             filled: 0,
+            request,
             buffer: [0; 256],
         };
         let file = writer.file.as_mut().unwrap();
         unsafe {
-            file.write_all(HEADER).map_err(|_| ())?;
-            file.write_all(&[0; 4]).map_err(|_| ())?;
+            let mut header = [0; HEADER.len() + 4];
+            for (destination, byte) in header.iter_mut().zip(HEADER) {
+                *destination = *byte;
+            }
+            if !can_commit(request) {
+                return Err(());
+            }
+            file.write_all(&header).map_err(|_| ())?;
             writer.add(TEMPO)?;
         }
         Ok(writer)
@@ -84,11 +100,13 @@ impl Writer {
             self.add(END)?;
             self.flush()?;
         }
-        let mut file = self.file.take().unwrap();
-        let result = unsafe {
-            file.seek_from_start(LENGTH_OFFSET)
-                .and_then(|()| file.write_all(&self.length.to_be_bytes()))
-        };
+        let file = self.file.as_mut().unwrap();
+        unsafe { file.seek_from_start(LENGTH_OFFSET) }.map_err(|_| ())?;
+        if !can_commit(self.request) {
+            return Err(());
+        }
+        let result = unsafe { file.write_all(&self.length.to_be_bytes()) };
+        let file = self.file.take().unwrap();
         result.and(unsafe { file.close() }).map_err(|_| ())
     }
 
@@ -116,6 +134,9 @@ impl Writer {
     }
 
     unsafe fn flush(&mut self) -> Result<(), ()> {
+        if !can_commit(self.request) {
+            return Err(());
+        }
         unsafe {
             self.file
                 .as_mut()
@@ -148,9 +169,9 @@ pub(super) struct Reader {
 }
 
 impl Reader {
-    pub unsafe fn open(path: &[u16], frames: u32, max_events: u32) -> Result<Self, ()> {
+    pub unsafe fn open(path: &[u16], frames: u32, max_events: u32) -> Result<Self, MediaError> {
         let mut reader = Self {
-            file: Some(unsafe { File::open_read(path.as_ptr()) }.map_err(|_| ())?),
+            file: Some(unsafe { open_media(path)? }),
             frames,
             position: 0,
             remaining: 0,
@@ -159,20 +180,33 @@ impl Reader {
             buffer: [0; 256],
             ended: false,
         };
-        let mut header = [0; 29];
-        unsafe { read_exact(reader.file.as_mut().unwrap(), &mut header) }?;
-        if &header[..18] != HEADER || &header[22..] != TEMPO {
-            return Err(());
-        }
-        let length = u32::from_be_bytes(header[18..22].try_into().unwrap());
-        reader.remaining = length.checked_sub(TEMPO.len() as u32).ok_or(())?;
-        if reader.remaining > max_events * 7 + 7 {
-            return Err(());
+        let result = unsafe { reader.read_header(max_events) };
+        if let Err(error) = result {
+            unsafe { reader.close()? };
+            return Err(error);
         }
         Ok(reader)
     }
 
-    pub unsafe fn next(&mut self) -> Result<Option<Event>, ()> {
+    unsafe fn read_header(&mut self, max_events: u32) -> Result<(), MediaError> {
+        let mut header = [0; 29];
+        unsafe { read_exact(self.file.as_mut().unwrap(), &mut header) }?;
+        if &header[..18] != HEADER || &header[22..] != TEMPO {
+            return Err(MediaError::Invalid);
+        }
+        let length = u32::from_be_bytes(header[18..22].try_into().unwrap());
+        self.remaining = length.checked_sub(TEMPO.len() as u32).ok_or(())?;
+        if self.remaining > max_events * 7 + 7 {
+            return Err(MediaError::Invalid);
+        }
+        Ok(())
+    }
+
+    pub unsafe fn close(mut self) -> Result<(), MediaError> {
+        unsafe { self.file.take().unwrap().close() }.map_err(|_| MediaError::Io)
+    }
+
+    pub unsafe fn next(&mut self) -> Result<Option<Event>, MediaError> {
         if self.ended {
             return Ok(None);
         }
@@ -186,20 +220,20 @@ impl Reader {
                 || self.remaining != 0
                 || self.next != self.end
             {
-                return Err(());
+                return Err(MediaError::Invalid);
             }
             self.ended = true;
             return Ok(None);
         }
         if self.position >= self.frames {
-            return Err(());
+            return Err(MediaError::Invalid);
         }
         let count = message_length(status)?;
         let mut bytes = [status, 0, 0];
         for byte in &mut bytes[1..count] {
             *byte = unsafe { self.byte()? };
             if *byte >= 0x80 {
-                return Err(());
+                return Err(MediaError::Invalid);
             }
         }
         Ok(Some(Event {
@@ -208,7 +242,7 @@ impl Reader {
         }))
     }
 
-    unsafe fn delta(&mut self) -> Result<u32, ()> {
+    unsafe fn delta(&mut self) -> Result<u32, MediaError> {
         let mut ticks = 0;
         for _ in 0..4 {
             let byte = unsafe { self.byte()? };
@@ -217,14 +251,14 @@ impl Reader {
                 return Ok(ticks);
             }
         }
-        Err(())
+        Err(MediaError::Invalid)
     }
 
-    unsafe fn byte(&mut self) -> Result<u8, ()> {
+    unsafe fn byte(&mut self) -> Result<u8, MediaError> {
         if self.next == self.end {
             let count = (self.buffer.len() as u32).min(self.remaining) as usize;
             if count == 0 {
-                return Err(());
+                return Err(MediaError::Invalid);
             }
             unsafe { read_exact(self.file.as_mut().unwrap(), &mut self.buffer[..count]) }?;
             self.remaining -= count as u32;

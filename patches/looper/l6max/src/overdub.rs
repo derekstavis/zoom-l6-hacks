@@ -35,9 +35,6 @@ static mut INPUT_BLOCK: [f32; BLOCK as usize * 2] = [0.0; BLOCK as usize * 2];
 #[unsafe(link_section = ".data.looper")]
 static mut INPUT_READY: bool = false;
 
-#[unsafe(link_section = ".data.looper")]
-static mut AUDIBLE_EDIT: Option<(SavedProject, History)> = None;
-
 pub(super) fn undo() {
     if DUB_PHASE.load(Acquire) == IDLE {
         COMMAND.store(0, Relaxed);
@@ -78,16 +75,7 @@ pub(super) fn update(state: &mut State, now: u32) -> (Transport, bool) {
             (Transport::Playing, changed)
         }
         DONE => {
-            if let Some((project, edit)) = unsafe { (&raw const AUDIBLE_EDIT).read() } {
-                update_edit(state, project, edit, now);
-            } else {
-                let index = PART.load(Relaxed) as usize;
-                state.take.parts[index].passes = state.take.parts[index].passes.saturating_add(1);
-                state.undo_part = index;
-                state.can_undo = true;
-                state.redo = false;
-                state.show_status(Status::TakeSaved, now);
-            }
+            apply_commit(state, now);
             DUB_PHASE.store(IDLE, Release);
             (Transport::Playing, true)
         }
@@ -139,6 +127,7 @@ pub(super) unsafe fn capture_block(position: u32, length: u32) {
     let written = CAPTURED.load(Relaxed);
     let count = (BLOCK - first).min(length - written);
     if !is_midi && written.wrapping_sub(DRAINED.load(Acquire)) > CAPACITY - count {
+        CAPTURE_OVERRUNS.fetch_add(1, Relaxed);
         COMMAND.store(OVERRUN, Release);
         return;
     }
@@ -146,14 +135,19 @@ pub(super) unsafe fn capture_block(position: u32, length: u32) {
         let ring = CAPTURE_RING.load(Relaxed);
         let block = (&raw const INPUT_BLOCK).cast::<f32>();
         let channels = Format::for_source(INPUT.load(Relaxed) as u8).channels();
-        for frame in 0..count {
-            let from = (first + frame) * channels;
-            let to = ((written + frame) & MASK) * channels;
-            unsafe {
+        let slot = written & MASK;
+        let leading = count.min(CAPACITY - slot);
+        unsafe {
+            ptr::copy_nonoverlapping(
+                block.add((first * channels) as usize),
+                ring.add((slot * channels) as usize),
+                (leading * channels) as usize,
+            );
+            if leading < count {
                 ptr::copy_nonoverlapping(
-                    block.add(from as usize),
-                    ring.add(to as usize),
-                    channels as usize,
+                    block.add(((first + leading) * channels) as usize),
+                    ring,
+                    ((count - leading) * channels) as usize,
                 );
             }
         }
@@ -222,7 +216,7 @@ struct MidiDub {
 pub(super) struct Job {
     capture: Option<Capture>,
     midi: Option<MidiDub>,
-    ready: Option<(SavedProject, usize, Option<History>)>,
+    ready: Option<(SavedProject, usize)>,
 }
 
 impl Job {
@@ -261,7 +255,8 @@ impl Job {
                 update_controls(&mut next);
                 unsafe { next.save(folder, request) }?;
                 *history = Some(edit);
-                self.ready = Some((next, edit.index, Some(edit)));
+                publish_commit(next, edit, true);
+                self.ready = Some((next, edit.index));
                 Ok::<(), ()>(())
             })();
             DUB_PHASE.store(if edit.is_ok() { SAVING } else { ERROR }, Release);
@@ -279,7 +274,7 @@ impl Job {
                     Err(()) => DUB_PHASE.store(ERROR, Release),
                 }
             } else {
-                let result = unsafe { Capture::open(folder, *project) };
+                let result = unsafe { Capture::open(folder, *project, request) };
                 match result {
                     Ok(capture) => {
                         self.capture = Some(capture);
@@ -295,9 +290,10 @@ impl Job {
                 if REQUEST.load(Acquire) == request {
                     match unsafe { capture.commit(folder, *project, request) } {
                         Ok((next, index)) => {
-                            *history =
-                                Some(History::new(index, project.parts[index], next.parts[index]));
-                            self.ready = Some((next, index, None));
+                            let edit = History::new(index, project.parts[index], next.parts[index]);
+                            *history = Some(edit);
+                            publish_commit(next, edit, false);
+                            self.ready = Some((next, index));
                             return;
                         }
                         Err(()) => (),
@@ -314,7 +310,7 @@ impl Job {
             return;
         }
         let finished = phase == SAVING;
-        match unsafe { capture.drain(finished) } {
+        match unsafe { capture.drain(finished, request) } {
             Ok(false) => (),
             Ok(true) => {
                 let mut capture = self.capture.take().unwrap();
@@ -323,12 +319,10 @@ impl Job {
                     && unsafe { capture.commit(folder, request) }.is_ok()
                 {
                     let index = capture.index;
-                    *history = Some(History::new(
-                        index,
-                        project.parts[index],
-                        capture.next.parts[index],
-                    ));
-                    self.ready = Some((capture.next, index, None));
+                    let edit = History::new(index, project.parts[index], capture.next.parts[index]);
+                    *history = Some(edit);
+                    publish_commit(capture.next, edit, false);
+                    self.ready = Some((capture.next, index));
                 } else {
                     DUB_PHASE.store(ERROR, Release);
                 }
@@ -348,7 +342,7 @@ impl Job {
         readers: &mut [Option<Reader>; PART_COUNT],
         written: u32,
     ) -> Result<(), ()> {
-        if let Some((next, index, edit)) = self.ready.take() {
+        if let Some((next, index)) = self.ready.take() {
             let part = next.parts[index];
             if part.is_midi() {
                 let path = part.media(folder, index);
@@ -356,6 +350,7 @@ impl Job {
                 unsafe { midi::switch(index, written, media, next.frames, part.output) }?;
             } else {
                 readers[index] = if part.revision != 0 {
+                    unsafe { ensure_play_lane(index, part.format())? };
                     Some(unsafe {
                         Reader::open(&part.media(folder, index), next.frames, part.format())
                     }?)
@@ -364,7 +359,6 @@ impl Job {
                 };
             }
             *current = next;
-            unsafe { (&raw mut AUDIBLE_EDIT).write(edit.map(|edit| (next, edit))) };
             SWITCH_FRAME.store(written, Relaxed);
             DUB_PHASE.store(WAIT_BOUNDARY, Release);
         }
@@ -381,7 +375,7 @@ impl MidiDub {
     ) -> Result<(SavedProject, usize), ()> {
         let index = self.index;
         let previous = project.parts[index];
-        let mut next = project.next()?;
+        let mut next = unsafe { project.next_media(folder, index, MIDI_SOURCE, request)? };
         let backing = if previous.revision != 0 {
             Some(unsafe {
                 smf::Reader::open(
@@ -394,11 +388,9 @@ impl MidiDub {
             None
         };
         let part = &mut next.parts[index];
-        part.revision = next.generation;
-        part.source = MIDI_SOURCE;
         unsafe {
             self.capture
-                .save(&part.media(folder, index), next.frames, backing)
+                .save(&part.media(folder, index), next.frames, backing, request)
         }?;
         update_controls(&mut next);
         unsafe { next.save(folder, request) }?;
@@ -407,7 +399,7 @@ impl MidiDub {
 }
 
 impl Capture {
-    unsafe fn open(folder: Folder, project: SavedProject) -> Result<Self, ()> {
+    unsafe fn open(folder: Folder, project: SavedProject, request: u32) -> Result<Self, ()> {
         let index = PART.load(Relaxed) as usize;
         let part = project.parts[index];
         let backing = if part.revision != 0 {
@@ -417,11 +409,14 @@ impl Capture {
         } else {
             None
         };
-        let mut next = project.next()?;
-        next.parts[index].revision = next.generation;
-        next.parts[index].source = INPUT.load(Relaxed) as u8;
+        let source = INPUT.load(Relaxed) as u8;
+        let next = unsafe { project.next_media(folder, index, source, request)? };
         let format = next.parts[index].format();
         if backing.is_some() && part.format() != format {
+            return Err(());
+        }
+        unsafe { ensure_play_lane(index, format)? };
+        if !can_commit(request) {
             return Err(());
         }
         let file = unsafe { File::create(next.parts[index].media(folder, index).as_ptr()) }
@@ -435,6 +430,9 @@ impl Capture {
             scratch: ptr::null_mut(),
             read: 0,
         };
+        if !can_commit(request) {
+            return Err(());
+        }
         unsafe { capture.file.as_mut().unwrap().write_all(&[0; 44]) }.map_err(|_| ())?;
         // Put the SD write buffer behind the capture ring so filesystem
         // calls never share the worker stack with a large PCM buffer.
@@ -450,7 +448,7 @@ impl Capture {
         Ok(capture)
     }
 
-    unsafe fn drain(&mut self, finished: bool) -> Result<bool, ()> {
+    unsafe fn drain(&mut self, finished: bool, request: u32) -> Result<bool, ()> {
         let written = CAPTURED.load(Acquire);
         let available = written.saturating_sub(self.read);
         if !finished && available < IO_FRAMES {
@@ -468,7 +466,7 @@ impl Capture {
         let samples =
             unsafe { core::slice::from_raw_parts_mut(self.scratch, (count * channels) as usize) };
         match &mut self.backing {
-            Some(backing) => unsafe { backing.read(self.read, samples) }?,
+            Some(backing) => storage_call(|| unsafe { backing.read(self.read, samples) })?,
             None => samples.fill(0.0),
         }
         let ring = CAPTURE_RING.load(Relaxed);
@@ -483,7 +481,10 @@ impl Capture {
         }
         let bytes =
             unsafe { core::slice::from_raw_parts(samples.as_ptr().cast(), samples.len() * 4) };
-        unsafe { self.file.as_mut().unwrap().write_all(bytes) }.map_err(|_| ())?;
+        if !can_commit(request) {
+            return Err(());
+        }
+        storage_call(|| unsafe { self.file.as_mut().unwrap().write_all(bytes) }).map_err(|_| ())?;
         self.read += count;
         DRAINED.store(self.read.min(written), Release);
         Ok(self.read == self.next.frames)
@@ -491,8 +492,8 @@ impl Capture {
 
     unsafe fn commit(&mut self, folder: Folder, request: u32) -> Result<(), ()> {
         let mut file = self.file.take().unwrap();
-        let header = unsafe { write_header(&mut file, self.format, self.next.frames) };
-        header.and(unsafe { file.close() }.map_err(|_| ()))?;
+        let header = unsafe { write_header(&mut file, self.format, self.next.frames, request) };
+        header.and(storage_call(|| unsafe { file.close() }).map_err(|_| ()))?;
         update_controls(&mut self.next);
         unsafe { self.next.save(folder, request) }
     }

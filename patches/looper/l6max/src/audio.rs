@@ -146,7 +146,7 @@ pub(super) enum ProjectCommand {
     },
     Select(Folder),
     New,
-    Modify(Change, Controls),
+    Modify(Change, Folder, u32, Controls),
 }
 
 #[derive(Clone, Copy)]
@@ -172,6 +172,11 @@ static mut SAVED_FOLDER: Folder = Folder::DEMO;
 #[unsafe(link_section = ".data.looper")]
 static mut CREATED_PROJECT: SavedProject = SavedProject::EMPTY;
 
+// The worker publishes the durable edit before scheduling the audible switch.
+// The UI can consume it after playback stops even if the boundary never ran.
+#[unsafe(link_section = ".data.looper")]
+static mut COMMITTED_EDIT: Option<(SavedProject, History, bool)> = None;
+
 // The UI publishes the first take's settings with its RECORD request.
 #[unsafe(link_section = ".data.looper")]
 static mut RECORD_CONTROLS: Controls = Controls::DEFAULT;
@@ -181,7 +186,12 @@ static mut PLAY_CONTROLS: Controls = Controls::DEFAULT;
 static LEVELS: [AtomicU32; PART_COUNT] = [const { AtomicU32::new(10) }; PART_COUNT];
 
 pub(super) fn project_command(command: ProjectCommand) -> bool {
-    if REQUEST.load(Relaxed) & KIND != 0 || BUSY.load(Acquire) || !unsafe { ensure_worker() } {
+    if REQUEST.load(Relaxed) & KIND != 0
+        || BUSY.load(Acquire)
+        || WORKING.load(Acquire) != 0
+        || COMMIT_PENDING.load(Acquire) != 0
+        || !unsafe { ensure_worker() }
+    {
         return false;
     }
     let kind = match command {
@@ -191,6 +201,7 @@ pub(super) fn project_command(command: ProjectCommand) -> bool {
         ProjectCommand::Modify(..) => MODIFY,
     };
     unsafe { (&raw mut PROJECT_COMMAND).write(command) };
+    CANCEL_COMMAND.store(0, Relaxed);
     BUSY.store(true, Relaxed);
     start_request(kind);
     true
@@ -234,16 +245,37 @@ counter!(
     MUTED,
     MUTE_REQUEST,
     CAPTURE_PART,
-    RESTORE_SETTINGS,
+    UI_GENERATION,
+    RECORD_GENERATION,
+    REQUEST_MEDIA,
+    COMMIT_MEDIA,
+    COMMIT_PENDING,
     PLAY_APPLIED,
     WORKING,
-    MEDIA_SERIAL
+    MEDIA_SERIAL,
+    CANCEL_COMMAND,
+    PLAYBACK_UNDERRUNS,
+    PLAYBACK_MIN_FILL,
+    CAPTURE_OVERRUNS,
+    STORAGE_MAX_TICKS,
+    MIX_MAX_TICKS
 );
 #[path = "overdub.rs"]
 mod overdub;
 
 #[unsafe(link_section = ".data.looper")]
 static RING: AtomicPtr<f32> = AtomicPtr::new(ptr::null_mut());
+
+#[unsafe(link_section = ".data.looper")]
+static PLAY_RINGS: [AtomicPtr<f32>; PART_COUNT] =
+    [const { AtomicPtr::new(ptr::null_mut()) }; PART_COUNT];
+
+pub(super) fn storage_call<T>(operation: impl FnOnce() -> T) -> T {
+    let start = unsafe { xTickCount.read() };
+    let result = operation();
+    STORAGE_MAX_TICKS.fetch_max(unsafe { xTickCount.read() }.wrapping_sub(start), Relaxed);
+    result
+}
 
 // Only the UI task creates the worker. Its semaphore is never deleted while
 // the worker can use it. A failed spawn gives ownership back to the UI.
@@ -257,11 +289,7 @@ fn playable() -> bool {
 pub(super) fn play_stop(state: &mut State, now: u32) {
     match REQUEST.load(Relaxed) & KIND {
         PLAY => {
-            state.stop();
-            state.status = Status::None;
-            if state.project_dirty {
-                modify(state, Change::Save);
-            }
+            stop_and_save(state);
             return;
         }
         RECORD => {
@@ -271,7 +299,12 @@ pub(super) fn play_stop(state: &mut State, now: u32) {
         FINISH | BROWSE | SELECT | NEW | MODIFY => return,
         _ => {}
     }
-    if BUSY.load(Acquire) || WORKING.load(Acquire) != 0 || !unsafe { ensure_worker() } {
+    if BUSY.load(Acquire)
+        || WORKING.load(Acquire) != 0
+        || COMMIT_PENDING.load(Acquire) != 0
+        || state.save_on_stop
+        || !unsafe { ensure_worker() }
+    {
         state.show_status(Status::ClipUnavailable, now);
         return;
     }
@@ -279,8 +312,30 @@ pub(super) fn play_stop(state: &mut State, now: u32) {
     state.show_status(Status::LoadingClip, now);
 }
 
+pub(super) fn stop_and_save(state: &mut State) {
+    if REQUEST.load(Relaxed) & KIND == PLAY {
+        if PLAY_APPLIED.load(Relaxed) != 0 {
+            sync_mutes(state, MUTED.load(Relaxed) as u8);
+        }
+        state.save_on_stop |= state.project_dirty;
+    }
+    state.stop();
+    state.status = Status::None;
+}
+
 pub(super) fn modify(state: &State, change: Change) -> bool {
-    project_command(ProjectCommand::Modify(change, Controls::from_state(state)))
+    let (Some(folder), Some(generation)) = (state.project, state.project_generation) else {
+        return false;
+    };
+    if WORKING.load(Acquire) != 0 || COMMIT_PENDING.load(Acquire) != 0 {
+        return false;
+    }
+    project_command(ProjectCommand::Modify(
+        change,
+        folder,
+        generation,
+        Controls::from_state(state),
+    ))
 }
 
 pub(super) fn undo(state: &State) {
@@ -303,7 +358,7 @@ fn start_playback(state: &State) {
         muted |= u32::from(part.muted) << index;
         LEVELS[index].store(u32::from(part.level), Relaxed);
     }
-    RESTORE_SETTINGS.store(u32::from(state.take.length == 0), Relaxed);
+    UI_GENERATION.store(state.project_generation.unwrap_or(0), Relaxed);
     PLAY_APPLIED.store(0, Relaxed);
     MUTED.store(muted, Relaxed);
     MUTE_REQUEST.store(muted, Relaxed);
@@ -329,13 +384,19 @@ pub(super) fn record(state: &mut State, now: u32) {
     state.capture_part = index;
     match REQUEST.load(Relaxed) & KIND {
         PLAY => overdub::queue(index, source),
-        0 if WORKING.load(Acquire) != 0 => return,
+        0 if WORKING.load(Acquire) != 0
+            || COMMIT_PENDING.load(Acquire) != 0
+            || state.save_on_stop =>
+        {
+            return;
+        }
         0 if state.take.length != 0 => {
             overdub::queue(index, source);
             start_playback(state);
             state.show_status(Status::LoadingClip, now);
         }
         0 => {
+            RECORD_GENERATION.store(state.project_generation.unwrap_or(0), Relaxed);
             CAPTURE_PART.store(index as u32, Relaxed);
             SOURCE.store(u32::from(source), Relaxed);
             unsafe { (&raw mut RECORD_CONTROLS).write(Controls::from_state(state)) };
@@ -350,6 +411,7 @@ fn start_request(kind: u32) {
     let sequence = (REQUEST.load(Relaxed) & !KIND)
         .wrapping_add(KIND + 1)
         .max(KIND + 1);
+    REQUEST_MEDIA.store(MEDIA_SERIAL.load(Relaxed), Relaxed);
     REQUEST.store(sequence | kind, Release);
     unsafe { (&*(&raw const WAKE)).as_ref().unwrap().give() };
 }
@@ -380,29 +442,54 @@ unsafe fn ensure_worker() -> bool {
 
 pub(super) fn media_changed() {
     let request = REQUEST.load(Relaxed);
-    REQUEST.store(request & !KIND, Release);
+    if project_request() && BUSY.load(Acquire) {
+        CANCEL_COMMAND.store(request, Release);
+    }
     MEDIA_SERIAL.fetch_add(1, Release);
+    REQUEST.store(request & !KIND, Release);
+    midi::wake_sender();
+}
+
+pub(super) fn same_media(request: u32) -> bool {
+    REQUEST.load(Acquire) & !KIND == request & !KIND
+        && REQUEST_MEDIA.load(Relaxed) == MEDIA_SERIAL.load(Acquire)
 }
 
 pub(super) fn can_commit(request: u32) -> bool {
-    let pending = REQUEST.load(Acquire);
-    pending & KIND != 0
-        && pending & !KIND == request & !KIND
-        && playable()
+    playable()
         && unsafe { fs_ready() } != 0
+        && REQUEST.load(Acquire) & KIND != 0
+        && same_media(request)
 }
 
 pub(super) fn stop() {
     let request = REQUEST.load(Relaxed);
     if !matches!(request & KIND, BROWSE | SELECT | NEW | MODIFY) {
         REQUEST.store(request & !KIND, Release);
+        if request & KIND == PLAY {
+            midi::wake_sender();
+        }
     }
 }
 
 pub(super) fn update(state: &mut State, now: u32) -> bool {
     let request = REQUEST.load(Relaxed);
     let kind = request & KIND;
-    if kind == 0 || project_request() {
+    if kind == 0 {
+        if WORKING.load(Acquire) != 0 {
+            return false;
+        }
+        let changed = apply_commit(state, now);
+        if state.save_on_stop {
+            state.save_on_stop = false;
+            if !modify(state, Change::Save) {
+                state.show_status(Status::SaveFailed, now);
+                return true;
+            }
+        }
+        return changed;
+    }
+    if project_request() {
         return false;
     }
     let sequence = request & !KIND;
@@ -434,18 +521,23 @@ pub(super) fn update(state: &mut State, now: u32) -> bool {
     let pending = muted ^ MUTE_REQUEST.load(Relaxed) as u8;
     let starting = PLAY_APPLIED.swap(1, Relaxed) == 0;
     if starting {
-        let loaded = unsafe { (&raw const CREATED_PROJECT).read() }.take();
-        if RESTORE_SETTINGS.load(Relaxed) != 0 {
+        let project = unsafe { (&raw const CREATED_PROJECT).read() };
+        let loaded = project.take();
+        if state.project_generation != Some(project.generation) {
+            state.project_dirty = false;
+            state.can_undo = false;
+            state.redo = false;
             state.take = loaded;
         } else {
             for (part, saved) in state.take.parts.iter_mut().zip(loaded.parts) {
-                if saved.passes != 0 {
-                    part.source = saved.source;
-                    part.passes = part.passes.max(1);
+                part.source = saved.source;
+                if saved.passes == 0 || part.passes == 0 {
+                    part.passes = saved.passes;
                 }
             }
             state.take.length = loaded.length;
         }
+        state.project_generation = Some(project.generation);
     }
     let (transport, finished) = overdub::update(state, now);
     let mut changed = starting
@@ -462,14 +554,49 @@ pub(super) fn update(state: &mut State, now: u32) -> bool {
     state.phase = phase;
     state.elapsed_seconds = seconds;
     state.pending_mute = pending;
+    for (level, part) in LEVELS.iter().zip(&state.take.parts) {
+        level.store(u32::from(part.level), Relaxed);
+    }
+    sync_mutes(state, muted) || changed
+}
+
+fn sync_mutes(state: &mut State, muted: u8) -> bool {
+    let mut changed = false;
     for (index, part) in state.take.parts.iter_mut().enumerate() {
         let value = muted & (1 << index) != 0;
         changed |= part.muted != value;
-        state.project_dirty |= part.muted != value;
         part.muted = value;
-        LEVELS[index].store(u32::from(part.level), Relaxed);
     }
+    state.project_dirty |= changed;
     changed
+}
+
+fn publish_commit(project: SavedProject, history: History, edited: bool) {
+    unsafe { (&raw mut COMMITTED_EDIT).write(Some((project, history, edited))) };
+    COMMIT_MEDIA.store(REQUEST_MEDIA.load(Relaxed), Relaxed);
+    COMMIT_PENDING.store(1, Release);
+}
+
+fn apply_commit(state: &mut State, now: u32) -> bool {
+    if COMMIT_PENDING.swap(0, Acquire) == 0
+        || COMMIT_MEDIA.load(Relaxed) != MEDIA_SERIAL.load(Relaxed)
+    {
+        return false;
+    }
+    let (project, history, edited) = unsafe { (&raw const COMMITTED_EDIT).read() }.unwrap();
+    state.project_generation = Some(project.generation);
+    if edited {
+        update_edit(state, project, history, now);
+    } else {
+        let index = history.index;
+        state.take.parts[index].source = project.parts[index].source;
+        state.take.parts[index].passes = state.take.parts[index].passes.saturating_add(1);
+        state.undo_part = index;
+        state.can_undo = true;
+        state.redo = false;
+        state.show_status(Status::TakeSaved, now);
+    }
+    true
 }
 
 fn update_capture(state: &mut State, now: u32, sequence: u32, kind: u32) -> bool {
@@ -477,7 +604,9 @@ fn update_capture(state: &mut State, now: u32, sequence: u32, kind: u32) -> bool
         let restart = kind == FINISH && RESTART.load(Relaxed) != 0;
         state.project = Some(unsafe { (&raw const SAVED_FOLDER).read() });
         state.stop();
-        state.take = unsafe { (&raw const CREATED_PROJECT).read() }.take();
+        let project = unsafe { (&raw const CREATED_PROJECT).read() };
+        state.take = project.take();
+        state.project_generation = Some(project.generation);
         state.project_dirty = false;
         state.can_undo = true;
         state.redo = false;
@@ -536,7 +665,9 @@ unsafe fn looper_output(input: *mut f32, output: *mut f32, plane: u32) -> u32 {
                 .wrapping_add(BLOCK as usize * 4) as *mut f32
         && playable()
     {
+        let start = unsafe { xTickCount.read() };
         unsafe { mix_block(output) };
+        MIX_MAX_TICKS.fetch_max(unsafe { xTickCount.read() }.wrapping_sub(start), Relaxed);
     }
     result
 }
@@ -557,6 +688,7 @@ unsafe fn looper_input() {
                 unsafe { wave::capture_block(source, destination) };
                 WRITTEN.store(written + BLOCK, Release);
             } else {
+                CAPTURE_OVERRUNS.fetch_add(1, Relaxed);
                 OVERRUN.store(1, Release);
             }
         }
@@ -578,6 +710,10 @@ pub(super) fn midi_capture_frame(usb: bool) -> Option<u32> {
     }
 }
 
+pub(super) fn play_requested(request: u32) -> bool {
+    REQUEST.load(Acquire) == request
+}
+
 pub(super) fn midi_play_clock(request: u32) -> Option<(u32, u32)> {
     if REQUEST.load(Acquire) != request || ACTIVE.load(Acquire) != request {
         return None;
@@ -591,40 +727,71 @@ pub(super) fn midi_play_clock(request: u32) -> Option<(u32, u32)> {
     }
 }
 
+#[derive(Clone, Copy)]
+struct MixLane {
+    ring: *const f32,
+    channels: usize,
+    scale: f32,
+}
+
 unsafe fn mix_block(right: *mut f32) {
     let read = READ.load(Relaxed);
-    if WRITTEN.load(Acquire).wrapping_sub(read) < BLOCK {
+    let fill = WRITTEN.load(Acquire).wrapping_sub(read);
+    PLAYBACK_MIN_FILL.fetch_min(fill, Relaxed);
+    if fill < BLOCK {
+        PLAYBACK_UNDERRUNS.fetch_add(1, Relaxed);
         return;
     }
     let left = dsp_live_ainr_planes.address() as *mut f32;
-    let ring = RING.load(Relaxed);
     let length = LENGTH.load(Relaxed);
     let layout = unsafe { (&raw const PLAY_LAYOUT).read() };
     let mut position = POSITION.load(Relaxed);
     let mut muted = MUTED.load(Relaxed);
-    let scales = LEVELS
-        .each_ref()
-        .map(|level| SCALE * (level.load(Relaxed) as f32 * 0.1));
+    let levels = LEVELS.each_ref().map(|level| level.load(Relaxed));
     unsafe { overdub::capture_block(position, length) };
-    for frame in 0..BLOCK {
-        let slot = read.wrapping_add(frame) & layout.mask();
-        let mut l = 0.0;
-        let mut r = 0.0;
-        for (part, scale) in scales.iter().enumerate() {
-            let lane = layout.lanes[part];
-            if muted & (1 << part) == 0 {
-                if let Some(format) = lane.format {
-                    let samples = ring.wrapping_add(lane.slot(slot, format));
-                    l += unsafe { samples.read() } * scale;
-                    r += unsafe { samples.add((format.channels() - 1) as usize).read() } * scale;
-                }
+    // Capacity and block size are powers of two. Each output block occupies
+    // one contiguous range of the PCM rings, even when the source loop wraps.
+    let slot = (read & layout.mask()) as usize;
+    let mut offset = 0;
+    while offset < BLOCK {
+        let count = (BLOCK - offset).min(length - position);
+        let mut lanes = [MixLane {
+            ring: ptr::null(),
+            channels: 0,
+            scale: 0.0,
+        }; PART_COUNT];
+        let mut active = 0;
+        for (index, format) in layout.formats.iter().enumerate() {
+            if muted & (1 << index) != 0 || levels[index] == 0 {
+                continue;
+            }
+            let Some(format) = format else { continue };
+            let ring = PLAY_RINGS[index].load(Acquire);
+            if !ring.is_null() {
+                let channels = format.channels() as usize;
+                lanes[active] = MixLane {
+                    ring: ring.wrapping_add((slot + offset as usize) * channels),
+                    channels,
+                    scale: SCALE * (levels[index] as f32 * 0.1),
+                };
+                active += 1;
             }
         }
-        unsafe {
-            *left.add(frame as usize) += l;
-            *right.add(frame as usize) += r;
+        for frame in 0..count as usize {
+            let mut l = 0.0;
+            let mut r = 0.0;
+            for lane in &lanes[..active] {
+                let samples = unsafe { lane.ring.add(frame * lane.channels) };
+                l += unsafe { samples.read() } * lane.scale;
+                r += unsafe { samples.add(lane.channels - 1).read() } * lane.scale;
+            }
+            unsafe {
+                *left.add(offset as usize + frame) += l;
+                *right.add(offset as usize + frame) += r;
+            }
         }
-        position += 1;
+        offset += count;
+        position += count;
         if position == length {
             position = 0;
             muted = MUTE_REQUEST.load(Relaxed);
@@ -645,22 +812,28 @@ unsafe extern "C" fn worker(_: *mut u8) {
     let mut history = None;
     let mut media = 0;
     loop {
+        let request = REQUEST.load(Acquire);
         let serial = MEDIA_SERIAL.load(Acquire);
         if serial != media {
             folder = Some(Folder::DEMO);
             history = None;
             media = serial;
         }
-        let request = REQUEST.load(Acquire);
         let sequence = request & !KIND;
         let kind = request & KIND;
-        if sequence != handled && matches!(kind, BROWSE | SELECT | NEW | MODIFY) {
+        if kind == 0 && CANCEL_COMMAND.load(Acquire) & !KIND == sequence && sequence != 0 {
+            // The card event withdrew the command before the worker claimed it.
+            CANCEL_COMMAND.store(0, Relaxed);
+            BUSY.store(false, Release);
+            refresh();
+        } else if sequence != handled && matches!(kind, BROWSE | SELECT | NEW | MODIFY) {
             handled = sequence;
             unsafe { handle_project(request, &mut folder, &mut history) };
         } else if sequence != handled && kind != 0 {
             handled = sequence;
             WORKING.store(1, Release);
             let result = match kind {
+                _ if !same_media(request) => Err(()),
                 PLAY => match folder {
                     Some(name) => unsafe { play_file(wake, request, name, &mut history) },
                     None => Err(()),
@@ -673,6 +846,12 @@ unsafe extern "C" fn worker(_: *mut u8) {
             ACTIVE.store(0, Release);
             if kind == PLAY {
                 unsafe { overdub::release() };
+                for lane in &PLAY_RINGS {
+                    let ring = lane.swap(ptr::null_mut(), Relaxed);
+                    if !ring.is_null() {
+                        unsafe { vPortFree(ring.cast()) };
+                    }
+                }
             }
             let ring = RING.swap(ptr::null_mut(), Relaxed);
             if !ring.is_null() {
@@ -697,6 +876,7 @@ unsafe fn handle_project(
 ) {
     let command = unsafe { (&raw const PROJECT_COMMAND).read() };
     let result = match command {
+        _ if REQUEST.load(Acquire) != request => ProjectReply::Unavailable,
         ProjectCommand::New => ProjectReply::Empty,
         _ if !playable() || unsafe { fs_ready() } == 0 => ProjectReply::Unavailable,
         ProjectCommand::Browse { anchor, reverse } => {
@@ -706,11 +886,12 @@ unsafe fn handle_project(
             }
         }
         ProjectCommand::Select(name) => match unsafe { SavedProject::load(name) } {
-            Some(take) => ProjectReply::Selected(name, take),
-            None => ProjectReply::Unavailable,
+            Ok(Some(take)) => ProjectReply::Selected(name, take),
+            _ => ProjectReply::Unavailable,
         },
-        ProjectCommand::Modify(change, controls) => {
-            match unsafe { modify_project(request, *current, history, change, controls) } {
+        ProjectCommand::Modify(change, folder, generation, controls) => {
+            match unsafe { modify_project(request, folder, generation, history, change, controls) }
+            {
                 Ok(reply) => reply,
                 Err(()) => ProjectReply::Unavailable,
             }
@@ -730,6 +911,7 @@ unsafe fn handle_project(
         }
         unsafe { (&raw mut PROJECT_REPLY).write(result) };
     }
+    CANCEL_COMMAND.store(0, Release);
     BUSY.store(false, Release);
     // Native menus can reclaim the recorder timer while they are displayed.
     // Deliver the result through the same UI queue used by that timer.
@@ -738,13 +920,16 @@ unsafe fn handle_project(
 
 unsafe fn modify_project(
     request: u32,
-    folder: Option<Folder>,
+    folder: Folder,
+    generation: u32,
     history: &mut Option<History>,
     change: Change,
     controls: Controls,
 ) -> Result<ProjectReply, ()> {
-    let folder = folder.ok_or(())?;
-    let project = unsafe { SavedProject::load(folder) }.ok_or(())?;
+    let project = unsafe { SavedProject::load(folder)? }.ok_or(())?;
+    if project.generation != generation {
+        return Err(());
+    }
     let mut next = project.next()?;
     controls.apply(&mut next);
     let edit = match change {
@@ -840,8 +1025,11 @@ unsafe fn play_file(
     }
     let mut readers: [Option<Reader>; PART_COUNT] = [const { None }; PART_COUNT];
     let mut midi = midi::Playback::new(request);
-    let restore_settings = RESTORE_SETTINGS.load(Relaxed) != 0;
-    let mut project = unsafe { SavedProject::load(folder) }.ok_or(())?;
+    let mut project = unsafe { SavedProject::load(folder)? }.ok_or(())?;
+    let restore_settings = UI_GENERATION.load(Relaxed) != project.generation;
+    if restore_settings {
+        *history = None;
+    }
     if project.frames == 0 {
         return Err(());
     }
@@ -889,20 +1077,21 @@ unsafe fn record_file(
     }
     let folder = match *current {
         Some(existing) => existing,
-        None => unsafe { project::new_folder()? },
+        None => unsafe { project::new_folder(request)? },
     };
-    unsafe { project::ensure_directory(folder)? };
-    let previous = match unsafe { SavedProject::load(folder) } {
-        Some(project) if project.frames == 0 => project,
+    unsafe { project::ensure_directory(folder, request)? };
+    let generation = RECORD_GENERATION.load(Relaxed);
+    let previous = match unsafe { SavedProject::load(folder)? } {
+        Some(project) if project.frames == 0 && project.generation == generation => project,
         Some(_) => return Err(()),
-        None if unsafe { SavedProject::has_manifest(folder) } => return Err(()),
+        None if generation != 0 || unsafe { SavedProject::has_manifest(folder)? } => return Err(()),
         None => SavedProject::EMPTY,
     };
-    let mut project = previous.next()?;
     let index = CAPTURE_PART.load(Relaxed) as usize;
+    let source = SOURCE.load(Relaxed) as u8;
+    let mut project = unsafe { previous.next_media(folder, index, source, request)? };
     unsafe { (&raw const RECORD_CONTROLS).read() }.apply(&mut project);
-    project.parts[index].revision = project.generation;
-    if REQUEST.load(Acquire) != request {
+    if !can_commit(request) {
         return Err(());
     }
     let part = project.parts[index];
@@ -913,7 +1102,7 @@ unsafe fn record_file(
         let mut file = unsafe { File::create(path.as_ptr()) }.map_err(|_| ())?;
         let result = unsafe { write_take(&mut file, part.format(), wake, request) };
         ACTIVE.store(0, Release);
-        let close = unsafe { file.close() }.map_err(|_| ());
+        let close = storage_call(|| unsafe { file.close() }).map_err(|_| ());
         result.and_then(|frames| close.map(|()| frames))?
     };
     unsafe { project.save(folder, request)? };
@@ -940,7 +1129,8 @@ unsafe fn write_midi_take(
     let result = loop {
         let pending = REQUEST.load(Acquire);
         let written = WRITTEN.load(Acquire);
-        let finishing = pending == (request & !KIND) | FINISH || written == MAX_FRAMES;
+        let finishing =
+            pending == (request & !KIND) | FINISH || (pending == request && written == MAX_FRAMES);
         if (pending != request && !finishing) || !playable() || unsafe { fs_ready() } == 0 {
             break Err(());
         }
@@ -951,7 +1141,7 @@ unsafe fn write_midi_take(
     };
     ACTIVE.store(0, Release);
     let frames = result?;
-    unsafe { capture.save(path, frames, None) }?;
+    unsafe { capture.save(path, frames, None, request) }?;
     Ok(frames)
 }
 
@@ -962,6 +1152,9 @@ unsafe fn write_take(
     request: u32,
 ) -> Result<u32, ()> {
     // A provisional file has no valid RIFF header and no manifest reference.
+    if !can_commit(request) {
+        return Err(());
+    }
     unsafe { file.write_all(&[0; 44]) }.map_err(|_| ())?;
     let ring = NonNull::new(
         unsafe { pvPortMalloc((CAPACITY * format.bytes_per_frame()) as usize) }.cast::<f32>(),
@@ -977,7 +1170,8 @@ unsafe fn write_take(
     loop {
         let pending = REQUEST.load(Acquire);
         let written = WRITTEN.load(Acquire);
-        let finishing = pending == (request & !KIND) | FINISH || written == MAX_FRAMES;
+        let finishing =
+            pending == (request & !KIND) | FINISH || (pending == request && written == MAX_FRAMES);
         if (pending != request && !finishing)
             || OVERRUN.load(Acquire) != 0
             || !playable()
@@ -1003,36 +1197,26 @@ unsafe fn write_take(
                 (format.bytes_per_frame() * count) as usize,
             )
         };
-        unsafe { file.write_all(samples) }.map_err(|_| ())?;
+        if !can_commit(request) {
+            return Err(());
+        }
+        storage_call(|| unsafe { file.write_all(samples) }).map_err(|_| ())?;
         read += count;
         READ.store(read, Release);
     }
     if read < MIN_FRAMES {
         return Err(());
     }
-    unsafe { write_header(file, format, read)? };
+    unsafe { write_header(file, format, read, request)? };
     Ok(read)
 }
 
-/// The wider format consumes more memory per frame. Use half the depth
-/// when more than four sample lanes are needed, keeping the ring at 64 KiB.
-#[derive(Clone, Copy)]
-struct Lane {
-    offset: usize,
-    format: Option<Format>,
-}
-
-impl Lane {
-    fn slot(self, frame: u32, format: Format) -> usize {
-        self.offset + (frame * format.channels()) as usize
-    }
-}
-
+/// The maximum configured width bounds the eventual allocation. Empty
+/// audio parts acquire their own lanes only when first used.
 #[derive(Clone, Copy)]
 struct Layout {
-    lanes: [Lane; PART_COUNT],
+    formats: [Option<Format>; PART_COUNT],
     capacity: u32,
-    samples: usize,
 }
 
 impl Layout {
@@ -1046,17 +1230,7 @@ impl Layout {
             .map(|format| format.channels())
             .sum();
         let capacity = if width <= 4 { CAPACITY } else { CAPACITY / 2 };
-        let mut samples = 0;
-        let lanes = formats.map(|format| {
-            let offset = samples;
-            samples += (capacity * format.map_or(0, Format::channels)) as usize;
-            Lane { offset, format }
-        });
-        Self {
-            lanes,
-            capacity,
-            samples,
-        }
+        Self { formats, capacity }
     }
 
     fn mask(self) -> u32 {
@@ -1064,17 +1238,26 @@ impl Layout {
     }
 }
 
-// Published together with the ring, which AudioProcess only reads once the
-// worker has published ACTIVE for this play request.
 #[unsafe(link_section = ".data.looper")]
 static mut PLAY_LAYOUT: Layout = Layout {
-    lanes: [Lane {
-        offset: 0,
-        format: None,
-    }; PART_COUNT],
+    formats: [None; PART_COUNT],
     capacity: CAPACITY,
-    samples: 0,
 };
+
+unsafe fn ensure_play_lane(index: usize, format: Format) -> Result<(), ()> {
+    let layout = unsafe { (&raw const PLAY_LAYOUT).read() };
+    if layout.formats[index] != Some(format) {
+        return Err(());
+    }
+    let lane = &PLAY_RINGS[index];
+    if lane.load(Relaxed).is_null() {
+        let samples = (layout.capacity * format.channels()) as usize;
+        let ring = NonNull::new(unsafe { pvPortMalloc(samples * 4) }.cast::<f32>()).ok_or(())?;
+        unsafe { ptr::write_bytes(ring.as_ptr(), 0, samples) };
+        lane.store(ring.as_ptr(), Release);
+    }
+    Ok(())
+}
 
 unsafe fn stream(
     readers: &mut [Option<Reader>; PART_COUNT],
@@ -1086,18 +1269,15 @@ unsafe fn stream(
 ) -> Result<(), ()> {
     let length = project.frames;
     let layout = Layout::new(project);
-    let ring = if layout.samples == 0 {
-        ptr::null_mut()
-    } else {
-        NonNull::new(unsafe { pvPortMalloc(layout.samples * 4) }.cast::<f32>())
-            .ok_or(())?
-            .as_ptr()
-    };
-    if !ring.is_null() {
-        unsafe { ptr::write_bytes(ring, 0, layout.samples) };
-    }
     unsafe { (&raw mut PLAY_LAYOUT).write(layout) };
-    RING.store(ring, Relaxed);
+    for (index, reader) in readers.iter().enumerate() {
+        if reader.is_some() {
+            unsafe { ensure_play_lane(index, layout.formats[index].unwrap())? };
+        }
+    }
+    PLAYBACK_MIN_FILL.store(layout.capacity, Relaxed);
+    PLAYBACK_UNDERRUNS.store(0, Relaxed);
+    MIX_MAX_TICKS.store(0, Relaxed);
     LENGTH.store(length, Relaxed);
     POSITION.store(0, Relaxed);
     READ.store(0, Relaxed);
@@ -1109,10 +1289,10 @@ unsafe fn stream(
         if !playable() || unsafe { fs_ready() } == 0 {
             return Err(());
         }
-        unsafe { job.cycle(folder, &mut project, history, request) };
         let free = layout.capacity - written.wrapping_sub(READ.load(Acquire));
         if free < LOAD_CHUNK {
             ACTIVE.store(request, Release);
+            unsafe { job.cycle(folder, &mut project, history, request) };
             unsafe { wake.take(2) };
             continue;
         }
@@ -1123,16 +1303,20 @@ unsafe fn stream(
         let count = LOAD_CHUNK
             .min(layout.capacity - slot)
             .min(length - position);
-        for (lane, reader) in layout.lanes.into_iter().zip(readers.iter_mut()) {
-            let Some(format) = lane.format else { continue };
+        for (index, reader) in readers.iter_mut().enumerate() {
+            let ring = PLAY_RINGS[index].load(Relaxed);
+            if ring.is_null() {
+                continue;
+            }
+            let channels = layout.formats[index].unwrap().channels();
             let samples = unsafe {
                 core::slice::from_raw_parts_mut(
-                    ring.add(lane.slot(slot, format)),
-                    (count * format.channels()) as usize,
+                    ring.add((slot * channels) as usize),
+                    (count * channels) as usize,
                 )
             };
             match reader {
-                Some(input) => unsafe { input.read(position, samples)? },
+                Some(input) => storage_call(|| unsafe { input.read(position, samples) })?,
                 None => samples.fill(0.0),
             }
         }

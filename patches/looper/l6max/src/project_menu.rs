@@ -183,6 +183,7 @@ pub(super) unsafe fn apply(reply: &ProjectReply, now: u32) {
             ProjectReply::Edited(project, edit) => {
                 let state = &mut *addr_of_mut!(STATE);
                 state.project_dirty = false;
+                state.project_generation = Some(project.generation);
                 audio::update_edit(state, *project, *edit, now);
                 paint(state);
             }
@@ -192,6 +193,7 @@ pub(super) unsafe fn apply(reply: &ProjectReply, now: u32) {
                 }
                 let state = &mut *addr_of_mut!(STATE);
                 state.project_dirty = false;
+                state.project_generation = Some(project.generation);
                 if let audio::Change::Clear(mask) = change {
                     state.clear_parts(*mask);
                     state.take.length = project.frames.div_ceil(48);
@@ -203,6 +205,7 @@ pub(super) unsafe fn apply(reply: &ProjectReply, now: u32) {
             ProjectReply::Empty | ProjectReply::Selected(..) => {
                 let state = &mut *addr_of_mut!(STATE);
                 state.project = None;
+                state.project_generation = None;
                 state.project_dirty = false;
                 state.take = Take::new();
                 state.previous = Take::new();
@@ -211,6 +214,7 @@ pub(super) unsafe fn apply(reply: &ProjectReply, now: u32) {
                 state.redo = false;
                 if let ProjectReply::Selected(folder, take) = reply {
                     state.project = Some(*folder);
+                    state.project_generation = Some(take.generation);
                     state.take = take.take();
                 }
                 let status = if state.project.is_some() {

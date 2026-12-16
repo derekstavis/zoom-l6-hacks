@@ -1,0 +1,11 @@
+[[step]]
+action = "press"
+control = "recorder-function-1"
+
+[[step]]
+action = "press"
+control = "recorder-function-4"
+
+[[step]]
+action = "delay"
+guest_ms = 250

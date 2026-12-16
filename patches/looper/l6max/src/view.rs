@@ -172,6 +172,19 @@ impl Display {
             Status::TakeSaved => b"Take saved",
             #[cfg(patch_feature = "sd-playback")]
             Status::SaveFailed => b"Save failed",
+            #[cfg(patch_feature = "sd-playback")]
+            Status::ProjectUnavailable => b"Project unavailable",
+            #[cfg(patch_feature = "sd-playback")]
+            Status::OpeningProject => b"Opening project",
+            #[cfg(patch_feature = "sd-playback")]
+            Status::ProjectSelected => state
+                .project
+                .as_ref()
+                .map_or(b"" as &[u8], |folder| folder.name()),
+            #[cfg(patch_feature = "sd-playback")]
+            Status::NewProject => b"New project",
+            #[cfg(patch_feature = "sd-playback")]
+            Status::NoProjects => b"No saved projects",
             _ => b"",
         };
         let (bar_y, bar_height) = if notice.is_empty() {

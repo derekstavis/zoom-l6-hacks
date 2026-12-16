@@ -2,10 +2,13 @@
 //! input repeat, and Back. This module only supplies nodes and their actions.
 use super::*;
 
-const FIRST_SETUP: usize = 1;
+const RECORD_SECTION: usize = cfg!(patch_feature = "sd-playback") as usize;
+const FIRST_SETUP: usize = RECORD_SECTION + 1;
 const FIRST_CLEAR: usize = FIRST_SETUP + PART_COUNT;
 const CLEAR_ALL: usize = FIRST_CLEAR + PART_COUNT;
 const SECTIONS: [&[u8]; CLEAR_ALL + 2] = [
+    #[cfg(patch_feature = "sd-playback")]
+    b"Project",
     b"Record Part",
     b"Setup A",
     b"Setup B",
@@ -41,15 +44,15 @@ const PORTS: [&[u8]; 2] = [b"Jack", b"USB"];
 
 #[repr(C)]
 #[derive(Clone, Copy)]
-struct Node {
+pub(super) struct Node {
     index: u32,
     flags: u32,
     requirements: u32,
-    title: u16,
+    pub(super) title: u16,
     title_padding: u16,
     children: u32,
     count: u16,
-    selected: u16,
+    pub(super) selected: u16,
     scroll: u16,
     scroll_padding: u16,
     refresh: u32,
@@ -60,7 +63,7 @@ struct Node {
 const _: () = assert!(core::mem::size_of::<Node>() == MENU_NODE_LEN);
 
 impl Node {
-    const EMPTY: Self = Self {
+    pub(super) const EMPTY: Self = Self {
         index: 0,
         flags: 0,
         requirements: 0,
@@ -76,7 +79,11 @@ impl Node {
         action: 0,
     };
 
-    unsafe fn new(index: usize, title: &[u8], action: unsafe extern "C" fn() -> u32) -> Self {
+    pub(super) unsafe fn new(
+        index: usize,
+        title: &[u8],
+        action: unsafe extern "C" fn() -> u32,
+    ) -> Self {
         Self {
             index: index as u32,
             title: match title {
@@ -89,7 +96,7 @@ impl Node {
         }
     }
 
-    fn bind(&mut self, links: &[u32], selected: usize, radio: bool) {
+    pub(super) fn bind(&mut self, links: &[u32], selected: usize, radio: bool) {
         self.flags = if radio { 4 } else { 0 };
         self.children = links.as_ptr() as u32;
         self.count = links.len() as u16;
@@ -187,6 +194,8 @@ pub(super) unsafe fn restore() {
             controller.add(MENU_CONTROLLER_CONTEXT),
             tree.previous_context,
         );
+        #[cfg(patch_feature = "sd-playback")]
+        project_menu::restore_labels();
         (*addr_of_mut!(STATE)).in_settings = false;
     }
 }
@@ -238,7 +247,9 @@ unsafe extern "C" fn section() -> u32 {
         let index = tree.root.selected as usize;
         let target = addr_of_mut!(tree.sections[index]);
         match index {
-            0 => choices(tree, target, &PART_CHOICES, state.target, true),
+            #[cfg(patch_feature = "sd-playback")]
+            0 => return project_menu::open(target, state),
+            RECORD_SECTION => choices(tree, target, &PART_CHOICES, state.target, true),
             FIRST_SETUP..FIRST_CLEAR => {
                 prepare_setup(
                     tree,
@@ -301,7 +312,7 @@ unsafe extern "C" fn choose() -> u32 {
         let section = tree.root.selected as usize;
         let choice = (*(tree.choice_parent as *const Node)).selected as u8;
         match section {
-            0 => {
+            RECORD_SECTION => {
                 state.target = choice as usize;
                 gui_push_window(window());
             }

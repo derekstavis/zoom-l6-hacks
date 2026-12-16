@@ -2,11 +2,14 @@
 //! The lower-priority storage task owns file handles and the ring allocation.
 use core::ptr::{self, NonNull};
 use core::sync::atomic::{
-    AtomicPtr, AtomicU32,
+    AtomicBool, AtomicPtr, AtomicU32,
     Ordering::{Acquire, Relaxed, Release},
 };
 
-use super::{project::SavedTake, *};
+use super::{
+    project::{Folder, ProjectPage, SavedTake},
+    *,
+};
 
 const RATE: u32 = 48_000;
 const BLOCK: u32 = 64;
@@ -16,10 +19,74 @@ const LOAD_CHUNK: u32 = 1024;
 const SCALE: f32 = 2_147_483_648.0;
 pub(super) const MIN_FRAMES: u32 = RATE / 4;
 pub(super) const MAX_FRAMES: u32 = RATE * 60;
-const KIND: u32 = 3;
+const KIND: u32 = 7;
 const PLAY: u32 = 1;
 const RECORD: u32 = 2;
 const FINISH: u32 = 3;
+const BROWSE: u32 = 4;
+const SELECT: u32 = 5;
+const NEW: u32 = 6;
+
+#[derive(Clone, Copy)]
+pub(super) enum ProjectCommand {
+    Browse {
+        anchor: Option<Folder>,
+        reverse: bool,
+    },
+    Select(Folder),
+    New,
+}
+
+#[derive(Clone, Copy)]
+pub(super) enum ProjectReply {
+    Page(ProjectPage),
+    Selected(Folder, SavedTake),
+    Empty,
+    Unavailable,
+}
+
+// UI publishes the arguments before REQUEST. The worker publishes its reply
+// before releasing BUSY. A cancelled request keeps its slot until that release.
+#[unsafe(link_section = ".data.looper")]
+static BUSY: AtomicBool = AtomicBool::new(false);
+#[unsafe(link_section = ".data.looper")]
+static mut PROJECT_COMMAND: ProjectCommand = ProjectCommand::New;
+#[unsafe(link_section = ".data.looper")]
+static mut PROJECT_REPLY: ProjectReply = ProjectReply::Unavailable;
+#[unsafe(link_section = ".data.looper")]
+static mut SAVED_FOLDER: Folder = Folder::DEMO;
+
+pub(super) fn project_command(command: ProjectCommand) -> bool {
+    if REQUEST.load(Relaxed) & KIND != 0 || BUSY.load(Acquire) || !unsafe { ensure_worker() } {
+        return false;
+    }
+    let kind = match command {
+        ProjectCommand::Browse { .. } => BROWSE,
+        ProjectCommand::Select(_) => SELECT,
+        ProjectCommand::New => NEW,
+    };
+    unsafe { (&raw mut PROJECT_COMMAND).write(command) };
+    BUSY.store(true, Relaxed);
+    start_request(kind);
+    true
+}
+
+fn project_request() -> bool {
+    matches!(REQUEST.load(Relaxed) & KIND, BROWSE | SELECT | NEW)
+}
+
+pub(super) fn project_busy() -> bool {
+    project_request() || BUSY.load(Acquire)
+}
+
+pub(super) fn project_reply() -> Option<&'static ProjectReply> {
+    if !project_request() || BUSY.load(Acquire) {
+        return None;
+    }
+    let reply = unsafe { &*(&raw const PROJECT_REPLY) };
+    REQUEST.store(REQUEST.load(Relaxed) & !KIND, Release);
+    Some(reply)
+}
 
 const MONO_FORMAT: [u8; 16] = [3, 0, 1, 0, 128, 187, 0, 0, 0, 238, 2, 0, 4, 0, 32, 0];
 
@@ -68,10 +135,10 @@ pub(super) fn play_stop(state: &mut State, now: u32) {
             finish(state, now, false);
             return;
         }
-        FINISH => return,
+        FINISH | BROWSE | SELECT | NEW => return,
         _ => {}
     }
-    if !unsafe { ensure_worker() } {
+    if BUSY.load(Acquire) || !unsafe { ensure_worker() } {
         state.show_status(Status::ClipUnavailable, now);
         return;
     }
@@ -93,6 +160,7 @@ pub(super) fn record(state: &mut State, now: u32) {
     }
     let source = state.take.parts[0].source;
     if REQUEST.load(Relaxed) & KIND != 0
+        || BUSY.load(Acquire)
         || state.transport != Transport::Stopped
         || state.target != 0
         || !matches!(source, 1 | 2)
@@ -108,7 +176,9 @@ pub(super) fn record(state: &mut State, now: u32) {
 }
 
 fn start_request(kind: u32) {
-    let sequence = (REQUEST.load(Relaxed) & !KIND).wrapping_add(KIND + 1).max(KIND + 1);
+    let sequence = (REQUEST.load(Relaxed) & !KIND)
+        .wrapping_add(KIND + 1)
+        .max(KIND + 1);
     REQUEST.store(sequence | kind, Release);
     unsafe { (&*(&raw const WAKE)).as_ref().unwrap().give() };
 }
@@ -129,7 +199,7 @@ unsafe fn ensure_worker() -> bool {
             return false;
         };
         (&raw mut WAKE).write(Some(wake));
-        if spawn_task(worker, c"LoopSD", 1024, ptr::null_mut(), 12).is_err() {
+        if spawn_task(worker, c"LoopSD", 2048, ptr::null_mut(), 12).is_err() {
             (&mut *(&raw mut WAKE)).take().unwrap().delete();
             return false;
         }
@@ -139,19 +209,28 @@ unsafe fn ensure_worker() -> bool {
 
 pub(super) fn stop() {
     let request = REQUEST.load(Relaxed);
-    REQUEST.store(request & !KIND, Release);
+    if !matches!(request & KIND, BROWSE | SELECT | NEW) {
+        REQUEST.store(request & !KIND, Release);
+    }
 }
 
 pub(super) fn update(state: &mut State, now: u32) -> bool {
     let request = REQUEST.load(Relaxed);
     let kind = request & KIND;
-    if kind == 0 {
+    if kind == 0 || project_request() {
         return false;
     }
     let sequence = request & !KIND;
     if FAILED.load(Acquire) == sequence {
         state.stop();
-        state.show_status(if kind == PLAY { Status::ClipUnavailable } else { Status::SaveFailed }, now);
+        state.show_status(
+            if kind == PLAY {
+                Status::ClipUnavailable
+            } else {
+                Status::SaveFailed
+            },
+            now,
+        );
         return true;
     }
     if kind != PLAY {
@@ -192,6 +271,7 @@ fn update_capture(state: &mut State, now: u32, sequence: u32, kind: u32) -> bool
     if SAVED.load(Acquire) == sequence {
         let restart = kind == FINISH && RESTART.load(Relaxed) != 0;
         let frames = WRITTEN.load(Relaxed);
+        state.project = Some(unsafe { (&raw const SAVED_FOLDER).read() });
         state.stop();
         state.take.length = frames.div_ceil(RATE / 1000);
         state.take.parts[0].passes = 1;
@@ -210,8 +290,13 @@ fn update_capture(state: &mut State, now: u32, sequence: u32, kind: u32) -> bool
     } else {
         (Transport::Stopped, Status::PreparingCapture)
     };
-    let seconds = if transport == Transport::Recording { WRITTEN.load(Relaxed) / RATE } else { 0 };
-    let changed = state.transport != transport || state.status != status || state.elapsed_seconds != seconds;
+    let seconds = if transport == Transport::Recording {
+        WRITTEN.load(Relaxed) / RATE
+    } else {
+        0
+    };
+    let changed =
+        state.transport != transport || state.status != status || state.elapsed_seconds != seconds;
     state.transport = transport;
     state.status = status;
     state.elapsed_seconds = seconds;
@@ -260,7 +345,11 @@ unsafe fn looper_input() {
                     .wrapping_add((source * BLOCK) as usize);
                 let destination = ring.wrapping_add((written & MASK) as usize);
                 for frame in 0..BLOCK as usize {
-                    unsafe { destination.add(frame).write(plane.add(frame).read() * (1.0 / SCALE)) };
+                    unsafe {
+                        destination
+                            .add(frame)
+                            .write(plane.add(frame).read() * (1.0 / SCALE))
+                    };
                 }
                 WRITTEN.store(written + BLOCK, Release);
             } else {
@@ -304,15 +393,22 @@ unsafe fn mix_block(right: *mut f32) {
 unsafe extern "C" fn worker(_: *mut u8) {
     let wake = unsafe { (&*(&raw const WAKE)).as_ref().unwrap() };
     let mut handled = 0;
+    let mut folder = Some(Folder::DEMO);
     loop {
         let request = REQUEST.load(Acquire);
         let sequence = request & !KIND;
         let kind = request & KIND;
-        if sequence != handled && kind != 0 {
+        if sequence != handled && matches!(kind, BROWSE | SELECT | NEW) {
+            handled = sequence;
+            unsafe { handle_project(request, &mut folder) };
+        } else if sequence != handled && kind != 0 {
             handled = sequence;
             let result = match kind {
-                PLAY => unsafe { play_file(wake, request) },
-                RECORD => unsafe { record_file(wake, request) },
+                PLAY => match folder {
+                    Some(name) => unsafe { play_file(wake, request, name) },
+                    None => Err(()),
+                },
+                RECORD => unsafe { record_file(wake, request, &mut folder) },
                 _ => Err(()),
             };
             // This task has lower priority than AudioProcess on single-core
@@ -333,19 +429,50 @@ unsafe extern "C" fn worker(_: *mut u8) {
     }
 }
 
-unsafe fn play_file(wake: &Semaphore, request: u32) -> Result<(), ()> {
+unsafe fn handle_project(request: u32, current: &mut Option<Folder>) {
+    let command = unsafe { (&raw const PROJECT_COMMAND).read() };
+    let result = match command {
+        ProjectCommand::New => ProjectReply::Empty,
+        _ if !playable() || unsafe { fs_ready() } == 0 => ProjectReply::Unavailable,
+        ProjectCommand::Browse { anchor, reverse } => {
+            match unsafe { ProjectPage::load(anchor, reverse) } {
+                Ok(page) => ProjectReply::Page(page),
+                Err(()) => ProjectReply::Unavailable,
+            }
+        }
+        ProjectCommand::Select(name) => match unsafe { SavedTake::load(name) } {
+            Some(take) => ProjectReply::Selected(name, take),
+            None => ProjectReply::Unavailable,
+        },
+    };
+    if REQUEST.load(Acquire) == request {
+        match result {
+            ProjectReply::Empty => *current = None,
+            ProjectReply::Selected(folder, _) => *current = Some(folder),
+            _ => {}
+        }
+        unsafe { (&raw mut PROJECT_REPLY).write(result) };
+    }
+    BUSY.store(false, Release);
+    // Native menus can reclaim the recorder timer while they are displayed.
+    // Deliver the result through the same UI queue used by that timer.
+    refresh();
+}
+
+unsafe fn play_file(wake: &Semaphore, request: u32, folder: Folder) -> Result<(), ()> {
     if !playable() || unsafe { fs_ready() } == 0 {
         return Err(());
     }
-    let path = match unsafe { SavedTake::load() } {
+    let path = match unsafe { SavedTake::load(folder) } {
         Some(take) => {
             SOURCE.store(u32::from(take.source), Relaxed);
-            take.media()
+            take.media(folder)
         }
-        None => {
+        None if folder == Folder::DEMO => {
             SOURCE.store(1, Relaxed);
-            project::DEMO
+            folder.path(b"A.WAV")
         }
+        None => return Err(()),
     };
     let mut file = unsafe { File::open_read(path.as_ptr()) }.map_err(|_| ())?;
     let result = unsafe { stream(&mut file, wake, request) };
@@ -355,27 +482,41 @@ unsafe fn play_file(wake: &Semaphore, request: u32) -> Result<(), ()> {
     result.and(close)
 }
 
-unsafe fn record_file(wake: &Semaphore, request: u32) -> Result<(), ()> {
+unsafe fn record_file(
+    wake: &Semaphore,
+    request: u32,
+    current: &mut Option<Folder>,
+) -> Result<(), ()> {
     if !playable() || unsafe { fs_ready() } == 0 {
         return Err(());
     }
-    unsafe { project::ensure_directory()? };
-    let previous = unsafe { SavedTake::load() };
+    let folder = match *current {
+        Some(existing) => existing,
+        None => unsafe { project::new_folder()? },
+    };
+    unsafe { project::ensure_directory(folder)? };
+    let previous = unsafe { SavedTake::load(folder) };
     let mut take = SavedTake::next(previous, SOURCE.load(Relaxed) as u8)?;
     if REQUEST.load(Acquire) != request {
         return Err(());
     }
-    let mut file = unsafe { File::create(take.media().as_ptr()) }.map_err(|_| ())?;
+    let mut file = unsafe { File::create(take.media(folder).as_ptr()) }.map_err(|_| ())?;
     let result = unsafe { write_take(&mut file, wake, request) };
     ACTIVE.store(0, Release);
     let close = unsafe { file.close() }.map_err(|_| ());
     take.frames = result.and_then(|frames| close.map(|()| frames))?;
     let pending = REQUEST.load(Acquire);
-    if pending & !KIND != request & !KIND || pending & KIND == 0
-        || !playable() || unsafe { fs_ready() } == 0 {
+    if pending & !KIND != request & !KIND
+        || pending & KIND == 0
+        || !playable()
+        || unsafe { fs_ready() } == 0
+    {
         return Err(());
     }
-    unsafe { take.save() }
+    unsafe { take.save(folder)? };
+    *current = Some(folder);
+    unsafe { (&raw mut SAVED_FOLDER).write(folder) };
+    Ok(())
 }
 
 unsafe fn write_take(file: &mut File, wake: &Semaphore, request: u32) -> Result<u32, ()> {
@@ -394,8 +535,11 @@ unsafe fn write_take(file: &mut File, wake: &Semaphore, request: u32) -> Result<
         let pending = REQUEST.load(Acquire);
         let written = WRITTEN.load(Acquire);
         let finishing = pending == (request & !KIND) | FINISH || written == MAX_FRAMES;
-        if (pending != request && !finishing) || OVERRUN.load(Acquire) != 0
-            || !playable() || unsafe { fs_ready() } == 0 {
+        if (pending != request && !finishing)
+            || OVERRUN.load(Acquire) != 0
+            || !playable()
+            || unsafe { fs_ready() } == 0
+        {
             return Err(());
         }
         let available = written - read;
@@ -422,7 +566,10 @@ unsafe fn write_take(file: &mut File, wake: &Semaphore, request: u32) -> Result<
         return Err(());
     }
     let mut header = *b"RIFF....WAVEfmt ....................data....";
-    for (byte, value) in header[4..8].iter_mut().zip((36 + read * 4).to_le_bytes().iter()) {
+    for (byte, value) in header[4..8]
+        .iter_mut()
+        .zip((36 + read * 4).to_le_bytes().iter())
+    {
         *byte = *value;
     }
     for (byte, value) in header[16..20].iter_mut().zip(16u32.to_le_bytes().iter()) {
@@ -431,7 +578,10 @@ unsafe fn write_take(file: &mut File, wake: &Semaphore, request: u32) -> Result<
     for (byte, value) in header[20..36].iter_mut().zip(MONO_FORMAT.iter()) {
         *byte = *value;
     }
-    for (byte, value) in header[40..44].iter_mut().zip((read * 4).to_le_bytes().iter()) {
+    for (byte, value) in header[40..44]
+        .iter_mut()
+        .zip((read * 4).to_le_bytes().iter())
+    {
         *byte = *value;
     }
     unsafe { file.seek_from_start(0) }.map_err(|_| ())?;
@@ -525,7 +675,11 @@ pub(super) unsafe fn read_wave(file: &mut File) -> Result<(u32, u32), ()> {
                 unsafe { read_exact(file, &mut format) }?;
                 float_mono = format == MONO_FORMAT;
             }
-            b"data" if float_mono && bytes % 4 == 0 && (MIN_FRAMES..=MAX_FRAMES).contains(&(bytes / 4)) => {
+            b"data"
+                if float_mono
+                    && bytes % 4 == 0
+                    && (MIN_FRAMES..=MAX_FRAMES).contains(&(bytes / 4)) =>
+            {
                 return Ok((offset, bytes / 4));
             }
             _ => {}

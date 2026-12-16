@@ -11,10 +11,18 @@ Try the controls for a live looper with up to four parts. The preview simulates 
 Build with `--patch looper+sd-playback` and start the emulator with a writable card. Open **Menu → Looper** and leave Part A armed. Record from CH1, or choose CH2 under **Setup A → Source**. Press **REC** and wait for the Record lamp before starting the phrase. The experimental build records a mono take from 250 ms to 60 seconds.
 
 - Press **Play/Stop** to save the take and stay stopped, or press **REC** to save and start repeating it.
-- After **Take saved**, press **Play/Stop** to play. After a restart, reopen Looper and press **Play/Stop** to load the latest saved take from the card.
+- After **Take saved**, press **Play/Stop** to play. After a restart, reopen Looper and select the saved project before playing it.
 - Tap **SCENE A** to mute or restore the part at the next repeat. **Setup A → Level** adjusts playback level.
 
-This build uses one project under `LOOPER/DEMO`. To try playback before recording a take, put a mono 48 kHz IEEE float WAV at `LOOPER/DEMO/A.WAV`. The remaining exercises use the UI preview build. [Build and emulator instructions](docs/development.md#sd-playback)
+### Switch projects
+
+While stopped, tap **MENU → Project → Select Project**. Use **Up** and **Down** to browse and **Confirm** to select a take. Use **Next Page** or **Previous Page** when those rows appear. The performance screen briefly shows the project name and its saved part is **READY**. Press **Play/Stop** to hear it.
+
+![Select Project menu with a saved project named Band Rehearsal](tests/emulator/references/project-picker.png)
+
+Choose **MENU → Project → Create Empty** to start another project. Looper uses the mixer clock to name its folder on the card when you record the first take. The other projects remain available in **Select Project**.
+
+On first entry, the build uses `LOOPER/DEMO` for compatibility with the earlier audio preview. Put a mono 48 kHz IEEE float WAV at `LOOPER/DEMO/A.WAV` to try playback before recording. The remaining exercises use the UI preview build. [Build and emulator instructions](docs/development.md#sd-playback)
 
 ## Start a loop
 

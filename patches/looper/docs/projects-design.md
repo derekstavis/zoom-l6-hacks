@@ -1,6 +1,6 @@
 # Looper projects on microSD
 
-Design proposal for L6max MAIN 1.10. The current Looper provides a UI preview and an opt-in SD build for the first mono take in the demo project. The first implementation should let someone select a saved loop, play it, record a new first take, and reopen that take after power-off. Audio and MIDI still originate from live capture in the Looper workflow.
+Design proposal for L6max MAIN 1.10. The current Looper provides a UI preview and an opt-in SD build that records and reopens one mono take per project. The first implementation should let someone select a saved loop, play it, record a new first take, and reopen that take after power-off. Audio and MIDI still originate from live capture in the Looper workflow.
 
 The [stock audio analysis](stock-audio-design.md) tracks the recorder and bounce internals, the reuse boundaries, and the probes behind the audio hooks. The [probe results](audio-probe-results.md) record what the emulator has verified.
 
@@ -17,14 +17,14 @@ The firmware separates recorder commands from streaming. `RecPlayCtl` runs queue
 The stock wildcard search returned both folders and regular files for `A:\LOOPER\*` with the directory mask. The emulator probe returned short filenames at search-record offset `0x12` and long filenames at `0x2c`, including a timestamped folder and a name containing a space. The project picker can skip dot entries and validate each candidate's manifest before displaying it. [Filesystem bindings](../../api/firmware/l6max/fs.rs)
 
 
-- Tap **MENU → Project → Select** while stopped. Use native list navigation and **Confirm** to load the project at the start of the loop. **Play/Stop** starts playback. The current filename can appear as the selected row in the project menu.
-- **Project → Create Empty** starts a new session. Allocate its SD folder when saving the first retained take. Default to a timestamp name, with collision handling and a numbered fallback if the RTC is unset. Start with **Select**, **Create Empty**, and **Save**. Add rename, copy, protect, and delete after the save path can recover from interruptions.
+- Tap **MENU → Project → Select Project** while stopped. The storage worker checks each candidate's manifest and media before returning a page. The native menu scrolls through up to eight names per page plus navigation rows. **Confirm** loads the project stopped at frame zero, and **Play/Stop** starts playback.
+- **Project → Create Empty** clears the in-memory session. The first recording creates its folder as `YYMMDD_HHMMSS` using the stock RTC. The worker chooses a suffix for collisions, or a numbered name if the clock is unset. A later increment will add **Save** for project settings and recovery actions for unsaved edits.
 - Save completed passes, mute choices, and part settings automatically when stopping. **Save** commits changes made while stopped, retries a failed save, and reports success. If the performer exits, switches, or creates a project before saving succeeds, offer **Save & Continue**, **Discard**, and **Cancel**, with **Cancel** selected initially. Keep the active project visible and usable if selecting another fails.
 - Keep Up/Down for arming and hold MENU for the armed layer’s Setup. Project browsing, save feedback, and error prompts use the existing native menu and notification patterns, leaving the four-column performance screen available for the transport and layers.
 
 ## On-card layout
 
-The demo uses the two manifest filenames below and generation-specific WAVs in `LOOPER/DEMO`. Its 24-byte `L6LOOP01` manifest records one mono slot, the generation, frame count, capture source, and a CRC32. The demo keeps prior WAVs on the card. The planned multi-part schema and media reclamation appear below.
+Each folder uses the two manifest filenames below and generation-specific WAVs. The 24-byte `L6LOOP01` manifest records one mono slot, the generation, frame count, capture source, and a CRC32. This version keeps prior WAVs on the card. The planned multi-part schema and media reclamation appear below.
 
 Use the recorder’s folder-per-project convention under a sibling directory on the same card. Stock recorder software can continue to manage `RECORDER/` independently. Looper owns a separate manifest because its loop length, part routing, and MIDI data need a different schema from the recorder’s mixer settings. This example contains audio on A and MIDI on D.
 

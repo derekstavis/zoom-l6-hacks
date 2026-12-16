@@ -1,0 +1,10 @@
+version = 1
+model = "l6max"
+
+[[file]]
+path = "LOOPER/Band Rehearsal/LOOP1.L6P"
+copy = "patches/looper/tests/emulator/fixtures/single-take.l6p"
+
+[[file]]
+path = "LOOPER/Band Rehearsal/A0000001.WAV"
+copy = "patches/looper/tests/emulator/fixtures/mono-loop.wav"

@@ -11,6 +11,10 @@ mod audio;
 #[path = "project.rs"]
 mod project;
 
+#[cfg(patch_feature = "sd-playback")]
+#[path = "project_menu.rs"]
+mod project_menu;
+
 #[path = "settings.rs"]
 mod settings;
 #[path = "view.rs"]
@@ -162,6 +166,16 @@ enum Status {
     TakeSaved,
     #[cfg(patch_feature = "sd-playback")]
     SaveFailed,
+    #[cfg(patch_feature = "sd-playback")]
+    ProjectUnavailable,
+    #[cfg(patch_feature = "sd-playback")]
+    OpeningProject,
+    #[cfg(patch_feature = "sd-playback")]
+    ProjectSelected,
+    #[cfg(patch_feature = "sd-playback")]
+    NewProject,
+    #[cfg(patch_feature = "sd-playback")]
+    NoProjects,
 }
 
 #[derive(Clone, Copy)]
@@ -207,6 +221,8 @@ impl Take {
 }
 
 struct State {
+    #[cfg(patch_feature = "sd-playback")]
+    project: Option<project::Folder>,
     take: Take,
     previous: Take,
     undo_part: usize,
@@ -231,6 +247,8 @@ struct State {
 // display callback merely queues a UI event and never reads this state.
 #[unsafe(link_section = ".data.looper")]
 static mut STATE: State = State {
+    #[cfg(patch_feature = "sd-playback")]
+    project: Some(project::Folder::DEMO),
     take: Take::new(),
     previous: Take::new(),
     undo_part: 0,
@@ -269,7 +287,7 @@ impl State {
 
     fn can_open_menu(&self) -> bool {
         #[cfg(patch_feature = "sd-playback")]
-        if matches!(self.status, Status::PreparingCapture | Status::SavingTake) {
+        if audio::project_busy() || matches!(self.status, Status::PreparingCapture | Status::SavingTake) {
             return false;
         }
         matches!(self.transport, Transport::Stopped | Transport::Playing)
@@ -453,6 +471,10 @@ extern "C" fn key<const KEY: u8>(edge: u32, _: u32, _: u32) -> u32 {
     if edge != 1 {
         return 0;
     }
+    #[cfg(patch_feature = "sd-playback")]
+    if audio::project_busy() {
+        return 0;
+    }
     unsafe {
         let state = &mut *addr_of_mut!(STATE);
         state.status = Status::None;
@@ -538,11 +560,17 @@ extern "C" fn enter_window() -> u32 {
         write_volatile(addr_of_mut!(WINDOW.flags), WINDOW_ACTIVE);
         if (*addr_of_mut!(STATE)).in_settings {
             settings::restore();
+            #[cfg(patch_feature = "sd-playback")]
+            gui_periodic_callback_register(UPDATE_SLOT, refresh as *const () as u32, 100);
         } else {
             gui_periodic_callback_register(UPDATE_SLOT, refresh as *const () as u32, 100);
         }
         let state = &mut *addr_of_mut!(STATE);
         state.status = Status::None;
+        #[cfg(patch_feature = "sd-playback")]
+        if audio::project_busy() {
+            state.show_status(Status::OpeningProject, xTickCount.read());
+        }
         paint(state);
     }
     0
@@ -650,6 +678,11 @@ unsafe extern "C" fn looper_panel_event(event: *const u32, context: *mut u32) {
                 let state = &mut *addr_of_mut!(STATE);
                 if performance {
                     let now = xTickCount.read();
+                    #[cfg(patch_feature = "sd-playback")]
+                    if let Some(reply) = audio::project_reply() {
+                        project_menu::apply(reply, now);
+                        return hook_done();
+                    }
                     let changed = state.tick(now);
                     if notification_active.read() != 0 || notification_busy.read() != 0 {
                         state.menu_pressed_at = None;
@@ -663,11 +696,20 @@ unsafe extern "C" fn looper_panel_event(event: *const u32, context: *mut u32) {
                         paint(state);
                     }
                 } else if is_settings && current == GUI_MAIN_MENU_WINDOW {
-                    state.tick(xTickCount.read());
+                    let now = xTickCount.read();
+                    state.tick(now);
+                    #[cfg(patch_feature = "sd-playback")]
+                    if let Some(reply) = audio::project_reply() {
+                        project_menu::apply(reply, now);
+                    }
                 } else if is_settings {
                     settings::restore();
                     stop_session();
                 }
+                return hook_done();
+            }
+            #[cfg(patch_feature = "sd-playback")]
+            if settings_open && audio::project_busy() && project_menu::owns_key(key) {
                 return hook_done();
             }
             if settings_open && key == UI_EVENT_MENU {

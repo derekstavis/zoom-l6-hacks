@@ -960,6 +960,13 @@
     "definition": "95ad4d64f70eb29d84fe730f5f55fc37a747a6b8a7ba506800823b9159a73336"
   },
   {
+    "case": "looper-projects",
+    "model": "l6max",
+    "backend": "headless",
+    "suites": [],
+    "definition": "212718f2d2ff2b7eadfb7fb96fbe4a15b8274b70f44632e5500cd7ec18707aa4"
+  },
+  {
     "case": "looper-record-reopen",
     "model": "l6max",
     "backend": "headless",

@@ -2,6 +2,9 @@
 
 firmware_functions! {
     pub unsafe fn sys_main_startup_initialize() at 0x8000_fe08;
+    /// Takes the stock clock semaphore and copies year, month, day, hour,
+    /// minute and second as six u16 values. Used by shutdown settings save.
+    pub unsafe fn sys_read_clock(fields: *mut u16) at 0x8004_c9f8;
 }
 
 firmware_variables! {

@@ -40,3 +40,11 @@ The integrated entry hook recorded 120,320 CH1 frames on a blank card. The worke
 Recording a second generation left the first WAV byte-for-byte intact. On a disposable copy, corrupting the second generation's manifest caused a fresh emulator to load the first take. Its output matched three complete repeats within the same error. Filesystem durability during a power cut remains unverified.
 
 Quick Bounce and Real-Time Bounce also passed with both Looper audio hooks installed and Looper idle.
+
+## Named projects
+
+The emulator's native picker displayed the long folder name **Band Rehearsal**. In the focused case, Looper played that project's 500 Hz fixture, created a new timestamped folder, recorded 98,176 frames of an 800 Hz input, and switched back to the original project. Comparing the card images showed that the original manifest and WAV were byte-for-byte unchanged. A separate card with eleven saved projects exercised **Next Page** and **Previous Page** through the same native menu. Repeating the project workflow with a stock Recorder project on the card preserved its ten files byte-for-byte. A fresh emulator played the stock project's 440 Hz test tone from that card. A separate run reserved the expected timestamp in advance and created a new folder with the `_02` suffix. The heap had 154,576 bytes free before opening the picker, 146,112 bytes after spawning the worker, and 113,328 bytes during playback and capture. Saving returned it to 146,112 bytes.
+
+## Four-channel input mapping
+
+A stock-recorder trace with distinct signals on CH1 through CH4 matched the first four pre-fader input planes to the respective mono recorder tracks. After normalization, the first 69,633 frames of each WAV matched its plane sample for sample. The files finalized with about 70,000 frames, below the scenario's default minimum-duration check. The sample comparison establishes the input mapping for those four channels during this run.

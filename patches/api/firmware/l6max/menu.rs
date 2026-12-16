@@ -6,6 +6,8 @@ firmware_functions! {
     /// Main menu window enter callback: installs the menu controller and
     /// renderer, then redraws. Runs on the UI task with no arguments.
     pub unsafe fn menu_window_enter() -> u32, at 0x8003_cfb0;
+    /// Runs the installed native menu controller. Command 0 redraws its active node.
+    pub unsafe fn menu_controller(command: u32) -> u32, at 0x8003_9798;
     /// Set the active navigation context, depth and node for the main menu.
     pub unsafe fn menu_nav_set(context: u32, depth: u32, node: u32) at 0x8005_6438;
     /// Generic submenu action: pushes the selected child and returns 1.

@@ -47,11 +47,12 @@ Arm the part and hold **MENU** to open its Setup. Stop playback before changing 
 ## Save, reopen, or exit
 
 - **Save.** Finished takes save to the card. Press **Play/Stop** to stop and save playback changes. Use **MENU → Project → Save Project** to save changes you made while stopped before switching projects or exiting.
-- **Reopen.** While stopped, choose **MENU → Project → Select Project**. Browse with **Up** and **Down**, and press **Confirm/UNDO** to load a project. It opens stopped. Press **Play/Stop** to start from the beginning. Selecting another project resets undo history.
+- **Reopen.** While stopped, choose **MENU → Project → Select Project**. Browse with **Up** and **Down**, and press **Confirm/UNDO** to load a project. The project opens stopped and its name appears briefly above the progress bar. Press **Play/Stop** to start from the beginning. Selecting another project resets undo history.
 - **Start fresh or clear.** **Create Empty** starts a separate project. Its folder is created when you record the first take. To erase a part from the loaded project, stop and choose **Clear A?** through **Clear D?**, or **Clear All?**. Clearing resets undo history. Clearing the last part lets the next take set a new loop length.
 - **Exit.** Choose **MENU → Exit Looper? → Stop & Exit** to return to the recorder. Save pending edits first. Sound pads keep playing assigned samples in Looper. Mixer scene recall and BOUNCE are available again after exit.
 
 ![Select Project showing Band Rehearsal](docs/images/project-picker.png)
+![Band Rehearsal appears above the progress bar on the stopped performance screen](docs/images/project-loaded.png)
 
 If you skip **Create Empty**, Looper uses `LOOPER/DEMO` for the first recording on an empty card. If DEMO already contains a project, open it with **Select Project** or **Play/Stop** before editing it.
 

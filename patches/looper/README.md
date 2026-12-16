@@ -13,9 +13,20 @@ Build a loop from up to four parts of live audio, MIDI, or both. The first take 
 
 ![Empty Looper, with Part A armed on CH1](docs/images/first-loop.png)
 
+The remaining screenshots follow **Band Rehearsal**, a saved loop with CH1 audio on A. The example adds MIDI on B, mutes it, then saves and reopens the project. The name appears in **Select Project** and for about one second above the progress bar after selection.
+
+## Set up audio or MIDI
+
+Arm the part and hold **MENU** to open its Setup. Stop playback before changing the source or MIDI routing. To change the source of a recorded part, clear its take first.
+
+- **Audio.** Choose **Source → CH1–CH8**. CH1–CH4 record mono and CH5–CH8 record stereo. Capture is pre-fader. Use **Level** to adjust the part’s audio playback level.
+- **MIDI.** To add MIDI to the first audio loop, stop, press **Down** to arm B, and hold **MENU**. Choose **Source → MIDI**, then press **MENU** to return to Setup. Set **Input Port**, **Input Channel**, **Output Port**, and **Output Channel**. **Jack** is the physical MIDI connection and **USB** is USB MIDI. Both routes default to Jack and channel 1. Return to the performance screen with B armed. Each MIDI part holds up to 1,024 messages across all its passes.
+
+![Setup B after selecting MIDI, with the input port and channel settings visible](docs/images/setup-b.png)
+
 ## Add a part or overdub
 
-While the loop plays, use **Up** or **Down** to arm a part, then press **REC**. An empty part gets its first take. Recording on a part that already plays adds to its phrase. **QUEUED** waits for the next repeat. **OVERDUB** records for one repeat, then saves the pass. Wait for **Take saved** before queuing again.
+Press **Play/Stop** and wait for **PLAY** if the loop is stopped. Use **Up** or **Down** to arm a part, then press **REC**. In Band Rehearsal, start playing the MIDI phrase when B shows **OVERDUB**. A keeps playing CH1. An empty part gets its first take. Recording on a part that already plays adds to its phrase. **QUEUED** waits for the next repeat. **OVERDUB** records for one repeat, then saves the pass. Wait for **Take saved** before queuing again.
 
 | Screen | REC | Play/Stop |
 | --- | --- | --- |
@@ -24,8 +35,9 @@ While the loop plays, use **Up** or **Down** to arm a part, then press **REC**. 
 
 You can arm a different part while a pass is queued or recording. The pass stays with the part that shows **QUEUED** or **OVERDUB**. Pressing **REC** with an existing loop stopped starts playback and queues a pass.
 
-![Part A is queued for the next repeat](docs/images/queued.png)
-![Part A overdubbing with B muted and C and D playing MIDI](docs/images/dub.png)
+![B is queued for the next repeat while A plays CH1](docs/images/queued.png)
+![B is recording its first MIDI pass while A plays CH1](docs/images/dub.png)
+![A and B are both playing after the MIDI pass is saved](docs/images/mixed-playback.png)
 
 ## Mute, undo, and redo
 
@@ -35,24 +47,15 @@ Press **Confirm/UNDO** on the performance screen to undo the latest saved pass. 
 
 ![Part B still shows PLAY, with TO MUTE queued for the next repeat](docs/images/mute-pending.png)
 
-## Set up audio or MIDI
-
-Arm the part and hold **MENU** to open its Setup. Stop playback before changing the source or MIDI routing. To change the source of a recorded part, clear its take first.
-
-- **Audio.** Choose **Source → CH1–CH8**. CH1–CH4 record mono and CH5–CH8 record stereo. Capture is pre-fader. Use **Level** to adjust the part’s audio playback level.
-- **MIDI.** To add MIDI to the first audio loop, stop, press **Down** to arm B, and hold **MENU**. Choose **Source → MIDI**, then press **MENU** to return to Setup. Set **Input Port**, **Input Channel**, **Output Port**, and **Output Channel**. **Jack** is the physical MIDI connection and **USB** is USB MIDI. Both routes default to Jack and channel 1. Return to the performance screen. Press **Play/Stop**, wait for **PLAY**, then press **REC**. Play your phrase when B shows **OVERDUB**. Each MIDI part holds up to 1,024 messages across all its passes.
-
-![Part A playing CH1 audio alongside Part B playing MIDI](docs/images/mixed-playback.png)
-
 ## Save, reopen, or exit
 
 - **Save.** Finished takes save to the card. Press **Play/Stop** to stop and save playback changes. Use **MENU → Project → Save Project** to save changes you made while stopped before switching projects or exiting.
-- **Reopen.** While stopped, choose **MENU → Project → Select Project**. Browse with **Up** and **Down**, and press **Confirm/UNDO** to load a project. The project opens stopped and its name appears briefly above the progress bar. Press **Play/Stop** to start from the beginning. Selecting another project resets undo history.
+- **Reopen.** While stopped, choose **MENU → Project → Select Project**. Browse with **Up** and **Down**, and press **Confirm/UNDO** to load a project. The project opens stopped. Press **Play/Stop** to start from the beginning. Selecting another project resets undo history.
 - **Start fresh or clear.** **Create Empty** starts a separate project. Its folder is created when you record the first take. To erase a part from the loaded project, stop and choose **Clear A?** through **Clear D?**, or **Clear All?**. Clearing resets undo history. Clearing the last part lets the next take set a new loop length.
 - **Exit.** Choose **MENU → Exit Looper? → Stop & Exit** to return to the recorder. Save pending edits first. Sound pads keep playing assigned samples in Looper. Mixer scene recall and BOUNCE are available again after exit.
 
 ![Select Project showing Band Rehearsal](docs/images/project-picker.png)
-![Band Rehearsal appears above the progress bar on the stopped performance screen](docs/images/project-loaded.png)
+![Band Rehearsal opens stopped with A ready and B still muted](docs/images/project-loaded.png)
 
 If you skip **Create Empty**, Looper uses `LOOPER/DEMO` for the first recording on an empty card. If DEMO already contains a project, open it with **Select Project** or **Play/Stop** before editing it.
 

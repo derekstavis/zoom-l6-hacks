@@ -21,3 +21,15 @@ emulator_sd_models = ["L6max"]
 readme = "README.md"
 demo_image = "knob-dialog.webp"
 requires = []
+
+[[package.peers]]
+package = "menu-loader"
+optional = true
+models = ["L6max"]
+purpose = "Hiding values received by MIDI from System > MIDI Knob Values"
+
+[[package.peers]]
+package = "config-loader"
+optional = true
+models = ["L6max"]
+purpose = "Saving the MIDI Knob Values choice"

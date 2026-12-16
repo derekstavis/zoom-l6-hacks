@@ -153,6 +153,12 @@ define_function_hooks! {
         continuation: RelocatedBl,
         dynamic_dispatch: false,
     };
+    mixer_apply_midi_parameter {
+        displaced_len: 4,
+        guard_sha256: "4c33d9a1dcec70399e1173a735e0dd3cb517f070d3404f0fdcad5df3b31a521f",
+        continuation: Linear,
+        dynamic_dispatch: false,
+    };
     rec_file_rate {
         displaced_len: 4,
         guard_sha256: "2012734c285cdea1bba152de4512c43a38bf52b874c274379a5aff0b2cb7556c",

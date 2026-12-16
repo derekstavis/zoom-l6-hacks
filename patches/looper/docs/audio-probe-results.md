@@ -64,3 +64,5 @@ A separate session recorded Parts A–D from CH5–CH8. Each saved WAV held 90,4
 Separate emulator sessions saved live DIN and USB channel messages as SMF clips, with one tick per 48 kHz audio frame. The MIDI-only case observed a held note released on Stop and at the repeat boundary. It also observed silence while the part was muted, including after restart. The mixed case measured the audio return while the DIN output played the MIDI part. It overdubbed the MIDI part, removed just the new notes with Undo, restored them with Redo, and reopened both parts on a fresh guest.
 
 Corrupting the newest mixed-project manifest on a disposable SD image reopened the previous generation. The direct output still contained the saved audio and original MIDI note, and the MIDI overdub from the corrupt generation stayed silent. Removing that image during playback stopped the audio return in the emulator.
+
+A USB MIDI routing probe recorded only the selected input channel. Playback sent the recorded Control Change on cable 0 with the configured output channel, and the direct USB host received it.

@@ -2,11 +2,14 @@
 //! a generation-specific file so the previous manifest and WAV stay readable.
 use super::audio::{MAX_FRAMES, MIN_FRAMES, read_exact, read_wave};
 use super::{
-    FS_ATTR_DIRECTORY, FS_FIND_NOT_FOUND, File, fs_create_directory, fs_directory_defaults,
-    fs_find_close, fs_find_first, fs_find_next, fs_ready, sys_read_clock,
+    FS_ATTR_DIRECTORY, FS_FIND_NOT_FOUND, File, PART_COUNT, Part, Take, fs_create_directory,
+    fs_directory_defaults, fs_find_close, fs_find_first, fs_find_next, fs_ready, sys_read_clock,
 };
 
-const MAGIC: &[u8; 8] = b"L6LOOP01";
+const LEGACY_MAGIC: &[u8; 8] = b"L6LOOP01";
+const MAGIC: &[u8; 8] = b"L6LOOP02";
+const MANIFEST_LEN: usize = 52;
+const MAX_GENERATION: u32 = 0x0fff_ffff;
 const ROOT: &[u8] = b"A:\\LOOPER";
 const ROOT_LEN: usize = ROOT.len();
 const NAME_LEN: usize = 24;
@@ -261,7 +264,7 @@ impl ProjectPage {
                     } else {
                         folder <= boundary
                     }
-                }) || SavedTake::load(folder).is_none()
+                }) || SavedProject::load(folder).is_none()
                 {
                     return Ok(());
                 }
@@ -296,21 +299,73 @@ impl ProjectPage {
 }
 
 #[derive(Clone, Copy)]
-pub(super) struct SavedTake {
-    pub generation: u32,
-    pub frames: u32,
+pub(super) struct SavedPart {
+    pub revision: u32,
     pub source: u8,
+    pub level: u8,
+    pub muted: bool,
 }
 
-impl SavedTake {
-    pub fn media(self, folder: Folder) -> Path {
+impl SavedPart {
+    const fn empty(source: u8) -> Self {
+        Self {
+            revision: 0,
+            source,
+            level: 10,
+            muted: false,
+        }
+    }
+
+    pub fn media(self, folder: Folder, index: usize) -> Path {
         let mut name = *b"A0000000.WAV";
-        let mut generation = self.generation;
+        name[0] += index as u8;
+        let mut revision = self.revision;
         for digit in name[1..8].iter_mut().rev() {
-            *digit = b"0123456789ABCDEF"[(generation & 15) as usize];
-            generation >>= 4;
+            *digit = b"0123456789ABCDEF"[(revision & 15) as usize];
+            revision >>= 4;
         }
         folder.path(&name)
+    }
+}
+
+#[derive(Clone, Copy)]
+pub(super) struct SavedProject {
+    pub generation: u32,
+    pub frames: u32,
+    pub parts: [SavedPart; PART_COUNT],
+}
+
+impl SavedProject {
+    pub const EMPTY: Self = Self {
+        generation: 0,
+        frames: 0,
+        parts: [
+            SavedPart::empty(1),
+            SavedPart::empty(2),
+            SavedPart::empty(3),
+            SavedPart::empty(4),
+        ],
+    };
+
+    pub fn next(mut self) -> Result<Self, ()> {
+        if self.generation >= MAX_GENERATION {
+            return Err(());
+        }
+        self.generation += 1;
+        Ok(self)
+    }
+
+    pub fn take(self) -> Take {
+        let mut take = Take::new();
+        take.length = self.frames.div_ceil(48);
+        for (index, media) in self.parts.iter().enumerate() {
+            let part = &mut take.parts[index];
+            *part = Part::new(media.source);
+            part.passes = u8::from(media.revision != 0);
+            part.level = media.level;
+            part.muted = media.muted;
+        }
+        take
     }
 
     fn manifest(folder: Folder, generation: u32) -> Path {
@@ -319,40 +374,19 @@ impl SavedTake {
         folder.path(&name)
     }
 
-    pub fn next(previous: Option<Self>, source: u8) -> Result<Self, ()> {
-        let generation = previous.map_or(1, |take| take.generation + 1);
-        if generation > 0x0fff_ffff {
-            return Err(());
-        }
-        Ok(Self {
-            generation,
-            frames: 0,
-            source,
-        })
-    }
-
     pub unsafe fn save(self, folder: Folder) -> Result<(), ()> {
-        let mut bytes = [0u8; 24];
-        for (byte, value) in bytes[..8].iter_mut().zip(MAGIC.iter()) {
-            *byte = *value;
+        let mut bytes = [0u8; MANIFEST_LEN];
+        put(&mut bytes[..8], MAGIC);
+        put(&mut bytes[8..12], &self.generation.to_le_bytes());
+        put(&mut bytes[12..16], &self.frames.to_le_bytes());
+        for (part, field) in self.parts.iter().zip(bytes[16..48].chunks_exact_mut(8)) {
+            put(&mut field[..4], &part.revision.to_le_bytes());
+            field[4] = part.source;
+            field[5] = part.level;
+            field[6] = u8::from(part.muted);
         }
-        for (byte, value) in bytes[8..12]
-            .iter_mut()
-            .zip(self.generation.to_le_bytes().iter())
-        {
-            *byte = *value;
-        }
-        for (byte, value) in bytes[12..16]
-            .iter_mut()
-            .zip(self.frames.to_le_bytes().iter())
-        {
-            *byte = *value;
-        }
-        bytes[16] = self.source;
-        let checksum = checksum(&bytes[..20]).to_le_bytes();
-        for (byte, value) in bytes[20..].iter_mut().zip(checksum.iter()) {
-            *byte = *value;
-        }
+        let crc = checksum(&bytes[..48]).to_le_bytes();
+        put(&mut bytes[48..], &crc);
         let mut file = unsafe { File::create(Self::manifest(folder, self.generation).as_ptr()) }
             .map_err(|_| ())?;
         let write = unsafe { file.write_all(&bytes) }.map_err(|_| ());
@@ -361,46 +395,84 @@ impl SavedTake {
 
     unsafe fn load_slot(folder: Folder, slot: u32) -> Option<Self> {
         let mut file = unsafe { File::open_read(Self::manifest(folder, slot).as_ptr()) }.ok()?;
-        let mut bytes = [0u8; 24];
-        let read = unsafe { read_exact(&mut file, &mut bytes) };
+        let mut bytes = [0u8; MANIFEST_LEN];
+        let read = unsafe { file.read(&mut bytes) };
         let close = unsafe { file.close() };
-        if read.is_err() || close.is_err() || &bytes[..8] != MAGIC {
-            return None;
-        }
+        let count = read.ok()?;
+        close.ok()?;
         let generation = u32::from_le_bytes(bytes[8..12].try_into().unwrap());
         let frames = u32::from_le_bytes(bytes[12..16].try_into().unwrap());
-        let source = bytes[16];
         if generation == 0
-            || generation > 0x0fff_ffff
-            || (generation & 1) != slot
+            || generation > MAX_GENERATION
+            || generation & 1 != slot
             || !(MIN_FRAMES..=MAX_FRAMES).contains(&frames)
-            || !matches!(source, 1 | 2)
-            || bytes[17..20] != [0; 3]
-            || checksum(&bytes[..20]).to_le_bytes() != bytes[20..]
         {
             return None;
         }
-        Some(Self {
+        let mut project = Self {
             generation,
             frames,
-            source,
-        })
+            ..Self::EMPTY
+        };
+        match (&bytes[..8], count) {
+            (magic, 24)
+                if magic == LEGACY_MAGIC
+                    && matches!(bytes[16], 1 | 2)
+                    && bytes[17..20] == [0; 3]
+                    && checksum(&bytes[..20]).to_le_bytes() == bytes[20..24] =>
+            {
+                project.parts[0] = SavedPart {
+                    revision: generation,
+                    ..SavedPart::empty(bytes[16])
+                };
+            }
+            (magic, MANIFEST_LEN)
+                if magic == MAGIC && checksum(&bytes[..48]).to_le_bytes() == bytes[48..] =>
+            {
+                for (part, field) in project.parts.iter_mut().zip(bytes[16..48].chunks_exact(8)) {
+                    let revision = u32::from_le_bytes(field[..4].try_into().unwrap());
+                    if revision > generation
+                        || !matches!(field[4], 1..=4)
+                        || field[5] > 10
+                        || field[6] > 1
+                        || field[7] != 0
+                    {
+                        return None;
+                    }
+                    *part = SavedPart {
+                        revision,
+                        source: field[4],
+                        level: field[5],
+                        muted: field[6] != 0,
+                    };
+                }
+            }
+            _ => return None,
+        }
+        Some(project)
     }
 
     unsafe fn validate_media(self, folder: Folder) -> bool {
-        let Ok(mut file) = (unsafe { File::open_read(self.media(folder).as_ptr()) }) else {
-            return false;
-        };
-        let result = (|| {
-            let (offset, frames) = unsafe { read_wave(&mut file) }?;
-            if frames != self.frames {
-                return Err(());
+        self.parts.iter().copied().enumerate().all(|(index, part)| {
+            if part.revision == 0 {
+                return true;
             }
-            unsafe { file.seek_from_start((offset + frames * 4 - 1) as i32) }.map_err(|_| ())?;
-            unsafe { read_exact(&mut file, &mut [0]) }
-        })();
-        let close = unsafe { file.close() };
-        result.is_ok() && close.is_ok()
+            let Ok(mut file) = (unsafe { File::open_read(part.media(folder, index).as_ptr()) })
+            else {
+                return false;
+            };
+            let result = (|| {
+                let (offset, frames) = unsafe { read_wave(&mut file) }?;
+                if frames != self.frames {
+                    return Err(());
+                }
+                unsafe { file.seek_from_start((offset + frames * 4 - 1) as i32) }
+                    .map_err(|_| ())?;
+                unsafe { read_exact(&mut file, &mut [0]) }
+            })();
+            let close = unsafe { file.close() };
+            result.is_ok() && close.is_ok()
+        })
     }
 
     pub unsafe fn load(folder: Folder) -> Option<Self> {
@@ -414,6 +486,12 @@ impl SavedTake {
             .into_iter()
             .flatten()
             .find(|take| unsafe { take.validate_media(folder) })
+    }
+}
+
+fn put(destination: &mut [u8], source: &[u8]) {
+    for (byte, value) in destination.iter_mut().zip(source) {
+        *byte = *value;
     }
 }
 

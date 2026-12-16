@@ -11,6 +11,7 @@ menu_items! {
     TEXT => "Project" => info;
     TEXT => "Select Project" => info;
     TEXT => "Create Empty" => info;
+    TEXT => "Save Project" => info;
     TEXT => "Next Page" => info;
     TEXT => "Previous Page" => info;
     TEXT => "Looper project row 1" => info;
@@ -52,8 +53,8 @@ impl Label {
 }
 
 struct Picker {
-    options: [Node; 2],
-    option_links: [u32; 2],
+    options: [Node; 3],
+    option_links: [u32; 3],
     list: Node,
     rows: [Node; PAGE_SIZE + 2],
     links: [u32; PAGE_SIZE + 2],
@@ -67,8 +68,8 @@ struct Picker {
 
 #[unsafe(link_section = ".data.looper")]
 static mut PICKER: Picker = Picker {
-    options: [Node::EMPTY; 2],
-    option_links: [0; 2],
+    options: [Node::EMPTY; 3],
+    option_links: [0; 3],
     list: Node::EMPTY,
     rows: [Node::EMPTY; PAGE_SIZE + 2],
     links: [0; PAGE_SIZE + 2],
@@ -100,6 +101,7 @@ pub(super) unsafe fn bind(target: *mut Node) {
         let picker = &mut *addr_of_mut!(PICKER);
         picker.options[0] = Node::new(0, b"Select Project", browse_first);
         picker.options[1] = Node::new(1, b"Create Empty", create_empty);
+        picker.options[2] = Node::new(2, b"Save Project", save_project);
         for index in 0..picker.options.len() {
             picker.option_links[index] = addr_of_mut!(picker.options[index]) as u32;
         }
@@ -109,6 +111,17 @@ pub(super) unsafe fn bind(target: *mut Node) {
 
 unsafe extern "C" fn browse_first() -> u32 {
     browse(None, false);
+    0
+}
+
+unsafe extern "C" fn save_project() -> u32 {
+    unsafe {
+        if audio::modify(&*addr_of_mut!(STATE), audio::Change::Save) {
+            gui_periodic_callback_register(UPDATE_SLOT, refresh as *const () as u32, 100);
+        } else {
+            gui_notification_show(13);
+        }
+    }
     0
 }
 
@@ -167,9 +180,30 @@ pub(super) unsafe fn apply(reply: &ProjectReply, now: u32) {
                 gui_push_window(window());
                 notice(Status::ProjectUnavailable, now);
             }
+            ProjectReply::Edited(project, edit) => {
+                let state = &mut *addr_of_mut!(STATE);
+                state.project_dirty = false;
+                audio::update_edit(state, *project, *edit, now);
+                paint(state);
+            }
+            ProjectReply::Saved(project, change) => {
+                if (*addr_of_mut!(STATE)).in_settings {
+                    gui_push_window(window());
+                }
+                let state = &mut *addr_of_mut!(STATE);
+                state.project_dirty = false;
+                if let audio::Change::Clear(mask) = change {
+                    state.clear_parts(*mask);
+                    state.take.length = project.frames.div_ceil(48);
+                } else {
+                    state.show_status(Status::TakeSaved, now);
+                }
+                paint(state);
+            }
             ProjectReply::Empty | ProjectReply::Selected(..) => {
                 let state = &mut *addr_of_mut!(STATE);
                 state.project = None;
+                state.project_dirty = false;
                 state.take = Take::new();
                 state.previous = Take::new();
                 state.target = 0;
@@ -177,9 +211,7 @@ pub(super) unsafe fn apply(reply: &ProjectReply, now: u32) {
                 state.redo = false;
                 if let ProjectReply::Selected(folder, take) = reply {
                     state.project = Some(*folder);
-                    state.take.parts[0] = Part::new(take.source);
-                    state.take.parts[0].passes = 1;
-                    state.take.length = take.frames.div_ceil(48);
+                    state.take = take.take();
                 }
                 let status = if state.project.is_some() {
                     Status::ProjectSelected

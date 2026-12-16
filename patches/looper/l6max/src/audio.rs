@@ -7,13 +7,13 @@ use core::sync::atomic::{
 };
 
 use super::{
-    project::{Folder, ProjectPage, SavedTake},
+    project::{Folder, ProjectPage, SavedPart, SavedProject},
     *,
 };
 
 const RATE: u32 = 48_000;
 const BLOCK: u32 = 64;
-const CAPACITY: u32 = 8192;
+const CAPACITY: u32 = 4096;
 const MASK: u32 = CAPACITY - 1;
 const LOAD_CHUNK: u32 = 1024;
 const SCALE: f32 = 2_147_483_648.0;
@@ -26,6 +26,93 @@ const FINISH: u32 = 3;
 const BROWSE: u32 = 4;
 const SELECT: u32 = 5;
 const NEW: u32 = 6;
+const MODIFY: u32 = 7;
+
+#[derive(Clone, Copy)]
+pub(super) enum Change {
+    Save,
+    Undo,
+    Clear(u8),
+}
+
+#[derive(Clone, Copy)]
+pub(super) struct Controls {
+    levels: [u8; PART_COUNT],
+    sources: [u8; PART_COUNT],
+    muted: u8,
+}
+
+impl Controls {
+    fn from_state(state: &State) -> Self {
+        let mut muted = 0;
+        for (index, part) in state.take.parts.iter().enumerate() {
+            muted |= u8::from(part.muted) << index;
+        }
+        Self {
+            levels: state.take.parts.map(|part| part.level),
+            sources: state.take.parts.map(|part| part.source),
+            muted,
+        }
+    }
+
+    fn apply(self, project: &mut SavedProject) {
+        for (index, part) in project.parts.iter_mut().enumerate() {
+            part.level = self.levels[index];
+            part.muted = self.muted & (1 << index) != 0;
+            if part.revision == 0 && matches!(self.sources[index], 1..=4) {
+                part.source = self.sources[index];
+            }
+        }
+    }
+}
+
+#[derive(Clone, Copy)]
+pub(super) struct History {
+    index: usize,
+    before: SavedPart,
+    after: SavedPart,
+    undone: bool,
+}
+
+impl History {
+    fn new(index: usize, before: SavedPart, after: SavedPart) -> Self {
+        Self {
+            index,
+            before,
+            after,
+            undone: false,
+        }
+    }
+
+    fn toggle(self, project: &mut SavedProject) -> Self {
+        let part = &mut project.parts[self.index];
+        let target = if self.undone { self.after } else { self.before };
+        part.revision = target.revision;
+        part.source = target.source;
+        Self {
+            undone: !self.undone,
+            ..self
+        }
+    }
+}
+
+pub(super) fn update_edit(state: &mut State, project: SavedProject, history: History, now: u32) {
+    let index = history.index;
+    let media = project.parts[index];
+    state.take.parts[index].source = media.source;
+    state.take.parts[index].passes = u8::from(media.revision != 0);
+    state.undo_part = index;
+    state.can_undo = true;
+    state.redo = history.undone;
+    state.show_status(
+        if history.undone {
+            Status::Undo
+        } else {
+            Status::Redo
+        },
+        now,
+    );
+}
 
 #[derive(Clone, Copy)]
 pub(super) enum ProjectCommand {
@@ -35,12 +122,15 @@ pub(super) enum ProjectCommand {
     },
     Select(Folder),
     New,
+    Modify(Change, Controls),
 }
 
 #[derive(Clone, Copy)]
 pub(super) enum ProjectReply {
     Page(ProjectPage),
-    Selected(Folder, SavedTake),
+    Selected(Folder, SavedProject),
+    Edited(SavedProject, History),
+    Saved(SavedProject, Change),
     Empty,
     Unavailable,
 }
@@ -55,6 +145,10 @@ static mut PROJECT_COMMAND: ProjectCommand = ProjectCommand::New;
 static mut PROJECT_REPLY: ProjectReply = ProjectReply::Unavailable;
 #[unsafe(link_section = ".data.looper")]
 static mut SAVED_FOLDER: Folder = Folder::DEMO;
+#[unsafe(link_section = ".data.looper")]
+static mut CREATED_PROJECT: SavedProject = SavedProject::EMPTY;
+#[unsafe(link_section = ".data.looper")]
+static LEVELS: [AtomicU32; PART_COUNT] = [const { AtomicU32::new(10) }; PART_COUNT];
 
 pub(super) fn project_command(command: ProjectCommand) -> bool {
     if REQUEST.load(Relaxed) & KIND != 0 || BUSY.load(Acquire) || !unsafe { ensure_worker() } {
@@ -64,6 +158,7 @@ pub(super) fn project_command(command: ProjectCommand) -> bool {
         ProjectCommand::Browse { .. } => BROWSE,
         ProjectCommand::Select(_) => SELECT,
         ProjectCommand::New => NEW,
+        ProjectCommand::Modify(..) => MODIFY,
     };
     unsafe { (&raw mut PROJECT_COMMAND).write(command) };
     BUSY.store(true, Relaxed);
@@ -72,7 +167,7 @@ pub(super) fn project_command(command: ProjectCommand) -> bool {
 }
 
 fn project_request() -> bool {
-    matches!(REQUEST.load(Relaxed) & KIND, BROWSE | SELECT | NEW)
+    matches!(REQUEST.load(Relaxed) & KIND, BROWSE | SELECT | NEW | MODIFY)
 }
 
 pub(super) fn project_busy() -> bool {
@@ -110,8 +205,14 @@ counter!(
     WRITTEN,
     MUTED,
     MUTE_REQUEST,
-    LEVEL
+    CAPTURE_PART,
+    RESTORE_SETTINGS,
+    PLAY_APPLIED,
+    WORKING
 );
+#[path = "overdub.rs"]
+mod overdub;
+
 #[unsafe(link_section = ".data.looper")]
 static RING: AtomicPtr<f32> = AtomicPtr::new(ptr::null_mut());
 
@@ -129,24 +230,54 @@ pub(super) fn play_stop(state: &mut State, now: u32) {
         PLAY => {
             state.stop();
             state.status = Status::None;
+            if state.project_dirty {
+                modify(state, Change::Save);
+            }
             return;
         }
         RECORD => {
             finish(state, now, false);
             return;
         }
-        FINISH | BROWSE | SELECT | NEW => return,
+        FINISH | BROWSE | SELECT | NEW | MODIFY => return,
         _ => {}
     }
-    if BUSY.load(Acquire) || !unsafe { ensure_worker() } {
+    if BUSY.load(Acquire) || WORKING.load(Acquire) != 0 || !unsafe { ensure_worker() } {
         state.show_status(Status::ClipUnavailable, now);
         return;
     }
-    MUTED.store(u32::from(state.take.parts[0].muted), Relaxed);
-    MUTE_REQUEST.store(MUTED.load(Relaxed), Relaxed);
-    LEVEL.store(u32::from(state.take.parts[0].level), Relaxed);
-    start_request(PLAY);
+    start_playback(state);
     state.show_status(Status::LoadingClip, now);
+}
+
+pub(super) fn modify(state: &State, change: Change) -> bool {
+    project_command(ProjectCommand::Modify(change, Controls::from_state(state)))
+}
+
+pub(super) fn undo(state: &State) {
+    if !state.can_undo {
+        return;
+    }
+    match REQUEST.load(Relaxed) & KIND {
+        0 => {
+            modify(state, Change::Undo);
+        }
+        PLAY => overdub::undo(),
+        _ => {}
+    }
+}
+
+fn start_playback(state: &State) {
+    let mut muted = 0;
+    for (index, part) in state.take.parts.iter().enumerate() {
+        muted |= u32::from(part.muted) << index;
+        LEVELS[index].store(u32::from(part.level), Relaxed);
+    }
+    RESTORE_SETTINGS.store(u32::from(state.take.length == 0), Relaxed);
+    PLAY_APPLIED.store(0, Relaxed);
+    MUTED.store(muted, Relaxed);
+    MUTE_REQUEST.store(muted, Relaxed);
+    start_request(PLAY);
 }
 
 pub(super) fn record(state: &mut State, now: u32) {
@@ -155,24 +286,33 @@ pub(super) fn record(state: &mut State, now: u32) {
             finish(state, now, true);
             return;
         }
+        PLAY if overdub::toggle() => return,
         FINISH => return,
         _ => {}
     }
-    let source = state.take.parts[0].source;
-    if REQUEST.load(Relaxed) & KIND != 0
-        || BUSY.load(Acquire)
-        || state.transport != Transport::Stopped
-        || state.target != 0
-        || !matches!(source, 1 | 2)
-        || !unsafe { ensure_worker() }
-    {
+    let index = state.target;
+    let source = state.take.parts[index].source;
+    if BUSY.load(Acquire) || !matches!(source, 1..=4) || !unsafe { ensure_worker() } {
         state.show_status(Status::CaptureUnavailable, now);
         return;
     }
-    SOURCE.store(u32::from(source), Relaxed);
-    state.capture_part = 0;
-    start_request(RECORD);
-    state.show_status(Status::PreparingCapture, now);
+    state.capture_part = index;
+    match REQUEST.load(Relaxed) & KIND {
+        PLAY => overdub::queue(index, source),
+        0 if WORKING.load(Acquire) != 0 => return,
+        0 if state.take.length != 0 => {
+            overdub::queue(index, source);
+            start_playback(state);
+        }
+        0 => {
+            CAPTURE_PART.store(index as u32, Relaxed);
+            SOURCE.store(u32::from(source), Relaxed);
+            LEVELS[index].store(u32::from(state.take.parts[index].level), Relaxed);
+            start_request(RECORD);
+            state.show_status(Status::PreparingCapture, now);
+        }
+        _ => {}
+    }
 }
 
 fn start_request(kind: u32) {
@@ -209,7 +349,7 @@ unsafe fn ensure_worker() -> bool {
 
 pub(super) fn stop() {
     let request = REQUEST.load(Relaxed);
-    if !matches!(request & KIND, BROWSE | SELECT | NEW) {
+    if !matches!(request & KIND, BROWSE | SELECT | NEW | MODIFY) {
         REQUEST.store(request & !KIND, Release);
     }
 }
@@ -241,41 +381,62 @@ pub(super) fn update(state: &mut State, now: u32) -> bool {
         state.status = Status::LoadingClip;
         return changed;
     }
-    LEVEL.store(u32::from(state.take.parts[0].level), Relaxed);
     let length = LENGTH.load(Relaxed);
     let position = POSITION.load(Relaxed);
     let phase = (position * 24 / length) as u8;
     let seconds = position / RATE;
-    let muted = MUTED.load(Relaxed) != 0;
-    let pending = u8::from(muted != (MUTE_REQUEST.load(Relaxed) != 0));
-    let changed = state.transport != Transport::Playing
+    let muted = MUTED.load(Relaxed) as u8;
+    let pending = muted ^ MUTE_REQUEST.load(Relaxed) as u8;
+    let starting = PLAY_APPLIED.swap(1, Relaxed) == 0;
+    if starting {
+        let loaded = unsafe { (&raw const CREATED_PROJECT).read() }.take();
+        if RESTORE_SETTINGS.load(Relaxed) != 0 {
+            state.take = loaded;
+        } else {
+            for (part, saved) in state.take.parts.iter_mut().zip(loaded.parts) {
+                if saved.passes != 0 {
+                    part.source = saved.source;
+                    part.passes = part.passes.max(1);
+                }
+            }
+            state.take.length = loaded.length;
+        }
+    }
+    let (transport, finished) = overdub::update(state, now);
+    let mut changed = starting
+        || finished
+        || state.transport != transport
         || state.phase != phase
         || state.elapsed_seconds != seconds
-        || state.take.parts[0].muted != muted
         || state.pending_mute != pending;
-    if state.transport != Transport::Playing {
+    if state.status == Status::LoadingClip {
         state.status = Status::None;
+        changed = true;
     }
-    state.transport = Transport::Playing;
-    state.take.length = length.div_ceil(RATE / 1000);
-    state.take.parts[0].passes = 1;
-    state.take.parts[0].source = SOURCE.load(Relaxed) as u8;
+    state.transport = transport;
     state.phase = phase;
     state.elapsed_seconds = seconds;
-    state.take.parts[0].muted = muted;
     state.pending_mute = pending;
+    for (index, part) in state.take.parts.iter_mut().enumerate() {
+        let value = muted & (1 << index) != 0;
+        changed |= part.muted != value;
+        state.project_dirty |= part.muted != value;
+        part.muted = value;
+        LEVELS[index].store(u32::from(part.level), Relaxed);
+    }
     changed
 }
 
 fn update_capture(state: &mut State, now: u32, sequence: u32, kind: u32) -> bool {
     if SAVED.load(Acquire) == sequence {
         let restart = kind == FINISH && RESTART.load(Relaxed) != 0;
-        let frames = WRITTEN.load(Relaxed);
         state.project = Some(unsafe { (&raw const SAVED_FOLDER).read() });
         state.stop();
-        state.take.length = frames.div_ceil(RATE / 1000);
-        state.take.parts[0].passes = 1;
-        state.take.parts[0].muted = false;
+        state.take = unsafe { (&raw const CREATED_PROJECT).read() }.take();
+        state.project_dirty = false;
+        state.can_undo = true;
+        state.redo = false;
+        state.undo_part = state.capture_part;
         state.show_status(Status::TakeSaved, now);
         if restart {
             play_stop(state, now);
@@ -304,12 +465,15 @@ fn update_capture(state: &mut State, now: u32, sequence: u32, kind: u32) -> bool
 }
 
 pub(super) fn mute(state: &mut State, index: usize) {
-    if index == 0 && state.take.parts[0].passes != 0 {
-        let next = MUTE_REQUEST.fetch_xor(1, Relaxed) ^ 1;
-        if state.transport == Transport::Stopped {
-            state.take.parts[0].muted = next != 0;
-            MUTED.store(next, Relaxed);
-        }
+    let part = &mut state.take.parts[index];
+    if part.passes == 0 {
+        return;
+    }
+    if REQUEST.load(Relaxed) & KIND == PLAY {
+        MUTE_REQUEST.fetch_xor(1 << index, Relaxed);
+    } else if state.transport == Transport::Stopped {
+        part.muted = !part.muted;
+        state.project_dirty = true;
     }
 }
 
@@ -356,6 +520,8 @@ unsafe fn looper_input() {
                 OVERRUN.store(1, Release);
             }
         }
+    } else if request & KIND == PLAY && ACTIVE.load(Acquire) == request {
+        unsafe { overdub::tap_input() };
     }
     hook_continue()
 }
@@ -370,14 +536,21 @@ unsafe fn mix_block(right: *mut f32) {
     let length = LENGTH.load(Relaxed);
     let mut position = POSITION.load(Relaxed);
     let mut muted = MUTED.load(Relaxed);
-    let scale = SCALE * (LEVEL.load(Relaxed) as f32 * 0.1);
+    let scales = LEVELS
+        .each_ref()
+        .map(|level| SCALE * (level.load(Relaxed) as f32 * 0.1));
+    unsafe { overdub::capture_block(position, length) };
     for frame in 0..BLOCK {
-        if muted == 0 {
-            unsafe {
-                let sample = *ring.add(((read.wrapping_add(frame)) & MASK) as usize) * scale;
-                *left.add(frame as usize) += sample;
-                *right.add(frame as usize) += sample;
+        let slot = ((read.wrapping_add(frame)) & MASK) as usize;
+        let mut sample = 0.0;
+        for (part, scale) in scales.iter().enumerate() {
+            if muted & (1 << part) == 0 {
+                sample += unsafe { *ring.add(part * CAPACITY as usize + slot) } * scale;
             }
+        }
+        unsafe {
+            *left.add(frame as usize) += sample;
+            *right.add(frame as usize) += sample;
         }
         position += 1;
         if position == length {
@@ -387,37 +560,45 @@ unsafe fn mix_block(right: *mut f32) {
     }
     POSITION.store(position, Relaxed);
     MUTED.store(muted, Relaxed);
-    READ.store(read.wrapping_add(BLOCK), Release);
+    let read = read.wrapping_add(BLOCK);
+    READ.store(read, Release);
+    overdub::audible(read);
 }
 
 unsafe extern "C" fn worker(_: *mut u8) {
     let wake = unsafe { (&*(&raw const WAKE)).as_ref().unwrap() };
     let mut handled = 0;
     let mut folder = Some(Folder::DEMO);
+    let mut history = None;
     loop {
         let request = REQUEST.load(Acquire);
         let sequence = request & !KIND;
         let kind = request & KIND;
-        if sequence != handled && matches!(kind, BROWSE | SELECT | NEW) {
+        if sequence != handled && matches!(kind, BROWSE | SELECT | NEW | MODIFY) {
             handled = sequence;
-            unsafe { handle_project(request, &mut folder) };
+            unsafe { handle_project(request, &mut folder, &mut history) };
         } else if sequence != handled && kind != 0 {
             handled = sequence;
+            WORKING.store(1, Release);
             let result = match kind {
                 PLAY => match folder {
-                    Some(name) => unsafe { play_file(wake, request, name) },
+                    Some(name) => unsafe { play_file(wake, request, name, &mut history) },
                     None => Err(()),
                 },
-                RECORD => unsafe { record_file(wake, request, &mut folder) },
+                RECORD => unsafe { record_file(wake, request, &mut folder, &mut history) },
                 _ => Err(()),
             };
             // This task has lower priority than AudioProcess on single-core
             // MAIN. A block already using the ring finishes before we free it.
             ACTIVE.store(0, Release);
+            if kind == PLAY {
+                unsafe { overdub::release() };
+            }
             let ring = RING.swap(ptr::null_mut(), Relaxed);
             if !ring.is_null() {
                 unsafe { vPortFree(ring.cast()) };
             }
+            WORKING.store(0, Release);
             if result.is_err() {
                 FAILED.store(sequence, Release);
             } else if kind == RECORD && REQUEST.load(Acquire) & KIND != 0 {
@@ -429,7 +610,11 @@ unsafe extern "C" fn worker(_: *mut u8) {
     }
 }
 
-unsafe fn handle_project(request: u32, current: &mut Option<Folder>) {
+unsafe fn handle_project(
+    request: u32,
+    current: &mut Option<Folder>,
+    history: &mut Option<History>,
+) {
     let command = unsafe { (&raw const PROJECT_COMMAND).read() };
     let result = match command {
         ProjectCommand::New => ProjectReply::Empty,
@@ -440,15 +625,27 @@ unsafe fn handle_project(request: u32, current: &mut Option<Folder>) {
                 Err(()) => ProjectReply::Unavailable,
             }
         }
-        ProjectCommand::Select(name) => match unsafe { SavedTake::load(name) } {
+        ProjectCommand::Select(name) => match unsafe { SavedProject::load(name) } {
             Some(take) => ProjectReply::Selected(name, take),
             None => ProjectReply::Unavailable,
         },
+        ProjectCommand::Modify(change, controls) => {
+            match unsafe { modify_project(*current, history, change, controls) } {
+                Ok(reply) => reply,
+                Err(()) => ProjectReply::Unavailable,
+            }
+        }
     };
     if REQUEST.load(Acquire) == request {
         match result {
-            ProjectReply::Empty => *current = None,
-            ProjectReply::Selected(folder, _) => *current = Some(folder),
+            ProjectReply::Empty => {
+                *current = None;
+                *history = None;
+            }
+            ProjectReply::Selected(folder, _) => {
+                *current = Some(folder);
+                *history = None;
+            }
             _ => {}
         }
         unsafe { (&raw mut PROJECT_REPLY).write(result) };
@@ -459,33 +656,142 @@ unsafe fn handle_project(request: u32, current: &mut Option<Folder>) {
     refresh();
 }
 
-unsafe fn play_file(wake: &Semaphore, request: u32, folder: Folder) -> Result<(), ()> {
+unsafe fn modify_project(
+    folder: Option<Folder>,
+    history: &mut Option<History>,
+    change: Change,
+    controls: Controls,
+) -> Result<ProjectReply, ()> {
+    let folder = folder.ok_or(())?;
+    let project = unsafe { SavedProject::load(folder) }.ok_or(())?;
+    let mut next = project.next()?;
+    controls.apply(&mut next);
+    let edit = match change {
+        Change::Save => None,
+        Change::Clear(mask) => {
+            for (index, part) in next.parts.iter_mut().enumerate() {
+                if mask & (1 << index) != 0 {
+                    part.revision = 0;
+                    part.muted = false;
+                }
+            }
+            None
+        }
+        Change::Undo => Some(history.ok_or(())?.toggle(&mut next)),
+    };
+    unsafe { next.save(folder)? };
+    match edit {
+        Some(edit) => {
+            *history = Some(edit);
+            Ok(ProjectReply::Edited(next, edit))
+        }
+        _ => {
+            if matches!(change, Change::Clear(_)) {
+                *history = None;
+            }
+            Ok(ProjectReply::Saved(next, change))
+        }
+    }
+}
+
+struct Reader {
+    file: Option<File>,
+    start: u32,
+}
+
+impl Reader {
+    unsafe fn open(path: &[u16], expected: u32) -> Result<(Self, u32), ()> {
+        let file = unsafe { File::open_read(path.as_ptr()) }.map_err(|_| ())?;
+        let mut reader = Self {
+            file: Some(file),
+            start: 0,
+        };
+        let (start, length) = unsafe { read_wave(reader.file.as_mut().unwrap()) }?;
+        if expected != 0 && expected != length {
+            return Err(());
+        }
+        reader.start = start;
+        Ok((reader, length))
+    }
+
+    unsafe fn read(&mut self, position: u32, samples: &mut [f32]) -> Result<(), ()> {
+        let file = self.file.as_mut().unwrap();
+        if position == 0 {
+            unsafe { file.seek_from_start(self.start as i32) }.map_err(|_| ())?;
+        }
+        let bytes = unsafe {
+            core::slice::from_raw_parts_mut(samples.as_mut_ptr().cast(), samples.len() * 4)
+        };
+        unsafe { read_exact(file, bytes) }?;
+        if samples
+            .iter()
+            .any(|sample| !sample.is_finite() || sample.abs() > 8.0)
+        {
+            return Err(());
+        }
+        Ok(())
+    }
+}
+
+impl Drop for Reader {
+    fn drop(&mut self) {
+        if let Some(file) = self.file.take() {
+            let _ = unsafe { file.close() };
+        }
+    }
+}
+
+unsafe fn play_file(
+    wake: &Semaphore,
+    request: u32,
+    folder: Folder,
+    history: &mut Option<History>,
+) -> Result<(), ()> {
     if !playable() || unsafe { fs_ready() } == 0 {
         return Err(());
     }
-    let path = match unsafe { SavedTake::load(folder) } {
-        Some(take) => {
-            SOURCE.store(u32::from(take.source), Relaxed);
-            take.media(folder)
+    let mut readers: [Option<Reader>; PART_COUNT] = [const { None }; PART_COUNT];
+    let project = if let Some(project) = unsafe { SavedProject::load(folder) } {
+        for (index, part) in project.parts.iter().enumerate() {
+            if part.revision != 0 {
+                readers[index] =
+                    Some(unsafe { Reader::open(&part.media(folder, index), project.frames) }?.0);
+            }
         }
-        None if folder == Folder::DEMO => {
-            SOURCE.store(1, Relaxed);
-            folder.path(b"A.WAV")
-        }
-        None => return Err(()),
+        project
+    } else if folder == Folder::DEMO {
+        let (reader, frames) = unsafe { Reader::open(&folder.path(b"A.WAV"), 0) }?;
+        readers[0] = Some(reader);
+        let mut project = SavedProject {
+            frames,
+            ..SavedProject::EMPTY
+        };
+        // The imported demo is a playback fallback, not a saved generation.
+        project.parts[0].revision = 1;
+        project
+    } else {
+        return Err(());
     };
-    let mut file = unsafe { File::open_read(path.as_ptr()) }.map_err(|_| ())?;
-    let result = unsafe { stream(&mut file, wake, request) };
-    // Disable consumption before a blocking close.
+    if RESTORE_SETTINGS.load(Relaxed) != 0 {
+        let mut muted = 0;
+        for (index, part) in project.parts.iter().enumerate() {
+            LEVELS[index].store(u32::from(part.level), Relaxed);
+            muted |= u32::from(part.muted) << index;
+        }
+        MUTED.store(muted, Relaxed);
+        MUTE_REQUEST.store(muted, Relaxed);
+    }
+    unsafe { (&raw mut CREATED_PROJECT).write(project) };
+    let result = unsafe { stream(&mut readers, wake, request, folder, project, history) };
     ACTIVE.store(0, Release);
-    let close = unsafe { file.close() }.map_err(|_| ());
-    result.and(close)
+    result
 }
 
 unsafe fn record_file(
     wake: &Semaphore,
     request: u32,
     current: &mut Option<Folder>,
+    history: &mut Option<History>,
 ) -> Result<(), ()> {
     if !playable() || unsafe { fs_ready() } == 0 {
         return Err(());
@@ -495,16 +801,26 @@ unsafe fn record_file(
         None => unsafe { project::new_folder()? },
     };
     unsafe { project::ensure_directory(folder)? };
-    let previous = unsafe { SavedTake::load(folder) };
-    let mut take = SavedTake::next(previous, SOURCE.load(Relaxed) as u8)?;
+    if unsafe { SavedProject::load(folder) }.is_some() {
+        return Err(());
+    }
+    let mut project = SavedProject::EMPTY.next()?;
+    let index = CAPTURE_PART.load(Relaxed) as usize;
+    project.parts[index] = SavedPart {
+        revision: project.generation,
+        source: SOURCE.load(Relaxed) as u8,
+        level: LEVELS[index].load(Relaxed) as u8,
+        muted: false,
+    };
     if REQUEST.load(Acquire) != request {
         return Err(());
     }
-    let mut file = unsafe { File::create(take.media(folder).as_ptr()) }.map_err(|_| ())?;
+    let mut file = unsafe { File::create(project.parts[index].media(folder, index).as_ptr()) }
+        .map_err(|_| ())?;
     let result = unsafe { write_take(&mut file, wake, request) };
     ACTIVE.store(0, Release);
     let close = unsafe { file.close() }.map_err(|_| ());
-    take.frames = result.and_then(|frames| close.map(|()| frames))?;
+    project.frames = result.and_then(|frames| close.map(|()| frames))?;
     let pending = REQUEST.load(Acquire);
     if pending & !KIND != request & !KIND
         || pending & KIND == 0
@@ -513,9 +829,15 @@ unsafe fn record_file(
     {
         return Err(());
     }
-    unsafe { take.save(folder)? };
+    unsafe { project.save(folder)? };
     *current = Some(folder);
+    *history = Some(History::new(
+        index,
+        SavedProject::EMPTY.parts[index],
+        project.parts[index],
+    ));
     unsafe { (&raw mut SAVED_FOLDER).write(folder) };
+    unsafe { (&raw mut CREATED_PROJECT).write(project) };
     Ok(())
 }
 
@@ -565,10 +887,15 @@ unsafe fn write_take(file: &mut File, wake: &Semaphore, request: u32) -> Result<
     if read < MIN_FRAMES {
         return Err(());
     }
+    unsafe { write_header(file, read)? };
+    Ok(read)
+}
+
+unsafe fn write_header(file: &mut File, frames: u32) -> Result<(), ()> {
     let mut header = *b"RIFF....WAVEfmt ....................data....";
     for (byte, value) in header[4..8]
         .iter_mut()
-        .zip((36 + read * 4).to_le_bytes().iter())
+        .zip((36 + frames * 4).to_le_bytes().iter())
     {
         *byte = *value;
     }
@@ -580,20 +907,26 @@ unsafe fn write_take(file: &mut File, wake: &Semaphore, request: u32) -> Result<
     }
     for (byte, value) in header[40..44]
         .iter_mut()
-        .zip((read * 4).to_le_bytes().iter())
+        .zip((frames * 4).to_le_bytes().iter())
     {
         *byte = *value;
     }
     unsafe { file.seek_from_start(0) }.map_err(|_| ())?;
-    unsafe { file.write_all(&header) }.map_err(|_| ())?;
-    Ok(read)
+    unsafe { file.write_all(&header) }.map_err(|_| ())
 }
 
-unsafe fn stream(file: &mut File, wake: &Semaphore, request: u32) -> Result<(), ()> {
-    let (offset, length) = unsafe { read_wave(file) }?;
+unsafe fn stream(
+    readers: &mut [Option<Reader>; PART_COUNT],
+    wake: &Semaphore,
+    request: u32,
+    folder: Folder,
+    mut project: SavedProject,
+    history: &mut Option<History>,
+) -> Result<(), ()> {
+    let length = project.frames;
     let ring =
-        NonNull::new(unsafe { pvPortMalloc((CAPACITY * 4) as usize) }.cast::<f32>()).ok_or(())?;
-    unsafe { ring.as_ptr().write_bytes(0, CAPACITY as usize) };
+        NonNull::new(unsafe { pvPortMalloc(CAPACITY as usize * PART_COUNT * 4) }.cast::<f32>())
+            .ok_or(())?;
     RING.store(ring.as_ptr(), Relaxed);
     LENGTH.store(length, Relaxed);
     POSITION.store(0, Relaxed);
@@ -601,37 +934,36 @@ unsafe fn stream(file: &mut File, wake: &Semaphore, request: u32) -> Result<(), 
     WRITTEN.store(0, Relaxed);
     let mut written = 0u32;
     let mut position = 0;
+    let mut job = overdub::Job::new();
     while REQUEST.load(Acquire) == request {
         if !playable() || unsafe { fs_ready() } == 0 {
             return Err(());
         }
+        unsafe { job.cycle(folder, &mut project, history, request) };
         let free = CAPACITY - written.wrapping_sub(READ.load(Acquire));
         if free < LOAD_CHUNK {
-            // The initial fill makes the repeat independent of SD seek time.
             ACTIVE.store(request, Release);
             unsafe { wake.take(2) };
             continue;
         }
+        if position == 0 {
+            unsafe { job.switch(folder, &mut project, readers, written)? };
+        }
         let slot = written & MASK;
         let count = LOAD_CHUNK.min(CAPACITY - slot).min(length - position);
-        let samples = unsafe {
-            core::slice::from_raw_parts_mut(
-                ring.as_ptr().add(slot as usize).cast::<u8>(),
-                (4 * count) as usize,
-            )
-        };
-        unsafe { read_exact(file, samples) }?;
-        if samples.chunks_exact(4).any(|sample| {
-            let sample = f32::from_le_bytes(sample.try_into().unwrap());
-            !sample.is_finite() || sample.abs() > 8.0
-        }) {
-            return Err(());
+        for (index, reader) in readers.iter_mut().enumerate() {
+            let samples = unsafe {
+                core::slice::from_raw_parts_mut(
+                    ring.as_ptr().add(index * CAPACITY as usize + slot as usize),
+                    count as usize,
+                )
+            };
+            match reader {
+                Some(input) => unsafe { input.read(position, samples)? },
+                None => samples.fill(0.0),
+            }
         }
-        position += count;
-        if position == length {
-            unsafe { file.seek_from_start(offset as i32) }.map_err(|_| ())?;
-            position = 0;
-        }
+        position = (position + count) % length;
         written = written.wrapping_add(count);
         WRITTEN.store(written, Release);
     }

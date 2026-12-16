@@ -1,6 +1,6 @@
 # L6max Looper UI preview
 
-Try the controls for a live looper with up to four parts. The preview simulates recording, playback and overdubbing against the firmware clock. You can explore the audio and MIDI settings. Audio and MIDI are simulated in this build. The optional SD build records and plays a real mono audio take.
+Try the controls for a live looper with up to four parts. The preview simulates recording, playback and overdubbing against the firmware clock. You can explore the audio and MIDI settings. Audio and MIDI are simulated in this build. The optional SD build records and plays up to four mono audio parts from a saved project.
 
 **Works on** L6max MAIN 1.10 in the emulator. The local firmware build includes [Custom menus](../menu-loader/README.md). See [build and emulator instructions](docs/development.md).
 
@@ -8,21 +8,25 @@ Try the controls for a live looper with up to four parts. The preview simulates 
 
 ## Record and reopen a take on microSD
 
-Build with `--patch looper+sd-playback` and start the emulator with a writable card. Open **Menu → Looper** and leave Part A armed. Record from CH1, or choose CH2 under **Setup A → Source**. Press **REC** and wait for the Record lamp before starting the phrase. The experimental build records a mono take from 250 ms to 60 seconds.
+Build with `--patch looper+sd-playback` and start the emulator with a writable card. Open **Menu → Looper** and leave Part A armed. Record from CH1, or choose CH1 through CH4 under **Setup A → Source**. Press **REC** and wait for the Record lamp before starting the phrase. The experimental build records a mono take from 250 ms to 60 seconds.
 
 - Press **Play/Stop** to save the take and stay stopped, or press **REC** to save and start repeating it.
 - After **Take saved**, press **Play/Stop** to play. After a restart, reopen Looper and select the saved project before playing it.
-- Tap **SCENE A** to mute or restore the part at the next repeat. **Setup A → Level** adjusts playback level.
+- While playing, arm another part and press **REC** to queue a pass at the next repeat. Recording again on a part adds to its existing audio. Wait for **Take saved** before queuing another pass.
+- Tap a **SCENE** button to mute or restore the corresponding part at the next repeat. Adjust the playback level in that part’s **Setup**. Stop playback to save those changes, or choose **Project → Save Project** while stopped.
+- Use **Confirm/UNDO** to undo or redo the latest pass in the current project session. During playback the change takes effect at a repeat after its save completes.
+
+![Four audio parts playing from an SD project, with Part B muted and Part D armed](docs/images/sd-four-parts.png)
 
 ### Switch projects
 
-While stopped, tap **MENU → Project → Select Project**. Use **Up** and **Down** to browse and **Confirm** to select a take. Use **Next Page** or **Previous Page** when those rows appear. The performance screen briefly shows the project name and its saved part is **READY**. Press **Play/Stop** to hear it.
+While stopped, tap **MENU → Project → Select Project**. Use **Up** and **Down** to browse and **Confirm** to select a project. Use **Next Page** or **Previous Page** when those rows appear. The performance screen briefly shows the project name and its saved parts are **READY** or **MUTE**. Press **Play/Stop** to hear it.
 
 ![Select Project menu with a saved project named Band Rehearsal](tests/emulator/references/project-picker.png)
 
 Choose **MENU → Project → Create Empty** to start another project. Looper uses the mixer clock to name its folder on the card when you record the first take. The other projects remain available in **Select Project**.
 
-On first entry, the build uses `LOOPER/DEMO` for compatibility with the earlier audio preview. Put a mono 48 kHz IEEE float WAV at `LOOPER/DEMO/A.WAV` to try playback before recording. The remaining exercises use the UI preview build. [Build and emulator instructions](docs/development.md#sd-playback)
+On first entry, the build uses `LOOPER/DEMO` for compatibility with the earlier audio preview. Put a mono 48 kHz IEEE float WAV at `LOOPER/DEMO/A.WAV` to try playback before recording. The exercises below also cover the UI preview, including the MIDI and CH5–8 settings. In the SD build, a cleared project keeps its current repeat length. Choose **Create Empty** to record a new length. [Build and emulator instructions](docs/development.md#sd-playback)
 
 ## Start a loop
 
@@ -93,7 +97,7 @@ Hold **MENU** on the performance screen to open Setup for the armed part. For ex
 
 ## Clear a part or exit
 
-To clear a phrase, stop playback and select **Clear A?**, **Clear B?**, **Clear C?**, **Clear D?**, or **Clear All?** in Looper settings. The list opens on **Cancel**. Clearing the final part frees the loop length for the next phrase.
+To clear a phrase, stop playback and select **Clear A?**, **Clear B?**, **Clear C?**, **Clear D?**, or **Clear All?** in Looper settings. The list opens on **Cancel**. In the UI preview, clearing the final part frees the loop length for the next phrase.
 
 ![The native Clear All list with the safe Cancel row highlighted](docs/images/clear.png)
 

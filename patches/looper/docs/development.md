@@ -2,7 +2,7 @@
 
 The prototype targets L6max MAIN 1.10. It is a local, experimental firmware patch. The default UI preview advances a simulated transport using the stock scheduler clock. The first phrase sets the length, clamped to 250 ms–60 s for the preview. It allocates no audio buffers, creates no files, and changes no MIDI routes.
 
-See the [SD project design](projects-design.md) for the proposed card format, project menu, and playback and capture milestones.
+See the [SD project design](projects-design.md) for the card format, project menu, and remaining playback and capture work.
 
 ## Build and start the emulator
 
@@ -53,17 +53,19 @@ Build the optional audio feature from the same stock package and boot with a wri
 cargo l6patch firmware "$STOCK_DIR" "$session/firmware" --patch looper+sd-playback
 ```
 
-Use `--sd-image "$SD_IMAGE"` with the emulator. The [manual](../README.md#record-and-reopen-a-take-on-microsd) gives the controls. A 32 KiB ring bridges the storage worker and AudioProcess. The worker uses an 8 KiB stack for the filesystem calls made during project discovery. During playback, the worker validates and preloads the WAV, and the guarded post-AINR hook mixes ready samples into the live output and advances the source clock. Stop invalidates playback immediately, then the worker closes the file and releases the ring.
+Use `--sd-image "$SD_IMAGE"` with the emulator. The [manual](../README.md#record-and-reopen-a-take-on-microsd) gives the controls. Four 4,096-frame mono playback lanes use a shared 64 KiB ring. A first take uses a 16 KiB mono capture ring, and overdubbing allocates a separate 16 KiB capture ring while playback continues. The worker uses an 8 KiB stack for the filesystem calls made during project discovery. During playback, the worker validates and preloads the WAV, and the guarded post-AINR hook mixes ready samples into the live output and advances the source clock. Stop invalidates playback immediately, then the worker closes the file and releases the ring.
 
-During capture, the ring runs in the opposite direction. The guarded mixer-entry hook copies and normalizes the selected CH1 or CH2 pre-fader plane before calling the original mixer. The worker creates the project directories through the stock filesystem, writes complete blocks, then finalizes and closes the WAV before publishing a checksummed generation to the inactive manifest slot. A missing or truncated current take can fall back to the previous valid generation. An overrun or failed write leaves the new generation unpublished. Card removal during a write and power-cut durability need separate fault tests. The worker also scans saved projects and loads their metadata. The UI owns the picker nodes and lends their private text resources to the native renderer for the life of the menu. The [SD project design](projects-design.md) describes the broader project workflow.
+During capture, the ring runs in the opposite direction. The guarded mixer-entry hook copies and normalizes the selected CH1–CH4 pre-fader plane before calling the original mixer. The worker creates the project directories through the stock filesystem, writes complete blocks, then finalizes and closes the WAV before publishing a checksummed generation to the inactive manifest slot. A missing or truncated current take can fall back to the previous valid generation. An overrun or failed write leaves the new generation unpublished. Card removal during a write and power-cut durability need separate fault tests. The worker also scans saved projects and loads their metadata. The UI owns the picker nodes and lends their private text resources to the native renderer for the life of the menu. The worker stages each overdub as a new WAV and publishes the changed playback lane at a repeat. Undo and redo exchange that lane’s media revision on the same clock. The [SD project design](projects-design.md) documents the manifest and broader project workflow.
 
 ## Validate
 
 ```sh
-cargo l6test list --case looper-ui,looper-sd-playback,looper-record-reopen,looper-projects
-cargo l6test run --case looper-ui,looper-sd-playback,looper-record-reopen,looper-projects --model l6max --backend headless
+cargo l6test list --case looper-ui,looper-sd-playback,looper-record-reopen,looper-projects,looper-audio-parts
+cargo l6test run --case looper-ui,looper-sd-playback,looper-record-reopen,looper-projects,looper-audio-parts --model l6max --backend headless
 ```
 
 The UI case builds the unpublished patch with l6patch against the configured stock package. It compares real OLED output for entry, simulated recording, stop, undo, setup and exit. Holding MENU opens Setup D, and Back returns to the settings list with Setup D selected. The case checks that the active first take and a queued overdub keep their destinations while another part is armed, that Scene gestures stay inside Looper, and that mute survives keeping or discarding a pass. It also checks undo and clear on Part D against the four-column display. The [manual](../README.md) includes additional captures from a live control-socket session.
 
 The SD playback case supplies a checked-in mono fixture, starts playback with the recorder controls, checks the resulting digital output, then verifies the stopped display and silence. The live-take case starts with a blank card, records a prepared input, restarts the guest, and checks the saved audio at the mixer output while the input is stopped. The project case opens a named take, records a different signal into a new project, then switches back to the first take.
+
+The two-part audio case measures both parts at the mixer output, checks undo and redo while playing, and restarts the guest to check that a saved mute still applies to Part B. It then overdubs Part B again and checks the level before and after undo.

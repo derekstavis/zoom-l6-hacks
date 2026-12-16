@@ -960,6 +960,13 @@
     "definition": "95ad4d64f70eb29d84fe730f5f55fc37a747a6b8a7ba506800823b9159a73336"
   },
   {
+    "case": "looper-audio-parts",
+    "model": "l6max",
+    "backend": "headless",
+    "suites": [],
+    "definition": "0da93aabcf370d53942152e4d89659efa2207b742ed66cc08946ad362c01354f"
+  },
+  {
     "case": "looper-projects",
     "model": "l6max",
     "backend": "headless",

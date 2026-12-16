@@ -328,7 +328,13 @@ unsafe extern "C" fn choose() -> u32 {
                         part.source = choice + 1;
                         bind_setup(tree, section, part.source == 9);
                     }
-                    1 => part.level = choice,
+                    1 => {
+                        #[cfg(patch_feature = "sd-playback")]
+                        {
+                            state.project_dirty |= part.level != choice;
+                        }
+                        part.level = choice;
+                    }
                     2 => part.input_usb = choice != 0,
                     3 => part.input_channel = choice + 1,
                     4 => part.output_usb = choice != 0,
@@ -343,7 +349,13 @@ unsafe extern "C" fn choose() -> u32 {
                     } else {
                         1 << (section - FIRST_CLEAR)
                     };
+                    #[cfg(not(patch_feature = "sd-playback"))]
                     state.clear_parts(mask);
+                    #[cfg(patch_feature = "sd-playback")]
+                    if !audio::modify(state, audio::Change::Clear(mask)) {
+                        gui_notification_show(13);
+                        return 0;
+                    }
                 }
                 gui_push_window(window());
             }

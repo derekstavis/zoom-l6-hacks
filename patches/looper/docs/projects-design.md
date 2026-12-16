@@ -1,6 +1,6 @@
 # Looper projects on microSD
 
-Design proposal for L6max MAIN 1.10. The current Looper provides a UI preview and an opt-in SD build that records and reopens one mono take per project. The first implementation should let someone select a saved loop, play it, record a new first take, and reopen that take after power-off. Audio and MIDI still originate from live capture in the Looper workflow.
+Design proposal for L6max MAIN 1.10. The current Looper provides a UI preview and an opt-in SD build that records, overdubs, and reopens up to four mono parts with a shared repeat length. Audio and MIDI still originate from live capture in the Looper workflow.
 
 The [stock audio analysis](stock-audio-design.md) tracks the recorder and bounce internals, the reuse boundaries, and the probes behind the audio hooks. The [probe results](audio-probe-results.md) record what the emulator has verified.
 
@@ -18,27 +18,27 @@ The stock wildcard search returned both folders and regular files for `A:\LOOPER
 
 
 - Tap **MENU → Project → Select Project** while stopped. The storage worker checks each candidate's manifest and media before returning a page. The native menu scrolls through up to eight names per page plus navigation rows. **Confirm** loads the project stopped at frame zero, and **Play/Stop** starts playback.
-- **Project → Create Empty** clears the in-memory session. The first recording creates its folder as `YYMMDD_HHMMSS` using the stock RTC. The worker chooses a suffix for collisions, or a numbered name if the clock is unset. A later increment will add **Save** for project settings and recovery actions for unsaved edits.
-- Save completed passes, mute choices, and part settings automatically when stopping. **Save** commits changes made while stopped, retries a failed save, and reports success. If the performer exits, switches, or creates a project before saving succeeds, offer **Save & Continue**, **Discard**, and **Cancel**, with **Cancel** selected initially. Keep the active project visible and usable if selecting another fails.
+- **Project → Create Empty** clears the in-memory session. The first recording creates its folder as `YYMMDD_HHMMSS` using the stock RTC. The worker chooses a suffix for collisions, or a numbered name if the clock is unset. The old project stays on the card.
+- Save completed passes, mute choices, and part settings automatically when stopping. **Save Project** commits changes made while stopped. For a future recovery flow after a failed save, offer **Save & Continue**, **Discard**, and **Cancel**, with **Cancel** selected initially. Keep the active project visible and usable if selecting another fails.
 - Keep Up/Down for arming and hold MENU for the armed layer’s Setup. Project browsing, save feedback, and error prompts use the existing native menu and notification patterns, leaving the four-column performance screen available for the transport and layers.
 
 ## On-card layout
 
-Each folder uses the two manifest filenames below and generation-specific WAVs. The 24-byte `L6LOOP01` manifest records one mono slot, the generation, frame count, capture source, and a CRC32. This version keeps prior WAVs on the card. The planned multi-part schema and media reclamation appear below.
+Each folder uses the two manifest filenames below and generation-specific WAVs. The 24-byte `L6LOOP01` manifest records one mono slot, the generation, frame count, capture source, and a CRC32. The reader still accepts it. New saves use a 52-byte `L6LOOP02` manifest with an 8-byte magic, a 32-bit generation and frame count, an 8-byte record for each part, and a CRC32. Each part record contains a 32-bit media revision, an input channel, a return level, a mute byte, and a reserved byte. Revision zero indicates an empty part. Integers are little-endian. The sample rate is fixed at 48 kHz. Both versions retain older WAVs on the card.
 
-Use the recorder’s folder-per-project convention under a sibling directory on the same card. Stock recorder software can continue to manage `RECORDER/` independently. Looper owns a separate manifest because its loop length, part routing, and MIDI data need a different schema from the recorder’s mixer settings. This example contains audio on A and MIDI on D.
+Use the recorder’s folder-per-project convention under a sibling directory on the same card. Stock recorder software can continue to manage `RECORDER/` independently. Looper owns a separate manifest because its loop length, part routing, and MIDI data need a different schema from the recorder’s mixer settings. This example contains audio on A and D.
 
 ```text
 LOOPER/261215_142530/
   LOOP0.L6P
   LOOP1.L6P
   A0000001.WAV
-  D0000002.MID
+  D0000002.WAV
 ```
 
-- A small versioned manifest stores the generation, project sample rate and exact loop length in frames. Each of the four part slots stores media type and filename, source and channel layout, return level, MIDI routing, and mute state. Stopped/playing state, cursor, armed selection, pending commands, and the single undo/redo operation are session state. Loading starts stopped at frame zero. Use a fixed-width, explicitly encoded format validated independently of Rust’s in-memory layout.
+- Stopped/playing state, cursor, armed selection, pending commands, and the single undo/redo operation are session state. Loading starts stopped at frame zero. A later format revision can add media type, stereo layout and MIDI routing.
 - Use ordinary IEEE float WAV for audio and Standard MIDI Files for MIDI. Audio parts can be mono or stereo. Resolve channel count from the verified capture tap and record it per part. In v1, load at the project’s native sample rate and reject a project that would require resampling. Schedule MIDI on the frame clock and use the SMF End of Track position to retain trailing silence. The MIDI recorder already demonstrates a one-tick-per-sample SMF encoding at the supported rates.
-- The worker writes changed media to fresh filenames and checks close and sync before updating the inactive manifest slot. Each slot includes a generation and a checksum. On reopen, select the highest valid generation whose referenced media pass length and format checks. A corrupt or incomplete new generation falls back to the prior one. If both fail, show a project error and keep the current session. Keep media referenced by either valid manifest or the active session’s undo/redo state. Reclaim only unreferenced files after the new generation is committed. Interrupted performance can lose work since the last completed save. The firmware’s actual flush semantics and power-cut behavior need verification before promising recovery guarantees.
+- The worker writes changed media to fresh filenames and checks close before updating the inactive manifest slot. Each slot includes a generation and a checksum. On reopen, select the highest valid generation whose referenced media pass length and format checks. A corrupt or incomplete new generation falls back to the prior one. If both fail, show a project error and keep the current session. Keep media referenced by either valid manifest or the active session’s undo/redo state. Future reclamation must keep both manifest generations and the current session’s undo/redo media. Interrupted performance can lose work since the last completed save. The firmware’s flush semantics and power-cut behavior need verification before promising recovery guarantees.
 - Check media bounds and reject invalid part IDs, unsafe paths, incompatible versions or rates, truncated data, and out-of-range MIDI events. Keep card-absent, full-card, invalid-card, and USB card-reader paths explicit. Treat card removal and remount as a new media session so a late completion can never publish a save to a different card. Close handles before releasing card ownership. Confirm what serialization is needed with the stock recorder, USB card reader, and sound-pad streams before enabling concurrent access.
 
 ## Playback, capture, and delivery

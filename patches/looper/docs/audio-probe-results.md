@@ -31,7 +31,7 @@ The diagnostic replaced the revision-checked veneer copied into relocated audio 
 
 A second trace compared the input workspace at the frame mixer entry and the post-AINR return. Across 5,615 paired blocks, all twelve planes matched in only 595 blocks. Use a separate capture tap at the frame mixer entry. In MAIN 1.10 its image entry is `0x800fc108`, copied to `0x202276c0`. The first ten bytes contain three complete PC-independent instructions, a register push, a stack adjustment, and a VFP register push. A capture hook at this entry would need to replay them and resume in the relocated code. The existing playback veneer has a different continuation because its displaced instructions already form a terminating absolute jump. A disposable entry hook replayed the mixer prologue and resumed at the relocated continuation. It copied 1,024 consecutive CH1 samples, all of which matched the corresponding stock recorder WAV samples after normalizing the firmware’s float scale.
 
-Project listing, recording into Looper files, saves and recovery, stereo, and MIDI are subsequent milestones. [SD project design](projects-design.md)
+The sections below document project listing, capture and manifest fallback. Stereo and MIDI remain to be integrated. [SD project design](projects-design.md)
 
 ## Live capture and reopen
 
@@ -48,3 +48,9 @@ The emulator's native picker displayed the long folder name **Band Rehearsal**. 
 ## Four-channel input mapping
 
 A stock-recorder trace with distinct signals on CH1 through CH4 matched the first four pre-fader input planes to the respective mono recorder tracks. After normalization, the first 69,633 frames of each WAV matched its plane sample for sample. The files finalized with about 70,000 frames, below the scenario's default minimum-duration check. The sample comparison establishes the input mapping for those four channels during this run.
+
+## Four-part playback
+
+A disposable project captured separate 400, 600, 800 and 1,000 Hz input tones in Parts A–D. The four mono WAVs each held 95,808 frames. All four tones appeared together on the mixer’s digital output. Muting B removed the 600 Hz tone while the other three played. A fresh emulator reopened the same card with B muted. Tapping Scene B brought its tone back.
+
+A separate stock trace drove each side of CH5–CH8 with a distinct sweep. After dividing the mixer-entry floats by `2^31`, planes 4/5, 6/7, 8/9 and 10/11 matched the left/right channels of stock tracks 5–8 respectively. Each of the eight streams matched for 106,305 consecutive frames, starting at frame 384 in the saved WAV. This establishes the pre-fader stereo input mapping for the Looper capture hook.

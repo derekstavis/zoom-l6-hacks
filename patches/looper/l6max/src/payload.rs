@@ -223,6 +223,8 @@ impl Take {
 struct State {
     #[cfg(patch_feature = "sd-playback")]
     project: Option<project::Folder>,
+    #[cfg(patch_feature = "sd-playback")]
+    project_dirty: bool,
     take: Take,
     previous: Take,
     undo_part: usize,
@@ -249,6 +251,8 @@ struct State {
 static mut STATE: State = State {
     #[cfg(patch_feature = "sd-playback")]
     project: Some(project::Folder::DEMO),
+    #[cfg(patch_feature = "sd-playback")]
+    project_dirty: false,
     take: Take::new(),
     previous: Take::new(),
     undo_part: 0,
@@ -495,7 +499,10 @@ extern "C" fn key<const KEY: u8>(edge: u32, _: u32, _: u32) -> u32 {
             key if key == RecorderKey::Down as u8 => {
                 state.target = (state.target + 1) % PART_COUNT;
             }
+            #[cfg(not(patch_feature = "sd-playback"))]
             key if key == RecorderKey::Confirm as u8 => state.undo(now),
+            #[cfg(patch_feature = "sd-playback")]
+            key if key == RecorderKey::Confirm as u8 => audio::undo(state),
             key if key == RecorderKey::Bounce as u8 => {
                 state.show_status(Status::BounceUnavailable, now);
             }

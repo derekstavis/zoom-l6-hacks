@@ -325,6 +325,10 @@ unsafe extern "C" fn choose() -> u32 {
                             state.can_undo = false;
                             state.redo = false;
                         }
+                        #[cfg(patch_feature = "sd-playback")]
+                        {
+                            state.project_dirty |= part.source != choice + 1;
+                        }
                         part.source = choice + 1;
                         bind_setup(tree, section, part.source == 9);
                     }

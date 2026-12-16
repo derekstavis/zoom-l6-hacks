@@ -31,7 +31,7 @@ static CAPTURE_RING: AtomicPtr<f32> = AtomicPtr::new(ptr::null_mut());
 // Both taps run in the same AudioProcess task. The pre-fader tap stages the
 // current input block because the return tap uses the post-AINR mix planes.
 #[unsafe(link_section = ".data.looper")]
-static mut INPUT_BLOCK: [f32; BLOCK as usize] = [0.0; BLOCK as usize];
+static mut INPUT_BLOCK: [f32; BLOCK as usize * 2] = [0.0; BLOCK as usize * 2];
 #[unsafe(link_section = ".data.looper")]
 static mut INPUT_READY: bool = false;
 
@@ -47,7 +47,7 @@ pub(super) fn undo() {
 
 pub(super) fn queue(index: usize, source: u8) {
     PART.store(index as u32, Relaxed);
-    INPUT.store(u32::from(source) - 1, Relaxed);
+    INPUT.store(u32::from(source), Relaxed);
     COMMAND.store(0, Relaxed);
     DUB_PHASE.store(PREPARE, Release);
     unsafe { (&*(&raw const WAKE)).as_ref().unwrap().give() };
@@ -107,16 +107,8 @@ pub(super) unsafe fn tap_input() {
     if !active {
         return;
     }
-    let plane = (dsp_live_input_planes.address() as *const f32)
-        .wrapping_add((INPUT.load(Relaxed) * BLOCK) as usize);
-    let block = (&raw mut INPUT_BLOCK).cast::<f32>();
-    for frame in 0..BLOCK as usize {
-        unsafe {
-            block
-                .add(frame)
-                .write(plane.add(frame).read() * (1.0 / SCALE))
-        };
-    }
+    let source = INPUT.load(Relaxed) as u8;
+    unsafe { wave::capture_block(source, (&raw mut INPUT_BLOCK).cast()) };
 }
 
 pub(super) unsafe fn capture_block(position: u32, length: u32) {
@@ -150,11 +142,17 @@ pub(super) unsafe fn capture_block(position: u32, length: u32) {
     }
     let ring = CAPTURE_RING.load(Relaxed);
     let block = (&raw const INPUT_BLOCK).cast::<f32>();
+    let channels = Format::for_source(INPUT.load(Relaxed) as u8).channels();
     for frame in 0..count {
+        let from = (first + frame) * channels;
+        let to = ((written + frame) & MASK) * channels;
         unsafe {
-            ring.add(((written + frame) & MASK) as usize)
-                .write(block.add((first + frame) as usize).read())
-        };
+            ptr::copy_nonoverlapping(
+                block.add(from as usize),
+                ring.add(to as usize),
+                channels as usize,
+            );
+        }
     }
     CAPTURED.store(written + count, Release);
     DUB_PHASE.store(
@@ -192,6 +190,7 @@ struct Capture {
     backing: Option<Reader>,
     next: SavedProject,
     index: usize,
+    format: Format,
     read: u32,
 }
 
@@ -301,7 +300,12 @@ impl Job {
         if let Some((next, index, edit)) = self.ready.take() {
             let part = next.parts[index];
             readers[index] = if part.revision != 0 {
-                Some(unsafe { Reader::open(&part.media(folder, index), next.frames) }?.0)
+                Some(
+                    unsafe {
+                        Reader::open(&part.media(folder, index), next.frames, part.format())
+                    }?
+                    .0,
+                )
             } else {
                 None
             };
@@ -322,13 +326,20 @@ impl Capture {
         let index = PART.load(Relaxed) as usize;
         let part = project.parts[index];
         let backing = if part.revision != 0 {
-            Some(unsafe { Reader::open(&part.media(folder, index), project.frames) }?.0)
+            Some(
+                unsafe { Reader::open(&part.media(folder, index), project.frames, part.format()) }?
+                    .0,
+            )
         } else {
             None
         };
         let mut next = project.next()?;
         next.parts[index].revision = next.generation;
-        next.parts[index].source = (INPUT.load(Relaxed) + 1) as u8;
+        next.parts[index].source = INPUT.load(Relaxed) as u8;
+        let format = next.parts[index].format();
+        if backing.is_some() && part.format() != format {
+            return Err(());
+        }
         let file = unsafe { File::create(next.parts[index].media(folder, index).as_ptr()) }
             .map_err(|_| ())?;
         let mut capture = Self {
@@ -336,11 +347,14 @@ impl Capture {
             backing,
             next,
             index,
+            format,
             read: 0,
         };
         unsafe { capture.file.as_mut().unwrap().write_all(&[0; 44]) }.map_err(|_| ())?;
-        let ring =
-            NonNull::new(unsafe { pvPortMalloc(CAPACITY as usize * 4) }.cast::<f32>()).ok_or(())?;
+        let ring = NonNull::new(
+            unsafe { pvPortMalloc((CAPACITY * format.bytes_per_frame()) as usize) }.cast::<f32>(),
+        )
+        .ok_or(())?;
         CAPTURE_RING.store(ring.as_ptr(), Relaxed);
         CAPTURED.store(0, Relaxed);
         DRAINED.store(0, Relaxed);
@@ -361,14 +375,20 @@ impl Capture {
         if count == 0 {
             return Ok(true);
         }
-        let mut scratch = [0.0; IO_FRAMES as usize];
-        let samples = &mut scratch[..count as usize];
+        let channels = self.format.channels();
+        let mut scratch = [0.0; IO_FRAMES as usize * 2];
+        let samples = &mut scratch[..(count * channels) as usize];
         if let Some(backing) = &mut self.backing {
             unsafe { backing.read(self.read, samples) }?;
         }
         let ring = CAPTURE_RING.load(Relaxed);
-        for (index, sample) in samples.iter_mut().take(available as usize).enumerate() {
-            let at = (self.read as usize + index) & MASK as usize;
+        for (index, sample) in samples
+            .iter_mut()
+            .take((available * channels) as usize)
+            .enumerate()
+        {
+            let at =
+                ((self.read * channels) as usize + index) & ((CAPACITY * channels) as usize - 1);
             *sample = (*sample + unsafe { ring.add(at).read() }).clamp(-8.0, 8.0);
         }
         let bytes =
@@ -381,7 +401,7 @@ impl Capture {
 
     unsafe fn commit(&mut self, folder: Folder) -> Result<(), ()> {
         let mut file = self.file.take().unwrap();
-        let header = unsafe { write_header(&mut file, self.next.frames) };
+        let header = unsafe { write_header(&mut file, self.format, self.next.frames) };
         header.and(unsafe { file.close() }.map_err(|_| ()))?;
         update_controls(&mut self.next);
         unsafe { self.next.save(folder) }

@@ -8,6 +8,10 @@ use crate::rust::prelude::*;
 mod audio;
 
 #[cfg(patch_feature = "sd-playback")]
+#[path = "wave.rs"]
+mod wave;
+
+#[cfg(patch_feature = "sd-playback")]
 #[path = "project.rs"]
 mod project;
 

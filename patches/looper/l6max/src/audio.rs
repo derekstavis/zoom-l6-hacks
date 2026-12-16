@@ -8,15 +8,16 @@ use core::sync::atomic::{
 
 use super::{
     project::{Folder, ProjectPage, SavedPart, SavedProject},
+    wave::{self, Format, Wave, write_header},
     *,
 };
 
 const RATE: u32 = 48_000;
-const BLOCK: u32 = 64;
+pub(super) const BLOCK: u32 = 64;
 const CAPACITY: u32 = 4096;
 const MASK: u32 = CAPACITY - 1;
 const LOAD_CHUNK: u32 = 1024;
-const SCALE: f32 = 2_147_483_648.0;
+pub(super) const SCALE: f32 = 2_147_483_648.0;
 pub(super) const MIN_FRAMES: u32 = RATE / 4;
 pub(super) const MAX_FRAMES: u32 = RATE * 60;
 const KIND: u32 = 7;
@@ -59,7 +60,7 @@ impl Controls {
         for (index, part) in project.parts.iter_mut().enumerate() {
             part.level = self.levels[index];
             part.muted = self.muted & (1 << index) != 0;
-            if part.revision == 0 && matches!(self.sources[index], 1..=4) {
+            if part.revision == 0 && matches!(self.sources[index], 1..=8) {
                 part.source = self.sources[index];
             }
         }
@@ -75,7 +76,10 @@ pub(super) struct History {
 }
 
 impl History {
-    fn new(index: usize, before: SavedPart, after: SavedPart) -> Self {
+    fn new(index: usize, mut before: SavedPart, after: SavedPart) -> Self {
+        if before.revision == 0 {
+            before.source = after.source;
+        }
         Self {
             index,
             before,
@@ -147,6 +151,14 @@ static mut PROJECT_REPLY: ProjectReply = ProjectReply::Unavailable;
 static mut SAVED_FOLDER: Folder = Folder::DEMO;
 #[unsafe(link_section = ".data.looper")]
 static mut CREATED_PROJECT: SavedProject = SavedProject::EMPTY;
+
+// The UI publishes the first take's settings with its RECORD request.
+#[unsafe(link_section = ".data.looper")]
+static mut RECORD_CONTROLS: Controls = Controls {
+    levels: [10; PART_COUNT],
+    sources: [1, 2, 3, 4],
+    muted: 0,
+};
 #[unsafe(link_section = ".data.looper")]
 static LEVELS: [AtomicU32; PART_COUNT] = [const { AtomicU32::new(10) }; PART_COUNT];
 
@@ -183,8 +195,6 @@ pub(super) fn project_reply() -> Option<&'static ProjectReply> {
     Some(reply)
 }
 
-const MONO_FORMAT: [u8; 16] = [3, 0, 1, 0, 128, 187, 0, 0, 0, 238, 2, 0, 4, 0, 32, 0];
-
 macro_rules! counter {
     ($($name:ident),+) => {$(
         #[unsafe(link_section = ".data.looper")]
@@ -208,7 +218,8 @@ counter!(
     CAPTURE_PART,
     RESTORE_SETTINGS,
     PLAY_APPLIED,
-    WORKING
+    WORKING,
+    PLAY_SOURCES
 );
 #[path = "overdub.rs"]
 mod overdub;
@@ -269,6 +280,10 @@ pub(super) fn undo(state: &State) {
 
 fn start_playback(state: &State) {
     let mut muted = 0;
+    PLAY_SOURCES.store(
+        u32::from_le_bytes(state.take.parts.map(|part| part.source)),
+        Relaxed,
+    );
     for (index, part) in state.take.parts.iter().enumerate() {
         muted |= u32::from(part.muted) << index;
         LEVELS[index].store(u32::from(part.level), Relaxed);
@@ -286,13 +301,13 @@ pub(super) fn record(state: &mut State, now: u32) {
             finish(state, now, true);
             return;
         }
-        PLAY if overdub::toggle() => return,
+        PLAY if PLAY_APPLIED.load(Relaxed) == 0 || overdub::toggle() => return,
         FINISH => return,
         _ => {}
     }
     let index = state.target;
     let source = state.take.parts[index].source;
-    if BUSY.load(Acquire) || !matches!(source, 1..=4) || !unsafe { ensure_worker() } {
+    if BUSY.load(Acquire) || !matches!(source, 1..=8) || !unsafe { ensure_worker() } {
         state.show_status(Status::CaptureUnavailable, now);
         return;
     }
@@ -307,7 +322,7 @@ pub(super) fn record(state: &mut State, now: u32) {
         0 => {
             CAPTURE_PART.store(index as u32, Relaxed);
             SOURCE.store(u32::from(source), Relaxed);
-            LEVELS[index].store(u32::from(state.take.parts[index].level), Relaxed);
+            unsafe { (&raw mut RECORD_CONTROLS).write(Controls::from_state(state)) };
             start_request(RECORD);
             state.show_status(Status::PreparingCapture, now);
         }
@@ -504,17 +519,10 @@ unsafe fn looper_input() {
         if written < MAX_FRAMES {
             if written.wrapping_sub(READ.load(Acquire)) <= CAPACITY - BLOCK {
                 let ring = RING.load(Relaxed);
-                let source = SOURCE.load(Relaxed) - 1;
-                let plane = (dsp_live_input_planes.address() as *const f32)
-                    .wrapping_add((source * BLOCK) as usize);
-                let destination = ring.wrapping_add((written & MASK) as usize);
-                for frame in 0..BLOCK as usize {
-                    unsafe {
-                        destination
-                            .add(frame)
-                            .write(plane.add(frame).read() * (1.0 / SCALE))
-                    };
-                }
+                let source = SOURCE.load(Relaxed) as u8;
+                let channels = Format::for_source(source).channels();
+                let destination = ring.wrapping_add(((written & MASK) * channels) as usize);
+                unsafe { wave::capture_block(source, destination) };
                 WRITTEN.store(written + BLOCK, Release);
             } else {
                 OVERRUN.store(1, Release);
@@ -534,6 +542,7 @@ unsafe fn mix_block(right: *mut f32) {
     let left = dsp_live_ainr_planes.address() as *mut f32;
     let ring = RING.load(Relaxed);
     let length = LENGTH.load(Relaxed);
+    let layout = unsafe { (&raw const PLAY_LAYOUT).read() };
     let mut position = POSITION.load(Relaxed);
     let mut muted = MUTED.load(Relaxed);
     let scales = LEVELS
@@ -541,16 +550,20 @@ unsafe fn mix_block(right: *mut f32) {
         .map(|level| SCALE * (level.load(Relaxed) as f32 * 0.1));
     unsafe { overdub::capture_block(position, length) };
     for frame in 0..BLOCK {
-        let slot = ((read.wrapping_add(frame)) & MASK) as usize;
-        let mut sample = 0.0;
+        let slot = read.wrapping_add(frame) & layout.mask();
+        let mut l = 0.0;
+        let mut r = 0.0;
         for (part, scale) in scales.iter().enumerate() {
+            let lane = layout.lanes[part];
             if muted & (1 << part) == 0 {
-                sample += unsafe { *ring.add(part * CAPACITY as usize + slot) } * scale;
+                let samples = ring.wrapping_add(lane.slot(slot));
+                l += unsafe { samples.read() } * scale;
+                r += unsafe { samples.add((lane.format.channels() - 1) as usize).read() } * scale;
             }
         }
         unsafe {
-            *left.add(frame as usize) += sample;
-            *right.add(frame as usize) += sample;
+            *left.add(frame as usize) += l;
+            *right.add(frame as usize) += r;
         }
         position += 1;
         if position == length {
@@ -700,18 +713,22 @@ struct Reader {
 }
 
 impl Reader {
-    unsafe fn open(path: &[u16], expected: u32) -> Result<(Self, u32), ()> {
+    unsafe fn open(path: &[u16], expected: u32, format: Format) -> Result<(Self, u32), ()> {
         let file = unsafe { File::open_read(path.as_ptr()) }.map_err(|_| ())?;
         let mut reader = Self {
             file: Some(file),
             start: 0,
         };
-        let (start, length) = unsafe { read_wave(reader.file.as_mut().unwrap()) }?;
-        if expected != 0 && expected != length {
+        let Wave {
+            offset,
+            frames,
+            format: actual,
+        } = unsafe { wave::read_header(reader.file.as_mut().unwrap()) }?;
+        if (expected != 0 && expected != frames) || actual != format {
             return Err(());
         }
-        reader.start = start;
-        Ok((reader, length))
+        reader.start = offset;
+        Ok((reader, frames))
     }
 
     unsafe fn read(&mut self, position: u32, samples: &mut [f32]) -> Result<(), ()> {
@@ -722,7 +739,7 @@ impl Reader {
         let bytes = unsafe {
             core::slice::from_raw_parts_mut(samples.as_mut_ptr().cast(), samples.len() * 4)
         };
-        unsafe { read_exact(file, bytes) }?;
+        unsafe { wave::read_exact(file, bytes) }?;
         if samples
             .iter()
             .any(|sample| !sample.is_finite() || sample.abs() > 8.0)
@@ -751,16 +768,20 @@ unsafe fn play_file(
         return Err(());
     }
     let mut readers: [Option<Reader>; PART_COUNT] = [const { None }; PART_COUNT];
-    let project = if let Some(project) = unsafe { SavedProject::load(folder) } {
+    let mut project = if let Some(project) = unsafe { SavedProject::load(folder) } {
         for (index, part) in project.parts.iter().enumerate() {
             if part.revision != 0 {
-                readers[index] =
-                    Some(unsafe { Reader::open(&part.media(folder, index), project.frames) }?.0);
+                readers[index] = Some(
+                    unsafe {
+                        Reader::open(&part.media(folder, index), project.frames, part.format())
+                    }?
+                    .0,
+                );
             }
         }
         project
     } else if folder == Folder::DEMO {
-        let (reader, frames) = unsafe { Reader::open(&folder.path(b"A.WAV"), 0) }?;
+        let (reader, frames) = unsafe { Reader::open(&folder.path(b"A.WAV"), 0, Format::Mono) }?;
         readers[0] = Some(reader);
         let mut project = SavedProject {
             frames,
@@ -780,6 +801,13 @@ unsafe fn play_file(
         }
         MUTED.store(muted, Relaxed);
         MUTE_REQUEST.store(muted, Relaxed);
+    } else {
+        let sources = PLAY_SOURCES.load(Relaxed).to_le_bytes();
+        for (part, source) in project.parts.iter_mut().zip(sources) {
+            if part.revision == 0 && matches!(source, 1..=8) {
+                part.source = source;
+            }
+        }
     }
     unsafe { (&raw mut CREATED_PROJECT).write(project) };
     let result = unsafe { stream(&mut readers, wake, request, folder, project, history) };
@@ -806,18 +834,14 @@ unsafe fn record_file(
     }
     let mut project = SavedProject::EMPTY.next()?;
     let index = CAPTURE_PART.load(Relaxed) as usize;
-    project.parts[index] = SavedPart {
-        revision: project.generation,
-        source: SOURCE.load(Relaxed) as u8,
-        level: LEVELS[index].load(Relaxed) as u8,
-        muted: false,
-    };
+    unsafe { (&raw const RECORD_CONTROLS).read() }.apply(&mut project);
+    project.parts[index].revision = project.generation;
     if REQUEST.load(Acquire) != request {
         return Err(());
     }
     let mut file = unsafe { File::create(project.parts[index].media(folder, index).as_ptr()) }
         .map_err(|_| ())?;
-    let result = unsafe { write_take(&mut file, wake, request) };
+    let result = unsafe { write_take(&mut file, project.parts[index].format(), wake, request) };
     ACTIVE.store(0, Release);
     let close = unsafe { file.close() }.map_err(|_| ());
     project.frames = result.and_then(|frames| close.map(|()| frames))?;
@@ -841,11 +865,18 @@ unsafe fn record_file(
     Ok(())
 }
 
-unsafe fn write_take(file: &mut File, wake: &Semaphore, request: u32) -> Result<u32, ()> {
+unsafe fn write_take(
+    file: &mut File,
+    format: Format,
+    wake: &Semaphore,
+    request: u32,
+) -> Result<u32, ()> {
     // A provisional file has no valid RIFF header and no manifest reference.
     unsafe { file.write_all(&[0; 44]) }.map_err(|_| ())?;
-    let ring =
-        NonNull::new(unsafe { pvPortMalloc((CAPACITY * 4) as usize) }.cast::<f32>()).ok_or(())?;
+    let ring = NonNull::new(
+        unsafe { pvPortMalloc((CAPACITY * format.bytes_per_frame()) as usize) }.cast::<f32>(),
+    )
+    .ok_or(())?;
     RING.store(ring.as_ptr(), Relaxed);
     READ.store(0, Relaxed);
     WRITTEN.store(0, Relaxed);
@@ -876,8 +907,10 @@ unsafe fn write_take(file: &mut File, wake: &Semaphore, request: u32) -> Result<
         let count = available.min(CAPACITY - slot).min(LOAD_CHUNK);
         let samples = unsafe {
             core::slice::from_raw_parts(
-                ring.as_ptr().add(slot as usize).cast::<u8>(),
-                (4 * count) as usize,
+                ring.as_ptr()
+                    .add((slot * format.channels()) as usize)
+                    .cast::<u8>(),
+                (format.bytes_per_frame() * count) as usize,
             )
         };
         unsafe { file.write_all(samples) }.map_err(|_| ())?;
@@ -887,33 +920,65 @@ unsafe fn write_take(file: &mut File, wake: &Semaphore, request: u32) -> Result<
     if read < MIN_FRAMES {
         return Err(());
     }
-    unsafe { write_header(file, read)? };
+    unsafe { write_header(file, format, read)? };
     Ok(read)
 }
 
-unsafe fn write_header(file: &mut File, frames: u32) -> Result<(), ()> {
-    let mut header = *b"RIFF....WAVEfmt ....................data....";
-    for (byte, value) in header[4..8]
-        .iter_mut()
-        .zip((36 + frames * 4).to_le_bytes().iter())
-    {
-        *byte = *value;
-    }
-    for (byte, value) in header[16..20].iter_mut().zip(16u32.to_le_bytes().iter()) {
-        *byte = *value;
-    }
-    for (byte, value) in header[20..36].iter_mut().zip(MONO_FORMAT.iter()) {
-        *byte = *value;
-    }
-    for (byte, value) in header[40..44]
-        .iter_mut()
-        .zip((frames * 4).to_le_bytes().iter())
-    {
-        *byte = *value;
-    }
-    unsafe { file.seek_from_start(0) }.map_err(|_| ())?;
-    unsafe { file.write_all(&header) }.map_err(|_| ())
+/// The wider format consumes more memory per frame. Use half the depth
+/// when more than four sample lanes are needed, keeping the ring at 64 KiB.
+#[derive(Clone, Copy)]
+struct Lane {
+    offset: usize,
+    format: Format,
 }
+
+impl Lane {
+    fn slot(self, frame: u32) -> usize {
+        self.offset + (frame * self.format.channels()) as usize
+    }
+}
+
+#[derive(Clone, Copy)]
+struct Layout {
+    lanes: [Lane; PART_COUNT],
+    capacity: u32,
+    samples: usize,
+}
+
+impl Layout {
+    fn new(project: SavedProject) -> Self {
+        let formats = project.parts.map(|part| part.format());
+        let width: u32 = formats.iter().map(|format| format.channels()).sum();
+        let capacity = if width <= 4 { CAPACITY } else { CAPACITY / 2 };
+        let mut samples = 0;
+        let lanes = formats.map(|format| {
+            let offset = samples;
+            samples += (capacity * format.channels()) as usize;
+            Lane { offset, format }
+        });
+        Self {
+            lanes,
+            capacity,
+            samples,
+        }
+    }
+
+    fn mask(self) -> u32 {
+        self.capacity - 1
+    }
+}
+
+// Published together with the ring, which AudioProcess only reads once the
+// worker has published ACTIVE for this play request.
+#[unsafe(link_section = ".data.looper")]
+static mut PLAY_LAYOUT: Layout = Layout {
+    lanes: [Lane {
+        offset: 0,
+        format: Format::Mono,
+    }; PART_COUNT],
+    capacity: CAPACITY,
+    samples: 0,
+};
 
 unsafe fn stream(
     readers: &mut [Option<Reader>; PART_COUNT],
@@ -924,9 +989,9 @@ unsafe fn stream(
     history: &mut Option<History>,
 ) -> Result<(), ()> {
     let length = project.frames;
-    let ring =
-        NonNull::new(unsafe { pvPortMalloc(CAPACITY as usize * PART_COUNT * 4) }.cast::<f32>())
-            .ok_or(())?;
+    let layout = Layout::new(project);
+    let ring = NonNull::new(unsafe { pvPortMalloc(layout.samples * 4) }.cast::<f32>()).ok_or(())?;
+    unsafe { (&raw mut PLAY_LAYOUT).write(layout) };
     RING.store(ring.as_ptr(), Relaxed);
     LENGTH.store(length, Relaxed);
     POSITION.store(0, Relaxed);
@@ -940,7 +1005,7 @@ unsafe fn stream(
             return Err(());
         }
         unsafe { job.cycle(folder, &mut project, history, request) };
-        let free = CAPACITY - written.wrapping_sub(READ.load(Acquire));
+        let free = layout.capacity - written.wrapping_sub(READ.load(Acquire));
         if free < LOAD_CHUNK {
             ACTIVE.store(request, Release);
             unsafe { wake.take(2) };
@@ -949,13 +1014,15 @@ unsafe fn stream(
         if position == 0 {
             unsafe { job.switch(folder, &mut project, readers, written)? };
         }
-        let slot = written & MASK;
-        let count = LOAD_CHUNK.min(CAPACITY - slot).min(length - position);
-        for (index, reader) in readers.iter_mut().enumerate() {
+        let slot = written & layout.mask();
+        let count = LOAD_CHUNK
+            .min(layout.capacity - slot)
+            .min(length - position);
+        for (lane, reader) in layout.lanes.into_iter().zip(readers.iter_mut()) {
             let samples = unsafe {
                 core::slice::from_raw_parts_mut(
-                    ring.as_ptr().add(index * CAPACITY as usize + slot as usize),
-                    count as usize,
+                    ring.as_ptr().add(lane.slot(slot)),
+                    (count * lane.format.channels()) as usize,
                 )
             };
             match reader {
@@ -968,56 +1035,4 @@ unsafe fn stream(
         WRITTEN.store(written, Release);
     }
     Ok(())
-}
-
-pub(super) unsafe fn read_exact(file: &mut File, bytes: &mut [u8]) -> Result<(), ()> {
-    match unsafe { file.read(bytes) } {
-        Ok(count) if count == bytes.len() => Ok(()),
-        _ => Err(()),
-    }
-}
-
-pub(super) unsafe fn read_wave(file: &mut File) -> Result<(u32, u32), ()> {
-    let mut riff = [0; 12];
-    unsafe { read_exact(file, &mut riff) }?;
-    if &riff[..4] != b"RIFF" || &riff[8..] != b"WAVE" {
-        return Err(());
-    }
-    let end = u32::from_le_bytes(riff[4..8].try_into().unwrap())
-        .checked_add(8)
-        .ok_or(())?;
-    let mut offset = 12u32;
-    let mut float_mono = false;
-    for _ in 0..64 {
-        let mut header = [0; 8];
-        offset = offset
-            .checked_add(8)
-            .filter(|offset| *offset <= end)
-            .ok_or(())?;
-        unsafe { read_exact(file, &mut header) }?;
-        let bytes = u32::from_le_bytes(header[4..].try_into().unwrap());
-        let next = offset
-            .checked_add(bytes)
-            .and_then(|end| end.checked_add(bytes & 1))
-            .filter(|next| *next <= end && *next <= i32::MAX as u32)
-            .ok_or(())?;
-        match &header[..4] {
-            b"fmt " if bytes >= 16 => {
-                let mut format = [0; 16];
-                unsafe { read_exact(file, &mut format) }?;
-                float_mono = format == MONO_FORMAT;
-            }
-            b"data"
-                if float_mono
-                    && bytes % 4 == 0
-                    && (MIN_FRAMES..=MAX_FRAMES).contains(&(bytes / 4)) =>
-            {
-                return Ok((offset, bytes / 4));
-            }
-            _ => {}
-        }
-        unsafe { file.seek_from_start(next as i32) }.map_err(|_| ())?;
-        offset = next;
-    }
-    Err(())
 }

@@ -988,6 +988,13 @@
     "definition": "bd092fa6f4a7368a6daff8cacf0641c29c48e8ad395fbc0646848f56de672313"
   },
   {
+    "case": "looper-stereo",
+    "model": "l6max",
+    "backend": "headless",
+    "suites": [],
+    "definition": "2e1c12f6f60c9d7deca05fed911636475e3082ca646db2443ce97caef77df0b9"
+  },
+  {
     "case": "looper-ui",
     "model": "l6max",
     "backend": "headless",

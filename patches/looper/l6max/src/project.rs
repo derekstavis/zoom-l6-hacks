@@ -1,6 +1,7 @@
 //! The first saved audio take uses two manifest slots. Each commit references
 //! a generation-specific file so the previous manifest and WAV stay readable.
-use super::audio::{MAX_FRAMES, MIN_FRAMES, read_exact, read_wave};
+use super::audio::{MAX_FRAMES, MIN_FRAMES};
+use super::wave::{self, Format, Wave, read_exact};
 use super::{
     FS_ATTR_DIRECTORY, FS_FIND_NOT_FOUND, File, PART_COUNT, Part, Take, fs_create_directory,
     fs_directory_defaults, fs_find_close, fs_find_first, fs_find_next, fs_ready, sys_read_clock,
@@ -307,6 +308,10 @@ pub(super) struct SavedPart {
 }
 
 impl SavedPart {
+    pub fn format(self) -> Format {
+        Format::for_source(self.source)
+    }
+
     const fn empty(source: u8) -> Self {
         Self {
             revision: 0,
@@ -432,7 +437,7 @@ impl SavedProject {
                 for (part, field) in project.parts.iter_mut().zip(bytes[16..48].chunks_exact(8)) {
                     let revision = u32::from_le_bytes(field[..4].try_into().unwrap());
                     if revision > generation
-                        || !matches!(field[4], 1..=4)
+                        || !matches!(field[4], 1..=8)
                         || field[5] > 10
                         || field[6] > 1
                         || field[7] != 0
@@ -462,12 +467,18 @@ impl SavedProject {
                 return false;
             };
             let result = (|| {
-                let (offset, frames) = unsafe { read_wave(&mut file) }?;
-                if frames != self.frames {
+                let Wave {
+                    offset,
+                    frames,
+                    format,
+                } = unsafe { wave::read_header(&mut file) }?;
+                if frames != self.frames || format != part.format() {
                     return Err(());
                 }
-                unsafe { file.seek_from_start((offset + frames * 4 - 1) as i32) }
-                    .map_err(|_| ())?;
+                unsafe {
+                    file.seek_from_start((offset + frames * format.bytes_per_frame() - 1) as i32)
+                }
+                .map_err(|_| ())?;
                 unsafe { read_exact(&mut file, &mut [0]) }
             })();
             let close = unsafe { file.close() };

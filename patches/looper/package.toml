@@ -1,7 +1,7 @@
 [package]
 author = "derekstavis"
 category = "audio"
-description = "Preview the L6max Looper controls or enable live four-part mono audio with microSD project storage."
+description = "Preview the L6max Looper controls or enable live four-part audio with microSD project storage."
 emulator_gui = false
 emulator_order = 84
 emulator_sd_models = []

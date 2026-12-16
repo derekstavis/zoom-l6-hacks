@@ -1,6 +1,6 @@
 # L6max Looper UI preview
 
-Try the controls for a live looper with up to four parts. The preview simulates recording, playback and overdubbing against the firmware clock. You can explore the audio and MIDI settings. Audio and MIDI are simulated in this build. The optional SD build records and plays up to four mono audio parts from a saved project.
+Try the controls for a live looper with up to four parts. The preview simulates recording, playback and overdubbing against the firmware clock. You can explore the audio and MIDI settings. Audio and MIDI are simulated in this build. The optional SD build records and plays up to four audio parts from a saved project.
 
 **Works on** L6max MAIN 1.10 in the emulator. The local firmware build includes [Custom menus](../menu-loader/README.md). See [build and emulator instructions](docs/development.md).
 
@@ -8,7 +8,7 @@ Try the controls for a live looper with up to four parts. The preview simulates 
 
 ## Record and reopen a take on microSD
 
-Build with `--patch looper+sd-playback` and start the emulator with a writable card. Open **Menu → Looper** and leave Part A armed. Record from CH1, or choose CH1 through CH4 under **Setup A → Source**. Press **REC** and wait for the Record lamp before starting the phrase. The experimental build records a mono take from 250 ms to 60 seconds.
+Build with `--patch looper+sd-playback` and start the emulator with a writable card. Open **Menu → Looper** and leave Part A armed. Record from CH1, or choose another input under **Setup A → Source**. CH1–CH4 record mono and CH5–CH8 record stereo. Press **REC** and wait for the Record lamp before starting the phrase. The experimental build records a first take from 250 ms to 60 seconds.
 
 - Press **Play/Stop** to save the take and stay stopped, or press **REC** to save and start repeating it.
 - After **Take saved**, press **Play/Stop** to play. After a restart, reopen Looper and select the saved project before playing it.
@@ -26,7 +26,7 @@ While stopped, tap **MENU → Project → Select Project**. Use **Up** and **Dow
 
 Choose **MENU → Project → Create Empty** to start another project. Looper uses the mixer clock to name its folder on the card when you record the first take. The other projects remain available in **Select Project**.
 
-On first entry, the build uses `LOOPER/DEMO` for compatibility with the earlier audio preview. Put a mono 48 kHz IEEE float WAV at `LOOPER/DEMO/A.WAV` to try playback before recording. The exercises below also cover the UI preview, including the MIDI and CH5–8 settings. In the SD build, a cleared project keeps its current repeat length. Choose **Create Empty** to record a new length. [Build and emulator instructions](docs/development.md#sd-playback)
+On first entry, the build uses `LOOPER/DEMO` for compatibility with the earlier audio preview. Put a mono 48 kHz IEEE float WAV at `LOOPER/DEMO/A.WAV` to try playback before recording. The exercises below also cover the UI preview, including the MIDI settings. In the SD build, a cleared project keeps its current repeat length. Choose **Create Empty** to record a new length. [Build and emulator instructions](docs/development.md#sd-playback)
 
 ## Start a loop
 

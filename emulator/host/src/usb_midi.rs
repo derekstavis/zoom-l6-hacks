@@ -210,6 +210,12 @@ impl<P: HostMidi + 'static> MidiBridge<P> {
         let mut unsupported = false;
         let mut encoders: [Encoder; 3] = std::array::from_fn(|_| Encoder::default());
         let mut endpoints = None;
+        // Host-to-device chunks waiting for the firmware to prime its OUT
+        // endpoint. The worker never blocks on it, so it keeps draining the IN
+        // endpoint. A busy firmware (scene recall, Control Change bursts) can
+        // leave the OUT endpoint unprimed for over 5 s; a blocking send then
+        // failed, stopped the worker and removed the host MIDI ports.
+        let mut pending: std::collections::VecDeque<Vec<u8>> = std::collections::VecDeque::new();
         while !stop.load(Ordering::Acquire) {
             if endpoints.is_none() {
                 match usb.enumerate() {
@@ -249,20 +255,44 @@ impl<P: HostMidi + 'static> MidiBridge<P> {
             }
             let pair = endpoints.unwrap();
             if let Some(native) = &mut ports {
-                forward_host_to_usb(native, &mut encoders, |chunk| usb.send(pair.output, chunk))?;
+                forward_host_to_usb(native, &mut encoders, |chunk| {
+                    if pending.len() >= 4096 {
+                        pending.pop_front();
+                    }
+                    pending.push_back(chunk.to_vec());
+                    Ok(())
+                })?;
             }
-            match usb.try_receive(pair.input, 16384) {
-                Ok(bytes) => match &mut ports {
-                    Some(native) => forward_usb_to_host(native, &bytes)?,
-                    // Still validate framing so a corrupt stream is reported.
-                    None => drop(decode(&bytes)?),
-                },
-                Err(e) if e.raw_os_error() == Some(libc::EAGAIN) => {}
-                Err(e) if e.raw_os_error() == Some(libc::ENODEV) => {
-                    endpoints = None;
-                    ports = None;
+            while let Some(chunk) = pending.front() {
+                match usb.try_send(pair.output, chunk) {
+                    Ok(()) => {
+                        pending.pop_front();
+                    }
+                    Err(e) if e.raw_os_error() == Some(libc::EAGAIN) => break,
+                    Err(e) if e.raw_os_error() == Some(libc::ENODEV) => {
+                        endpoints = None;
+                        ports = None;
+                        pending.clear();
+                        break;
+                    }
+                    Err(e) => return Err(e),
                 }
-                Err(e) => return Err(e),
+            }
+            // Drain every queued IN transaction, not one per 2 ms loop.
+            while endpoints.is_some() {
+                match usb.try_receive(pair.input, 16384) {
+                    Ok(bytes) => match &mut ports {
+                        Some(native) => forward_usb_to_host(native, &bytes)?,
+                        // Still validate framing so a corrupt stream is reported.
+                        None => drop(decode(&bytes)?),
+                    },
+                    Err(e) if e.raw_os_error() == Some(libc::EAGAIN) => break,
+                    Err(e) if e.raw_os_error() == Some(libc::ENODEV) => {
+                        endpoints = None;
+                        ports = None;
+                    }
+                    Err(e) => return Err(e),
+                }
             }
             thread::sleep(Duration::from_millis(2));
         }

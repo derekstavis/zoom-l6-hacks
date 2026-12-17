@@ -15,6 +15,7 @@ router handles editor visibility, encoder routing, and ring feedback.
 
 This package is the router implementation, not a standalone user-selected
 effect. Select effects through the website's per-slot controls; each resulting
-composition is a single `.BIN` file for the SD card. See
+composition is a single `.BIN` file for the SD card. `l6patch firmware --effect`
+builds the same composition into L6max firmware as one resident unit. See
 [`docs/development/effect-replacements.md`](../../../docs/development/effect-replacements.md)
 for the composition contract and validation details.

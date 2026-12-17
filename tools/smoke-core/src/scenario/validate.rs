@@ -705,23 +705,39 @@ impl Scenario {
                 "installed_sd_patches need a card spec and cannot combine sd_patches".into(),
             );
         }
-        if !value.effect_replacements.is_empty() && value.sd_patches.is_none() {
-            return Err("effect_replacements require sd_patches".into());
+        if value.effect_placement.is_some() && value.effect_replacements.is_empty() {
+            return Err("effect_placement needs effect_replacements".into());
+        }
+        let sd_effects = value.sd_effect_replacements();
+        let firmware_effects = value.firmware_effect_replacements();
+        if !sd_effects.is_empty() && value.sd_patches.is_none() {
+            return Err("effect_replacements in the SD bundle require sd_patches".into());
+        }
+        if !firmware_effects.is_empty() {
+            if !value.installed_patches.is_empty() || !value.update_patches.is_empty() {
+                return Err(
+                    "firmware effect_replacements cannot combine installed_patches or update_patches"
+                        .into(),
+                );
+            }
+            for model in &value.models {
+                patch_core::Plan::new(
+                    *model,
+                    patch_core::Delivery::Firmware,
+                    &value.patches,
+                    &firmware_effects,
+                )
+                .map_err(|error| format!("invalid firmware effects for {model}: {error}"))?;
+            }
         }
         if let Some(patches) = &value.sd_patches {
-            if (!patches.is_empty() || !value.effect_replacements.is_empty())
-                && value.card.is_none()
-            {
+            if (!patches.is_empty() || !sd_effects.is_empty()) && value.card.is_none() {
                 return Err("sd_patches require a card spec".into());
             }
             if !value.installed_patches.is_empty() || !value.update_patches.is_empty() {
                 return Err("sd_patches cannot combine installed_patches or update_patches".into());
             }
-            let replacements = value
-                .effect_replacements
-                .iter()
-                .map(|(slot, effect)| (slot.clone(), effect.clone()))
-                .collect::<Vec<_>>();
+            let replacements = sd_effects;
             if !patches.is_empty() || !replacements.is_empty() {
                 for model in &value.models {
                     patch_core::Plan::new(

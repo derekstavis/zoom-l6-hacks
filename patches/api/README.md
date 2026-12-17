@@ -15,7 +15,7 @@ api/
     l6max/            # L6max 1.10 declarations and entry catalog
   rust/               # Payload runtime, prelude, File and sync
     config/key.rs     # Also used by the host catalog builder
-  linker/             # Shared composed SD linker script
+  linker/             # Shared linker scripts: composed SD module, static composed unit
 ```
 
 Host tools compile the same declarations through

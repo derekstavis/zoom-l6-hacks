@@ -1,0 +1,21 @@
+# Play the input and wait for a ready mixer that still has the heap effects
+# need, wherever the effects are installed.
+[[step]]
+action = "audio-input-transport"
+command = "play"
+
+[[step]]
+action = "wait"
+until = "mixer-ready"
+guest_timeout_ms = 60000
+wall_timeout_s = 300
+
+[[step]]
+action = "expect-heap"
+minimum_free = 131072
+
+[[step]]
+action = "wait"
+until = "boot-ready"
+guest_timeout_ms = 60000
+wall_timeout_s = 300

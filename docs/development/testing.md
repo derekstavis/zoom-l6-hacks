@@ -708,12 +708,17 @@ the dynamic checks; placement selection and case composition stay unchanged.
 - **Combinations:** each patch is absent, installed in firmware, or loaded
   from the SD card, wherever its package declares that model. Each stock
   effect slot (Room, Spring) keeps its effect or runs a declared replacement.
+  A replacement map is installed in the SD bundle or in firmware, wherever
+  every effect package declares that model; case IDs mark a firmware map
+  with `.fw` after each effect (`spring.velvet.fw`).
 - **Valid:** the firmware set and the SD set each include their own
   dependencies, and none is in both. Effect replacements therefore need
-  knob-dialog on the card.
-- **Builds:** firmware-only cases use the browser patcher when it supports
-  every patch, and `l6patch` otherwise. Cases with SD modules build the Patch
-  loader with the firmware patches, and the SD module with `l6patch`.
+  knob-dialog on the card for an SD map and in firmware for a firmware map.
+- **Builds:** firmware-only cases without effects use the browser patcher when
+  it supports every patch, and `l6patch` otherwise. Cases with SD modules build
+  the Patch loader with the firmware patches, and the SD module with `l6patch`.
+  A firmware map is built into the firmware or the loader build with
+  `effect_placement = "firmware"`.
 - **Checks:** one boot per case, then a short check per installed patch. Each
   patch declares its check in `patches/<name>/tests/emulator/checks.toml`:
   `check`, a fragment run once the mixer is ready; `system_items`, the System

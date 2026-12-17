@@ -30,6 +30,8 @@ pub(crate) struct Inputs {
     pub(crate) patches: Vec<String>,
     pub(crate) sd_patches: Option<Vec<String>>,
     pub(crate) effect_replacements: BTreeMap<String, String>,
+    #[serde(skip_serializing_if = "BTreeMap::is_empty")]
+    pub(crate) firmware_effect_replacements: BTreeMap<String, String>,
     pub(crate) installed_patches: Vec<String>,
     pub(crate) installed_sd_patches: Vec<String>,
     pub(crate) sd_bundle_mode: Option<String>,
@@ -76,7 +78,10 @@ pub(crate) struct Fixture {
     pub(crate) installed_patches: Vec<String>,
     pub(crate) installed_sd_patches: Vec<String>,
     pub(crate) sd_patches: Option<Vec<String>>,
+    /// Effect replacements in the SD bundle.
     pub(crate) effect_replacements: BTreeMap<String, String>,
+    /// Effect replacements in the firmware build, with `patches`.
+    pub(crate) firmware_effect_replacements: BTreeMap<String, String>,
     pub(crate) sd_bundle_mode: Option<String>,
     pub(crate) state_spec: Option<PathBuf>,
     pub(crate) card_spec: Option<PathBuf>,
@@ -118,7 +123,12 @@ pub(crate) fn case_fixture(
         installed_patches: scenario.map_or_else(Vec::new, |s| s.installed_patches.clone()),
         installed_sd_patches: scenario.map_or_else(Vec::new, |s| s.installed_sd_patches.clone()),
         sd_patches: scenario.and_then(|s| s.sd_patches.clone()),
-        effect_replacements: scenario.map_or_else(BTreeMap::new, |s| s.effect_replacements.clone()),
+        effect_replacements: scenario.map_or_else(BTreeMap::new, |s| {
+            s.sd_effect_replacements().into_iter().collect()
+        }),
+        firmware_effect_replacements: scenario.map_or_else(BTreeMap::new, |s| {
+            s.firmware_effect_replacements().into_iter().collect()
+        }),
         sd_bundle_mode: scenario.and_then(|s| s.sd_bundle_mode.clone()),
         state_spec: state.map(|name| crate::catalog::state_spec(model, name)),
         card_spec: card.map(crate::catalog::card_spec),
@@ -536,6 +546,7 @@ pub(crate) fn materialize(
         patches,
         sd_patches: fixture.sd_patches.clone(),
         effect_replacements: fixture.effect_replacements.clone(),
+        firmware_effect_replacements: fixture.firmware_effect_replacements.clone(),
         installed_patches: fixture.installed_patches.clone(),
         installed_sd_patches: fixture.installed_sd_patches.clone(),
         sd_bundle_mode: fixture.sd_bundle_mode.clone(),
@@ -695,6 +706,7 @@ mod tests {
             installed_sd_patches: vec![],
             sd_patches: Some(selected.clone()),
             effect_replacements: BTreeMap::new(),
+            firmware_effect_replacements: BTreeMap::new(),
             sd_bundle_mode: None,
             state_spec: None,
             card_spec: Some(crate::catalog::card_spec("empty")),
@@ -766,6 +778,7 @@ mod tests {
             installed_sd_patches: vec![],
             sd_patches: None,
             effect_replacements: BTreeMap::new(),
+            firmware_effect_replacements: BTreeMap::new(),
             sd_bundle_mode: None,
             state_spec: None,
             card_spec: None,

@@ -136,9 +136,6 @@ pub enum Stage {
     Preflight,
     Plan,
     SdPatch,
-    SdStockFirmware,
-    SdLoaderBuild,
-    SdModuleBuild,
     UpdatePackage,
     Firmware,
     State,
@@ -162,10 +159,7 @@ impl fmt::Display for Stage {
         f.write_str(match self {
             Self::Preflight => "Preflight",
             Self::Plan => "Fixture plan (shared builds)",
-            Self::SdPatch => "SD patch preparation",
-            Self::SdStockFirmware => "  Stock firmware for SD patch",
-            Self::SdLoaderBuild => "  SD loader build",
-            Self::SdModuleBuild => "  SD module build",
+            Self::SdPatch => "SD patch copies",
             Self::UpdatePackage => "Update package preparation",
             Self::Firmware => "Firmware preparation",
             Self::State => "State preparation",
@@ -266,6 +260,9 @@ pub struct CaseResult {
     /// it. See `reuse`.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub reuse_key: Option<String>,
+    /// The values the reuse key digests.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub reuse_inputs: Option<Value>,
     /// The earlier result this one reuses instead of running the case.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub reused_from: Option<String>,
@@ -288,6 +285,7 @@ impl CaseResult {
             updated_references: Vec::new(),
             attempts: Vec::new(),
             reuse_key: None,
+            reuse_inputs: None,
             reused_from: None,
         }
     }

@@ -36,6 +36,8 @@ pub(crate) struct Context<'a> {
     pub(crate) patch_artifact_dir: &'a Path,
     /// Stop after building fixtures and computing identities.
     pub(crate) fixtures_only: bool,
+    /// Stop after deciding whether each case is reused; see `l6test plan`.
+    pub(crate) plan_only: bool,
     /// Let display checks replace references that differ.
     pub(crate) update_references: bool,
     pub(crate) resource_accounting: bool,
@@ -58,9 +60,20 @@ pub(crate) struct Context<'a> {
 
 /// How an attempt ended without an error.
 enum CaseRun {
-    Ran { success: bool, scenario: Value },
+    Ran {
+        success: bool,
+        scenario: Value,
+    },
     FixturesOnly,
     Reused(crate::reuse::Reusable),
+    /// What a run would do; see [`Context::plan_only`].
+    Planned(Planned),
+}
+
+/// A planned case's action.
+pub(crate) enum Planned {
+    Reuse(String),
+    Run(crate::schedule::Work),
 }
 
 /// A case's built fixture and engine options.
@@ -153,6 +166,15 @@ pub(crate) fn run_case(
                 }
             }
             classify_and_label_failure(&mut result, &scenario, &case.expected_failure);
+        }
+        Ok(CaseRun::Planned(planned)) => {
+            result.outcome = Outcome::Pass;
+            result.phase = Phase::Preflight;
+            result.detail = match planned {
+                Planned::Reuse(origin) => format!("plan: reuse from {origin}"),
+                Planned::Run(crate::schedule::Work::Host) => "plan: run on the host".into(),
+                Planned::Run(crate::schedule::Work::Guest) => "plan: boot".into(),
+            };
         }
         Ok(CaseRun::FixturesOnly) => {
             result.outcome = Outcome::Pass;
@@ -469,6 +491,7 @@ pub(crate) fn campaign_member_entry(path: &Path) -> Result<(), String> {
         cache: &cache,
         patch_artifact_dir: &req.patch_artifact_dir,
         fixtures_only: req.fixtures_only,
+        plan_only: false,
         update_references: req.update_references,
         resource_accounting: req.resource_accounting,
         keys: None,
@@ -556,7 +579,7 @@ fn attempt(
         let timer = stages.start(Stage::Identity);
         let definition = crate::catalog::definition(case, Some(scenario), fixture.model)
             .failed_in(Phase::Fixture)?;
-        let key = planned.key(
+        let (key, inputs) = planned.key(
             case,
             backend,
             &definition,
@@ -565,6 +588,7 @@ fn attempt(
         );
         drop(timer);
         result.reuse_key = Some(key.clone());
+        result.reuse_inputs = Some(inputs);
         // A reused case builds no fixture: its identity is the one recorded
         // where it ran.
         if !ctx.fixtures_only
@@ -574,8 +598,25 @@ fn attempt(
         {
             result.timings.fixture_s = started.elapsed().as_secs_f64();
             result.identity = reusable.identity.clone();
+            if ctx.plan_only {
+                return Ok(CaseRun::Planned(Planned::Reuse(reusable.origin.clone())));
+            }
             return Ok(CaseRun::Reused(reusable.clone()));
         }
+    }
+    // The patch-parity case tests the composer on the host and boots no guest.
+    let work = if planned
+        .scenario
+        .as_ref()
+        .is_some_and(crate::reuse::tests_composer)
+    {
+        crate::schedule::Work::Host
+    } else {
+        crate::schedule::Work::Guest
+    };
+    if ctx.plan_only {
+        result.timings.fixture_s = started.elapsed().as_secs_f64();
+        return Ok(CaseRun::Planned(Planned::Run(work)));
     }
     let built = (|| {
         let prepared = build_fixture(ctx, planned, case, dir, stages)?;
@@ -605,7 +646,7 @@ fn attempt(
             smoke_core::progress::Phase::WaitingForGuest,
         );
         let _waiting = stages.start(Stage::GuestSlot);
-        gate.enter()
+        gate.enter(work)
     });
     progress.attempt_phase(progress_id.clone(), smoke_core::progress::Phase::Executing);
     let mut bounded_case = case.clone();
@@ -1230,6 +1271,7 @@ mod tests {
             cache: &cache,
             patch_artifact_dir: &dir,
             fixtures_only: false,
+            plan_only: false,
             update_references: false,
             resource_accounting: false,
             keys: None,

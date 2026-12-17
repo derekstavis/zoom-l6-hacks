@@ -22,8 +22,8 @@ use [filtered `list`](tools/l6test.md#commands). `run` builds selected binaries
 once, including QEMU when needed unless `--no-build` is given. It copies those
 executables into the run so their hashes identify what ran, starts
 each case with fresh state and card, and supervises every process group. Cases read
-their scenarios from the repository in place; only generated scenarios are written,
-into the run's `generated/` directory. Run suites from a worktree that does not change
+their scenarios from the repository in place; only the selected generated
+scenarios are parsed and written, into the run's `generated/` directory. Run suites from a worktree that does not change
 during the run. A supplied output directory must not exist. Paths in the local file
 are relative to that file.
 
@@ -201,12 +201,14 @@ Validation is tiered; see [Test strategy](#test-strategy). Runtime varies with
 matrix size, host and backend.
 
 Up to `--jobs N` cases boot a guest at once (by default a quarter of the
-host's cores, between 1 and 4). Host work, such as building fixtures,
-computing reuse keys and reusing results, runs on every core, a little ahead of
-the guests, so a mostly reused run is not limited to N; a case waiting for a
-guest shows as such in `l6test watch` and in its timings. A host-side case
-such as patch parity uses its share of the cores (cores divided by N) for
-its own work. Scenario waits and the headless boot
+host's cores, between 1 and 4). Planning fixtures, computing reuse keys and
+reusing results run on every core, a little ahead of the guests, so a mostly
+reused run is not limited to N. Every execution holds a share of the cores
+(cores divided by N): a guest holds one of the N slots and its share, and a
+host-side case such as patch parity, which boots no guest, holds only its
+share and uses that many threads. Host work therefore cannot slow the guests
+running beside it. A case waiting to execute shows as such in `l6test watch`
+and in its timings. Scenario waits and the headless boot
 waits count guest time and fail only when the guest stops advancing, so
 concurrency lengthens wall time. Many device operations that run the guest
 under GDB still have fixed wall-clock limits; keep N well below the core count,
@@ -279,8 +281,8 @@ The printed artifact directory contains:
 - `manifest.json`: source revision, dirty diff/untracked hashes, scenario,
   generated-scenario and board/patch hashes, driver binary and pinned QEMU
   identity.
-- `generated/`: the generated scenarios this run wrote, such as the `patches`
-  suite's.
+- `generated/`: the selected generated scenarios this run wrote, such as the
+  `patches` suite's.
 - `cache/`: the default run-local fixture cache. An opt-in persistent cache
   lives separately. See [Fixture cache](#fixture-cache).
 - Per-case `inputs.json` and `invocation.json`: selected fixture content hashes,
@@ -323,14 +325,16 @@ keeps the schema 1 fields (`case`, `model`, `backend`, `outcome`, `detail`,
 | --- | --- |
 | `phase` | Where the case stopped: `preflight`, `fixture` or `execute` |
 | `duration_s`, `timings` | Wall seconds in total, building fixtures and executing; `timings.stages` breaks out driver operations per attempt |
-
-| `identity` | Hashes of what the case ran on: QEMU, the runner executable, the firmware package and unpacked firmware, the card, the state and audio input |
+| `identity` | Hashes of what the case ran on: QEMU, the runner executable, the firmware package and unpacked firmware, the card, the state and audio input; for a reused case, those recorded where it ran |
+| `reuse_key`, `reuse_inputs`, `reused_from` | The case's [reuse](#reusing-results) key, the values it digests, and the result it reused |
 | `attempts` | Every attempt, when the case was retried |
 
 Stage times include cache waits and I/O, and are recorded even when an operation
-fails. SD stock, loader and module timings are included in SD patch preparation;
-binary hashing and audio input preparation are included in invocation; card
-hashing is included in card preparation. These nested durations must not be
+fails. The fixture plan builds or finds the case's shared nodes, including
+waits for another case building the same one; the later stages copy those
+outputs into the case. Binary hashing and audio input preparation are included
+in invocation; card hashing, on a volume without file clones, is included in
+card preparation. These nested durations must not be
 added to their parents. Runner shutdown is included in execution and is
 measured from the scenario's completion event to child exit when available.
 Parallel case durations also overlap.
@@ -400,9 +404,24 @@ are not hashed again. The harness is not in the key either: the driver,
 `identity` still records the driver and QEMU hashes. Validate a harness change
 by running the cases it affects without `--reuse`; see [Tiers](#tiers).
 
-A reused case still builds its fixture, which is how its key is known. It is
-reported as PASS with `reused_from` naming the measured result, and
-`summary.md` counts reused cases. Only an executed, single-attempt PASS is
+A case's key is read from the fixture nodes it plans (see
+[Fixture cache](#fixture-cache)), so a reused case builds only what its key
+needs and writes no fixture into its directory. It is reported as PASS with
+`reused_from` naming the measured result and the `identity` recorded there,
+and `summary.md` counts reused cases. Each result also records the values its
+key digests as `reuse_inputs`.
+
+To see what a run would do before running it, use `plan` with the same
+selection:
+
+```sh
+cargo l6test plan --suite stack --reuse /tmp/l6smk-earlier
+```
+
+It prints how many cases would be reused, boot a guest, or run on the host,
+and for each case that boots, the first key input that differs from the
+earlier result. It boots nothing and writes `plan.json` in its output
+directory. Only an executed, single-attempt PASS is
 reused: FLAKY, XFAIL, fixture-only and GUI results, campaign members and runs
 with `--update-references` always execute. With `--resource-accounting`, only
 results that carry measurements are reused, and their measurements are copied.
@@ -420,14 +439,20 @@ overwriting it. Rerun without the flag to confirm the recorded images pass.
 
 ### Fixture cache
 
-Within a run, each distinct `l6patch` build, browser-patched package, unpacked
-package, state and card image is built once under `cache/` and copied into
-every case that uses it; stock firmware is booted read-only from the shared
-unpack. When the run directory's volume clones files (APFS), copies cost no
-data; otherwise card images are built per case. Keys name every input of a
-build except repository sources, which a run assumes do not change while it
-runs. By default the cache lives only as long as its run. `summary.md` lists
-hits and builds per kind.
+A case's fixture is planned as a graph of nodes, each built once per run
+under `cache/` and shared by every case that needs it: unpacked packages,
+browser-patched packages, `l6patch` builds, the website's hosted modules,
+states, reseeded states, card images and staged update packages. Each node's
+outputs carry their hashes, and a node is keyed by its inputs' output hashes,
+so builds whose inputs are byte-identical are shared however those inputs
+were produced. The reuse key, the case directory and `inputs.json` all read
+the same outputs; nothing re-hashes a case's copy. A case copies the outputs
+it reads into its directory; stock firmware is booted read-only from the
+shared unpack. When the run directory's volume clones files (APFS), copies
+cost no data; otherwise card images are built per case. Repository files a
+node reads are hashed once and pinned: one that changes during the run makes
+the results that executed BLOCKED. By default the cache lives only as long as
+its run. `summary.md` lists hits and builds per kind.
 
 For an experimental cache reused across runs in the same checkout, pass
 `--persistent-cache target/l6test-fixtures`. Different checkouts have separate

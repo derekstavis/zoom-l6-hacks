@@ -55,7 +55,7 @@ shrink a suite without an invariant test for what it stops running. Do not
 separately rerun coverage already provided by the same qualification run. Fix
 failures in the PR that owns the cause. Run one suite at a time; use the
 default `--jobs`. Pass earlier reports with `--reuse` so unchanged cases are
-not booted again; see
+not booted again, and preview with `cargo l6test plan`; see
 [Reusing results](docs/development/testing.md#reusing-results). The harness
 is not in the reuse key: run the cases a harness or QEMU change affects
 without `--reuse`.

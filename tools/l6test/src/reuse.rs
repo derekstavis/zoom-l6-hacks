@@ -70,8 +70,10 @@ pub(crate) struct KeyInputs<'a> {
     pub(crate) resources: bool,
 }
 
-pub(crate) fn key(inputs: &KeyInputs) -> String {
-    digest(&json!({
+/// The reuse key, and the values it digests, which a report keeps so a
+/// later plan can say which input changed.
+pub(crate) fn key(inputs: &KeyInputs) -> (String, Value) {
+    let values = json!({
         "version": KEY_VERSION,
         "case": inputs.case,
         "model": inputs.model,
@@ -84,7 +86,26 @@ pub(crate) fn key(inputs: &KeyInputs) -> String {
         "installed": inputs.installed,
         "patch_assets": inputs.patch_assets,
         "resources": inputs.resources,
-    }))
+    });
+    (digest(&values), values)
+}
+
+/// The first key input that differs from an earlier result's, in key order.
+pub(crate) fn changed(now: &Value, earlier: &Value) -> &'static str {
+    [
+        "version",
+        "definition",
+        "firmware",
+        "sd_modules",
+        "update_package",
+        "update_card_package",
+        "installed",
+        "patch_assets",
+        "resources",
+    ]
+    .into_iter()
+    .find(|field| now[field] != earlier[field])
+    .unwrap_or("none")
 }
 
 /// A passing result available for reuse.
@@ -101,6 +122,9 @@ pub(crate) struct Reusable {
 #[derive(Debug, Default)]
 pub(crate) struct Index {
     results: BTreeMap<String, Reusable>,
+    /// The key inputs of each case, model and backend's earliest listed
+    /// passing result, for explaining a key that matches none.
+    inputs: BTreeMap<(String, String, String), Value>,
 }
 
 impl Index {
@@ -145,6 +169,12 @@ impl Index {
             },
             None => None,
         };
+        if let Some(inputs) = row.get("reuse_inputs").filter(|value| !value.is_null()) {
+            let name = |field: &str| row[field].as_str().unwrap_or_default().to_owned();
+            self.inputs
+                .entry((name("case"), name("model"), name("backend")))
+                .or_insert_with(|| inputs.clone());
+        }
         let origin = row["reused_from"].as_str().map_or_else(
             || {
                 format!(
@@ -167,6 +197,12 @@ impl Index {
 
     pub(crate) fn get(&self, key: &str) -> Option<&Reusable> {
         self.results.get(key)
+    }
+
+    /// The key inputs of an earlier result for the same row.
+    pub(crate) fn inputs(&self, case: &str, model: &str, backend: &str) -> Option<&Value> {
+        self.inputs
+            .get(&(case.to_owned(), model.to_owned(), backend.to_owned()))
     }
 
     pub(crate) fn len(&self) -> usize {
@@ -206,7 +242,7 @@ mod tests {
 
     #[test]
     fn every_input_changes_the_key() {
-        let base = key(&inputs());
+        let base = key(&inputs()).0;
         let variants = [
             KeyInputs {
                 case: "other",
@@ -254,7 +290,7 @@ mod tests {
             },
         ];
         for variant in variants {
-            assert_ne!(key(&variant), base);
+            assert_ne!(key(&variant).0, base);
         }
     }
 

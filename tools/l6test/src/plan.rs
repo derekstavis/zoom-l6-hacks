@@ -91,7 +91,7 @@ impl Planned {
             .map_or(&[], Vec::as_slice)
     }
 
-    /// The reuse key; see [`crate::reuse`].
+    /// The reuse key and its inputs; see [`crate::reuse`].
     pub(crate) fn key(
         &self,
         case: &Case,
@@ -99,7 +99,7 @@ impl Planned {
         definition: &str,
         patch_assets: &str,
         resources: bool,
-    ) -> String {
+    ) -> (String, Value) {
         let scenario = self.scenario.as_ref();
         crate::reuse::key(&crate::reuse::KeyInputs {
             case: &case.id,

@@ -182,6 +182,9 @@ enum CliCommand {
     Check(Args),
     /// Execute a suite or selection of cases.
     Run(Args),
+    /// Show what `run` would build, reuse and boot, building only the
+    /// fixtures that decide it; boots nothing.
+    Plan(Args),
     /// Write the scenario schemas.
     Schema,
     /// Follow a run's progress stream.
@@ -624,7 +627,7 @@ fn execute(args: Args) -> Result<i32, String> {
         {
             continue;
         }
-        if job.backend == Backend::Gui && case.scenario.is_some() {
+        if job.backend == Backend::Gui && case.scenario.is_some() && args.command != "plan" {
             packages.insert("l6max-gui");
         }
         needs_patch_macros |= case
@@ -753,12 +756,11 @@ fn execute(args: Args) -> Result<i32, String> {
         cache: &cache,
         patch_artifact_dir: &built_dir,
         fixtures_only: args.fixtures_only,
+        plan_only: args.command == "plan",
         update_references: args.update_references,
         resource_accounting: args.resource_accounting,
         keys: Some(&keys),
-        threads: thread::available_parallelism()
-            .map_or(1, |cores| cores.get() / args.jobs.max(1))
-            .max(1),
+        threads: 1,
         guests: None,
         pins: &pins,
         nodes: &nodes,
@@ -767,6 +769,7 @@ fn execute(args: Args) -> Result<i32, String> {
     let run_job = |job: &Job, gate: &schedule::Gate| -> CaseResult {
         let ctx = Context {
             guests: Some(gate),
+            threads: gate.share(),
             ..ctx
         };
         let progress_case = smoke_core::progress::CaseId {
@@ -858,15 +861,13 @@ fn execute(args: Args) -> Result<i32, String> {
     let started = Instant::now();
     // Fixtures, keys and reuse are host work and run across every core; only
     // booting a guest is limited to --jobs. --jobs 1 stays sequential.
-    let workers = if args.jobs > 1 {
-        thread::available_parallelism().map_or(1, |cores| cores.get())
-    } else {
-        1
-    };
+    let cores = thread::available_parallelism().map_or(1, |cores| cores.get());
+    let workers = if args.jobs > 1 { cores } else { 1 };
     let results = schedule(
         &jobs,
         workers,
         args.jobs,
+        cores,
         |job| job.exclusive,
         run_job,
         |finished| {
@@ -880,6 +881,9 @@ fn execute(args: Args) -> Result<i32, String> {
         },
     )?;
     run_timings.cases_s = started.elapsed().as_secs_f64();
+    if args.command == "plan" {
+        return write_plan(&output, &results, keys.earlier.as_ref(), &cache.stats());
+    }
     // Cases compare executables by file stamp; confirm their content once.
     let changed = pins.changed();
     let mut results = results;
@@ -937,6 +941,81 @@ fn execute(args: Args) -> Result<i32, String> {
     )?;
     progress.complete(outcome);
     Ok(code)
+}
+/// Write `plan.json` and print what a run would do.
+fn write_plan(
+    output: &Path,
+    results: &[CaseResult],
+    earlier: Option<&reuse::Index>,
+    cache: &Value,
+) -> Result<i32, String> {
+    let mut counts: BTreeMap<&str, usize> = BTreeMap::new();
+    let mut reasons: BTreeMap<&str, (usize, String)> = BTreeMap::new();
+    let rows = results
+        .iter()
+        .map(|result| {
+            let action = match (result.outcome, result.detail.as_str()) {
+                (Outcome::Pass, detail) if detail.starts_with("plan: reuse") => "reuse",
+                (Outcome::Pass, "plan: run on the host") => "host",
+                (Outcome::Pass, _) if result.backend == Backend::Gui => "gui",
+                (Outcome::Pass, _) => "boot",
+                (Outcome::Blocked, _) => "blocked",
+                _ => "failed",
+            };
+            *counts.entry(action).or_default() += 1;
+            let changed = (action == "boot").then(|| {
+                match (
+                    &result.reuse_inputs,
+                    earlier.and_then(|index| {
+                        index.inputs(&result.case, result.model.name(), result.backend.name())
+                    }),
+                ) {
+                    (Some(now), Some(before)) => reuse::changed(now, before),
+                    (None, _) => "not keyed",
+                    (Some(_), None) => "no earlier result",
+                }
+            });
+            if let Some(changed) = changed {
+                reasons
+                    .entry(changed)
+                    .or_insert_with(|| (0, format!("{} ({})", result.case, result.model)))
+                    .0 += 1;
+            }
+            json!({
+                "case": result.case,
+                "model": result.model,
+                "backend": result.backend,
+                "action": action,
+                "detail": result.detail,
+                "reuse_key": result.reuse_key,
+                "changed": changed,
+            })
+        })
+        .collect::<Vec<_>>();
+    fs::write(
+        output.join("plan.json"),
+        serde_json::to_vec_pretty(&json!({"schema": 1, "rows": rows, "cache": cache}))
+            .map_err(|e| e.to_string())?,
+    )
+    .map_err(|e| e.to_string())?;
+    println!("Selected {} rows", results.len());
+    for (action, count) in &counts {
+        println!("  {action:<8} {count:>6}");
+    }
+    if !reasons.is_empty() {
+        println!("Why rows boot (first changed key input):");
+        for (reason, (count, example)) in &reasons {
+            println!("  {reason:<20} {count:>6}  e.g. {example}");
+        }
+    }
+    println!("Fixture nodes (built / reused from the store):");
+    for (kind, stats) in cache.as_object().into_iter().flatten() {
+        println!("  {kind:<12} {:>6} / {}", stats["builds"], stats["hits"]);
+    }
+    println!("Plan written to {}", output.join("plan.json").display());
+    Ok(i32::from(
+        counts.contains_key("failed") || counts.contains_key("blocked"),
+    ))
 }
 struct Job<'a> {
     case: &'a Case,
@@ -998,7 +1077,10 @@ fn main() {
             let (_, screen) = sub.subcommand().expect("screen capture arguments");
             screen_gif::run(args, screen).map(|()| 0)
         }
-        CliCommand::Run(args) | CliCommand::Check(args) | CliCommand::List(args) => {
+        CliCommand::Run(args)
+        | CliCommand::Plan(args)
+        | CliCommand::Check(args)
+        | CliCommand::List(args) => {
             unsafe {
                 libc::signal(libc::SIGINT, interrupt as *const () as libc::sighandler_t);
                 libc::signal(libc::SIGTERM, interrupt as *const () as libc::sighandler_t);

@@ -16,6 +16,7 @@ cargo l6test run --config config.toml --case boot --model l6
 cargo l6test run --config config.toml --suite quick --backend both
 cargo l6test watch /tmp/l6smk-RUN
 cargo l6test run --config config.toml --suite deep --reuse /tmp/l6smk-EARLIER
+cargo l6test plan --config config.toml --suite deep --reuse /tmp/l6smk-EARLIER
 cargo l6test run --case boot --persistent-cache target/l6test-fixtures
 cargo l6test cache clean --persistent-cache target/l6test-fixtures
 ```
@@ -28,6 +29,11 @@ cargo l6test cache clean --persistent-cache target/l6test-fixtures
   Unfiltered `list --format json` prints the full [case matrix](../testing.md#case-matrix).
 - `check` validates the job selection and local configuration without starting
   a guest.
+- `plan` takes `run`'s options and shows what `run` would do: how many cases
+  it would reuse, boot or run on the host, and for each that boots, the first
+  key input that changed. It builds only the fixtures that decide this, boots
+  nothing, and writes `plan.json`; see
+  [reusing results](../testing.md#reusing-results).
 - `watch RUN` shows live progress for a run in another terminal. It replays and tails
   the run and attempt `progress.jsonl` streams and shows startup phases,
   current steps, and failed step names and errors, including after late attachment.
@@ -55,8 +61,8 @@ cargo l6test cache clean --persistent-cache target/l6test-fixtures
 - `--reuse REPORT` reuses passing results from an earlier run directory,
   `report.json` or published `accounting.json` when the case definition and
   the binaries the guest runs are unchanged.
-  Repeat it to add sources. A reused case still builds its fixture and is
-  reported as PASS with `reused_from`; see
+  Repeat it to add sources. A reused case builds no fixture and is reported
+  as PASS with `reused_from`; see
   [reusing results](../testing.md#reusing-results).
 - `--keep-artifacts` keeps every file of passing cases. By default a passing
   case keeps only its JSON, logs, text and display captures; failed, blocked
@@ -74,9 +80,10 @@ cargo l6test cache clean --persistent-cache target/l6test-fixtures
   If you invoke an existing driver binary directly after regenerating prebuilt
   files, rebuild it first. The driver embeds browser templates and checks their
   fingerprint against the checkout before running cases.
-- `--jobs N` boots up to N guests at once; host work such as fixture builds
-  and reuse runs on every core. The default is a quarter of the host's
-  cores, between 1 and 4. Each case has its own process group, state, card,
+- `--jobs N` boots up to N guests at once, each holding its share of the
+  cores; a host-side case such as patch parity holds a share without a guest
+  slot. Fixture planning and reuse run on every core. The default is a
+  quarter of the host's cores, between 1 and 4. Each case has its own process group, state, card,
   MIDI namespace, sockets and artifact directory. GUI cases run alone.
   Shareable cases run first. `--jobs 1` restores strictly sequential execution.
 

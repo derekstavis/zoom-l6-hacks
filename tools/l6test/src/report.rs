@@ -153,6 +153,7 @@ pub enum Stage {
     ExecutionSetup,
     ChildShutdown,
     ExecutableVerification,
+    GuestSlot,
 }
 
 impl fmt::Display for Stage {
@@ -178,6 +179,7 @@ impl fmt::Display for Stage {
             Self::ExecutionSetup => "Execution setup",
             Self::ChildShutdown => "Runner shutdown",
             Self::ExecutableVerification => "Executable verification",
+            Self::GuestSlot => "Waiting for a guest slot",
         })
     }
 }

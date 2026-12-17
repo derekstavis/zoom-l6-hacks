@@ -495,6 +495,7 @@ fn render_details(view: &View) -> String {
         {
             let label = match phase {
                 progress::Phase::PreparingFixture => "Preparing fixture",
+                progress::Phase::WaitingForGuest => "Waiting for a guest slot",
                 progress::Phase::Executing => "Starting scenario",
             };
             s.push_str(&format!("\n    {label}"));

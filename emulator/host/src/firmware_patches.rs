@@ -144,6 +144,57 @@ fn install(state: &Path, directory: &Path) -> Result<(), String> {
         .map_err(|e| format!("cannot install patched firmware: {e}"))
 }
 
+/// The stock package with `selected` and, if `loader`, the SD Patch loader.
+fn patched_package(
+    options: &Options,
+    stock: &Path,
+    model: l6fw::Model,
+    selected: &[String],
+    loader: bool,
+) -> Result<Vec<u8>, String> {
+    let package = stock_package(options, stock, model)?;
+    let names: Vec<&str> = selected.iter().map(String::as_str).collect();
+    patch_wasm::apply_patches_with_loader(&package, &names, loader)
+        .map(|(patched, _)| patched)
+        .map_err(|e| {
+            let mut all = selected.to_vec();
+            if loader {
+                all.push("the SD Patch loader".into());
+            }
+            format!("cannot apply {}: {e}", all.join(", "))
+        })
+}
+
+/// The bytes [`prepare`] installs for the selected patches, computed without
+/// a guest: the patched package, when the firmware changes, and the SD
+/// modules by file name.
+pub struct Installation {
+    pub package: Option<Vec<u8>>,
+    pub sd_modules: Vec<(String, &'static [u8])>,
+}
+
+pub fn installation(
+    options: &Options,
+    stock: &Path,
+    model: l6fw::Model,
+) -> Result<Installation, String> {
+    let effect_replacements = options.selected_effect_replacements(model);
+    let (selected, sd_selected) = installation_patches(
+        &options.selected_patches(model),
+        &options.selected_sd_patches(model),
+        &effect_replacements,
+    )?;
+    let loader = !sd_selected.is_empty() || !effect_replacements.is_empty();
+    Ok(Installation {
+        package: if selected.is_empty() && !loader {
+            None
+        } else {
+            Some(patched_package(options, stock, model, &selected, loader)?)
+        },
+        sd_modules: crate::sd_patches::modules(model, &sd_selected, &effect_replacements)?,
+    })
+}
+
 /// Bring a device to the selected patches. Returns the directory to boot from.
 /// Patches selected for the SD card install the Patch loader in the firmware
 /// and their modules on `card`. Runs while no guest owns the device's storage.
@@ -192,17 +243,8 @@ pub fn prepare(
         }
         return Ok(stock.to_path_buf());
     }
-    let package = stock_package(options, stock, model)?;
-    let names: Vec<&str> = selected.iter().map(String::as_str).collect();
     let loader = !sd_selected.is_empty() || !effect_replacements.is_empty();
-    let (patched, _) =
-        patch_wasm::apply_patches_with_loader(&package, &names, loader).map_err(|e| {
-            let mut all = selected.clone();
-            if loader {
-                all.push("the SD Patch loader".into());
-            }
-            format!("cannot apply {}: {e}", all.join(", "))
-        })?;
+    let patched = patched_package(options, stock, model, &selected, loader)?;
     let parent = directory.parent().unwrap();
     fs::create_dir_all(parent).map_err(|e| e.to_string())?;
     let file = parent.join("patched-firmware.partial");

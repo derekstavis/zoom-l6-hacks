@@ -44,6 +44,7 @@ pub struct RunCache {
     entries: Mutex<HashMap<String, Entry>>,
     stats: Mutex<BTreeMap<String, Stats>>,
     file_hashes: Mutex<HashMap<PathBuf, String>>,
+    tree_hashes: Mutex<HashMap<PathBuf, std::collections::BTreeMap<String, String>>>,
     values: Mutex<HashMap<String, String>>,
 }
 
@@ -85,6 +86,7 @@ impl RunCache {
             entries: Mutex::default(),
             stats: Mutex::default(),
             file_hashes: Mutex::default(),
+            tree_hashes: Mutex::default(),
             values: Mutex::default(),
         }
     }
@@ -341,6 +343,23 @@ impl RunCache {
             .unwrap()
             .insert(path.to_owned(), hash.clone());
         Ok(hash)
+    }
+
+    /// Every file of a directory the cache owns, by relative path, hashed
+    /// once per run: cached directories do not change once built.
+    pub fn tree_files(
+        &self,
+        dir: &Path,
+    ) -> Result<std::collections::BTreeMap<String, String>, String> {
+        if let Some(files) = self.tree_hashes.lock().unwrap().get(dir) {
+            return Ok(files.clone());
+        }
+        let files = crate::hashing::files(dir)?;
+        self.tree_hashes
+            .lock()
+            .unwrap()
+            .insert(dir.to_owned(), files.clone());
+        Ok(files)
     }
 
     /// Incorporate counters from an isolated, supervised campaign member.

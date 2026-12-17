@@ -36,6 +36,8 @@ pub enum Outcome {
 #[serde(rename_all = "snake_case")]
 pub enum Phase {
     PreparingFixture,
+    /// Waiting for one of the run's guest slots.
+    WaitingForGuest,
     Executing,
 }
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]

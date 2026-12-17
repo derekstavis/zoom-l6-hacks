@@ -11,6 +11,7 @@ mod hashing;
 mod identity;
 mod patch_matrix;
 mod patch_parity;
+mod pins;
 mod progress;
 mod report;
 mod retention;
@@ -600,13 +601,12 @@ fn execute(args: Args) -> Result<i32, String> {
             }
         })
         .collect();
-    let accounting_assets = if args.accounting_output.is_some()
-        && jobs.iter().any(|job| job.case.id.ends_with(".prebuilt"))
-    {
-        Some(l6patch::prebuilt::accounting::assets(root)?)
-    } else {
-        None
-    };
+    // The prebuilt patch assets key the results of cases whose child
+    // installs patches, and identify what published accounting measured.
+    let patch_assets = l6patch::prebuilt::accounting::assets(root)?;
+    let accounting_assets = (args.accounting_output.is_some()
+        && jobs.iter().any(|job| job.case.id.ends_with(".prebuilt")))
+    .then(|| patch_assets.clone());
     let progress = progress::Journal::new(&output, jobs.len());
     let mut packages = BTreeSet::new();
     let mut needs_patch_macros = false;
@@ -628,11 +628,10 @@ fn execute(args: Args) -> Result<i32, String> {
                 Scenario::load(&catalog::scenario_file(&member.scenario))
                     .is_ok_and(|scenario| scenario.needs_patch_builder())
             });
-        needs_patch_macros |= case
-            .scenario
-            .as_ref()
-            .and_then(|path| Scenario::load(&catalog::scenario_file(path)).ok())
-            .is_some_and(|scenario| scenario.needs_patch_builder());
+        needs_patch_macros |= catalog
+            .scenarios
+            .get(&case.id)
+            .is_some_and(Scenario::needs_patch_builder);
     }
     run_timings.selection_s = selection_s + started.elapsed().as_secs_f64();
     // Fixture building uses the l6patch library in this process. Payload
@@ -727,21 +726,17 @@ fn execute(args: Args) -> Result<i32, String> {
         RunCache::new(output.join("cache"))
     };
     run_timings.staging_s = started.elapsed().as_secs_f64();
-    // Cases whose child installs patches key the binaries it installs from.
-    let installed = match reuse::installed_binaries(root) {
-        Ok(digest) => Some(digest),
-        Err(error) => {
-            tracing::warn!(%error, "cases that install patches will have no reuse keys");
+    let keys = reuse::Keys {
+        patch_assets: patch_assets.clone(),
+        earlier: if args.reuse.is_empty() {
             None
-        }
+        } else {
+            let index = reuse::Index::load(&args.reuse)?;
+            tracing::info!(results = index.len(), "loaded reusable results");
+            Some(index)
+        },
     };
-    let reuse = if args.reuse.is_empty() {
-        None
-    } else {
-        let index = reuse::Index::load(&args.reuse)?;
-        tracing::info!(results = index.len(), "loaded reusable results");
-        Some(index)
-    };
+    let pins = pins::Pins::default();
     let ctx = Context {
         nested_campaign: false,
         root,
@@ -752,10 +747,19 @@ fn execute(args: Args) -> Result<i32, String> {
         fixtures_only: args.fixtures_only,
         update_references: args.update_references,
         resource_accounting: args.resource_accounting,
-        installed: installed.as_deref(),
-        reuse: reuse.as_ref(),
+        keys: Some(&keys),
+        threads: thread::available_parallelism()
+            .map_or(1, |cores| cores.get() / args.jobs.max(1))
+            .max(1),
+        guests: None,
+        pins: &pins,
+        scenarios: &catalog.scenarios,
     };
-    let run_job = |job: &Job| -> CaseResult {
+    let run_job = |job: &Job, gate: &schedule::Gate| -> CaseResult {
+        let ctx = Context {
+            guests: Some(gate),
+            ..ctx
+        };
         let progress_case = smoke_core::progress::CaseId {
             case: job.case.id.clone(),
             model: job.model,
@@ -764,13 +768,12 @@ fn execute(args: Args) -> Result<i32, String> {
         let case_span = tracing::info_span!("smoke_case",case=%job.case.id,model=%job.model,backend=job.backend.name(),artifacts=%job.dir.display());
         let _entered = case_span.enter();
         tracing::info!(event = "case_started", "case started");
-        let fixture = job
-            .case
-            .scenario
-            .as_ref()
-            .map(|path| Scenario::load(&catalog::scenario_file(path)))
-            .transpose()
-            .and_then(|scenario| case_fixture(&config, job.model, &job.case.id, scenario.as_ref()));
+        let fixture = case_fixture(
+            &config,
+            job.model,
+            &job.case.id,
+            catalog.scenarios.get(&job.case.id),
+        );
         let result = match fixture {
             Ok(fixture) => report::with_retries(args.retries, |attempt| {
                 let (dir, namespace) = if attempt == 1 {
@@ -846,8 +849,16 @@ fn execute(args: Args) -> Result<i32, String> {
     jobs.sort_by_key(|job| job.exclusive);
     progress.run_phase(smoke_core::progress::RunPhase::Executing);
     let started = Instant::now();
+    // Fixtures, keys and reuse are host work and run across every core; only
+    // booting a guest is limited to --jobs. --jobs 1 stays sequential.
+    let workers = if args.jobs > 1 {
+        thread::available_parallelism().map_or(1, |cores| cores.get())
+    } else {
+        1
+    };
     let results = schedule(
         &jobs,
+        workers,
         args.jobs,
         |job| job.exclusive,
         run_job,
@@ -862,6 +873,24 @@ fn execute(args: Args) -> Result<i32, String> {
         },
     )?;
     run_timings.cases_s = started.elapsed().as_secs_f64();
+    // Cases compare executables by file stamp; confirm their content once.
+    let changed = pins.changed();
+    let mut results = results;
+    if !changed.is_empty() {
+        let names = changed
+            .iter()
+            .map(|path| path.display().to_string())
+            .collect::<Vec<_>>()
+            .join(", ");
+        tracing::error!(%names, "an executable changed during the run");
+        for result in results
+            .iter_mut()
+            .filter(|result| result.phase == report::Phase::Execute && result.reused_from.is_none())
+        {
+            result.outcome = Outcome::Blocked;
+            result.detail = format!("{names} changed during the run; result is invalid");
+        }
+    }
     let (outcome, code) = report::summarize(&results, args.strict);
     let cache_stats = cache.stats();
     let report = report::report(

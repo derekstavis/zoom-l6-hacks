@@ -9,14 +9,16 @@
 //! - the firmware the guest boots, patched or stock;
 //! - the SD modules the driver puts on the card;
 //! - for update cases, the update package and the bytes staged on the card;
-//! - for cases whose child installs patches itself, the committed prebuilt
-//!   templates and modules it installs from;
+//! - for cases whose child installs patches, the patched package and SD
+//!   modules it will install, composed by the same host code ahead of time;
+//! - for the patch-parity case, which tests the composer itself, the prebuilt
+//!   patch assets digest that also checks `accounting.json`;
 //! - whether the run measured resources.
 //!
 //! The harness and the QEMU executable are not keyed; see
 //! `docs/development/testing.md#reusing-results`.
 use crate::{
-    hashing::{digest, files},
+    hashing::digest,
     report::{CaseResult, Outcome, Phase},
 };
 use serde_json::{Value, json};
@@ -28,45 +30,42 @@ use std::{
 };
 
 /// Bumped when the key's meaning changes, so older keys never match.
-const KEY_VERSION: u32 = 2;
+const KEY_VERSION: u32 = 3;
 
-/// Committed binaries a case child installs patches from.
-const INSTALLED: [(&str, &[&str]); 2] = [
-    ("tools/patch-wasm/templates", &["bin", "json"]),
-    ("web/public/loadable-patches", &["bin"]),
-];
-
-/// Whether the case child builds or installs patches from the prebuilt
-/// assets, rather than booting binaries the driver built.
+/// Whether the case child installs patches into the guest itself.
 pub(crate) fn child_installs_patches(scenario: &Scenario) -> bool {
-    !scenario.installed_patches.is_empty()
-        || !scenario.installed_sd_patches.is_empty()
-        || !scenario.update_patches.is_empty()
-        || scenario.update_fixture.is_some()
-        || scenario
-            .step
-            .iter()
-            .any(|step| matches!(step.action, smoke_core::Action::PatchParityPrepare))
+    !scenario.installed_patches.is_empty() || !scenario.installed_sd_patches.is_empty()
 }
 
-/// Digest of the committed templates and modules, without their manifests,
-/// which record generator sources rather than bytes the guest runs.
-pub(crate) fn installed_binaries(root: &Path) -> Result<String, String> {
-    let mut all = BTreeMap::new();
-    for (dir, extensions) in INSTALLED {
-        let listed = files(&root.join(dir))?
-            .into_iter()
-            .filter(|(name, _)| {
-                Path::new(name)
-                    .extension()
-                    .and_then(|extension| extension.to_str())
-                    .is_some_and(|extension| extensions.contains(&extension))
-                    && !name.ends_with("manifest.json")
-            })
-            .collect::<BTreeMap<_, _>>();
-        all.insert(dir, listed);
-    }
-    Ok(digest(&json!(all)))
+/// Whether the case tests the patch composer rather than its output.
+pub(crate) fn tests_composer(scenario: &Scenario) -> bool {
+    scenario
+        .step
+        .iter()
+        .any(|step| matches!(step.action, smoke_core::Action::PatchParityPrepare))
+}
+
+/// Digest of what a case child will install: the patched package and the SD
+/// modules, by name.
+pub(crate) fn installed(installation: &l6max_host::firmware_patches::Installation) -> String {
+    use sha2::{Digest, Sha256};
+    let sha = |bytes: &[u8]| format!("{:x}", Sha256::digest(bytes));
+    digest(&json!({
+        "package": installation.package.as_deref().map(sha),
+        "sd_modules": installation
+            .sd_modules
+            .iter()
+            .map(|(name, bytes)| json!([name, sha(bytes)]))
+            .collect::<Vec<_>>(),
+    }))
+}
+
+/// How a run keys its results, and the earlier results it may reuse.
+pub(crate) struct Keys {
+    /// The prebuilt patch assets digest; see [`KeyInputs::patch_assets`].
+    pub(crate) patch_assets: String,
+    /// Passing results from `--reuse` reports, if any were given.
+    pub(crate) earlier: Option<Index>,
 }
 
 /// Everything a result depends on.
@@ -79,7 +78,10 @@ pub(crate) struct KeyInputs<'a> {
     pub(crate) sd_modules: Option<&'a str>,
     pub(crate) update_package: Option<&'a str>,
     pub(crate) update_card_package: Option<&'a str>,
+    /// What the case child installs; see [`installed`].
     pub(crate) installed: Option<&'a str>,
+    /// The prebuilt patch assets, for a case that tests the composer.
+    pub(crate) patch_assets: Option<&'a str>,
     pub(crate) resources: bool,
 }
 
@@ -95,6 +97,7 @@ pub(crate) fn key(inputs: &KeyInputs) -> String {
         "update_package": inputs.update_package,
         "update_card_package": inputs.update_card_package,
         "installed": inputs.installed,
+        "patch_assets": inputs.patch_assets,
         "resources": inputs.resources,
     }))
 }
@@ -204,6 +207,7 @@ mod tests {
             update_package: None,
             update_card_package: None,
             installed: None,
+            patch_assets: None,
             resources: false,
         }
     }
@@ -249,6 +253,10 @@ mod tests {
                 ..inputs()
             },
             KeyInputs {
+                patch_assets: Some("a"),
+                ..inputs()
+            },
+            KeyInputs {
                 resources: true,
                 ..inputs()
             },
@@ -256,25 +264,6 @@ mod tests {
         for variant in variants {
             assert_ne!(key(&variant), base);
         }
-    }
-
-    #[test]
-    fn installed_binaries_ignore_manifests_and_other_files() {
-        let root = std::env::temp_dir().join(format!("l6test-installed-{}", std::process::id()));
-        for (dir, _) in INSTALLED {
-            fs::create_dir_all(root.join(dir).join("L6max")).unwrap();
-            fs::write(root.join(dir).join("L6max/a.bin"), b"a").unwrap();
-            fs::write(root.join(dir).join("manifest.json"), b"1").unwrap();
-        }
-        let modules = root.join(INSTALLED[1].0);
-        fs::write(modules.join("accounting.json"), b"1").unwrap();
-        let base = installed_binaries(&root).unwrap();
-        fs::write(modules.join("manifest.json"), b"2").unwrap();
-        fs::write(modules.join("accounting.json"), b"2").unwrap();
-        assert_eq!(installed_binaries(&root).unwrap(), base);
-        fs::write(modules.join("L6max/a.bin"), b"b").unwrap();
-        assert_ne!(installed_binaries(&root).unwrap(), base);
-        fs::remove_dir_all(root).unwrap();
     }
 
     #[test]

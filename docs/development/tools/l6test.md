@@ -74,7 +74,8 @@ cargo l6test cache clean --persistent-cache target/l6test-fixtures
   If you invoke an existing driver binary directly after regenerating prebuilt
   files, rebuild it first. The driver embeds browser templates and checks their
   fingerprint against the checkout before running cases.
-- `--jobs N` runs up to N cases at once. The default is a quarter of the host's
+- `--jobs N` boots up to N guests at once; host work such as fixture builds
+  and reuse runs on every core. The default is a quarter of the host's
   cores, between 1 and 4. Each case has its own process group, state, card,
   MIDI namespace, sockets and artifact directory. GUI cases run alone.
   Shareable cases run first. `--jobs 1` restores strictly sequential execution.

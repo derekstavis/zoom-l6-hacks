@@ -104,6 +104,7 @@ fn checked_update(
 }
 
 /// What every case of a run shares.
+#[derive(Clone, Copy)]
 pub(crate) struct Context<'a> {
     pub(crate) nested_campaign: bool,
     pub(crate) root: &'a Path,
@@ -116,11 +117,19 @@ pub(crate) struct Context<'a> {
     /// Let display checks replace references that differ.
     pub(crate) update_references: bool,
     pub(crate) resource_accounting: bool,
-    /// The committed prebuilt binaries' digest, which keys the results of
-    /// cases whose child installs patches. `None` when they could not be read.
-    pub(crate) installed: Option<&'a str>,
-    /// Earlier passing results to reuse. `None` when the run does not reuse.
-    pub(crate) reuse: Option<&'a crate::reuse::Index>,
+    /// How results are keyed and reused. Campaign members are not keyed.
+    pub(crate) keys: Option<&'a crate::reuse::Keys>,
+    /// Threads a case may use for host-side work: its share of the machine
+    /// across the run's parallel jobs.
+    pub(crate) threads: usize,
+    /// The run's guest slots; a case holds one while its child runs. `None`
+    /// runs the child at once.
+    pub(crate) guests: Option<&'a crate::schedule::Gate<'a>>,
+    /// The executables the run has hashed; see [`crate::pins`].
+    pub(crate) pins: &'a crate::pins::Pins,
+    /// The catalog's parsed scenarios, by case. A case missing here loads its
+    /// scenario file.
+    pub(crate) scenarios: &'a std::collections::BTreeMap<String, Scenario>,
 }
 
 /// How an attempt ended without an error.
@@ -526,6 +535,7 @@ pub(crate) fn campaign_member_entry(path: &Path) -> Result<(), String> {
     case.campaign.clear();
     case.scenario = Some(frozen);
     let cache = RunCache::from_shared(req.cache);
+    let pins = crate::pins::Pins::default();
     let ctx = Context {
         nested_campaign: true,
         root: &req.root,
@@ -536,8 +546,11 @@ pub(crate) fn campaign_member_entry(path: &Path) -> Result<(), String> {
         fixtures_only: req.fixtures_only,
         update_references: req.update_references,
         resource_accounting: req.resource_accounting,
-        installed: None,
-        reuse: None,
+        keys: None,
+        threads: 1,
+        guests: None,
+        pins: &pins,
+        scenarios: &Default::default(),
     };
     let progress = crate::progress::Journal::disabled();
     let result = run_case(
@@ -628,33 +641,43 @@ fn attempt(
             ..Default::default()
         });
     }
-    if !ctx.nested_campaign
+    if let Some(keys) = ctx.keys
         && let Some(scenario) = &prepared.scenario
     {
         let inputs = &prepared.inputs;
         let definition = crate::catalog::definition(case, Some(scenario), fixture.model)
             .failed_in(Phase::Fixture)?;
         let firmware = digest(&json!(inputs.firmware));
-        let installs = crate::reuse::child_installs_patches(scenario);
-        let key = (!installs || ctx.installed.is_some()).then(|| {
-            crate::reuse::key(&crate::reuse::KeyInputs {
-                case: &case.id,
-                model: fixture.model,
-                backend,
-                definition: &definition,
-                firmware: &firmware,
-                sd_modules: inputs.sd_patch_set_sha256.as_deref(),
-                update_package: inputs.update_package_sha256.as_deref(),
-                update_card_package: inputs.update_card_package_sha256.as_deref(),
-                installed: ctx.installed.filter(|_| installs),
-                resources: ctx.resource_accounting,
-            })
+        let installed = if crate::reuse::child_installs_patches(scenario) {
+            let options = &prepared.options;
+            let installation = l6max_host::firmware_patches::installation(
+                options,
+                &options.firmware_dir,
+                fixture.model,
+            )
+            .failed_in(Phase::Fixture)?;
+            Some(crate::reuse::installed(&installation))
+        } else {
+            None
+        };
+        let key = crate::reuse::key(&crate::reuse::KeyInputs {
+            case: &case.id,
+            model: fixture.model,
+            backend,
+            definition: &definition,
+            firmware: &firmware,
+            sd_modules: inputs.sd_patch_set_sha256.as_deref(),
+            update_package: inputs.update_package_sha256.as_deref(),
+            update_card_package: inputs.update_card_package_sha256.as_deref(),
+            installed: installed.as_deref(),
+            patch_assets: crate::reuse::tests_composer(scenario)
+                .then_some(keys.patch_assets.as_str()),
+            resources: ctx.resource_accounting,
         });
-        result.reuse_key = key.clone();
+        result.reuse_key = Some(key.clone());
         if !ctx.fixtures_only
             && !ctx.update_references
-            && let Some(key) = &key
-            && let Some(reusable) = ctx.reuse.and_then(|index| index.get(key))
+            && let Some(reusable) = keys.earlier.as_ref().and_then(|index| index.get(&key))
             && crate::reuse::eligible(result, ctx.resource_accounting, reusable)
         {
             drop(timer);
@@ -665,6 +688,14 @@ fn attempt(
     if ctx.fixtures_only {
         return Ok(CaseRun::FixturesOnly);
     }
+    let _slot = ctx.guests.map(|gate| {
+        progress.attempt_phase(
+            progress_id.clone(),
+            smoke_core::progress::Phase::WaitingForGuest,
+        );
+        let _waiting = stages.start(Stage::GuestSlot);
+        gate.enter()
+    });
     progress.attempt_phase(progress_id.clone(), smoke_core::progress::Phase::Executing);
     let mut bounded_case = case.clone();
     if let Some(deadline) = campaign_deadline {
@@ -694,12 +725,13 @@ fn preflight(
     if let Some(reason) = &case.blocked {
         return blocked(reason.clone());
     }
-    let scenario = case
-        .scenario
-        .as_ref()
-        .map(|path| Scenario::load(&crate::catalog::scenario_file(path)))
-        .transpose()
-        .failed_in(Phase::Preflight)?;
+    let scenario = match (ctx.scenarios.get(&case.id), &case.scenario) {
+        (Some(scenario), _) => Some(scenario.clone()),
+        (None, Some(path)) => {
+            Some(Scenario::load(&crate::catalog::scenario_file(path)).failed_in(Phase::Preflight)?)
+        }
+        (None, None) => None,
+    };
     if let Some(scenario) = &scenario
         && !scenario.backends.contains(&backend)
     {
@@ -708,7 +740,12 @@ fn preflight(
     if case.scenario.is_none() && ctx.config.app.is_none() {
         return blocked("requires a packaged application; pass --app PATH".into());
     }
-    if hash(&ctx.config.qemu).blocked_in(Phase::Preflight)? != ctx.config.qemu_sha256 {
+    if ctx
+        .pins
+        .sha256(&ctx.config.qemu)
+        .blocked_in(Phase::Preflight)?
+        != ctx.config.qemu_sha256
+    {
         return blocked("QEMU changed since preflight".into());
     }
     if let Some(package) = &fixture.firmware_package {
@@ -1049,7 +1086,7 @@ fn plan_invocation(
         (Some(_), _) => ctx.output.join("bin/l6max-gui"),
     };
     let timer = stages.start(Stage::InvocationBinaryHash);
-    let binary_sha256 = hash(&binary)?;
+    let binary_sha256 = ctx.pins.sha256(&binary)?;
     drop(timer);
     let mut command = Command::new(&binary);
     command.current_dir(ctx.root);
@@ -1070,6 +1107,7 @@ fn plan_invocation(
         )
         .env("L6_MIDI_NAMESPACE", midi_namespace);
     command.env("L6_PATCH_ARTIFACT_DIR", ctx.patch_artifact_dir);
+    command.env(crate::patch_parity::THREADS_ENV, ctx.threads.to_string());
     if case.scenario.is_some() {
         command.env(smoke_core::progress::PATH_ENV, dir.join("progress.jsonl"));
         command.env(
@@ -1247,13 +1285,18 @@ fn execute(
     })?;
     // A changed executable invalidates the result rather than failing it.
     let timer = stages.start(Stage::ExecutableVerification);
-    if hash(&binary).blocked_in(Phase::Execute)? != binary_sha256 {
+    if ctx.pins.sha256(&binary).blocked_in(Phase::Execute)? != binary_sha256 {
         return Err(CaseError::blocked(
             Phase::Execute,
             "the executable changed during the case; result is invalid",
         ));
     }
-    if hash(&ctx.config.qemu).blocked_in(Phase::Execute)? != ctx.config.qemu_sha256 {
+    if ctx
+        .pins
+        .sha256(&ctx.config.qemu)
+        .blocked_in(Phase::Execute)?
+        != ctx.config.qemu_sha256
+    {
         return Err(CaseError::blocked(
             Phase::Execute,
             "QEMU changed during the case; result is invalid",
@@ -1366,6 +1409,7 @@ mod tests {
         let fixture =
             crate::fixture::case_fixture(&config, l6fw::Model::L6max, &case.id, None).unwrap();
         let cache = crate::cache::RunCache::new(dir.join("cache"));
+        let pins = crate::pins::Pins::default();
         let ctx = super::Context {
             nested_campaign: false,
             root,
@@ -1376,8 +1420,11 @@ mod tests {
             fixtures_only: false,
             update_references: false,
             resource_accounting: false,
-            installed: None,
-            reuse: None,
+            keys: None,
+            threads: 1,
+            guests: None,
+            pins: &pins,
+            scenarios: &Default::default(),
         };
         let progress = crate::progress::Journal::new(&dir, 1);
         let id = smoke_core::progress::AttemptId {

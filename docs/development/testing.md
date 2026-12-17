@@ -200,8 +200,13 @@ sweep/readiness gate only, `--case encoder` or `--case mute`.
 Validation is tiered; see [Test strategy](#test-strategy). Runtime varies with
 matrix size, host and backend.
 
-Cases run concurrently, up to `--jobs N` at once (by default a quarter of
-the host's cores, between 1 and 4). Scenario waits and the headless boot
+Up to `--jobs N` cases boot a guest at once (by default a quarter of the
+host's cores, between 1 and 4). Host work, such as building fixtures,
+computing reuse keys and reusing results, runs on every core, a little ahead of
+the guests, so a mostly reused run is not limited to N; a case waiting for a
+guest shows as such in `l6test watch` and in its timings. A host-side case
+such as patch parity uses its share of the cores (cores divided by N) for
+its own work. Scenario waits and the headless boot
 waits count guest time and fail only when the guest stops advancing, so
 concurrency lengthens wall time. Many device operations that run the guest
 under GDB still have fixed wall-clock limits; keep N well below the core count,
@@ -375,8 +380,8 @@ option to add sources. Every run records a `reuse_key` per result, so any
 earlier report can serve.
 
 The key names what the case does and the binaries the guest runs, never the
-sources or tools that produced them, so a change that leaves every binary
-identical reruns nothing:
+sources or tools that produced them. A change to a patch, the composer or any
+tool that leaves every binary identical reruns nothing:
 
 | Input | What is hashed |
 | --- | --- |
@@ -385,7 +390,8 @@ identical reruns nothing:
 | Firmware | Every file of the firmware the guest boots: the patched image the driver built, or stock. |
 | SD modules | The modules the driver puts on the card. |
 | Updates | For update cases, the update package and the bytes staged on the card. |
-| Installed binaries | Only when the case child installs patches itself (`installed_patches`, `installed_sd_patches`, `update_patches`, update fixtures, patch parity): the committed templates in `tools/patch-wasm/templates/` and modules in `web/public/loadable-patches/`, without their manifests. |
+| Installed patches | When the case child installs patches itself (`installed_patches`, `installed_sd_patches`): the patched package and SD modules it will install, which the driver composes ahead of time with the same host code. |
+| Patch assets | Only for patch parity, which tests the composer itself: the prebuilt assets digest that also checks `accounting.json`. |
 | Measurement | Whether the run measures resources. |
 
 Cards, NOR state and audio input are built from specs in the definition and

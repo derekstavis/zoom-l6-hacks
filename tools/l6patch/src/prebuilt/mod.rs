@@ -23,6 +23,48 @@ pub enum Stock {
     Unpacked { l6max: PathBuf, l6: PathBuf },
 }
 
+/// `work` for every item, on up to one thread per core, with results in item
+/// order. The first error stops further items from starting.
+pub(crate) fn parallel_map<T: Sync, R: Send>(
+    items: &[T],
+    work: impl Fn(&T) -> Result<R, Box<dyn std::error::Error>> + Sync,
+) -> Result<Vec<R>, Box<dyn std::error::Error>> {
+    use std::sync::{
+        Mutex,
+        atomic::{AtomicBool, AtomicUsize, Ordering},
+    };
+    let threads = std::thread::available_parallelism().map_or(1, |n| n.get());
+    let next = AtomicUsize::new(0);
+    let failed = AtomicBool::new(false);
+    let results = Mutex::new((0..items.len()).map(|_| None).collect::<Vec<_>>());
+    std::thread::scope(|scope| {
+        for _ in 0..threads.min(items.len()) {
+            scope.spawn(|| {
+                while !failed.load(Ordering::Relaxed) {
+                    let index = next.fetch_add(1, Ordering::Relaxed);
+                    let Some(item) = items.get(index) else {
+                        break;
+                    };
+                    // Errors are not `Send`; carry their text across threads.
+                    let result = work(item).map_err(|error| error.to_string());
+                    failed.fetch_or(result.is_err(), Ordering::Relaxed);
+                    results.lock().unwrap()[index] = Some(result);
+                }
+            });
+        }
+    });
+    let mut output = Vec::with_capacity(items.len());
+    for result in results.into_inner().unwrap() {
+        match result {
+            Some(Ok(value)) => output.push(value),
+            Some(Err(error)) => return Err(error.into()),
+            // Not started because an earlier item failed.
+            None => {}
+        }
+    }
+    Ok(output)
+}
+
 /// The repository root this `l6patch` was built from.
 pub fn repository() -> PathBuf {
     Path::new(env!("CARGO_MANIFEST_DIR")).join("../..")

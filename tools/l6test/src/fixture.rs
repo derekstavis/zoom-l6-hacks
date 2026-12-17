@@ -2,7 +2,7 @@
 use crate::{
     cache::{self, RunCache},
     config::Config,
-    hashing::{files, hash, hash_patch_directory, hash_sparse},
+    hashing::{hash, hash_patch_directory, hash_sparse},
 };
 use l6fw::Model;
 use l6max_host::engine::Options;
@@ -444,7 +444,7 @@ pub(crate) fn fixture_options(
     let timer = stages.start(crate::report::Stage::Firmware);
     fs::create_dir_all(dir).map_err(|e| e.to_string())?;
     let mut selected_package = fixture.firmware_package.clone();
-    let firmware = if !fixture.patches.is_empty() {
+    let (firmware, firmware_files) = if !fixture.patches.is_empty() {
         let package = fixture
             .firmware_package
             .as_ref()
@@ -452,7 +452,9 @@ pub(crate) fn fixture_options(
         let firmware_model = fixture.model;
         // The browser patcher builds what it supports, as the website does.
         // Other firmware patches are built with l6patch.
-        let (patched_package, report) = if patch_core::Plan::new(
+        // Unpack from the cached package where there is one: the case's copy
+        // has the same bytes but would be hashed again under its own path.
+        let (patched_package, unpack_source, report) = if patch_core::Plan::new(
             firmware_model,
             patch_core::Delivery::Browser,
             &fixture.patches,
@@ -463,7 +465,7 @@ pub(crate) fn fixture_options(
             let (cached, report) = wasm_patch(cache, package, &fixture.patches)?;
             let patched_package = dir.join("patched-firmware.bin");
             fs::copy(&cached, &patched_package).map_err(|e| e.to_string())?;
-            (patched_package, report)
+            (patched_package, cached, report)
         } else {
             let build = dir.join("firmware-build");
             l6patch_build(
@@ -483,7 +485,8 @@ pub(crate) fn fixture_options(
                 &fs::read(build.join("patch.json")).map_err(|e| e.to_string())?,
             )
             .map_err(|e| e.to_string())?;
-            (build.join(fixture.model.package_file_name()), report)
+            let patched_package = build.join(fixture.model.package_file_name());
+            (patched_package.clone(), patched_package, report)
         };
         fs::write(
             dir.join(layout::FIRMWARE_REPORT),
@@ -491,18 +494,27 @@ pub(crate) fn fixture_options(
         )
         .map_err(|e| e.to_string())?;
         let output = dir.join("firmware");
-        cache::copy_tree(&unpacked(cache, &patched_package)?, &output)?;
-        fs::write(
-            output.join("patch.json"),
-            serde_json::to_vec_pretty(&report).unwrap(),
-        )
-        .map_err(|e| e.to_string())?;
+        let source = unpacked(cache, &unpack_source)?;
+        cache::copy_tree(&source, &output)?;
+        let report_bytes = serde_json::to_vec_pretty(&report).unwrap();
+        fs::write(output.join("patch.json"), &report_bytes).map_err(|e| e.to_string())?;
         selected_package = Some(patched_package);
-        output
+        // The copy's files are the cached unpack's and the report.
+        let mut files = cache.tree_files(&source)?;
+        files.insert(
+            "patch.json".into(),
+            format!(
+                "{:x}",
+                <sha2::Sha256 as sha2::Digest>::digest(&report_bytes)
+            ),
+        );
+        (output, files)
     } else {
         // Stock firmware is booted read-only from the run's shared unpack,
         // as it was from the repository-wide firmware cache before.
-        unpacked(cache, fixture.firmware_package.as_ref().unwrap())?
+        let firmware = unpacked(cache, fixture.firmware_package.as_ref().unwrap())?;
+        let files = cache.tree_files(&firmware)?;
+        (firmware, files)
     };
     let main = fs::read(firmware.join("main_firmware.bin")).map_err(|e| e.to_string())?;
     let model = l6fw::model_from_main(&main)?;
@@ -522,7 +534,6 @@ pub(crate) fn fixture_options(
     // A spec edits the disposable copy: seed missing NOR from the selected
     // firmware, commit settings with the firmware's bank protocol, and write
     // the panel RTC/flash it declares.
-    let firmware_files = files(&firmware)?;
     // Match the same stock settings across all website profiles. In
     // particular, config-loader changes the settings worker's code guard,
     // but starts from the same stock banks on a real firmware upgrade.
@@ -540,7 +551,7 @@ pub(crate) fn fixture_options(
     let state_firmware_files = if state_firmware == firmware {
         firmware_files.clone()
     } else {
-        files(&state_firmware)?
+        cache.tree_files(&state_firmware)?
     };
     let state_spec = fixture
         .state_spec

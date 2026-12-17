@@ -233,7 +233,7 @@ mod tests {
             .filter(|case| case.id.ends_with(".prebuilt"))
             .map(|case| {
                 let model = case.model.parse().unwrap();
-                let scenario = &catalog.scenarios[&case.id];
+                let scenario = catalog.scenarios.get(&case.id).unwrap().unwrap();
                 let workload = catalog::resolved_scenario(scenario, model).unwrap();
                 ((case.id.clone(), model), hashing::digest(&workload))
             })

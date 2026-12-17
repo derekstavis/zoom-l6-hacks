@@ -129,7 +129,7 @@ pub(crate) struct Context<'a> {
     pub(crate) pins: &'a crate::pins::Pins,
     /// The catalog's parsed scenarios, by case. A case missing here loads its
     /// scenario file.
-    pub(crate) scenarios: &'a std::collections::BTreeMap<String, Scenario>,
+    pub(crate) scenarios: &'a crate::catalog::Scenarios,
 }
 
 /// How an attempt ended without an error.
@@ -725,7 +725,8 @@ fn preflight(
     if let Some(reason) = &case.blocked {
         return blocked(reason.clone());
     }
-    let scenario = match (ctx.scenarios.get(&case.id), &case.scenario) {
+    let catalogued = ctx.scenarios.get(&case.id).blocked_in(Phase::Preflight)?;
+    let scenario = match (catalogued, &case.scenario) {
         (Some(scenario), _) => Some(scenario.clone()),
         (None, Some(path)) => {
             Some(Scenario::load(&crate::catalog::scenario_file(path)).failed_in(Phase::Preflight)?)

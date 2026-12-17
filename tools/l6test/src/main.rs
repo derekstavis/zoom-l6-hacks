@@ -377,7 +377,7 @@ fn select_jobs(
     };
     let mut jobs = Vec::new();
     for (index, case) in cases {
-        let scenario = catalog.scenarios.get(&case.id);
+        let scenario = catalog.scenarios.get(&case.id)?;
         for model in case
             .models
             .iter()
@@ -509,7 +509,11 @@ fn execute(args: Args) -> Result<i32, String> {
     // written, into the run, so case processes can load them.
     let generated_dir = output.join("generated");
     let started = Instant::now();
-    catalog::write_generated(&mut catalog, &generated_dir)?;
+    catalog::write_generated(
+        &mut catalog,
+        &generated_dir,
+        &selected.iter().map(|(index, _, _)| *index).collect(),
+    )?;
     run_timings.generated_s = started.elapsed().as_secs_f64();
     let blocked_report = |error: &str, timings: &report::RunTimings| {
         fs::write(
@@ -630,7 +634,7 @@ fn execute(args: Args) -> Result<i32, String> {
             });
         needs_patch_macros |= catalog
             .scenarios
-            .get(&case.id)
+            .get(&case.id)?
             .is_some_and(Scenario::needs_patch_builder);
     }
     run_timings.selection_s = selection_s + started.elapsed().as_secs_f64();
@@ -768,12 +772,10 @@ fn execute(args: Args) -> Result<i32, String> {
         let case_span = tracing::info_span!("smoke_case",case=%job.case.id,model=%job.model,backend=job.backend.name(),artifacts=%job.dir.display());
         let _entered = case_span.enter();
         tracing::info!(event = "case_started", "case started");
-        let fixture = case_fixture(
-            &config,
-            job.model,
-            &job.case.id,
-            catalog.scenarios.get(&job.case.id),
-        );
+        let fixture = catalog
+            .scenarios
+            .get(&job.case.id)
+            .and_then(|scenario| case_fixture(&config, job.model, &job.case.id, scenario));
         let result = match fixture {
             Ok(fixture) => report::with_retries(args.retries, |attempt| {
                 let (dir, namespace) = if attempt == 1 {

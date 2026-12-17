@@ -16,6 +16,7 @@ use std::{
     collections::BTreeMap,
     fs,
     path::{Path, PathBuf},
+    sync::OnceLock,
 };
 
 /// The shared emulator test spec, from the repository root.
@@ -165,9 +166,69 @@ fn case_timeout() -> u64 {
 pub struct Catalog {
     pub cases: Vec<Case>,
     pub suites: Suites,
+    /// The generated cases. Their scenario text moves into `scenarios`.
     pub generated: Vec<patch_matrix::GeneratedCase>,
     /// Every case's scenario, by case id.
-    pub scenarios: BTreeMap<String, Scenario>,
+    pub scenarios: Scenarios,
+    /// Each generated case's position in `generated`, by id.
+    generated_index: BTreeMap<String, usize>,
+}
+
+/// Every case's scenario, by case id. Case files are parsed when the catalog
+/// loads; a generated scenario is parsed the first time a run asks for it, so
+/// a run pays only for the cases it selects. The case-matrix snapshot test
+/// parses them all.
+#[derive(Default)]
+pub struct Scenarios {
+    written: BTreeMap<String, Scenario>,
+    generated: BTreeMap<String, Generated>,
+}
+
+struct Generated {
+    text: String,
+    parsed: OnceLock<Result<Scenario, String>>,
+}
+
+impl Scenarios {
+    /// The scenario of case `id`, or None for a case without one.
+    pub fn get(&self, id: &str) -> Result<Option<&Scenario>, String> {
+        if let Some(scenario) = self.written.get(id) {
+            return Ok(Some(scenario));
+        }
+        let Some(generated) = self.generated.get(id) else {
+            return Ok(None);
+        };
+        generated
+            .parsed
+            .get_or_init(|| {
+                Scenario::from_text(&generated.text).map_err(|error| format!("{id}: {error}"))
+            })
+            .as_ref()
+            .map(Some)
+            .map_err(Clone::clone)
+    }
+
+    /// Every case's scenario, parsing each generated one.
+    #[cfg(test)]
+    pub(crate) fn iter(&self) -> impl Iterator<Item = (&str, Result<&Scenario, String>)> {
+        self.written
+            .keys()
+            .chain(self.generated.keys())
+            .map(|id| (id.as_str(), self.get(id).map(Option::unwrap)))
+    }
+
+    /// The text of generated case `id`.
+    fn generated_text(&self, id: &str) -> Option<&str> {
+        self.generated.get(id).map(|generated| generated.text.as_str())
+    }
+
+    #[cfg(test)]
+    pub(crate) fn of(id: &str, scenario: Scenario) -> Self {
+        Self {
+            written: BTreeMap::from([(id.to_owned(), scenario)]),
+            generated: BTreeMap::new(),
+        }
+    }
 }
 
 /// Every directory holding emulator test files: the shared spec, then each
@@ -282,14 +343,24 @@ fn load_case(root: &Path, file: &Path) -> Result<(Case, Option<Scenario>), Strin
         blocked: header.blocked,
         wall_timeout_s: header.wall_timeout_s,
     };
-    validate_campaign(&mut case.campaign, &case.models, &case.id)?;
+    validate_campaign(
+        &mut case.campaign,
+        &case.models,
+        &case.id,
+        &mut Fingerprints::new(),
+    )?;
     Ok((case, scenario))
 }
+
+/// Member fingerprints by scenario file and model, so a member scenario that
+/// many generated campaigns share is parsed once.
+type Fingerprints = BTreeMap<(PathBuf, Model), String>;
 
 fn validate_campaign(
     members: &mut [CampaignMember],
     models: &[Model],
     id: &str,
+    fingerprints: &mut Fingerprints,
 ) -> Result<(), String> {
     if members.is_empty() {
         return Ok(());
@@ -315,6 +386,11 @@ fn validate_campaign(
         {
             return Err(format!("{id} has an invalid or duplicate campaign member"));
         }
+        let key = (member.scenario.clone(), member.model);
+        if let Some(fingerprint) = fingerprints.get(&key) {
+            member.fingerprint = fingerprint.clone();
+            continue;
+        }
         let scenario = Scenario::load(&scenario_file(&member.scenario))?;
         if !scenario.models.contains(&member.model)
             || !scenario.backends.contains(&Backend::Headless)
@@ -325,6 +401,7 @@ fn validate_campaign(
             ));
         }
         member.fingerprint = crate::hashing::digest(&resolved_scenario(&scenario, member.model)?);
+        fingerprints.insert(key, member.fingerprint.clone());
     }
     if models
         .iter()
@@ -335,9 +412,10 @@ fn validate_campaign(
     Ok(())
 }
 
-/// Load every case under `root` (the repository), append the generated
-/// cases, and parse and validate every scenario. Generated scenarios exist
-/// only as text until [`write_generated`] writes them into a run.
+/// Load every case under `root` (the repository), parse and validate their
+/// scenarios, and append the generated cases. Generated scenarios are parsed
+/// on demand (see [`Scenarios`]) and exist as files only once
+/// [`write_generated`] writes the selected ones into a run.
 pub fn load(root: &Path) -> Result<Catalog, String> {
     let mut files = Vec::new();
     for dir in spec_dirs(root)? {
@@ -351,7 +429,7 @@ pub fn load(root: &Path) -> Result<Catalog, String> {
     }
     let mut cases: Vec<Case> = Vec::new();
     let mut origins = BTreeMap::new();
-    let mut scenarios = BTreeMap::new();
+    let mut scenarios = Scenarios::default();
     for path in files {
         let file = path.strip_prefix(root).unwrap().to_owned();
         let (case, scenario) =
@@ -365,13 +443,20 @@ pub fn load(root: &Path) -> Result<Catalog, String> {
             ));
         }
         if let Some(scenario) = scenario {
-            scenarios.insert(case.id.clone(), scenario);
+            scenarios.written.insert(case.id.clone(), scenario);
         }
         cases.push(case);
     }
     let mut generated = patch_matrix::generate()?;
-    for case in &mut generated {
-        validate_campaign(&mut case.campaign, &[case.model.parse()?], &case.id)?;
+    let mut fingerprints = Fingerprints::new();
+    let mut generated_index = BTreeMap::new();
+    for (index, case) in generated.iter_mut().enumerate() {
+        validate_campaign(
+            &mut case.campaign,
+            &[case.model.parse()?],
+            &case.id,
+            &mut fingerprints,
+        )?;
         if origins.contains_key(&case.id) {
             return Err(format!("generated case {} duplicates a case file", case.id));
         }
@@ -390,9 +475,14 @@ pub fn load(root: &Path) -> Result<Catalog, String> {
             blocked: None,
             wall_timeout_s: 1200,
         });
-        let scenario =
-            Scenario::from_text(&case.scenario).map_err(|error| format!("{}: {error}", case.id))?;
-        scenarios.insert(case.id.clone(), scenario);
+        scenarios.generated.insert(
+            case.id.clone(),
+            Generated {
+                text: std::mem::take(&mut case.scenario),
+                parsed: OnceLock::new(),
+            },
+        );
+        generated_index.insert(case.id.clone(), index);
     }
     let suites = Suites::load(root)?;
     for case in &cases {
@@ -410,6 +500,7 @@ pub fn load(root: &Path) -> Result<Catalog, String> {
         suites,
         generated,
         scenarios,
+        generated_index,
     })
 }
 
@@ -417,10 +508,9 @@ impl Catalog {
     /// Whether `--patch patch` keeps a case: a generated case if it installs
     /// the patch, directly or as a dependency; every other case always.
     pub fn patch_selects(&self, id: &str, patch: &str) -> bool {
-        self.generated
-            .iter()
-            .find(|case| case.id == id)
-            .is_none_or(|case| case.installs.contains(patch))
+        self.generated_index
+            .get(id)
+            .is_none_or(|index| self.generated[*index].installs.contains(patch))
     }
 }
 
@@ -430,20 +520,23 @@ pub fn scenario_file(path: &Path) -> PathBuf {
     l6max_host::paths::repository_root().join(path)
 }
 
-/// Write the generated scenarios into `dir` (a run's `generated/`), point
-/// their cases at those files, and reload them so their sources are files the
-/// case processes can read. Hand-written scenarios run from the spec in place.
-pub fn write_generated(catalog: &mut Catalog, dir: &Path) -> Result<(), String> {
+/// Write the selected generated scenarios into `dir` (a run's `generated/`)
+/// and point their cases at those files, which case processes load.
+/// Hand-written scenarios run from the spec in place.
+pub fn write_generated(
+    catalog: &mut Catalog,
+    dir: &Path,
+    selected: &std::collections::BTreeSet<usize>,
+) -> Result<(), String> {
     fs::create_dir_all(dir).map_err(|e| e.to_string())?;
-    for generated in &catalog.generated {
-        let path = dir.join(format!("{}.toml", generated.id));
-        fs::write(&path, &generated.scenario).map_err(|e| e.to_string())?;
-        let scenario =
-            Scenario::load(&path).map_err(|error| format!("{}: {error}", generated.id))?;
-        catalog.scenarios.insert(generated.id.clone(), scenario);
-        if let Some(case) = catalog.cases.iter_mut().find(|c| c.id == generated.id) {
-            case.scenario = Some(path);
-        }
+    for index in selected {
+        let case = &mut catalog.cases[*index];
+        let Some(text) = catalog.scenarios.generated_text(&case.id) else {
+            continue;
+        };
+        let path = dir.join(format!("{}.toml", case.id));
+        fs::write(&path, text).map_err(|e| e.to_string())?;
+        case.scenario = Some(path);
     }
     Ok(())
 }
@@ -608,7 +701,7 @@ pub(crate) fn resolved_scenario(scenario: &Scenario, model: Model) -> Result<Val
 pub fn matrix(catalog: &Catalog) -> Result<Vec<Row>, String> {
     let mut rows = Vec::new();
     for case in &catalog.cases {
-        let scenario = catalog.scenarios.get(&case.id);
+        let scenario = catalog.scenarios.get(&case.id)?;
         for model in &case.models {
             let definition = definition(case, scenario, *model)
                 .map_err(|error| format!("{}: {error}", case.id))?;
@@ -640,7 +733,7 @@ pub(crate) fn selected_row(
     model: Model,
     backend: Backend,
 ) -> Result<Row, String> {
-    let definition = definition(case, catalog.scenarios.get(&case.id), model)
+    let definition = definition(case, catalog.scenarios.get(&case.id)?, model)
         .map_err(|error| format!("{}: {error}", case.id))?;
     Ok(Row {
         case: case.id.clone(),
@@ -664,7 +757,8 @@ mod tests {
         )
         .unwrap();
         let catalog = Catalog {
-            scenarios: BTreeMap::from([(case.id.clone(), scenario.unwrap())]),
+            scenarios: Scenarios::of(&case.id, scenario.unwrap()),
+            generated_index: BTreeMap::new(),
             cases: vec![case],
             suites: Suites::load(root).unwrap(),
             generated: Vec::new(),

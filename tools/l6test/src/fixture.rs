@@ -1083,7 +1083,7 @@ mod tests {
             app: None,
         };
         let catalog = crate::catalog::load(&l6max_host::paths::repository_root()).unwrap();
-        let scenario = &catalog.scenarios["host-midi-sync"];
+        let scenario = catalog.scenarios.get("host-midi-sync").unwrap().unwrap();
         let fixture =
             case_fixture(&config, Model::L6max, "host-midi-sync", Some(scenario)).unwrap();
         assert_eq!(fixture.patches, ["midi-sync"]);
@@ -1100,7 +1100,8 @@ mod tests {
     fn every_scenario_card_has_a_valid_spec_for_each_model() {
         let catalog = crate::catalog::load(&l6max_host::paths::repository_root()).unwrap();
         let mut cards = 0;
-        for (id, scenario) in &catalog.scenarios {
+        for (id, scenario) in catalog.scenarios.iter() {
+            let scenario = scenario.unwrap();
             for model in &scenario.models {
                 let config = Config {
                     firmware: BTreeMap::from([(*model, PathBuf::from("firmware.bin"))]),

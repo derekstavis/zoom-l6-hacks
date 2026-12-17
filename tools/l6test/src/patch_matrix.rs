@@ -1191,31 +1191,52 @@ fn tuples(values: &[String], strength: usize) -> Vec<Vec<(usize, &str)>> {
 /// combination covers, chosen greedily (most new tuples first, earliest on a
 /// tie), so the subset is stable.
 fn covering(combinations: &[Vec<String>], strength: usize) -> BTreeSet<usize> {
-    let mut uncovered: BTreeSet<Vec<(usize, &str)>> = combinations
+    let mut ids: std::collections::HashMap<Vec<(usize, &str)>, u32> = Default::default();
+    let sets = combinations
         .iter()
-        .flat_map(|values| tuples(values, strength))
+        .map(|values| {
+            tuples(values, strength)
+                .into_iter()
+                .map(|tuple| {
+                    let next = ids.len() as u32;
+                    *ids.entry(tuple).or_insert(next)
+                })
+                .collect()
+        })
+        .collect::<Vec<Vec<u32>>>();
+    greedy_cover(&sets, ids.len())
+}
+
+/// Greedy set cover over sets of element ids below `elements`: the set with
+/// the most uncovered elements first, the earliest on a tie. Evaluation is
+/// lazy, since a set's gain only falls as others are chosen, which picks the
+/// same sets as re-evaluating every set each round.
+fn greedy_cover(sets: &[Vec<u32>], elements: usize) -> BTreeSet<usize> {
+    use std::{cmp::Reverse, collections::BinaryHeap};
+    let mut covered = vec![false; elements];
+    let gain = |index: usize, covered: &[bool]| {
+        sets[index]
+            .iter()
+            .filter(|id| !covered[**id as usize])
+            .count()
+    };
+    let mut heap: BinaryHeap<(usize, Reverse<usize>)> = (0..sets.len())
+        .map(|index| (gain(index, &covered), Reverse(index)))
         .collect();
     let mut chosen = BTreeSet::new();
-    while !uncovered.is_empty() {
-        let (best, _) = combinations
-            .iter()
-            .enumerate()
-            .filter(|(index, _)| !chosen.contains(index))
-            .map(|(index, values)| {
-                let new = tuples(values, strength)
-                    .iter()
-                    .filter(|tuple| uncovered.contains(*tuple))
-                    .count();
-                (index, new)
-            })
-            .fold(
-                (0, 0),
-                |best, next| if next.1 > best.1 { next } else { best },
-            );
-        for tuple in tuples(&combinations[best], strength) {
-            uncovered.remove(&tuple);
+    while let Some((bound, Reverse(index))) = heap.pop() {
+        if bound == 0 {
+            break;
         }
-        chosen.insert(best);
+        let now = gain(index, &covered);
+        if now == bound {
+            for id in &sets[index] {
+                covered[*id as usize] = true;
+            }
+            chosen.insert(index);
+        } else if now > 0 {
+            heap.push((now, Reverse(index)));
+        }
     }
     chosen
 }
@@ -1447,10 +1468,9 @@ fn stack_factor_values(model: Model, combination: &Combination) -> Vec<String> {
 
 /// Indices of a subset in which every 3 factor values some combination holds
 /// appear together, chosen greedily (most new triples first, earliest on a
-/// tie). Lazy evaluation keeps generation fast: a combination's gain only
-/// falls as others are chosen.
+/// tie).
 fn covering_triples(combinations: &[Vec<String>]) -> BTreeSet<usize> {
-    use std::collections::{BinaryHeap, HashMap};
+    use std::collections::HashMap;
     let mut ids: HashMap<(usize, &str, usize, &str, usize, &str), u32> = HashMap::new();
     let triples: Vec<Vec<u32>> = combinations
         .iter()
@@ -1475,32 +1495,7 @@ fn covering_triples(combinations: &[Vec<String>]) -> BTreeSet<usize> {
             out
         })
         .collect();
-    let mut covered = vec![false; ids.len()];
-    let gain = |index: usize, covered: &[bool]| {
-        triples[index]
-            .iter()
-            .filter(|id| !covered[**id as usize])
-            .count()
-    };
-    let mut heap: BinaryHeap<(usize, std::cmp::Reverse<usize>)> = (0..combinations.len())
-        .map(|index| (triples[index].len(), std::cmp::Reverse(index)))
-        .collect();
-    let mut chosen = BTreeSet::new();
-    while let Some((bound, std::cmp::Reverse(index))) = heap.pop() {
-        if bound == 0 {
-            break;
-        }
-        let now = gain(index, &covered);
-        if now == bound {
-            for id in &triples[index] {
-                covered[*id as usize] = true;
-            }
-            chosen.insert(index);
-        } else if now > 0 {
-            heap.push((now, std::cmp::Reverse(index)));
-        }
-    }
-    chosen
+    greedy_cover(&triples, ids.len())
 }
 
 /// The stack's subset of one model's combinations: a 3-way covering of

@@ -249,6 +249,12 @@ recorder, so the driver skips them and records `execution_spec_state` in `inputs
 
 ## Results and evidence
 
+A passing case keeps only its evidence: JSON results and identities, logs,
+text and display captures. Its card, NOR state, firmware copies and traces are
+removed when it passes, because the guest's writes (recordings in particular)
+would otherwise fill the disk across a large suite. Failed, blocked and flaky
+cases keep everything. Pass `--keep-artifacts` to keep every file.
+
 The printed artifact directory contains:
 
 - `report.json` and, for completed suites, `summary.md`: matrix and outcome.
@@ -359,6 +365,41 @@ directory (`smoke_core::fixture_layout`); a missing one is a fixture FAIL.
   A failure followed by anything but a pass stays FAIL, so a later attempt
   never hides an earlier failure.
 - A `--case` pattern that matches no case is an error.
+
+### Reusing results
+
+`--reuse REPORT` lets a run reuse a passing result instead of booting the
+case again when nothing it depends on has changed. `REPORT` is an earlier run
+directory, its `report.json`, or a published `accounting.json`; repeat the
+option to add sources. Every run records a `reuse_key` per result, so any
+earlier report can serve.
+
+The key names what the case does and the binaries the guest runs, never the
+sources or tools that produced them, so a change that leaves every binary
+identical reruns nothing:
+
+| Input | What is hashed |
+| --- | --- |
+| Case, model, backend | The values themselves. |
+| Case definition | The case's `definition` from the [case matrix](#case-matrix). |
+| Firmware | Every file of the firmware the guest boots: the patched image the driver built, or stock. |
+| SD modules | The modules the driver puts on the card. |
+| Updates | For update cases, the update package and the bytes staged on the card. |
+| Installed binaries | Only when the case child installs patches itself (`installed_patches`, `installed_sd_patches`, `update_patches`, update fixtures, patch parity): the committed templates in `tools/patch-wasm/templates/` and modules in `web/public/loadable-patches/`, without their manifests. |
+| Measurement | Whether the run measures resources. |
+
+Cards, NOR state and audio input are built from specs in the definition and
+are not hashed again. The harness is not in the key either: the driver,
+`smoke-core`, the emulator host and the QEMU executable. Each result's
+`identity` still records the driver and QEMU hashes. Validate a harness change
+by running the cases it affects without `--reuse`; see [Tiers](#tiers).
+
+A reused case still builds its fixture, which is how its key is known. It is
+reported as PASS with `reused_from` naming the measured result, and
+`summary.md` counts reused cases. Only an executed, single-attempt PASS is
+reused: FLAKY, XFAIL, fixture-only and GUI results, campaign members and runs
+with `--update-references` always execute. With `--resource-accounting`, only
+results that carry measurements are reused, and their measurements are copied.
 
 ### Reference images
 
@@ -489,8 +530,9 @@ entire package slot.
 `cargo l6test list --format json` prints every case, model and backend the
 catalog can run, sorted, with suite membership and a `definition` digest of
 what the case runs on that model: the scenario's steps for the model after
-includes, its reference images by content, its state and card specs as data,
-and the behavioral catalog fields. Moving files, rewriting includes or merging
+includes, its reference images and the files its card and audio input copy,
+by content, its state and card specs as data, and the behavioral catalog
+fields. Moving files, rewriting includes or merging
 per-model scenarios into one keeps the digest; changing what runs changes it.
 `tools/l6test/snapshots/cases.json` holds the reviewed copy, and
 `cargo test -p l6test` fails when the catalog no longer matches it. A change
@@ -603,7 +645,8 @@ affect, and invariant tests that need no guest keep the smaller tiers honest.
 | While iterating, and for each PR in a stack | No-boot checks, then the smallest set of cases that covers the change | minutes |
 | Once at the top of a stack | `--suite stack` | hundreds of cases |
 | Periodically, and when a shared patch layer changes | `--suite deep` | every combination, thousands of cases |
-| When prebuilt assets or their workloads change | every `.prebuilt` case with `--resource-accounting` | every prebuilt bundle |
+| Periodically, to reset the reuse baseline | `--suite deep` without `--reuse` | every combination |
+| When prebuilt assets or their workloads change | every `.prebuilt` case with `--resource-accounting`, reusing the published report | the changed prebuilt bundles |
 
 **No-boot checks first.** `cargo test` (including the `l6test` invariants
 below), `cargo l6test list`, `cargo l6patch prebuilt --check` and the
@@ -634,8 +677,17 @@ the cause.
 **`--suite deep`** runs `full`, `sd-matrix` and every combination. Run it
 periodically, and at the top of a stack that changes a layer every patch
 shares: `patches/api/`, the Patch loader, the patch tools, the case generator,
-a fragment other patches include, or the emulator board. It also takes hours:
-run nothing else while it runs.
+a fragment other patches include, or the emulator board. Pass the previous
+deep run with `--reuse` so that only the cases whose inputs changed boot; see
+[Reusing results](#reusing-results). Reused results were produced by an
+earlier harness, so:
+
+- A change to the harness (`l6test`, `smoke-core`, the emulator host or the
+  QEMU build) runs the cases that exercise the changed code without
+  `--reuse`, as part of its smallest covering set.
+- A periodic deep run without `--reuse` boots every case on the current
+  harness and becomes the new baseline. It takes hours: run nothing else while
+  it runs.
 
 ### What `patches-stack` keeps
 
@@ -692,8 +744,8 @@ that PR's tip. Treat the temporary version as unverified until these checks pass
   two manifests. Review the generated assets together. See [Firmware patch](#firmware-patch)
   for browser and SD validation. If the layer ships capacity measurements, use
   `cargo l6patch prebuilt --skip-accounting` for the local asset rebuild,
-  refresh the report with `--resource-accounting DIRECTORY` on the matching
-  prebuilt scenarios, then run `cargo l6patch prebuilt --check` without the skip.
+  refresh the report with `--resource-accounting DIRECTORY` and
+  `--reuse DIRECTORY/accounting.json` on the matching prebuilt scenarios, then run `cargo l6patch prebuilt --check` without the skip.
 - **Scenario schemas.** Run `cargo l6test schema` after merging changes to
   scenario actions, symbols, suite names, or other schema inputs.
 - **Case matrix.** Run
@@ -746,12 +798,16 @@ prebuilt workloads, regenerate the report from the complete prebuilt selection:
 
 ```sh
 cargo l6test run --case 'patches-*.prebuilt' --model all --backend headless \
-  --resource-accounting web/public/loadable-patches
+  --resource-accounting web/public/loadable-patches \
+  --reuse web/public/loadable-patches/accounting.json
 cargo l6patch prebuilt --check
 cargo test --offline --locked -p l6test published_prebuilt_accounting_matches_matrix
 ```
 
-Review and commit the generated accounting report with the matching changes.
+`--reuse` keeps the published measurement of every case whose inputs did not
+change and boots the rest; the report it writes is still complete. Reused rows
+name the run that measured them in `reused_from`. Review and commit the
+generated accounting report with the matching changes.
 Never hand-edit its hashes or measurements. Keep raw reports, firmware and
 card images out of Git.
 

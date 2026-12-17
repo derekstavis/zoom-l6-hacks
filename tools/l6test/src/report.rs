@@ -258,6 +258,13 @@ pub struct CaseResult {
     pub updated_references: Vec<String>,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub attempts: Vec<Attempt>,
+    /// What this result depends on; a later run with the same key may reuse
+    /// it. See `reuse`.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub reuse_key: Option<String>,
+    /// The earlier result this one reuses instead of running the case.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub reused_from: Option<String>,
 }
 
 impl CaseResult {
@@ -276,6 +283,8 @@ impl CaseResult {
             identity: None,
             updated_references: Vec::new(),
             attempts: Vec::new(),
+            reuse_key: None,
+            reused_from: None,
         }
     }
     fn attempt(&self) -> Attempt {
@@ -645,8 +654,14 @@ pub fn write_summary(
         .collect::<Vec<_>>()
         .join(", ");
     let total: f64 = results.iter().map(|r| r.duration_s).sum();
+    let reused = results.iter().filter(|r| r.reused_from.is_some()).count();
+    let reused = if reused == 0 {
+        String::new()
+    } else {
+        format!(" ({reused} reused from earlier runs)")
+    };
     text.push_str(&format!(
-        "Run: {outcome}\n\n{counts}; {:.0} s of case time\n\n",
+        "Run: {outcome}\n\n{counts}{reused}; {:.0} s of case time\n\n",
         total
     ));
     text.push_str(&format!(

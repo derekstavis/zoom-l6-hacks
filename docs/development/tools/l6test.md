@@ -15,6 +15,7 @@ cargo l6test run --config config.toml --suite quick
 cargo l6test run --config config.toml --case boot --model l6
 cargo l6test run --config config.toml --suite quick --backend both
 cargo l6test watch /tmp/l6smk-RUN
+cargo l6test run --config config.toml --suite deep --reuse /tmp/l6smk-EARLIER
 cargo l6test run --case boot --persistent-cache target/l6test-fixtures
 cargo l6test cache clean --persistent-cache target/l6test-fixtures
 ```
@@ -51,6 +52,15 @@ cargo l6test cache clean --persistent-cache target/l6test-fixtures
 - `--update-references` records the display into any reference image that
   is missing or differs, for review in the diff, instead of failing. See
   [reference images](../testing.md#reference-images).
+- `--reuse REPORT` reuses passing results from an earlier run directory,
+  `report.json` or published `accounting.json` when the case definition and
+  the binaries the guest runs are unchanged.
+  Repeat it to add sources. A reused case still builds its fixture and is
+  reported as PASS with `reused_from`; see
+  [reusing results](../testing.md#reusing-results).
+- `--keep-artifacts` keeps every file of passing cases. By default a passing
+  case keeps only its JSON, logs, text and display captures; failed, blocked
+  and flaky cases keep everything.
 - `--fixtures-only` builds each case's fixture and identity without booting;
   `--no-cache` builds fixtures per case instead of once per run.
 - `--persistent-cache DIRECTORY` opts into experimental reuse across runs in

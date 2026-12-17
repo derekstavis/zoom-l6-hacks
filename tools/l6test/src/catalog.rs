@@ -484,13 +484,18 @@ pub struct Row {
     pub suites: Vec<String>,
     /// Digest of what the case runs for this model, independent of where its
     /// files live and how they are composed: the scenario's steps for this
-    /// model after includes, its reference images, its state and card specs
-    /// as data, and the behavioral catalog fields.
+    /// model after includes, its reference images and the files its card and
+    /// audio input copy (by content), its state and card specs as data, and
+    /// the behavioral catalog fields.
     pub definition: String,
 }
 
 /// Digest of what `case` runs for `model`; see [`Row::definition`].
-fn definition(case: &Case, scenario: Option<&Scenario>, model: Model) -> Result<String, String> {
+pub(crate) fn definition(
+    case: &Case,
+    scenario: Option<&Scenario>,
+    model: Model,
+) -> Result<String, String> {
     let (scenario, state, card) = match scenario {
         Some(scenario) => (
             Some(resolved_scenario(scenario, model)?),
@@ -507,7 +512,11 @@ fn definition(case: &Case, scenario: Option<&Scenario>, model: Model) -> Result<
                 .card
                 .as_ref()
                 .map(|name| {
-                    let spec = sd_image::spec::CardSpec::load_for(&card_spec(name), model.name())?;
+                    let mut spec =
+                        sd_image::spec::CardSpec::load_for(&card_spec(name), model.name())?;
+                    for file in &mut spec.file {
+                        copied_bytes(&mut file.content);
+                    }
                     serde_json::to_value(spec).map_err(|e| e.to_string())
                 })
                 .transpose()?,
@@ -547,12 +556,28 @@ fn definition(case: &Case, scenario: Option<&Scenario>, model: Model) -> Result<
     Ok(crate::hashing::digest(&value))
 }
 
+/// Name a copied file by its bytes, not its path. `copy` paths are from the
+/// repository root; a missing file fails when its case runs.
+fn copied_bytes(content: &mut sd_image::spec::Content) {
+    if let sd_image::spec::Content::Copy(path) = content {
+        let identity = match fs::read(l6max_host::paths::repository_root().join(&*path)) {
+            Ok(bytes) => format!("sha256:{:x}", Sha256::digest(bytes)),
+            Err(_) => format!("missing:{}", path.display()),
+        };
+        *path = PathBuf::from(identity);
+    }
+}
+
 /// What a scenario runs on `model`, independent of where its files live and
 /// how they are composed: its steps after includes, kept to those for `model`,
 /// without its name or model list, and with each reference image replaced by
 /// its content hash.
 pub(crate) fn resolved_scenario(scenario: &Scenario, model: Model) -> Result<Value, String> {
-    let mut value = serde_json::to_value(scenario).map_err(|e| e.to_string())?;
+    let mut scenario = scenario.clone();
+    for input in &mut scenario.audio_input {
+        copied_bytes(&mut input.content);
+    }
+    let mut value = serde_json::to_value(&scenario).map_err(|e| e.to_string())?;
     let object = value.as_object_mut().unwrap();
     object.remove("name");
     object.remove("models");

@@ -13,6 +13,8 @@ mod patch_matrix;
 mod patch_parity;
 mod progress;
 mod report;
+mod retention;
+mod reuse;
 mod schedule;
 mod schema;
 mod screen_gif;
@@ -104,6 +106,15 @@ struct Args {
     /// Replace changed or missing display references for review.
     #[arg(long)]
     update_references: bool,
+    /// Keep every artifact of passing cases. By default a passing case keeps
+    /// only its results, identities, logs and display captures.
+    #[arg(long)]
+    keep_artifacts: bool,
+    /// Reuse passing results from an earlier `report.json`, run directory or
+    /// published `accounting.json` when their inputs are unchanged. Repeat
+    /// to add sources.
+    #[arg(long, value_name = "REPORT")]
+    reuse: Vec<PathBuf>,
     #[arg(long = "resource-accounting", value_name = "DIRECTORY", num_args = 0..=1)]
     accounting: Option<Option<PathBuf>>,
     #[arg(skip)]
@@ -716,6 +727,21 @@ fn execute(args: Args) -> Result<i32, String> {
         RunCache::new(output.join("cache"))
     };
     run_timings.staging_s = started.elapsed().as_secs_f64();
+    // Cases whose child installs patches key the binaries it installs from.
+    let installed = match reuse::installed_binaries(root) {
+        Ok(digest) => Some(digest),
+        Err(error) => {
+            tracing::warn!(%error, "cases that install patches will have no reuse keys");
+            None
+        }
+    };
+    let reuse = if args.reuse.is_empty() {
+        None
+    } else {
+        let index = reuse::Index::load(&args.reuse)?;
+        tracing::info!(results = index.len(), "loaded reusable results");
+        Some(index)
+    };
     let ctx = Context {
         nested_campaign: false,
         root,
@@ -726,6 +752,8 @@ fn execute(args: Args) -> Result<i32, String> {
         fixtures_only: args.fixtures_only,
         update_references: args.update_references,
         resource_accounting: args.resource_accounting,
+        installed: installed.as_deref(),
+        reuse: reuse.as_ref(),
     };
     let run_job = |job: &Job| -> CaseResult {
         let progress_case = smoke_core::progress::CaseId {
@@ -784,6 +812,15 @@ fn execute(args: Args) -> Result<i32, String> {
             },
         };
         let mut result = result;
+        if result.outcome == Outcome::Pass
+            && result.phase == report::Phase::Execute
+            && !args.keep_artifacts
+        {
+            match retention::prune(&result.artifacts) {
+                Ok(bytes) => tracing::debug!(bytes, "pruned passing case artifacts"),
+                Err(error) => tracing::warn!(%error, "could not prune passing case artifacts"),
+            }
+        }
         if let Ok(list) = fs::read_to_string(
             result
                 .artifacts

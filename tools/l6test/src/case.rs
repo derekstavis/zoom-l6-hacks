@@ -116,12 +116,18 @@ pub(crate) struct Context<'a> {
     /// Let display checks replace references that differ.
     pub(crate) update_references: bool,
     pub(crate) resource_accounting: bool,
+    /// The committed prebuilt binaries' digest, which keys the results of
+    /// cases whose child installs patches. `None` when they could not be read.
+    pub(crate) installed: Option<&'a str>,
+    /// Earlier passing results to reuse. `None` when the run does not reuse.
+    pub(crate) reuse: Option<&'a crate::reuse::Index>,
 }
 
 /// How an attempt ended without an error.
 enum CaseRun {
     Ran { success: bool, scenario: Value },
     FixturesOnly,
+    Reused(crate::reuse::Reusable),
 }
 
 /// A case's built fixture and engine options.
@@ -219,6 +225,15 @@ pub(crate) fn run_case(
             result.outcome = Outcome::Pass;
             result.phase = Phase::Fixture;
             result.detail = "fixtures built; not run".into();
+        }
+        Ok(CaseRun::Reused(reused)) => {
+            result.outcome = Outcome::Pass;
+            result.phase = Phase::Execute;
+            result.detail = format!("reused from {}", reused.origin);
+            if let (Some(resources), Some(measured)) = (&mut result.resources, reused.resources) {
+                resources.boots = measured.boots;
+            }
+            result.reused_from = Some(reused.origin);
         }
         Err(error) => {
             result.outcome = error.outcome;
@@ -521,6 +536,8 @@ pub(crate) fn campaign_member_entry(path: &Path) -> Result<(), String> {
         fixtures_only: req.fixtures_only,
         update_references: req.update_references,
         resource_accounting: req.resource_accounting,
+        installed: None,
+        reuse: None,
     };
     let progress = crate::progress::Journal::disabled();
     let result = run_case(
@@ -610,6 +627,39 @@ fn attempt(
             resident_free_bytes,
             ..Default::default()
         });
+    }
+    if !ctx.nested_campaign
+        && let Some(scenario) = &prepared.scenario
+    {
+        let inputs = &prepared.inputs;
+        let definition = crate::catalog::definition(case, Some(scenario), fixture.model)
+            .failed_in(Phase::Fixture)?;
+        let firmware = digest(&json!(inputs.firmware));
+        let installs = crate::reuse::child_installs_patches(scenario);
+        let key = (!installs || ctx.installed.is_some()).then(|| {
+            crate::reuse::key(&crate::reuse::KeyInputs {
+                case: &case.id,
+                model: fixture.model,
+                backend,
+                definition: &definition,
+                firmware: &firmware,
+                sd_modules: inputs.sd_patch_set_sha256.as_deref(),
+                update_package: inputs.update_package_sha256.as_deref(),
+                update_card_package: inputs.update_card_package_sha256.as_deref(),
+                installed: ctx.installed.filter(|_| installs),
+                resources: ctx.resource_accounting,
+            })
+        });
+        result.reuse_key = key.clone();
+        if !ctx.fixtures_only
+            && !ctx.update_references
+            && let Some(key) = &key
+            && let Some(reusable) = ctx.reuse.and_then(|index| index.get(key))
+            && crate::reuse::eligible(result, ctx.resource_accounting, reusable)
+        {
+            drop(timer);
+            return Ok(CaseRun::Reused(reusable.clone()));
+        }
     }
     drop(timer);
     if ctx.fixtures_only {
@@ -1326,6 +1376,8 @@ mod tests {
             fixtures_only: false,
             update_references: false,
             resource_accounting: false,
+            installed: None,
+            reuse: None,
         };
         let progress = crate::progress::Journal::new(&dir, 1);
         let id = smoke_core::progress::AttemptId {

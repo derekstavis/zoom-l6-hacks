@@ -985,7 +985,7 @@
     "model": "l6max",
     "backend": "headless",
     "suites": [],
-    "definition": "4c863831b25cbd1873cc0e78a68a8c549df18db957f1093709e65bc661ddd6ea"
+    "definition": "575e858b29d1ebefe10f34fd3880f7bde1a955c0c15baaa0e9820703215fa64a"
   },
   {
     "case": "looper-record-reopen",
@@ -999,7 +999,7 @@
     "model": "l6max",
     "backend": "headless",
     "suites": [],
-    "definition": "6826a0eb4e4c779e422c0f7f99702642d45280e2b884fe3d8891749ece861cfa"
+    "definition": "89b8c18a82f86b4ecb1b574a369e635b8c60f72dcfb4f788709699302d9361a2"
   },
   {
     "case": "looper-stereo",

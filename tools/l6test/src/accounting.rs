@@ -90,6 +90,8 @@ fn case_row(case: &CaseResult) -> Value {
         "phase": case.phase,
         "identity": case.identity,
         "resources": case.resources,
+        "reuse_key": case.reuse_key,
+        "reused_from": case.reused_from,
         "attempts": case.attempts.iter().map(|attempt| json!({
             "outcome": attempt.outcome, "phase": attempt.phase,
             "identity": attempt.identity, "resources": attempt.resources,
@@ -243,7 +245,8 @@ mod tests {
             panic!(
                 "{PUBLISHED_REPORT}: {error}. Refresh it with cargo l6test run \
                  --case 'patches-*.prebuilt' --model all --backend headless \
-                 --resource-accounting web/public/loadable-patches"
+                 --resource-accounting web/public/loadable-patches \
+                 --reuse {PUBLISHED_REPORT}"
             );
         }
     }

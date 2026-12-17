@@ -211,12 +211,13 @@ pub(crate) fn check_case_id(id: &str) -> Result<(), String> {
 }
 
 /// A patch selection as one address level: `fw-NAME` for a patch in
-/// firmware, `sd-NAME` for one on the card and `fx-EFFECT@SLOT` for an
-/// effect in a slot, joined with `_` in the order given. (`,` separates
-/// `--case` patterns, and `+` is the catalog's own feature spelling.)
+/// firmware, `sd-NAME` for one on the card, `fx-EFFECT@SLOT` for an effect
+/// the SD bundle puts in a slot and `fw-fx-EFFECT@SLOT` for one the firmware
+/// does, joined with `_` in the order given. (`,` separates `--case`
+/// patterns, and `+` is the catalog's own feature spelling.)
 pub(crate) fn patch_set<'a>(
     placed: impl IntoIterator<Item = (Placement, &'a str)>,
-    effects: impl IntoIterator<Item = (&'a str, &'a str)>,
+    effects: impl IntoIterator<Item = (Placement, &'a str, &'a str)>,
 ) -> String {
     let mut parts: Vec<String> = placed
         .into_iter()
@@ -225,7 +226,10 @@ pub(crate) fn patch_set<'a>(
     parts.extend(
         effects
             .into_iter()
-            .map(|(slot, effect)| format!("fx-{effect}@{slot}")),
+            .map(|(placement, slot, effect)| match placement {
+                Placement::Sd => format!("fx-{effect}@{slot}"),
+                Placement::Firmware => format!("fw-fx-{effect}@{slot}"),
+            }),
     );
     if parts.is_empty() {
         "stock".into()
@@ -318,11 +322,18 @@ mod tests {
                 (Placement::Sd, "knob-dialog"),
                 (Placement::Firmware, "rate-44k1hz+usb-host"),
             ],
-            [("room", "plateau")],
+            [(Placement::Sd, "room", "plateau")],
         );
         assert_eq!(
             set,
             "sd-knob-dialog_fw-rate-44k1hz+usb-host_fx-plateau@room"
+        );
+        assert_eq!(
+            patch_set(
+                [(Placement::Firmware, "knob-dialog")],
+                [(Placement::Firmware, "room", "velvet")]
+            ),
+            "fw-knob-dialog_fw-fx-velvet@room"
         );
         assert_eq!(patch_set([], []), "stock");
     }

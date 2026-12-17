@@ -454,7 +454,35 @@ mod tests {
         );
         assert!(plan(Model::L6max, Delivery::Browser, &["dump-rom"], &[]).is_err());
         assert!(plan(Model::L6, Delivery::SdCard, &[], &room).is_err());
-        assert!(plan(Model::L6max, Delivery::Firmware, &[], &room).is_err());
+        assert!(plan(Model::L6, Delivery::Firmware, &[], &room).is_err());
+        assert!(plan(Model::L6max, Delivery::Browser, &[], &room).is_err());
+        // An effect package is installed through the map, not by name.
+        assert!(plan(Model::L6max, Delivery::Firmware, &["efx-velvet"], &[]).is_err());
+        assert!(plan(Model::L6max, Delivery::SdCard, &["efx-loader"], &[]).is_err());
+        // Firmware composes the router, the effects and knob-dialog into one
+        // unit; other patches stay their own units.
+        let firmware = plan(
+            Model::L6max,
+            Delivery::Firmware,
+            &["midi-sync"],
+            &[("room", "plateau"), ("spring", "velvet")],
+        )
+        .unwrap();
+        assert_eq!(
+            firmware.patches,
+            [
+                "knob-dialog",
+                "midi-sync",
+                "efx-loader",
+                "efx-velvet",
+                "efx-plateau"
+            ]
+        );
+        assert_eq!(
+            firmware.effect_unit().unwrap(),
+            ["knob-dialog", "efx-loader", "efx-velvet", "efx-plateau"]
+        );
+        assert!(midi.effect_unit().unwrap().is_empty());
         assert!(plan(Model::L6max, Delivery::SdCard, &[], &[]).is_err());
         assert!(plan(Model::L6max, Delivery::Browser, &["patch-loader"], &[]).is_err());
         assert_eq!(

@@ -520,7 +520,91 @@ pub fn compile_sd_relocatable_composed(
     if roots.is_empty() {
         return Err("composed module has no patch roots".into());
     }
-    let model = payload_model(source)?;
+    let source_text = composed_crate_source(payload_model(source)?, roots, effect_replacements)?;
+    let composed_root = output.join(format!("{}_composed.rs", name.replace('-', "_")));
+    fs::write(&composed_root, source_text)?;
+    let link_root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../patches/api");
+    let identity = roots
+        .iter()
+        .map(|(patch_name, _)| patch_identity(patch_core::catalog::package_name(patch_name)))
+        .collect::<Vec<_>>();
+    let (image, symbols) = compile_inner_with_payload(
+        source,
+        &link_root,
+        output,
+        name,
+        base,
+        Some("sd_dynamic"),
+        true,
+        false,
+        true,
+        &[],
+        &composed_root,
+        &identity,
+    )?;
+    let elf = output.join(format!("{name}.payload.elf"));
+    let memory_len = symbols
+        .lines()
+        .find(|line| line.split_whitespace().last() == Some("__module_memory_end"))
+        .and_then(|line| u32::from_str_radix(line.split_whitespace().next()?, 16).ok())
+        .and_then(|end| end.checked_sub(base))
+        .map(|length| length as usize)
+        .unwrap_or(image.len())
+        .max(image.len());
+    let relocations = parse_relocations(&elf, base, image.len(), memory_len)?;
+    Ok((image, memory_len, symbols, relocations))
+}
+
+/// The `--cfg` set on a static composed firmware unit. Its image-backed state
+/// lets it keep the writable statics an SD module keeps in module memory.
+pub const STATIC_COMPOSED_CFG: &str = "static_composed";
+
+/// Compile several patch payload roots into one static firmware unit at
+/// `base`, with the same crate root as [`compile_sd_relocatable_composed`].
+/// `patches/api/linker/link-static.ld` places writable statics in the image.
+pub fn compile_static_composed(
+    source: &Path,
+    roots: &[(&str, &Path)],
+    effect_replacements: &[(String, String)],
+    output: &Path,
+    name: &str,
+    base: u32,
+) -> Result<(Vec<u8>, String), Box<dyn std::error::Error>> {
+    if roots.is_empty() {
+        return Err("composed unit has no patch roots".into());
+    }
+    let source_text = composed_crate_source(payload_model(source)?, roots, effect_replacements)?;
+    let composed_root = output.join(format!("{}_composed.rs", name.replace('-', "_")));
+    fs::write(&composed_root, source_text)?;
+    let link_root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../patches/api");
+    let identity = roots
+        .iter()
+        .map(|(patch_name, _)| patch_identity(patch_core::catalog::package_name(patch_name)))
+        .collect::<Vec<_>>();
+    compile_inner_with_payload(
+        source,
+        &link_root,
+        output,
+        name,
+        base,
+        None,
+        false,
+        false,
+        true,
+        &[STATIC_COMPOSED_CFG],
+        &composed_root,
+        &identity,
+    )
+}
+
+/// The crate root of a composed payload: every root as a module, then the
+/// generated effect-slot registry. SD modules and static firmware units share
+/// this source.
+fn composed_crate_source(
+    model: l6fw::Model,
+    roots: &[(&str, &Path)],
+    effect_replacements: &[(String, String)],
+) -> Result<String, Box<dyn std::error::Error>> {
     let mut source_text = payload_crate_source(model, roots)?;
     let assignments = effect_replacements
         .iter()
@@ -640,38 +724,7 @@ pub fn compile_sd_relocatable_composed(
         }
     }
     source_text.push_str("_ => {}, } }\n}\n");
-    let composed_root = output.join(format!("{}_composed.rs", name.replace('-', "_")));
-    fs::write(&composed_root, source_text)?;
-    let link_root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../patches/api");
-    let identity = roots
-        .iter()
-        .map(|(patch_name, _)| patch_identity(patch_core::catalog::package_name(patch_name)))
-        .collect::<Vec<_>>();
-    let (image, symbols) = compile_inner_with_payload(
-        source,
-        &link_root,
-        output,
-        name,
-        base,
-        Some("sd_dynamic"),
-        true,
-        false,
-        true,
-        &[],
-        &composed_root,
-        &identity,
-    )?;
-    let elf = output.join(format!("{name}.payload.elf"));
-    let memory_len = symbols
-        .lines()
-        .find(|line| line.split_whitespace().last() == Some("__module_memory_end"))
-        .and_then(|line| u32::from_str_radix(line.split_whitespace().next()?, 16).ok())
-        .and_then(|end| end.checked_sub(base))
-        .map(|length| length as usize)
-        .unwrap_or(image.len())
-        .max(image.len());
-    let relocations = parse_relocations(&elf, base, image.len(), memory_len)?;
-    Ok((image, memory_len, symbols, relocations))
+    Ok(source_text)
 }
 
 /// Compile the Patch loader against the separate L6 firmware bindings.

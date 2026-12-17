@@ -28,7 +28,7 @@ pub fn required(scenario: &Scenario, model: l6fw::Model) -> Vec<String> {
         files.push(format!("{SD_STOCK_FIRMWARE}/main_firmware.bin"));
         files.push(format!("{LOADER_BUILD}/{PATCH_REPORT}"));
         if scenario.sd_bundle_mode.as_deref() != Some("website")
-            && (!patches.is_empty() || !scenario.effect_replacements.is_empty())
+            && (!patches.is_empty() || !scenario.sd_effect_replacements().is_empty())
         {
             files.push(format!("{SD_BUNDLE_BUILD}/{PATCH_REPORT}"));
         }

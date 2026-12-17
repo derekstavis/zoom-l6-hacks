@@ -970,6 +970,7 @@ fn effect_editor_client_uses_bounded_typed_wire_contract() {
         pending_offset: 264,
         gate_offset: 128,
         fixture_module_sha256: "a".repeat(64),
+        resident_base: None,
     };
     let response = json!({"revision_guard":"l6max_1_10_fixture_hook","fixture_module_sha256":"a".repeat(64),"atomic":false,"applied":7,"dropped":1,"pending":0,"gate":0});
     let server = server(
@@ -1001,6 +1002,7 @@ fn effect_slot_client_uses_typed_non_atomic_wire_contract() {
         immutable_sha256: "b".repeat(64),
         masked_words: vec![],
         fixture_module_sha256: "a".repeat(64),
+        resident_base: None,
     };
     let binding = l6ctl::EffectSlotBinding {
         identity,

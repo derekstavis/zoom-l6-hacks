@@ -7,8 +7,8 @@ pub mod prebuilt;
 mod scaffold;
 use patch_compile::{
     FunctionHookSiteMetadata, HookRegistration, compile, compile_l6_patch_loader,
-    compile_sd_relocatable_composed, compile_with_continuations, decode_thumb_bl_target,
-    function_hook_sites, hook_registrations, symbol,
+    compile_sd_relocatable_composed, compile_static_composed, compile_with_continuations,
+    decode_thumb_bl_target, function_hook_sites, hook_registrations, symbol,
 };
 use patch_core::{
     compose::{Continuation, Image, Loader, LoaderHook, Unit, UnitHook, compose},
@@ -173,6 +173,10 @@ fn resolve_compiled_hooks(
     }
     Ok(hooks)
 }
+/// Name of the composed firmware unit that holds the effect router, the
+/// selected effects and the packages they require.
+pub const EFFECT_UNIT_NAME: &str = "effect-replacements";
+
 /// Build target selected for a patch package.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum BuildMode {
@@ -210,6 +214,8 @@ enum CliCommand {
         version: Option<String>,
         #[arg(long)]
         loader: bool,
+        #[arg(long, value_name = "SLOT=ID", value_parser = effect_assignment)]
+        effect: Vec<(String, String)>,
     },
     /// Build one hosted SD module.
     Module {
@@ -268,11 +274,12 @@ pub fn run_cli() -> Result<(), Box<dyn std::error::Error>> {
             build: args,
             version,
             loader,
+            effect,
         } => build(BuildRequest {
             source: args.stock_dir,
             output: args.output_dir,
             patches: args.patch,
-            effect_replacements: Vec::new(),
+            effect_replacements: effect,
             version,
             mode: if loader {
                 BuildMode::PatchLoader
@@ -323,9 +330,16 @@ fn catalog(model: Option<l6fw::Model>, json: bool) -> Result<(), Box<dyn std::er
         if !package.sd_card_models.is_empty() {
             delivery.push(format!("module {}", labels(&package.sd_card_models)));
         }
+        // Effect packages are installed through `--effect`, not `--patch`.
         let kind = match package.kind {
-            patch_core::PackageKind::Patch => "patch",
             patch_core::PackageKind::Loader => "loader",
+            patch_core::PackageKind::Patch
+                if !package.effects.is_empty()
+                    || package.name == patch_core::EFFECT_REPLACEMENT_ROUTER_PACKAGE =>
+            {
+                "effect"
+            }
+            patch_core::PackageKind::Patch => "patch",
         };
         println!(
             "{:<20} {:<8} {:<8} {}",
@@ -374,7 +388,8 @@ fn plan(
     } else {
         patch_core::Delivery::Firmware
     };
-    let default_build = patches.is_empty() && mode == BuildMode::Firmware;
+    let default_build =
+        patches.is_empty() && effect_replacements.is_empty() && mode == BuildMode::Firmware;
     let requested = match model {
         l6fw::Model::L6 if default_build => vec!["midi-sync".to_owned()],
         l6fw::Model::L6max if default_build => vec!["knob-dialog".to_owned()],
@@ -678,11 +693,46 @@ pub fn build(options: BuildRequest) -> Result<(), Box<dyn std::error::Error>> {
             reserve_end,
         });
     }
+    // Each patch is its own unit, except the effect router, the selected
+    // effects and the packages they require, which share one composed unit
+    // placed where its first member would be.
+    let effect_unit = plan.effect_unit()?;
+    let mut unit_members = Vec::<(String, Vec<(String, PathBuf)>)>::new();
+    for (name, root) in patches.iter().zip(&roots) {
+        if !effect_unit.contains(name) {
+            unit_members.push((name.clone(), vec![(name.clone(), root.clone())]));
+        } else if let Some((_, members)) = unit_members
+            .iter_mut()
+            .find(|(unit, _)| unit == EFFECT_UNIT_NAME)
+        {
+            members.push((name.clone(), root.clone()));
+        } else {
+            unit_members.push((
+                EFFECT_UNIT_NAME.to_owned(),
+                vec![(name.clone(), root.clone())],
+            ));
+        }
+    }
     let mut units = Vec::new();
     let mut compiled = Vec::new();
     let mut base = end;
-    for (name, root) in patches.iter().zip(&roots) {
-        let (payload, symbols) = compile(&source, root, &output, name, base)?;
+    for (name, members) in &unit_members {
+        let (payload, symbols) = if name == EFFECT_UNIT_NAME {
+            let member_roots = members
+                .iter()
+                .map(|(member, root)| (member.as_str(), root.as_path()))
+                .collect::<Vec<_>>();
+            compile_static_composed(
+                &source,
+                &member_roots,
+                &options.effect_replacements,
+                &output,
+                name,
+                base,
+            )?
+        } else {
+            compile(&source, &members[0].1, &output, name, base)?
+        };
         let elf = output.join(format!("{name}.payload.elf"));
         let sites = function_hook_sites(&elf)?;
         let registrations = hook_registrations(&symbols)?;
@@ -734,12 +784,13 @@ pub fn build(options: BuildRequest) -> Result<(), Box<dyn std::error::Error>> {
             workspaces: patch_compile::startup_workspaces(&elf, base)?,
             identity: symbol(&symbols, patch_compile::PATCH_INFO_SYMBOL)?,
         });
-        let knob_callback = if name == "knob-dialog" {
+        let knob_callback = if members.iter().any(|(member, _)| member == "knob-dialog") {
             Some(symbol(&symbols, "knob_dialog_display_tick")?)
         } else {
             None
         };
-        compiled.push((registrations, hooks, knob_callback));
+        let unit_symbols = (name == EFFECT_UNIT_NAME).then(|| symbols.clone());
+        compiled.push((registrations, hooks, knob_callback, unit_symbols));
         base = next;
     }
     let image = Image {
@@ -751,8 +802,8 @@ pub fn build(options: BuildRequest) -> Result<(), Box<dyn std::error::Error>> {
         slot_end,
     };
     let composition = compose(image, loader.as_ref(), units)?;
-    for ((name, placed), (registrations, hooks, knob_callback)) in
-        patches.iter().zip(composition.placed).zip(compiled)
+    for (((name, members), placed), (registrations, hooks, knob_callback, unit_symbols)) in
+        unit_members.iter().zip(composition.placed).zip(compiled)
     {
         let applied_hooks = placed
             .installed
@@ -782,6 +833,41 @@ pub fn build(options: BuildRequest) -> Result<(), Box<dyn std::error::Error>> {
             }
         }
         let mut entry = serde_json::json!({"name":name,"payload_address":format!("{:#x}", placed.base),"payload_length":placed.payload_len,"hooks":applied_hooks,"call_site_hooks":call_site_hooks});
+        if let Some(symbols) = unit_symbols {
+            // Offsets from the unit's address, as an SD module reports them.
+            let base = placed.base;
+            let relative = |name: &str| -> Result<u32, Box<dyn std::error::Error>> {
+                Ok(symbol(&symbols, name)?
+                    .checked_sub(base)
+                    .ok_or("unit symbol precedes its payload")?)
+            };
+            let mut exports = exported_symbol_offsets(&symbols);
+            if let Some(exports) = exports.as_object_mut() {
+                exports.retain(|_, value| {
+                    value.as_u64().is_some_and(|address| {
+                        address >= u64::from(base)
+                            && address < u64::from(base) + placed.payload_len as u64
+                    })
+                });
+                for value in exports.values_mut() {
+                    *value = serde_json::json!(value.as_u64().unwrap() - u64::from(base));
+                }
+            }
+            entry["exports"] = exports;
+            entry["writable_data"] = serde_json::json!({
+                "offset": relative("__module_data_start")?,
+                "length": relative("__module_data_end")? - relative("__module_data_start")?,
+            });
+            entry["members"] =
+                serde_json::json!(members.iter().map(|(member, _)| member).collect::<Vec<_>>());
+            entry["effect_replacements"] = serde_json::json!(
+                options
+                    .effect_replacements
+                    .iter()
+                    .map(|(slot, id)| (slot, id))
+                    .collect::<std::collections::BTreeMap<_, _>>()
+            );
+        }
         if let Some(callback) = knob_callback {
             entry["knob_callback"] = serde_json::json!(callback);
         }

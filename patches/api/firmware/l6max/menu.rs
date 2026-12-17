@@ -6,11 +6,18 @@ firmware_functions! {
     /// Main menu window enter callback: installs the menu controller and
     /// renderer, then redraws. Runs on the UI task with no arguments.
     pub unsafe fn menu_window_enter() -> u32, at 0x8003_cfb0;
+    /// Runs the installed native menu controller. Command 0 redraws its active node.
+    pub unsafe fn menu_controller(command: u32) -> u32, at 0x8003_9798;
+    /// Set the active navigation context, depth and node for the main menu.
+    pub unsafe fn menu_nav_set(context: u32, depth: u32, node: u32) at 0x8005_6438;
     /// Generic submenu action: pushes the selected child and returns 1.
     pub unsafe fn menu_open_submenu() -> u32, at 0x8003_d278;
     /// Default action and refresh hook; returns 0.
     pub unsafe fn menu_action_none() -> u32, at 0x8003_d080;
 }
+
+/// Window shared by the seven native menu contexts.
+pub const GUI_MAIN_MENU_WINDOW: u32 = 0x8020_02f0;
 
 /// Size of one menu node record.
 pub const MENU_NODE_LEN: usize = 40;
@@ -47,6 +54,10 @@ pub const MENU_NODE_SYSTEM: u32 = 0x8020_17f0;
 
 /// Language 0 text resources: IDs 0..316 (ID 0 is "no text").
 pub const GUI_TEXT_RESOURCE_COUNT: usize = 316;
+
+/// Language-0 resource IDs for stock labels reused in patch menus.
+pub const MENU_TEXT_LEVEL: u16 = 39;
+pub const MENU_TEXT_CANCEL: u16 = 174;
 
 /// menu-loader's language-0 heap block: header, pointers, then lengths.
 pub const MENU_TEXT_MAGIC: u32 = 0x4d4c_4452;

@@ -25,6 +25,7 @@ struct ResolvedHook {
     symbol: String,
     target: u32,
     length: usize,
+    absolute: bool,
     guard_sha256: String,
     continuation_site: Option<String>,
     continuation_handler: Option<String>,
@@ -70,6 +71,7 @@ fn resolve_compiled_hooks(
                 symbol: format!("call_dispatch:{function}"),
                 target: symbol(symbols, &format!("__l6_call_dispatch_{function}"))?,
                 length,
+                absolute: false,
                 guard_sha256,
                 continuation_site: Some(function.clone()),
                 continuation_handler: None,
@@ -151,6 +153,7 @@ fn resolve_compiled_hooks(
             symbol: handler.clone(),
             target: symbol(symbols, &target_symbol)?,
             length,
+            absolute: matches!(registration, HookRegistration::Entry { .. }) && site.absolute(),
             guard_sha256,
             continuation_site: match registration {
                 HookRegistration::Entry { site, .. } => Some(site.clone()),
@@ -642,7 +645,8 @@ pub fn build(options: BuildRequest) -> Result<(), Box<dyn std::error::Error>> {
     let mut base = end;
     for (name, root) in patches.iter().zip(&roots) {
         let (payload, symbols) = compile(&source, root, &output, name, base)?;
-        let sites = function_hook_sites(&output.join(format!("{name}.payload.elf")))?;
+        let elf = output.join(format!("{name}.payload.elf"));
+        let sites = function_hook_sites(&elf)?;
         let registrations = hook_registrations(&symbols)?;
         let hooks = resolve_compiled_hooks(
             &stock_firmware,
@@ -678,6 +682,7 @@ pub fn build(options: BuildRequest) -> Result<(), Box<dyn std::error::Error>> {
                     address: hook.address,
                     target: hook.target,
                     length: hook.length,
+                    absolute: hook.absolute,
                     continuation,
                 })
             })
@@ -688,6 +693,7 @@ pub fn build(options: BuildRequest) -> Result<(), Box<dyn std::error::Error>> {
             base,
             payload,
             hooks: unit_hooks,
+            workspaces: patch_compile::startup_workspaces(&elf, base)?,
             identity: symbol(&symbols, patch_compile::PATCH_INFO_SYMBOL)?,
         });
         let knob_callback = if name == "knob-dialog" {
@@ -699,6 +705,7 @@ pub fn build(options: BuildRequest) -> Result<(), Box<dyn std::error::Error>> {
         base = next;
     }
     let image = Image {
+        model,
         firmware: &mut firmware,
         original_length,
         padding: &padding,
@@ -739,6 +746,9 @@ pub fn build(options: BuildRequest) -> Result<(), Box<dyn std::error::Error>> {
         let mut entry = serde_json::json!({"name":name,"payload_address":format!("{:#x}", placed.base),"payload_length":placed.payload_len,"hooks":applied_hooks,"call_site_hooks":call_site_hooks});
         if let Some(callback) = knob_callback {
             entry["knob_callback"] = serde_json::json!(callback);
+        }
+        if !placed.workspaces.is_empty() {
+            entry["workspaces"] = serde_json::json!(placed.workspaces);
         }
         applied.push(entry);
     }

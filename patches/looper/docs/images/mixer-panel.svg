@@ -1,0 +1,119 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="344" height="493" viewBox="325.8 37.8 86 123.2" role="img" aria-labelledby="title description">
+  <title id="title">Looper controls on the L6max top panel</title>
+  <desc id="description">The Looper controls sit beside the master meter and below the output jacks. The screen shows Part B recording a MIDI pass in Band Rehearsal.</desc>
+  <style>
+    svg { color: #282432; --accent: #6934b6; --reverse: white; --record: #cf2039 }
+    @media (prefers-color-scheme: dark) {
+      svg { color: #f0edf5; --accent: #c7a2ff; --reverse: #211d29; --record: #ff6575 }
+    }
+    text { fill: currentColor; text-anchor: middle; font: 500 4px Arial, sans-serif }
+    .fine { font-size: 3px }
+    .small { font-size: 3.4px }
+    .label { font-weight: bold }
+    .line, .key, .rim {
+      fill: none; stroke: currentColor; stroke-linejoin: round; stroke-linecap: round; stroke-width: .45;
+    }
+    .rim { stroke-width: .65 }
+    .key { stroke: var(--accent); fill: var(--accent); fill-opacity: .12; stroke-width: .8 }
+    .ink { fill: currentColor }
+    .reverse { fill: var(--reverse) }
+    .context { opacity: .56 }
+    .focus { color: var(--accent) }
+  </style>
+  <defs>
+    <g id="jack">
+      <circle class="line" r="11.1"/>
+      <circle class="line" r="9.9"/>
+      <path class="line" d="M0-9.5 8.2-4.75v9.5L0 9.5-8.2 4.75v-9.5Z"/>
+      <circle class="rim" r="6.6"/>
+      <circle class="rim ink" fill-opacity=".1" r="4.45"/>
+    </g>
+    <g id="headphones" class="rim">
+      <path d="M-2 1V0a2 2 0 0 1 4 0v1M-1.4.3v1.4M1.4.3v1.4"/>
+    </g>
+    <g id="button">
+      <rect class="line" x="-7.6" y="-3.95" width="15.2" height="7.9" rx="1.5"/>
+      <rect class="line" x="-6.8" y="-3.15" width="13.6" height="6.3" rx="1.1"/>
+    </g>
+    <g id="meter" class="line">
+      <rect x="-3" y="-2.3" width="2.3" height="4.6" rx="1.15"/>
+      <rect x=".7" y="-2.3" width="2.3" height="4.6" rx="1.15"/>
+    </g>
+    <g id="scene">
+      <rect class="key" x="-4.68" y="-3.2" width="9.36" height="6.4" rx="1.2"/>
+    </g>
+    <g id="function">
+      <rect class="key" x="-4.87" y="-3.4" width="9.74" height="6.8" rx="1.9"/>
+      <rect class="line" x="-4" y="-2.5" width="8" height="5" rx="1.1" opacity=".5"/>
+      <rect class="ink" x="-3.3" y="-8" width="6.6" height="3.9" rx=".5"/>
+    </g>
+    <g id="transport">
+      <rect class="key" x="-7.83" y="-3.94" width="15.66" height="7.88" rx="1.5"/>
+      <rect class="line" x="-6.9" y="-3.05" width="13.8" height="6.1" rx=".9" opacity=".5"/>
+    </g>
+    <path id="skip" class="ink" d="M-3-1.2 0 0v-1.2L3 0 0 1.2V0l-3 1.2Zm5.8-.1h.4v2.6h-.4Z"/>
+  </defs>
+
+  <!-- The MASTER, MONITOR and SUB-OUT strips orient the recorder controls. -->
+  <g class="context">
+    <path class="rim" d="M326.35 38v122m26.9-122v61m26.85-61v61M407 38v61"/>
+    <rect class="ink" x="326.35" y="38" width="80.65" height="5.4"/>
+    <path class="reverse" d="M352.9 38h.75v5.4h-.75zm26.85 0h.75v5.4h-.75z"/>
+    <text class="reverse label" x="339.8" y="42.1">MASTER</text>
+    <text class="reverse label" x="366.65" y="42.1">MONITOR</text>
+    <text class="reverse label" x="393.55" y="42.1">SUB-OUT</text>
+    <use href="#jack" x="339.8" y="54.75"/><use href="#jack" x="339.8" y="80.6"/>
+    <use href="#jack" x="366.65" y="54.75"/><use href="#jack" x="393.55" y="54.75"/>
+    <text x="330" y="68.6">L</text><text x="330" y="94.3">R</text>
+    <use href="#headphones" x="357.9" y="66.9"/><use href="#headphones" x="384.7" y="66.9"/>
+    <text x="393.55" y="75.6">MASTER</text>
+    <circle class="ink" cx="393.55" cy="77.7" r=".7"/>
+    <rect class="rim" x="389.95" y="79.75" width="7.2" height="9.75" rx="3.6"/>
+    <circle class="rim" cx="393.55" cy="83.55" r="2.5"/>
+    <circle class="ink" cx="393.55" cy="91.6" r=".7"/>
+    <text x="393.55" y="96.6">SUB-MIX</text>
+    <rect class="line" x="335.2" y="102.25" width="9.2" height="37.25" rx="1.4"/>
+    <use href="#meter" x="339.8" y="106.1"/><use href="#meter" x="339.8" y="112"/>
+    <use href="#meter" x="339.8" y="117.9"/><use href="#meter" x="339.8" y="123.8"/>
+    <use href="#meter" x="339.8" y="129.7"/><use href="#meter" x="339.8" y="135.6"/>
+    <text class="small" x="333" y="108">0</text><text class="small" x="332" y="114">-6</text>
+    <text class="small" x="331.4" y="137.5">-48</text>
+    <use href="#button" x="339.8" y="148.95"/><text x="339.8" y="150.35">COMP</text>
+  </g>
+
+  <g class="focus">
+    <text class="label" x="366.65" y="75.6">SCENE</text>
+    <use href="#scene" x="360.1" y="80.6"/><use href="#scene" x="373.25" y="80.6"/>
+    <use href="#scene" x="360.1" y="91.2"/><use href="#scene" x="373.25" y="91.2"/>
+    <text class="label" x="360.1" y="82">A</text><text class="label" x="373.25" y="82">B</text>
+    <text class="label" x="360.1" y="92.6">C</text><text class="label" x="373.25" y="92.6">D</text>
+  </g>
+
+  <!-- Recorder bezel, OLED and the markings printed above and below the keys. -->
+  <rect class="rim" x="349.8" y="100.45" width="60.6" height="59.5" rx="1.65"/>
+  <!-- Embed dub.png so the OLED is visible when the SVG is loaded as an image. -->
+  <rect x="362.4" y="106" width="35.4" height="19.8" rx="1.2"
+        fill="#000" stroke="currentColor" stroke-opacity=".55" stroke-width=".35"/>
+  <image x="363" y="107.35" width="34.2" height="17.1" style="image-rendering:pixelated"
+         href="data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAIAAAABACAAAAAD3vSCjAAAB5ElEQVRo3u1Yy7aEIAxLPP7/L+cueKMFRmX03LErNLSUUNoq8MrNQgDi9GUEUADzkZPVwUwTZ2zRL6pylBzIXLicjHJLW7LXNJG7HFzr0dbaEqH5gYC9I15rz+b6sbW+Vq8nRGG0q2r0yisABoJebEYMe3m8h8fsw54J2fpqb6UJL+iIAECSZUGAQNK6Wm51E3YOCGmCBDmrOUVpTJAECZDc2ZnXl1ToxwUCHp4XD8dyyIrwwnO6gipA9Daioyz0adRX1Sl/QZ6hys2mQYPiXhT38N0YUD0OMbBzJbSvL7XxyoF4Yluvj+yQ2REYeHTCx4BdjNV4yt9II/rJh7BgfQRUiIgyigv/CVA+cmnoV7dIsTVTbc2D1kUX24lIbGcasZ2IBvqPdiru65+UXu9wFn++/A4Dks/tyirF6A6jshvlJnp4ygNG6hrLhAxFCsxL2wA+1g9MxJfNTJV91hgDilohgYpj+LpZqSp4Yz2f7XAP7x7BB9WQR/DSAdnVzmTAUhzEny+/kwnvYuD2fuD2TDggvoqEzxAp+3w6b36IgbzzFVN2jP3gCQauzISH8I9igCxLBfVlBsIRxGd+mYEZ+IC4Rs1FfB7919yCh/wj6jJwRv+kPCAGbpaXgZeBl4GXgX/PwB9PsxXx8pM6VQAAAABJRU5ErkJggg=="/>
+  <g class="focus">
+    <use href="#function" x="357.3" y="134.9"/><use href="#function" x="372.5" y="134.9"/>
+    <use href="#function" x="387.7" y="134.9"/><use href="#function" x="402.9" y="134.9"/>
+    <path class="reverse" d="M355.6 127.5h3.4v.5h-3.4zm0 1.1h3.4v.5h-3.4zm0 1.1h3.4v.5h-3.4zM370.8 130.1l1.7-2.6 1.7 2.6zM386 127.6h3.4l-1.7 2.6z"/>
+    <path d="m401.1 128.65 1.1 1.3 2.5-2.2" fill="none" stroke="var(--reverse)" stroke-width=".65" stroke-linecap="round"/>
+    <text class="small label" x="357.3" y="141.7">MENU</text>
+    <use href="#skip" transform="translate(372.5 140.45) scale(-1 1)"/>
+    <use href="#skip" x="387.7" y="140.45"/>
+    <text class="small label" x="402.9" y="141.7">UNDO</text>
+    <use href="#transport" x="360.25" y="148.95"/><use href="#transport" x="380.1" y="148.95"/>
+    <path class="ink" d="M355.9 147.4v3.1l3.5-1.55zM361 147h.5l-1.35 3.9h-.5zm1 3.4v-2.9h2.9v2.9z"/>
+    <circle fill="var(--record)" cx="380.1" cy="148.9" r="1.75"/>
+  </g>
+  <g class="context">
+    <path class="line" d="M402.9 142.3v2.1"/>
+    <rect class="line" x="392.15" y="145" width="15.65" height="7.9" rx="1.5"/>
+    <rect class="line" x="392.9" y="145.8" width="14.15" height="6.3" rx="1.1"/>
+    <text class="fine" x="399.95" y="150">BOUNCE</text>
+  </g>
+  <text class="small label" x="380.1" y="158.1">RECORDER</text>
+</svg>

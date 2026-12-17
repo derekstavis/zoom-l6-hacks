@@ -1,0 +1,27 @@
+{
+  "base": "0x8010afe0",
+  "hooks": [
+    {
+      "address": "0x80036a40",
+      "continuation_handler": "looper_panel_event",
+      "continuation_site": "panel_handle_main_button_event",
+      "continuation_slot_offset": 636,
+      "length": 4,
+      "symbol": "looper_panel_event",
+      "target": "0x8010b028"
+    }
+  ],
+  "model": "L6max",
+  "name": "looper+ui-preview",
+  "patch_info_offset": 560,
+  "payload_file": "looper+ui-preview-8010afe0.bin",
+  "payload_length": 14524,
+  "window_byte_total": 4,
+  "windows": [
+    {
+      "firmware_address": "0x80036a40",
+      "length": 4,
+      "payload_offset": 616
+    }
+  ]
+}

@@ -1,0 +1,182 @@
+version = 1
+name = "looper-projects"
+models = ["l6max"]
+backends = ["headless"]
+patches = ["looper"]
+card = "looper-projects"
+state = "volume-meter-ready"
+
+[case]
+suites = []
+wall_timeout_s = 240
+environment = { L6_AUDIO_RAW_CAPTURE = "{logs}/sai-output.s32" }
+
+# A whole number of cycles per 64-frame block keeps the loop seam phase continuous.
+[[audio_input]]
+channel = 1
+loop-tone = { hz = 750.0, seconds = 1.0, amplitude = 0.025 }
+
+[[step]]
+action = "include"
+path = "patches/looper/tests/emulator/fragments/open-looper-with-card.toml"
+
+[[step]]
+action = "include"
+path = "patches/looper/tests/emulator/fragments/open-project-menu.toml"
+
+[[step]]
+action = "press"
+control = "recorder-function-4"
+
+[[step]]
+action = "expect-display-image"
+image = "patches/looper/tests/emulator/references/project-picker.png"
+settle_ms = 700
+
+[[step]]
+action = "press"
+control = "recorder-function-4"
+
+[[step]]
+action = "expect-display-image"
+image = "patches/looper/tests/emulator/references/stopped.png"
+settle_ms = 1200
+
+[[step]]
+action = "press"
+control = "rec-play-stop"
+
+[[step]]
+action = "delay"
+guest_ms = 1750
+
+[[step]]
+action = "expect-output-tone"
+hz = 500.0
+left_db = -36.44
+right_db = -36.44
+tolerance_db = 1.0
+
+[[step]]
+action = "checkpoint"
+name = "named-project-plays-its-saved-take"
+
+[[step]]
+action = "press"
+control = "rec-play-stop"
+
+[[step]]
+action = "include"
+path = "patches/looper/tests/emulator/fragments/open-project-menu.toml"
+
+[[step]]
+action = "press"
+control = "recorder-function-3"
+
+[[step]]
+action = "press"
+control = "recorder-function-4"
+
+[[step]]
+action = "expect-display-image"
+image = "patches/looper/tests/emulator/references/empty.png"
+settle_ms = 1200
+
+[[step]]
+action = "audio-input-transport"
+command = "play"
+
+[[step]]
+action = "wait-audio-input"
+playing = true
+min_ms = 250
+max_ms = 999
+
+[[step]]
+action = "press"
+control = "rec-record"
+
+[[step]]
+action = "delay"
+guest_ms = 2300
+
+[[step]]
+action = "press"
+control = "rec-play-stop"
+
+[[step]]
+action = "audio-input-transport"
+command = "stop"
+
+[[step]]
+action = "expect-display-image"
+image = "patches/looper/tests/emulator/references/stopped.png"
+settle_ms = 1200
+
+[[step]]
+action = "press"
+control = "rec-play-stop"
+
+[[step]]
+action = "delay"
+guest_ms = 1750
+
+[[step]]
+action = "expect-output-tone"
+hz = 750.0
+left_db = -27.46
+right_db = -27.46
+tolerance_db = 1.0
+
+[[step]]
+action = "checkpoint"
+name = "new-project-plays-its-own-live-take"
+
+[[step]]
+action = "press"
+control = "rec-play-stop"
+
+[[step]]
+action = "include"
+path = "patches/looper/tests/emulator/fragments/open-project-menu.toml"
+
+[[step]]
+action = "press"
+control = "recorder-function-4"
+
+[[step]]
+action = "delay"
+guest_ms = 600
+
+# The new project is selected on entry. Down goes to the other project.
+[[step]]
+action = "press"
+control = "recorder-function-3"
+
+[[step]]
+action = "press"
+control = "recorder-function-4"
+
+[[step]]
+action = "expect-display-image"
+image = "patches/looper/tests/emulator/references/stopped.png"
+settle_ms = 1200
+
+[[step]]
+action = "press"
+control = "rec-play-stop"
+
+[[step]]
+action = "delay"
+guest_ms = 1750
+
+[[step]]
+action = "expect-output-tone"
+hz = 500.0
+left_db = -36.44
+right_db = -36.44
+tolerance_db = 1.0
+
+[[step]]
+action = "checkpoint"
+name = "switching-back-keeps-the-original-take"

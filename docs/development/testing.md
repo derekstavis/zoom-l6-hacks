@@ -560,6 +560,8 @@ the dynamic checks; placement selection and case composition stay unchanged.
 
   L6max cases boot from the `patch-matrix` state, which turns on Mixer
   Control via MIDI and selects Room with channel 1 sent to it.
+  Combinations with Looper use its own main-menu framebuffer references
+  because its menu entry changes the visible rows and scrollbar.
 - **Delivery:** each patch the browser patcher supports is also installed by
   the engine on stock firmware (`installed_patches`, with the same checks)
   and through a firmware update (`update_patches`). After an update,

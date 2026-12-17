@@ -16,6 +16,7 @@ test('new patch URLs and legacy query links resolve to the same patch', () => {
 for (const [route, id] of [
   ['knob-dialog', 'knob-dialog'],
   ['midi-sync', 'midi-sync'],
+  ['looper', 'looper'],
   ['plateau', 'plateau'],
   ['efx-plateau', 'plateau'],
 ]) {

@@ -1,0 +1,13 @@
+# Start a pass in the selected part, keep it, and stop. The case establishes
+# a phrase long enough to keep the second REC inside the first repeat.
+[[step]]
+action = "press"
+control = "rec-record"
+
+[[step]]
+action = "press"
+control = "rec-record"
+
+[[step]]
+action = "press"
+control = "rec-play-stop"

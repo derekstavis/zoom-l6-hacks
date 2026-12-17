@@ -256,10 +256,11 @@ function PatchUsageGuide({ item, metadata, onFollowPatch }: {
   )
 }
 
-export function PatchGuideDialog({ item, metadata, unavailableFor, session, onOpenChange, onFollowPatch }: DialogNavigation & {
+export function PatchGuideDialog({ item, metadata, unavailableFor, trigger, session, onOpenChange, onFollowPatch }: DialogNavigation & {
   item: PatchGuide
   metadata?: ReactNode
   unavailableFor?: FirmwareModel
+  trigger?: ReactNode
 }) {
   const system = isSystemPatch(item.id)
   const dependents = system ? patchDependents(item.id) : []
@@ -270,11 +271,12 @@ export function PatchGuideDialog({ item, metadata, unavailableFor, session, onOp
       description={item.description}
       titleAdornment={<PatchCategoryMark category={item.category} />}
       guide={<PatchUsageGuide item={item} metadata={metadata} onFollowPatch={onFollowPatch} />}
+      trigger={trigger}
       open={session !== null}
       onOpenChange={onOpenChange}
       onCloseAutoFocus={(event) => {
         restorePatchLinkFocus(event)
-        if (!event.defaultPrevented) {
+        if (!trigger && !event.defaultPrevented) {
           event.preventDefault()
           document.querySelector<HTMLButtonElement>('[aria-label="Patch categories"] [aria-pressed="true"]')?.focus()
         }

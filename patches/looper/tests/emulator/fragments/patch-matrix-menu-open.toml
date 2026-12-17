@@ -1,0 +1,17 @@
+# Looper adds a main-menu row and changes the scrollbar.
+[[step]]
+action = "expect-display-image"
+image = "tests/emulator/references/l6max-recorder-home.png"
+settle_ms = 500
+guest_timeout_ms = 30000
+wall_timeout_s = 300
+
+[[step]]
+action = "press"
+control = "recorder-function-1"
+
+[[step]]
+action = "expect-display-image"
+image = "patches/looper/tests/emulator/references/main-project.png"
+guest_timeout_ms = 30000
+wall_timeout_s = 300

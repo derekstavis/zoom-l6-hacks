@@ -1,0 +1,45 @@
+[package]
+author = "derekstavis"
+category = "audio"
+description = "Build four-part audio and MIDI loops with overdubs, mute, undo, and microSD projects."
+emulator_gui = false
+emulator_order = 84
+emulator_sd_models = []
+experimental = true
+firmware_models = ["L6max"]
+kind = "patch"
+models = ["L6max"]
+name = "looper"
+order = 84
+readme = "README.md"
+sd_card_models = []
+summary = "Record and layer live audio and MIDI loops."
+title = "Looper"
+version = "0.1.0"
+visible = true
+wasm_models = ["L6max"]
+website_order = 84
+website_sd_models = []
+demo_image = "looper.gif"
+
+[[package.requires]]
+name = "menu-loader"
+version = "1.0.0"
+
+[[package.feature_groups]]
+id = "transport"
+label = "Transport"
+default = "sd-playback"
+selection = "one"
+
+[[package.features]]
+id = "sd-playback"
+label = "Live audio and MIDI"
+group = "transport"
+models = ["L6max"]
+
+[[package.features]]
+id = "ui-preview"
+label = "Simulated transport"
+group = "transport"
+models = ["L6max"]

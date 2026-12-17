@@ -1,0 +1,316 @@
+version = 1
+name = "looper-audio-midi"
+models = ["l6max"]
+backends = ["headless"]
+patches = ["looper"]
+card = "empty"
+state = "volume-meter-ready"
+
+[case]
+suites = []
+wall_timeout_s = 300
+environment = { L6_AUDIO_RAW_CAPTURE = "{logs}/sai-output.s32" }
+
+[[audio_input]]
+channel = 1
+loop-tone = { hz = 750.0, seconds = 1.0, amplitude = 0.025 }
+
+[[step]]
+action = "include"
+path = "patches/looper/tests/emulator/fragments/open-looper-with-card.toml"
+
+[[step]]
+action = "press"
+control = "recorder-function-3"
+
+[[step]]
+action = "hold"
+control = "recorder-function-1"
+duration_ms = 1600
+
+[[step]]
+action = "press"
+control = "recorder-function-4"
+
+[[step]]
+action = "press"
+control = "recorder-function-2"
+
+[[step]]
+action = "press"
+control = "recorder-function-2"
+
+[[step]]
+action = "press"
+control = "recorder-function-4"
+
+[[step]]
+action = "press"
+control = "recorder-function-1"
+
+[[step]]
+action = "press"
+control = "recorder-function-1"
+
+[[step]]
+action = "press"
+control = "recorder-function-1"
+
+[[step]]
+action = "press"
+control = "recorder-function-2"
+
+[[step]]
+action = "audio-input-transport"
+command = "play"
+
+[[step]]
+action = "wait-audio-input"
+playing = true
+min_ms = 250
+max_ms = 999
+
+[[step]]
+action = "press"
+control = "rec-record"
+
+[[step]]
+action = "delay"
+guest_ms = 1900
+
+[[step]]
+action = "press"
+control = "rec-play-stop"
+
+[[step]]
+action = "audio-input-transport"
+command = "stop"
+
+[[step]]
+action = "expect-card-entry"
+path = "LOOPER/DEMO/LOOP1.L6P"
+
+[[step]]
+action = "delay"
+guest_ms = 500
+
+[[step]]
+action = "press"
+control = "recorder-function-3"
+
+[[step]]
+action = "checkpoint"
+name = "before-first-midi-pass"
+
+[[step]]
+action = "press"
+control = "rec-record"
+
+[[step]]
+action = "delay"
+guest_ms = 525
+
+[[step]]
+action = "midi-send"
+port = "din"
+bytes = [144, 69, 100]
+
+[[step]]
+action = "delay"
+guest_ms = 250
+
+[[step]]
+action = "midi-send"
+port = "din"
+bytes = [128, 69, 60]
+
+[[step]]
+action = "expect-card-entry"
+path = "LOOPER/DEMO/B0000002.MID"
+wall_timeout_s = 15
+
+[[step]]
+action = "delay"
+guest_ms = 3700
+
+[[step]]
+action = "expect-trace-count"
+pattern = "LPUART3 (MIDI jacks) TX 45"
+count = 1
+at_least = true
+checkpoint = "before-first-midi-pass"
+
+[[step]]
+action = "expect-output-tone"
+hz = 750.0
+left_db = -27.46
+right_db = -27.46
+tolerance_db = 1.5
+
+[[step]]
+action = "press"
+control = "rec-play-stop"
+
+[[step]]
+action = "delay"
+guest_ms = 400
+
+[[step]]
+action = "checkpoint"
+name = "before-midi-overdub"
+
+[[step]]
+action = "press"
+control = "rec-record"
+
+[[step]]
+action = "delay"
+guest_ms = 525
+
+[[step]]
+action = "midi-send"
+port = "din"
+bytes = [144, 72, 100]
+
+[[step]]
+action = "delay"
+guest_ms = 250
+
+[[step]]
+action = "midi-send"
+port = "din"
+bytes = [128, 72, 60]
+
+[[step]]
+action = "expect-card-entry"
+path = "LOOPER/DEMO/B0000003.MID"
+wall_timeout_s = 15
+
+[[step]]
+action = "delay"
+guest_ms = 3700
+
+[[step]]
+action = "expect-trace-count"
+pattern = "LPUART3 (MIDI jacks) TX 45"
+count = 1
+at_least = true
+checkpoint = "before-midi-overdub"
+
+[[step]]
+action = "expect-trace-count"
+pattern = "LPUART3 (MIDI jacks) TX 48"
+count = 1
+at_least = true
+checkpoint = "before-midi-overdub"
+
+[[step]]
+action = "expect-output-tone"
+hz = 750.0
+left_db = -27.46
+right_db = -27.46
+tolerance_db = 1.5
+
+[[step]]
+action = "press"
+control = "recorder-function-4"
+
+[[step]]
+action = "delay"
+guest_ms = 4600
+
+[[step]]
+action = "checkpoint"
+name = "midi-overdub-undone"
+
+[[step]]
+action = "delay"
+guest_ms = 2400
+
+[[step]]
+action = "expect-trace-count"
+pattern = "LPUART3 (MIDI jacks) TX 45"
+count = 1
+at_least = true
+checkpoint = "midi-overdub-undone"
+
+[[step]]
+action = "expect-trace-count"
+pattern = "LPUART3 (MIDI jacks) TX 48"
+count = 0
+at_least = false
+checkpoint = "midi-overdub-undone"
+
+[[step]]
+action = "expect-output-tone"
+hz = 750.0
+left_db = -27.46
+right_db = -27.46
+tolerance_db = 1.5
+
+[[step]]
+action = "press"
+control = "recorder-function-4"
+
+[[step]]
+action = "delay"
+guest_ms = 4000
+
+[[step]]
+action = "checkpoint"
+name = "midi-overdub-redone"
+
+[[step]]
+action = "expect-trace-count"
+pattern = "LPUART3 (MIDI jacks) TX 48"
+count = 1
+at_least = true
+checkpoint = "midi-overdub-redone"
+
+[[step]]
+action = "press"
+control = "rec-play-stop"
+
+[[step]]
+action = "restart"
+
+[[step]]
+action = "include"
+path = "patches/looper/tests/emulator/fragments/open-looper-with-card.toml"
+
+[[step]]
+action = "checkpoint"
+name = "mixed-project-reopened"
+
+[[step]]
+action = "press"
+control = "rec-play-stop"
+
+[[step]]
+action = "delay"
+guest_ms = 2100
+
+[[step]]
+action = "expect-trace-count"
+pattern = "LPUART3 (MIDI jacks) TX 45"
+count = 1
+at_least = true
+checkpoint = "mixed-project-reopened"
+
+[[step]]
+action = "expect-trace-count"
+pattern = "LPUART3 (MIDI jacks) TX 48"
+count = 1
+at_least = true
+checkpoint = "mixed-project-reopened"
+
+[[step]]
+action = "expect-output-tone"
+hz = 750.0
+left_db = -27.46
+right_db = -27.46
+tolerance_db = 1.5
+
+[[step]]
+action = "checkpoint"
+name = "mixed-project-plays-audio-and-midi"

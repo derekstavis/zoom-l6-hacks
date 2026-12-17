@@ -30,6 +30,9 @@ firmware_functions! {
     /// Valid slots are `0..GUI_DISPLAY_CALLBACK_COUNT`; firmware does not check the bound.
     pub unsafe fn gui_display_callback_register(slot: u32, callback: u32) at 0x8002_4ed0;
     pub unsafe fn gui_display_callback_unregister(slot: u32) at 0x8002_4eb8;
+    /// Stock UI timer service, separate from the six DisplayCycle2 slots.
+    pub unsafe fn gui_periodic_callback_register(slot: u32, callback: u32, period_ms: u32) at 0x8000_59b0;
+    pub unsafe fn gui_periodic_callback_unregister(slot: u32) at 0x8000_5910;
     pub unsafe fn gui_push_window(window: u32) -> u32, at 0x8008_bd40;
     /// Confirmation renderer only. Commands 0, 1 and 17 publish, draw and clear.
     /// Render type 0 has two choices. This function does not execute them.
@@ -39,6 +42,9 @@ firmware_functions! {
 firmware_variables! {
     pub mut notification_slot: u32, at 0x8020_a2a0;
     pub current_window: u32, at 0x8020_2610;
+    /// Published compositor frame in SSD1306 page order. The display driver
+    /// transfers these bytes to the OLED. Socket reads can span a publish.
+    pub gui_display_framebuffer: [u8; 1024], at 0x8052_8c24;
     /// 1 while a notification shows; `gui_notification_is_active` returns it.
     pub notification_active: u8, at 0x8020_a2c0;
     /// 1 while the busy overlay shows. The notification routines never
@@ -100,4 +106,38 @@ firmware_symbols! {
     /// 50 twelve-byte notification records: three text resource IDs at +2,
     /// a tick count at +8 and flags at +10.
     pub gui_notification_table at 0x8020_2c0c;
+}
+
+/// DisplayCycle2 bitmap command. Each vertical chunk of eight pixels is a
+/// halfword with black bits in the low byte and coverage in the high byte.
+/// The firmware consumes the bitmap synchronously.
+#[repr(C)]
+pub struct GuiBitmapCommand {
+    pub opcode: u32,
+    pub pixels: *const u16,
+    pub layer: u32,
+    pub x: u32,
+    pub y: u32,
+    pub right: u32,
+    pub bottom: u32,
+    pub source_right: u32,
+    pub reserved: u32,
+}
+
+firmware_functions! {
+    /// Submits a display command and waits for the display task to consume it.
+    pub unsafe fn gui_display_command(command: *const crate::firmware::gui::GuiBitmapCommand) at 0x8002_6218;
+}
+
+/// Stock window table order, distinct from route-0 panel event IDs.
+#[repr(u8)]
+#[derive(Clone, Copy)]
+pub enum RecorderKey {
+    Record = 1,
+    PlayStop,
+    Bounce,
+    Menu,
+    Up,
+    Down,
+    Confirm,
 }

@@ -36,6 +36,7 @@ struct Unit {
     /// Offset of the payload's identity record from `base`.
     patch_info_offset: u32,
     knob_callback_offset: Option<u32>,
+    workspaces: Vec<patch_core::startup::Workspace>,
 }
 
 #[derive(Clone)]
@@ -117,6 +118,7 @@ fn parse_unit(payload: &[u8], metadata_json: &str) -> Result<Unit, String> {
                 address: parse_hex(&h["address"])?,
                 target: parse_hex(&h["target"])?,
                 length: h["length"].as_u64().ok_or("hook missing length")? as usize,
+                absolute: h["absolute"].as_bool().unwrap_or(false),
             })
         })
         .collect::<Result<Vec<_>, String>>()?;
@@ -158,6 +160,11 @@ fn parse_unit(payload: &[u8], metadata_json: &str) -> Result<Unit, String> {
         continuation_slots,
         patch_info_offset: patch_info_offset(&meta)?,
         knob_callback_offset,
+        workspaces: if meta["workspaces"].is_null() {
+            Vec::new()
+        } else {
+            serde_json::from_value(meta["workspaces"].clone()).map_err(|e| e.to_string())?
+        },
     })
 }
 
@@ -292,21 +299,36 @@ pub fn firmware_payload_size(
     selected: &[String],
     with_loader: bool,
 ) -> Result<usize, String> {
+    firmware_payload_layout(model, selected, with_loader).map(|(size, _)| size)
+}
+
+/// Whether the browser's exact payload placement fits alongside the resident loader.
+pub fn firmware_fits_loader(model: Model, selected: &[String]) -> Result<bool, String> {
+    firmware_payload_layout(model, selected, true).map(|(_, fits)| fits)
+}
+
+fn firmware_payload_layout(
+    model: Model,
+    selected: &[String],
+    with_loader: bool,
+) -> Result<(usize, bool), String> {
     let plan = Plan::new(model, Delivery::Browser, selected, &[])?;
     let mut base = stock_payload_base(model)?;
     let mut size = 0;
+    let mut limit = model.slot_end();
     if with_loader {
         let selected: Vec<_> = plan.patches.iter().map(String::as_str).collect();
         let loader = find_loader(model, base, &selected)?;
         size += loader.template.len();
         base = (base + loader.template.len() as u32 + 15) & !15;
+        limit = limit.min(loader.resident_limit);
     }
     for name in &plan.patches {
         let unit = find_unit(name, model, base)?;
         size += unit.template.len();
         base = (base + unit.template.len() as u32 + 15) & !15;
     }
-    Ok(size)
+    Ok((size, base <= limit))
 }
 
 #[wasm_bindgen(js_name = featureSelection)]
@@ -475,6 +497,7 @@ pub fn apply_patches_with_loader(
                 address: hook.address,
                 target: hook.target,
                 length: hook.length,
+                absolute: hook.absolute,
                 continuation: slot.as_ref().map(|slot| Continuation {
                     site: slot.site.clone(),
                     slot: slot.offset,
@@ -488,10 +511,12 @@ pub fn apply_patches_with_loader(
             payload,
             hooks,
             identity: base + unit.patch_info_offset,
+            workspaces: unit.workspaces.clone(),
         });
         base = next;
     }
     let image = Image {
+        model,
         firmware: &mut firmware,
         original_length,
         padding: &padding,
@@ -507,6 +532,9 @@ pub fn apply_patches_with_loader(
         });
         if let Some(callback) = callback {
             entry["knob_callback"] = serde_json::json!(callback);
+        }
+        if !placed.workspaces.is_empty() {
+            entry["workspaces"] = serde_json::json!(placed.workspaces);
         }
         applied_report.push(entry);
     }

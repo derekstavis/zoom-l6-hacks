@@ -1,0 +1,503 @@
+//! Capture one overdub against the playback clock. The mixer masks SD
+//! latency with a second ring; only the storage task owns files.
+use super::*;
+
+const IDLE: u32 = 0;
+const PREPARE: u32 = 1;
+const QUEUED: u32 = 2;
+const CAPTURING: u32 = 3;
+const SAVING: u32 = 4;
+const WAIT_BOUNDARY: u32 = 5;
+const DONE: u32 = 6;
+const ERROR: u32 = 7;
+const EDIT: u32 = 8;
+const KEEP: u32 = 1;
+const CANCEL: u32 = 2;
+const OVERRUN: u32 = 3;
+use workspace::OVERDUB_IO_FRAMES as IO_FRAMES;
+
+counter!(
+    DUB_PHASE,
+    COMMAND,
+    PART,
+    INPUT,
+    CAPTURED,
+    DRAINED,
+    SWITCH_FRAME
+);
+#[unsafe(link_section = ".data.looper")]
+static CAPTURE_RING: AtomicPtr<f32> = AtomicPtr::new(ptr::null_mut());
+
+// Both taps run in the same AudioProcess task. The pre-fader tap stages the
+// current input block because the return tap uses the post-AINR mix planes.
+#[unsafe(link_section = ".data.looper")]
+static mut INPUT_BLOCK: [f32; BLOCK as usize * 2] = [0.0; BLOCK as usize * 2];
+#[unsafe(link_section = ".data.looper")]
+static mut INPUT_READY: bool = false;
+
+pub(super) fn undo() {
+    if DUB_PHASE.load(Acquire) == IDLE {
+        COMMAND.store(0, Relaxed);
+        DUB_PHASE.store(EDIT, Release);
+    }
+}
+
+pub(super) fn queue(index: usize, source: u8) {
+    PART.store(index as u32, Relaxed);
+    INPUT.store(u32::from(source), Relaxed);
+    COMMAND.store(0, Relaxed);
+    DUB_PHASE.store(PREPARE, Release);
+    unsafe { (&*(&raw const WAKE)).as_ref().unwrap().give() };
+}
+
+pub(super) fn toggle() -> bool {
+    match DUB_PHASE.load(Acquire) {
+        IDLE => false,
+        PREPARE | QUEUED => {
+            COMMAND.store(CANCEL, Release);
+            true
+        }
+        CAPTURING => {
+            COMMAND.store(KEEP, Release);
+            true
+        }
+        _ => true,
+    }
+}
+
+pub(super) fn update(state: &mut State, now: u32) -> (Transport, bool) {
+    match DUB_PHASE.load(Acquire) {
+        PREPARE | QUEUED => (Transport::Queued, false),
+        CAPTURING => (Transport::Overdub, false),
+        SAVING | WAIT_BOUNDARY => {
+            let changed = state.status != Status::SavingTake;
+            state.show_status(Status::SavingTake, now);
+            (Transport::Playing, changed)
+        }
+        DONE => {
+            apply_commit(state, now);
+            DUB_PHASE.store(IDLE, Release);
+            (Transport::Playing, true)
+        }
+        ERROR => {
+            state.show_status(Status::SaveFailed, now);
+            DUB_PHASE.store(IDLE, Release);
+            (Transport::Playing, true)
+        }
+        _ => (Transport::Playing, false),
+    }
+}
+
+pub(super) unsafe fn tap_input() {
+    let phase = DUB_PHASE.load(Acquire);
+    let active =
+        matches!(phase, QUEUED | CAPTURING) && INPUT.load(Relaxed) != u32::from(MIDI_SOURCE);
+    unsafe { (&raw mut INPUT_READY).write(active) };
+    if !active {
+        return;
+    }
+    let source = INPUT.load(Relaxed) as u8;
+    unsafe { wave::capture_block(source, (&raw mut INPUT_BLOCK).cast()) };
+}
+
+pub(super) unsafe fn capture_block(position: u32, length: u32) {
+    let is_midi = INPUT.load(Relaxed) == u32::from(MIDI_SOURCE);
+    let input_ready = is_midi || unsafe { (&raw const INPUT_READY).read() };
+    unsafe { (&raw mut INPUT_READY).write(false) };
+    let phase = DUB_PHASE.load(Acquire);
+    if !matches!(phase, QUEUED | CAPTURING) {
+        return;
+    }
+    let command = COMMAND.load(Acquire);
+    if matches!(command, CANCEL | OVERRUN) {
+        return;
+    }
+    if command == KEEP {
+        DUB_PHASE.store(SAVING, Release);
+        return;
+    }
+    let first = if phase == CAPTURING || position == 0 {
+        0
+    } else {
+        length - position
+    };
+    if first >= BLOCK || !input_ready {
+        return;
+    }
+    let written = CAPTURED.load(Relaxed);
+    let count = (BLOCK - first).min(length - written);
+    if !is_midi && written.wrapping_sub(DRAINED.load(Acquire)) > CAPACITY - count {
+        CAPTURE_OVERRUNS.fetch_add(1, Relaxed);
+        COMMAND.store(OVERRUN, Release);
+        return;
+    }
+    if !is_midi {
+        let ring = CAPTURE_RING.load(Relaxed);
+        let block = (&raw const INPUT_BLOCK).cast::<f32>();
+        let channels = Format::for_source(INPUT.load(Relaxed) as u8).channels();
+        let slot = written & MASK;
+        let leading = count.min(CAPACITY - slot);
+        unsafe {
+            ptr::copy_nonoverlapping(
+                block.add((first * channels) as usize),
+                ring.add((slot * channels) as usize),
+                (leading * channels) as usize,
+            );
+            if leading < count {
+                ptr::copy_nonoverlapping(
+                    block.add(((first + leading) * channels) as usize),
+                    ring,
+                    ((count - leading) * channels) as usize,
+                );
+            }
+        }
+    }
+    CAPTURED.store(written + count, Release);
+    DUB_PHASE.store(
+        if written + count == length {
+            SAVING
+        } else {
+            CAPTURING
+        },
+        Release,
+    );
+}
+
+pub(super) fn midi_capture_frame() -> Option<u32> {
+    (DUB_PHASE.load(Acquire) == CAPTURING
+        && INPUT.load(Relaxed) == u32::from(MIDI_SOURCE)
+        && COMMAND.load(Relaxed) == 0)
+        .then(|| CAPTURED.load(Acquire))
+}
+
+pub(super) fn audible(read: u32) {
+    if DUB_PHASE.load(Acquire) == WAIT_BOUNDARY
+        && (read.wrapping_sub(SWITCH_FRAME.load(Relaxed)) as i32) > 0
+        && !midi::edit_pending()
+    {
+        DUB_PHASE.store(DONE, Release);
+    }
+}
+
+fn withdraw_ring() {
+    CAPTURE_RING.store(ptr::null_mut(), Relaxed);
+}
+
+pub(super) fn release() {
+    DUB_PHASE.store(IDLE, Release);
+    withdraw_ring();
+}
+
+struct Capture {
+    file: Option<File>,
+    backing: Option<Reader>,
+    next: SavedProject,
+    index: usize,
+    format: Format,
+    scratch: *mut f32,
+    read: u32,
+}
+
+impl Drop for Capture {
+    fn drop(&mut self) {
+        if let Some(file) = self.file.take() {
+            let _ = unsafe { file.close() };
+        }
+    }
+}
+
+struct MidiDub {
+    capture: midi::Capture,
+    index: usize,
+}
+
+pub(super) struct Job {
+    capture: Option<Capture>,
+    midi: Option<MidiDub>,
+    ready: Option<(SavedProject, usize)>,
+}
+
+impl Job {
+    pub const fn new() -> Self {
+        Self {
+            capture: None,
+            midi: None,
+            ready: None,
+        }
+    }
+
+    pub unsafe fn cycle(
+        &mut self,
+        folder: Folder,
+        project: &mut SavedProject,
+        history: &mut Option<History>,
+        request: u32,
+    ) {
+        let phase = DUB_PHASE.load(Acquire);
+        let command = COMMAND.load(Acquire);
+        if matches!(command, CANCEL | OVERRUN) {
+            if matches!(phase, PREPARE | QUEUED | CAPTURING | SAVING) {
+                // A cancelled or overrun producer stops at COMMAND before the
+                // worker closes its files or reuses the workspace.
+                self.capture = None;
+                self.midi = None;
+                withdraw_ring();
+                DUB_PHASE.store(if command == OVERRUN { ERROR } else { IDLE }, Release);
+            }
+            return;
+        }
+        if phase == EDIT {
+            let edit = (|| {
+                let mut next = project.next()?;
+                let edit = history.ok_or(())?.toggle(&mut next);
+                update_controls(&mut next);
+                unsafe { next.save(folder, request) }?;
+                *history = Some(edit);
+                publish_commit(next, edit, true);
+                self.ready = Some((next, edit.index));
+                Ok::<(), ()>(())
+            })();
+            DUB_PHASE.store(if edit.is_ok() { SAVING } else { ERROR }, Release);
+            return;
+        }
+        if phase == PREPARE {
+            if INPUT.load(Relaxed) == u32::from(MIDI_SOURCE) {
+                let index = PART.load(Relaxed) as usize;
+                if !project.parts[index].is_midi() {
+                    DUB_PHASE.store(ERROR, Release);
+                    return;
+                }
+                let capture = unsafe { midi::Capture::new(project.parts[index].input) };
+                self.midi = Some(MidiDub { capture, index });
+                CAPTURED.store(0, Relaxed);
+                DUB_PHASE.store(QUEUED, Release);
+            } else {
+                let result = unsafe { Capture::open(folder, *project, request) };
+                match result {
+                    Ok(capture) => {
+                        self.capture = Some(capture);
+                        DUB_PHASE.store(QUEUED, Release);
+                    }
+                    Err(()) => DUB_PHASE.store(ERROR, Release),
+                }
+            }
+            return;
+        }
+        if phase == SAVING {
+            if let Some(capture) = self.midi.take() {
+                if REQUEST.load(Acquire) == request {
+                    match unsafe { capture.commit(folder, *project, request) } {
+                        Ok((next, index)) => {
+                            let edit = History::new(index, project.parts[index], next.parts[index]);
+                            *history = Some(edit);
+                            publish_commit(next, edit, false);
+                            self.ready = Some((next, index));
+                            return;
+                        }
+                        Err(()) => (),
+                    }
+                }
+                DUB_PHASE.store(ERROR, Release);
+                return;
+            }
+        }
+        let Some(capture) = &mut self.capture else {
+            return;
+        };
+        if phase == QUEUED {
+            return;
+        }
+        let finished = phase == SAVING;
+        match unsafe { capture.drain(finished, request) } {
+            Ok(false) => (),
+            Ok(true) => {
+                let mut capture = self.capture.take().unwrap();
+                withdraw_ring();
+                if REQUEST.load(Acquire) == request
+                    && unsafe { capture.commit(folder, request) }.is_ok()
+                {
+                    let index = capture.index;
+                    let edit = History::new(index, project.parts[index], capture.next.parts[index]);
+                    *history = Some(edit);
+                    publish_commit(capture.next, edit, false);
+                    self.ready = Some((capture.next, index));
+                } else {
+                    DUB_PHASE.store(ERROR, Release);
+                }
+            }
+            Err(()) => {
+                DUB_PHASE.store(ERROR, Release);
+                self.capture = None;
+                withdraw_ring();
+            }
+        }
+    }
+
+    pub unsafe fn switch(
+        &mut self,
+        folder: Folder,
+        current: &mut SavedProject,
+        readers: &mut [Option<Reader>; PART_COUNT],
+        written: u32,
+    ) -> Result<(), ()> {
+        if let Some((next, index)) = self.ready.take() {
+            let part = next.parts[index];
+            if part.is_midi() {
+                let path = part.media(folder, index);
+                let media = (part.revision != 0).then_some(path.as_slice());
+                unsafe { midi::switch(index, written, media, next.frames, part.output) }?;
+            } else {
+                readers[index] = if part.revision != 0 {
+                    unsafe { ensure_play_lane(index, part.format())? };
+                    Some(unsafe {
+                        Reader::open(&part.media(folder, index), next.frames, part.format())
+                    }?)
+                } else {
+                    None
+                };
+            }
+            *current = next;
+            SWITCH_FRAME.store(written, Relaxed);
+            DUB_PHASE.store(WAIT_BOUNDARY, Release);
+        }
+        Ok(())
+    }
+}
+
+impl MidiDub {
+    unsafe fn commit(
+        self,
+        folder: Folder,
+        project: SavedProject,
+        request: u32,
+    ) -> Result<(SavedProject, usize), ()> {
+        let index = self.index;
+        let previous = project.parts[index];
+        let mut next = unsafe { project.next_media(folder, index, MIDI_SOURCE, request)? };
+        let backing = if previous.revision != 0 {
+            Some(unsafe {
+                smf::Reader::open(
+                    &previous.media(folder, index),
+                    project.frames,
+                    project::MIDI_EVENT_LIMIT,
+                )
+            }?)
+        } else {
+            None
+        };
+        let part = &mut next.parts[index];
+        unsafe {
+            self.capture
+                .save(&part.media(folder, index), next.frames, backing, request)
+        }?;
+        update_controls(&mut next);
+        unsafe { next.save(folder, request) }?;
+        Ok((next, index))
+    }
+}
+
+impl Capture {
+    unsafe fn open(folder: Folder, project: SavedProject, request: u32) -> Result<Self, ()> {
+        let index = PART.load(Relaxed) as usize;
+        let part = project.parts[index];
+        let backing = if part.revision != 0 {
+            Some(unsafe {
+                Reader::open(&part.media(folder, index), project.frames, part.format())
+            }?)
+        } else {
+            None
+        };
+        let source = INPUT.load(Relaxed) as u8;
+        let next = unsafe { project.next_media(folder, index, source, request)? };
+        let format = next.parts[index].format();
+        if backing.is_some() && part.format() != format {
+            return Err(());
+        }
+        unsafe { ensure_play_lane(index, format)? };
+        if !can_commit(request) {
+            return Err(());
+        }
+        let file = unsafe { File::create(next.parts[index].media(folder, index).as_ptr()) }
+            .map_err(|_| ())?;
+        let mut capture = Self {
+            file: Some(file),
+            backing,
+            next,
+            index,
+            format,
+            scratch: ptr::null_mut(),
+            read: 0,
+        };
+        if !can_commit(request) {
+            return Err(());
+        }
+        unsafe { capture.file.as_mut().unwrap().write_all(&[0; 44]) }.map_err(|_| ())?;
+        // Put the SD write buffer behind the capture ring so filesystem
+        // calls never share the worker stack with a large PCM buffer.
+        let ring = workspace::capture().cast::<f32>();
+        capture.scratch = ring.wrapping_add((CAPACITY * format.channels()) as usize);
+        unsafe { ptr::write_bytes(capture.scratch, 0, (IO_FRAMES * format.channels()) as usize) };
+        CAPTURE_RING.store(ring, Relaxed);
+        CAPTURED.store(0, Relaxed);
+        DRAINED.store(0, Relaxed);
+        Ok(capture)
+    }
+
+    unsafe fn drain(&mut self, finished: bool, request: u32) -> Result<bool, ()> {
+        let written = CAPTURED.load(Acquire);
+        let available = written.saturating_sub(self.read);
+        if !finished && available < IO_FRAMES {
+            return Ok(false);
+        }
+        let count = if available != 0 {
+            available.min(IO_FRAMES)
+        } else {
+            (self.next.frames - self.read).min(IO_FRAMES)
+        };
+        if count == 0 {
+            return Ok(true);
+        }
+        let channels = self.format.channels();
+        let samples =
+            unsafe { core::slice::from_raw_parts_mut(self.scratch, (count * channels) as usize) };
+        match &mut self.backing {
+            Some(backing) => storage_call(|| unsafe { backing.read(self.read, samples) })?,
+            None => samples.fill(0.0),
+        }
+        let ring = CAPTURE_RING.load(Relaxed);
+        for (index, sample) in samples
+            .iter_mut()
+            .take((available * channels) as usize)
+            .enumerate()
+        {
+            let at =
+                ((self.read * channels) as usize + index) & ((CAPACITY * channels) as usize - 1);
+            *sample = (*sample + unsafe { ring.add(at).read() }).clamp(-8.0, 8.0);
+        }
+        let bytes =
+            unsafe { core::slice::from_raw_parts(samples.as_ptr().cast(), samples.len() * 4) };
+        if !can_commit(request) {
+            return Err(());
+        }
+        storage_call(|| unsafe { self.file.as_mut().unwrap().write_all(bytes) }).map_err(|_| ())?;
+        self.read += count;
+        DRAINED.store(self.read.min(written), Release);
+        Ok(self.read == self.next.frames)
+    }
+
+    unsafe fn commit(&mut self, folder: Folder, request: u32) -> Result<(), ()> {
+        let mut file = self.file.take().unwrap();
+        let header = unsafe { write_header(&mut file, self.format, self.next.frames, request) };
+        header.and(storage_call(|| unsafe { file.close() }).map_err(|_| ()))?;
+        update_controls(&mut self.next);
+        unsafe { self.next.save(folder, request) }
+    }
+}
+
+fn update_controls(project: &mut SavedProject) {
+    let muted = MUTED.load(Relaxed);
+    for (index, part) in project.parts.iter_mut().enumerate() {
+        part.level = LEVELS[index].load(Relaxed) as u8;
+        part.muted = muted & (1 << index) != 0;
+    }
+}

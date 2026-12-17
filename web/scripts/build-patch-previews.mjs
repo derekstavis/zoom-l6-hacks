@@ -28,6 +28,7 @@ const accents = new Map([
 const demoFrames = new Map([
   ['knob-dialog.webp', 13],
   ['din-mixer-control.webp', 14],
+  ['looper.gif', 17],
 ])
 
 function escapeMarkup(text) {

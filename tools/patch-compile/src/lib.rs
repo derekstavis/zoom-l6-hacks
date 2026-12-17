@@ -39,6 +39,13 @@ pub struct FunctionHookSiteMetadata {
     pub dynamic_dispatch: bool,
     pub name: String,
     pub guard_sha256: String,
+    pub runtime_address: u32,
+}
+
+impl FunctionHookSiteMetadata {
+    pub fn absolute(&self) -> bool {
+        matches!(self.continuation, ABSOLUTE_TAIL | ABSOLUTE_LINEAR)
+    }
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -69,6 +76,10 @@ pub enum HookRegistration {
     },
 }
 
+/// Reuse a stock MOVW/MOVT/BX tail veneer under an absolute static redirect.
+const ABSOLUTE_TAIL: u8 = 4;
+const ABSOLUTE_LINEAR: u8 = 5;
+
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct HookWindow {
     pub address: u32,
@@ -76,6 +87,12 @@ pub struct HookWindow {
     pub name: String,
     pub length: usize,
     pub continuation: u8,
+}
+
+impl HookWindow {
+    pub fn absolute(&self) -> bool {
+        matches!(self.continuation, ABSOLUTE_TAIL | ABSOLUTE_LINEAR)
+    }
 }
 
 /// The active toolchain's `bin` directory, which holds `rust-lld` and, with the
@@ -1132,7 +1149,12 @@ fn compile_payload_pass(
         HOMEBREW_OBJCOPY,
         "llvm-objcopy",
     )?)
-    .args(["--remove-section=.patch_hooks", "-O", "binary"])
+    .args([
+        "--remove-section=.patch_hooks",
+        "--remove-section=.patch_workspaces",
+        "-O",
+        "binary",
+    ])
     .arg(&elf)
     .arg(&blob))?;
     Ok((fs::read(blob)?, symbols))
@@ -1225,6 +1247,23 @@ fn generate_continuations_from_metadata(
             .into());
         }
 
+        if site.absolute() && (dynamic || site.dynamic_dispatch) {
+            return Err(format!("{name}: absolute continuation requires a static build").into());
+        }
+        // The real build checks the tail's shape. Template probing replaces
+        // the copied bytes with sentinels and never executes that payload.
+        if site.continuation == ABSOLUTE_TAIL && validate_guards {
+            let word = |off: usize| u16::from_le_bytes([displaced[off], displaced[off + 1]]);
+            if displaced.len() != 10
+                || word(0) & 0xfbf0 != 0xf240
+                || word(2) & 0x8f00 != 0x0c00
+                || word(4) & 0xfbf0 != 0xf2c0
+                || word(6) & 0x8f00 != 0x0c00
+                || word(8) != 0x4760
+            {
+                return Err(format!("{name}: expected a MOVW/MOVT/BX r12 tail").into());
+            }
+        }
         let original = format!("original_{name}");
         externs.push(format!("unsafe extern \"C\" {{ fn {original}(); }}"));
         if dynamic && site.dynamic_dispatch {
@@ -1239,13 +1278,17 @@ fn generate_continuations_from_metadata(
             assembly.push_str(&format!(
                 ".section .text.continuation_{name}, \"ax\"\n.global {original}\n.thumb_func\n{original}:\n"
             ));
-            let resume = site
-                .address
+            let entry = if site.runtime_address == 0 {
+                site.address
+            } else {
+                site.runtime_address
+            };
+            let resume = entry
                 .checked_add(u32::from(site.displaced_len))
                 .ok_or("continuation address overflow")?
                 | 1;
             match site.continuation {
-                0 => {
+                0 | ABSOLUTE_LINEAR => {
                     emit_bytes(&mut assembly, displaced);
                     assembly.push_str(&format!("    ldr pc, ={resume:#x}\n.ltorg\n"));
                 }
@@ -1259,6 +1302,7 @@ fn generate_continuations_from_metadata(
                     resume,
                 )?,
                 3 => emit_push_cbz_continuation(&mut assembly, site.address, displaced, resume)?,
+                ABSOLUTE_TAIL => emit_bytes(&mut assembly, displaced),
                 value => return Err(format!("unsupported continuation strategy {value}").into()),
             }
         } else {
@@ -1267,13 +1311,17 @@ fn generate_continuations_from_metadata(
             assembly.push_str(&format!(
                 ".section .text.continuation_{name}, \"ax\"\n.global {original}\n.thumb_func\n{original}:\n    ldr.w r12, {slot}\n    bx r12\n.align 2\n.global {slot}\n{slot}:\n    .word {stock}\n.thumb_func\n{stock}:\n"
             ));
-            let resume = site
-                .address
+            let entry = if site.runtime_address == 0 {
+                site.address
+            } else {
+                site.runtime_address
+            };
+            let resume = entry
                 .checked_add(u32::from(site.displaced_len))
                 .ok_or("continuation address overflow")?
                 | 1;
             match site.continuation {
-                0 => {
+                0 | ABSOLUTE_LINEAR => {
                     emit_bytes(&mut assembly, displaced);
                     assembly.push_str(&format!("    ldr pc, ={resume:#x}\n.ltorg\n"));
                 }
@@ -1287,6 +1335,7 @@ fn generate_continuations_from_metadata(
                     resume,
                 )?,
                 3 => emit_push_cbz_continuation(&mut assembly, site.address, displaced, resume)?,
+                ABSOLUTE_TAIL => emit_bytes(&mut assembly, displaced),
                 value => return Err(format!("unsupported continuation strategy {value}").into()),
             }
         }
@@ -1395,6 +1444,9 @@ fn generate_continuations_from_metadata(
             .ok_or_else(|| {
                 format!("offset hook function {function} is missing from define_function_hooks!")
             })?;
+        if site.absolute() {
+            return Err("absolute continuations support only entry hooks".into());
+        }
         let address = site
             .address
             .checked_add(*instruction_offset)
@@ -1459,6 +1511,9 @@ fn generate_continuations_from_metadata(
                 .ok_or_else(|| {
                     format!("call hook function {function} is missing from define_function_hooks!")
                 })?;
+            if site.absolute() {
+                return Err("absolute continuations support only entry hooks".into());
+            }
             for (_, call_address, _, _) in &handlers {
                 let actual = decode_thumb_bl_target(firmware, main_base, *call_address)?;
                 if actual != site.address {
@@ -1995,7 +2050,7 @@ pub fn function_hook_sites(
     let bytes = fs::read(&metadata_path)?;
     fs::remove_file(metadata_path)?;
 
-    const RECORD_LEN: usize = 124;
+    const RECORD_LEN: usize = 128;
     const MAGIC: u32 = 0x484f_4f4b;
     let mut records = Vec::new();
     let mut offset = 0;
@@ -2010,12 +2065,18 @@ pub fn function_hook_sites(
         let dynamic_dispatch = bytes[offset + 11];
         let name_bytes = &bytes[offset + 12..offset + 60];
         let guard_bytes = &bytes[offset + 60..offset + 124];
+        let runtime_address = u32::from_le_bytes(bytes[offset + 124..offset + 128].try_into()?);
         let name_end = name_bytes.iter().position(|byte| *byte == 0).unwrap_or(48);
         let name = std::str::from_utf8(&name_bytes[..name_end])?.to_owned();
         let guard_sha256 = std::str::from_utf8(guard_bytes)?.to_owned();
         if address & 1 != 0
             || displaced_len < 2
-            || !matches!(continuation, 0 | 1 | 2 | 3)
+            || !matches!(
+                continuation,
+                0 | 1 | 2 | 3 | ABSOLUTE_TAIL | ABSOLUTE_LINEAR
+            )
+            || (runtime_address != 0) != (continuation == ABSOLUTE_LINEAR)
+            || runtime_address % 4 != 0
             || !matches!(dynamic_dispatch, 0 | 1)
             || name.is_empty()
             || guard_sha256.len() != 64
@@ -2032,10 +2093,73 @@ pub fn function_hook_sites(
             dynamic_dispatch: dynamic_dispatch != 0,
             name,
             guard_sha256,
+            runtime_address,
         });
         offset += RECORD_LEN;
     }
     Ok(records)
+}
+
+/// Read patch-owned static startup reservations from the non-runtime ELF section.
+pub fn startup_workspaces(
+    elf: &Path,
+    payload_base: u32,
+) -> Result<Vec<patch_core::startup::Workspace>, Box<dyn std::error::Error>> {
+    let readelf = llvm_tool("L6_LLVM_READELF", HOMEBREW_READELF, "llvm-readelf")?;
+    let sections = run(Command::new(readelf).args(["--wide", "-S"]).arg(elf))?;
+    let slots = sections.lines().find_map(|line| {
+        line.split_whitespace()
+            .find(|word| *word == ".patch_workspace_slots")
+            .and_then(|name| line.split_once(name).map(|(_, fields)| fields))
+    });
+    let records = sections
+        .split_whitespace()
+        .any(|word| word == ".patch_workspaces");
+    let slots = match (slots, records) {
+        (None, false) => return Ok(Vec::new()),
+        (Some(slots), true) => slots,
+        _ => {
+            return Err(
+                "static_buffers! requires both .patch_workspace_slots and .patch_workspaces".into(),
+            );
+        }
+    };
+    let mut fields = slots.split_whitespace();
+    let address = u32::from_str_radix(
+        fields.nth(1).ok_or("missing static buffer slot address")?,
+        16,
+    )?;
+    let length = u32::from_str_radix(
+        fields.nth(1).ok_or("missing static buffer slot length")?,
+        16,
+    )?;
+    let slot_start = address
+        .checked_sub(payload_base)
+        .ok_or("static buffer slots precede payload")?;
+    let slot_end = slot_start
+        .checked_add(length)
+        .ok_or("static buffer slot range overflows")?;
+    let objcopy = llvm_tool("L6_LLVM_OBJCOPY", HOMEBREW_OBJCOPY, "llvm-objcopy")?;
+    let metadata_path = elf.with_extension("patch-workspaces.tmp");
+    let section_arg = format!(
+        "--dump-section=.patch_workspaces={}",
+        metadata_path.display()
+    );
+    run(Command::new(objcopy).arg(section_arg).arg(elf))?;
+    let bytes = fs::read(&metadata_path)?;
+    fs::remove_file(metadata_path)?;
+    let requests = patch_core::startup::Workspace::from_elf_section(&bytes, payload_base)?;
+    let offsets = requests
+        .iter()
+        .map(|request| request.slot_offset)
+        .collect::<std::collections::BTreeSet<_>>();
+    if !length.is_multiple_of(4)
+        || offsets.len() != requests.len()
+        || !offsets.into_iter().eq((slot_start..slot_end).step_by(4))
+    {
+        return Err("static buffer declarations must match the linked address slots".into());
+    }
+    Ok(requests)
 }
 
 /// Decode hook-attribute registration symbols from `llvm-nm` output.
@@ -2176,6 +2300,9 @@ pub fn hook_windows(
                             "call hook function {function} is absent from define_function_hooks!"
                         )
                     })?;
+                if site.absolute() {
+                    return Err("absolute continuations support only entry hooks".into());
+                }
                 windows.push(HookWindow {
                     address: site.address,
                     target_symbol: format!("__l6_call_dispatch_{function}"),

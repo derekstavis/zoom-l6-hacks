@@ -26,5 +26,7 @@ SECTIONS {
   /* Hook metadata for the build tools only: after the module's memory, so
      the loader never allocates it. */
   .patch_hooks : { KEEP(*(.patch_hooks)) }
+  ASSERT(SIZEOF(.patch_workspaces) == 0, "SD modules cannot reserve startup workspaces")
+  .patch_workspaces : { KEEP(*(.patch_workspaces)) }
   /DISCARD/ : { *(.ARM.exidx*) *(.ARM.extab*) *(.comment*) }
 }

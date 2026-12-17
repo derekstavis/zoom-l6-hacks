@@ -4,7 +4,10 @@
 //! they produce the same image.
 use std::collections::{BTreeMap, BTreeSet};
 
-use crate::{HookEdit, PatchEdits, apply_patch_with_map, link_identity_ring};
+use crate::{
+    HookEdit, PatchEdits, apply_patch_with_map, link_identity_ring,
+    startup::{PlacedWorkspace, StaticBuffers, Workspace},
+};
 
 /// Where a hook continues once its handler returns.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -21,6 +24,7 @@ pub struct UnitHook {
     pub target: u32,
     /// Bytes the branch to `target` displaces.
     pub length: usize,
+    pub absolute: bool,
     pub continuation: Option<Continuation>,
 }
 
@@ -31,6 +35,7 @@ pub struct Unit {
     pub base: u32,
     pub payload: Vec<u8>,
     pub hooks: Vec<UnitHook>,
+    pub workspaces: Vec<Workspace>,
     /// Address of the payload's identity record.
     pub identity: u32,
 }
@@ -63,6 +68,7 @@ pub struct Loader {
 
 /// The fixed facts about the image the units go into.
 pub struct Image<'a> {
+    pub model: l6fw::Model,
     pub firmware: &'a mut Vec<u8>,
     /// MAIN's length before any payload.
     pub original_length: usize,
@@ -80,6 +86,7 @@ pub struct Placed {
     /// Indices into the unit's hooks of those it installed. A hook on a site
     /// an earlier hook already holds is reached through the chain instead.
     pub installed: Vec<usize>,
+    pub workspaces: Vec<PlacedWorkspace>,
 }
 
 #[derive(Debug)]
@@ -138,6 +145,7 @@ pub fn compose(
                     address: hook.address,
                     target: hook.target,
                     length: hook.length,
+                    absolute: false,
                 })
                 .collect(),
         );
@@ -159,7 +167,17 @@ pub fn compose(
     let mut claimed = loader_ranges.clone();
     let mut installed_sites = BTreeSet::new();
     let mut placed = Vec::with_capacity(units.len());
-    for unit in &units {
+    let mut buffers = units
+        .iter()
+        .any(|unit| !unit.workspaces.is_empty())
+        .then(|| StaticBuffers::new(image.model))
+        .transpose()?;
+    for unit in &mut units {
+        let workspaces = if let Some(buffers) = &mut buffers {
+            buffers.assign(&unit.name, &mut unit.workspaces, &mut unit.payload)?
+        } else {
+            Vec::new()
+        };
         let mut installed = Vec::new();
         for (index, hook) in unit.hooks.iter().enumerate() {
             if !installed_sites.insert(hook.address) {
@@ -190,6 +208,7 @@ pub fn compose(
                         address: hook.address,
                         target: hook.target,
                         length: hook.length,
+                        absolute: hook.absolute,
                     }
                 })
                 .collect(),
@@ -216,6 +235,7 @@ pub fn compose(
             base: applied.base,
             payload_len: applied.payload_len,
             installed,
+            workspaces,
         });
         next_base = applied.next_base;
     }
@@ -226,6 +246,12 @@ pub fn compose(
         .chain(units.iter().map(|unit| unit.identity))
         .collect::<Vec<_>>();
     link_identity_ring(image.firmware, image.firmware_base, &identities)?;
+    if let Some(buffers) = buffers {
+        buffers.extend_startup(
+            &mut image.firmware[..image.original_length],
+            image.firmware_base,
+        )?;
+    }
     if let Some(loader) = loader {
         let reserve = loader
             .reserve_end
@@ -267,7 +293,10 @@ fn chain(units: &mut [Unit], loader: Option<&BTreeMap<u32, u32>>) -> Result<(), 
                         units[unit].name, hook.address
                     ));
                 };
-                if prior.length != hook.length || prior_continuation.site != continuation.site {
+                if prior.length != hook.length
+                    || prior.absolute != hook.absolute
+                    || prior_continuation.site != continuation.site
+                {
                     return Err(format!(
                         "incompatible hooks share {:#x}: {}",
                         hook.address, units[unit].name
@@ -307,6 +336,7 @@ mod tests {
             address,
             target,
             length: 4,
+            absolute: false,
             continuation: slot.map(|slot| Continuation {
                 site: "midi_in".into(),
                 slot,
@@ -320,6 +350,7 @@ mod tests {
             base,
             payload: vec![0; 32],
             hooks,
+            workspaces: Vec::new(),
             identity: base + 8,
         }
     }
@@ -359,6 +390,7 @@ mod tests {
             ),
         ];
         let image = Image {
+            model: l6fw::Model::L6max,
             firmware: &mut firmware,
             original_length: 0x80,
             padding: &padding,
@@ -397,6 +429,7 @@ mod tests {
                 reserve_end: BASE + 0x120,
             };
             let image = Image {
+                model: l6fw::Model::L6max,
                 firmware: &mut firmware,
                 original_length: 0x80,
                 padding: &[0xff; 0x180],
@@ -420,6 +453,7 @@ mod tests {
         let compose_units = |units| {
             let mut firmware = vec![0; 0x40];
             let image = Image {
+                model: l6fw::Model::L6max,
                 firmware: &mut firmware,
                 original_length: 0x40,
                 padding: &padding,

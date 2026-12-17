@@ -46,6 +46,7 @@ struct HookRow {
     symbol: String,
     length: usize,
     continuation_kind: String,
+    absolute: bool,
     continuation_site: Option<String>,
     continuation_handler: Option<String>,
     continuation_slot_offset: Option<usize>,
@@ -109,10 +110,12 @@ fn compile_hook_rows(
                 })
                 .transpose()?
                 .map(|address| usize::try_from(address).unwrap());
+            let absolute = window.absolute();
             let continuation_kind = match window.continuation {
                 0 => "linear".to_owned(),
                 1 => "cbz".to_owned(),
                 2 => "relocated_bl".to_owned(),
+                _ if absolute => "linear".to_owned(),
                 strategy => {
                     return Err(format!("unsupported continuation strategy {strategy}").into());
                 }
@@ -141,6 +144,7 @@ fn compile_hook_rows(
                 symbol: window.target_symbol,
                 length: window.length,
                 continuation_kind,
+                absolute,
                 continuation_site: chain_site,
                 continuation_handler,
                 continuation_slot_offset,
@@ -382,6 +386,7 @@ fn build_loader_template(
                 _ => "linear",
             }
             .to_owned(),
+            absolute: false,
             continuation_site: None,
             continuation_handler: None,
             continuation_slot_offset: None,
@@ -408,6 +413,7 @@ fn build_loader_template(
                 } else {
                     "linear".to_owned()
                 },
+                absolute: false,
                 continuation_site: None,
                 continuation_handler: None,
                 continuation_slot_offset: None,
@@ -534,6 +540,7 @@ struct Unit<'a> {
     /// Offset of the payload's identity record from `base`.
     patch_info_offset: u32,
     knob_callback_offset: Option<u32>,
+    workspaces: Vec<patch_core::startup::Workspace>,
 }
 
 /// Build all combinations the browser offers for one model, both with and
@@ -626,6 +633,10 @@ fn model_templates(
                     std::collections::hash_map::Entry::Vacant(entry) => {
                         let patch = &patches[name];
                         let (real, symbols) = compile(source, &patch.root, &output, name, base)?;
+                        let workspaces = patch_compile::startup_workspaces(
+                            &output.join(format!("{name}.payload.elf")),
+                            base,
+                        )?;
                         let (sentinel, _) = compile_sentinel(
                             &patch.sentinel_source,
                             &patch.root,
@@ -678,6 +689,7 @@ fn model_templates(
                             hooks,
                             patch_info_offset,
                             knob_callback_offset,
+                            workspaces,
                         })
                     }
                 };
@@ -712,7 +724,7 @@ fn model_templates(
             .iter()
             .zip(&patches[unit.name].rows)
             .map(|((address, target, length), row)| {
-                serde_json::json!({
+                let mut hook = serde_json::json!({
                     "address": format!("{address:#x}"),
                     "target": format!("{target:#x}"),
                     "length": length,
@@ -720,7 +732,11 @@ fn model_templates(
                     "continuation_site": row.continuation_site,
                     "continuation_handler": row.continuation_handler,
                     "continuation_slot_offset": row.continuation_slot_offset,
-                })
+                });
+                if row.absolute {
+                    hook["absolute"] = serde_json::json!(true);
+                }
+                hook
             })
             .collect();
         let mut metadata = serde_json::json!({
@@ -734,6 +750,9 @@ fn model_templates(
             "patch_info_offset": unit.patch_info_offset,
             "window_byte_total": unit.windows.iter().map(|window| window.length).sum::<usize>(),
         });
+        if !unit.workspaces.is_empty() {
+            metadata["workspaces"] = serde_json::json!(unit.workspaces);
+        }
         if let Some(offset) = unit.knob_callback_offset {
             metadata["knob_callback_offset"] = serde_json::json!(offset);
         }

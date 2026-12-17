@@ -45,21 +45,6 @@ pub(crate) fn tests_composer(scenario: &Scenario) -> bool {
         .any(|step| matches!(step.action, smoke_core::Action::PatchParityPrepare))
 }
 
-/// Digest of what a case child will install: the patched package and the SD
-/// modules, by name.
-pub(crate) fn installed(installation: &l6max_host::firmware_patches::Installation) -> String {
-    use sha2::{Digest, Sha256};
-    let sha = |bytes: &[u8]| format!("{:x}", Sha256::digest(bytes));
-    digest(&json!({
-        "package": installation.package.as_deref().map(sha),
-        "sd_modules": installation
-            .sd_modules
-            .iter()
-            .map(|(name, bytes)| json!([name, sha(bytes)]))
-            .collect::<Vec<_>>(),
-    }))
-}
-
 /// How a run keys its results, and the earlier results it may reuse.
 pub(crate) struct Keys {
     /// The prebuilt patch assets digest; see [`KeyInputs::patch_assets`].
@@ -108,6 +93,8 @@ pub(crate) struct Reusable {
     /// Where the result was measured: its report and case directory.
     pub(crate) origin: String,
     pub(crate) resources: Option<crate::accounting::Resources>,
+    /// What the guest ran there, recorded as the reused result's identity.
+    pub(crate) identity: Option<Value>,
 }
 
 /// Passing results by reuse key, from earlier reports.
@@ -168,9 +155,14 @@ impl Index {
             },
             str::to_owned,
         );
-        self.results
-            .entry(key.to_owned())
-            .or_insert(Reusable { origin, resources });
+        self.results.entry(key.to_owned()).or_insert(Reusable {
+            origin,
+            resources,
+            identity: row
+                .get("identity")
+                .filter(|value| !value.is_null())
+                .cloned(),
+        });
     }
 
     pub(crate) fn get(&self, key: &str) -> Option<&Reusable> {

@@ -165,36 +165,6 @@ fn patched_package(
         })
 }
 
-/// The bytes [`prepare`] installs for the selected patches, computed without
-/// a guest: the patched package, when the firmware changes, and the SD
-/// modules by file name.
-pub struct Installation {
-    pub package: Option<Vec<u8>>,
-    pub sd_modules: Vec<(String, &'static [u8])>,
-}
-
-pub fn installation(
-    options: &Options,
-    stock: &Path,
-    model: l6fw::Model,
-) -> Result<Installation, String> {
-    let effect_replacements = options.selected_effect_replacements(model);
-    let (selected, sd_selected) = installation_patches(
-        &options.selected_patches(model),
-        &options.selected_sd_patches(model),
-        &effect_replacements,
-    )?;
-    let loader = !sd_selected.is_empty() || !effect_replacements.is_empty();
-    Ok(Installation {
-        package: if selected.is_empty() && !loader {
-            None
-        } else {
-            Some(patched_package(options, stock, model, &selected, loader)?)
-        },
-        sd_modules: crate::sd_patches::modules(model, &sd_selected, &effect_replacements)?,
-    })
-}
-
 /// Bring a device to the selected patches. Returns the directory to boot from.
 /// Patches selected for the SD card install the Patch loader in the firmware
 /// and their modules on `card`. Runs while no guest owns the device's storage.

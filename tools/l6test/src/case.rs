@@ -6,11 +6,8 @@ use crate::{
     cache::RunCache,
     catalog::{Case, ExpectedFailure},
     config::Config,
-    fixture::{
-        Execution, Fixture, Inputs, engine_args, expand, fixture_options, package_model,
-        prepare_sd_patch, wasm_patch,
-    },
-    hashing::{digest, files, hash, hash_sparse},
+    fixture::{Execution, Fixture, Inputs, engine_args, expand},
+    hashing::{digest, files, hash_sparse},
     identity::CaseIdentity,
     report::{CaseError, CaseResult, InPhase, Outcome, Phase, Stage, StageRecorder},
     supervise::{LaunchMode, cancelled, supervise},
@@ -27,81 +24,6 @@ use std::{
     process::Command,
     time::Instant,
 };
-
-fn check_l6_patched_main(main: &[u8], stock_sha256: &str) -> Result<(), String> {
-    if format!("{:x}", Sha256::digest(main)) == stock_sha256 {
-        return Err("patched L6 update MAIN must differ from stock".into());
-    }
-    Ok(())
-}
-
-/// The same synthetic bad-checksum package used by the legacy L6max lifecycle.
-fn synthetic_update(
-    mut package: Vec<u8>,
-    fixture: smoke_core::UpdateFixture,
-) -> Result<Vec<u8>, String> {
-    l6fw::update::validate(&package).map_err(|error| error.to_string())?;
-    for offset in [0x1a31fc, 0x1a81fc] {
-        package[offset..offset + 4].copy_from_slice(&Model::L6max.patched_version());
-    }
-    package[0x1a71fc..0x1a7200].copy_from_slice(b"0101");
-    package[0x21c..0x220].copy_from_slice(&0x13579bdfu32.to_le_bytes());
-    package[0x1a321c..0x1a3220].copy_from_slice(&0x2468ace0u32.to_le_bytes());
-    match fixture {
-        smoke_core::UpdateFixture::BadChecksum => {
-            if !l6fw::update::validate(&package)
-                .is_err_and(|error| error.to_string().contains("checksum"))
-            {
-                return Err("synthetic update did not have the intended checksum failure".into());
-            }
-        }
-        smoke_core::UpdateFixture::PatchedMidi
-        | smoke_core::UpdateFixture::PatchedDin
-        | smoke_core::UpdateFixture::PatchedMidiRecorder
-        | smoke_core::UpdateFixture::PatchedKnob
-        | smoke_core::UpdateFixture::PatchedKnobMidi
-        | smoke_core::UpdateFixture::PatchedRate
-        | smoke_core::UpdateFixture::L6PatchedRate
-        | smoke_core::UpdateFixture::BadChecksumStock
-        | smoke_core::UpdateFixture::L6Stock
-        | smoke_core::UpdateFixture::L6Matching
-        | smoke_core::UpdateFixture::L6PatchedMidi
-        | smoke_core::UpdateFixture::L6PatchedMidiRecorder => {
-            return Err("update is not synthetic".into());
-        }
-        smoke_core::UpdateFixture::SyntheticValid => {
-            l6fw::update::recompute_checksum(&mut package).map_err(|error| error.to_string())?;
-            l6fw::update::validate(&package).map_err(|error| error.to_string())?;
-        }
-    }
-    Ok(package)
-}
-
-fn checked_update(
-    source_bytes: Vec<u8>,
-    recorded: Option<&str>,
-    fixture: smoke_core::UpdateFixture,
-) -> Result<Vec<u8>, String> {
-    let source_hash = format!("{:x}", Sha256::digest(&source_bytes));
-    if source_hash != smoke_core::firmware::STOCK_L6MAX_PACKAGE_SHA256
-        || recorded != Some(source_hash.as_str())
-    {
-        return Err("bad-checksum update needs the hash-pinned L6max 1.10 package matching its staged identity".into());
-    }
-    if fixture == smoke_core::UpdateFixture::BadChecksumStock {
-        l6fw::update::validate(&source_bytes).map_err(|error| error.to_string())?;
-        let mut corrupt = source_bytes;
-        corrupt[0x1fc] ^= 1;
-        if !l6fw::update::validate(&corrupt)
-            .is_err_and(|error| error.to_string().contains("checksum"))
-        {
-            return Err("stock update did not have the intended checksum failure".into());
-        }
-        Ok(corrupt)
-    } else {
-        synthetic_update(source_bytes, fixture)
-    }
-}
 
 /// What every case of a run shares.
 #[derive(Clone, Copy)]
@@ -127,6 +49,8 @@ pub(crate) struct Context<'a> {
     pub(crate) guests: Option<&'a crate::schedule::Gate<'a>>,
     /// The executables the run has hashed; see [`crate::pins`].
     pub(crate) pins: &'a crate::pins::Pins,
+    /// The run's fixture graph.
+    pub(crate) nodes: &'a crate::nodes::Nodes<'a>,
     /// The catalog's parsed scenarios, by case. A case missing here loads its
     /// scenario file.
     pub(crate) scenarios: &'a crate::catalog::Scenarios,
@@ -536,6 +460,7 @@ pub(crate) fn campaign_member_entry(path: &Path) -> Result<(), String> {
     case.scenario = Some(frozen);
     let cache = RunCache::from_shared(req.cache);
     let pins = crate::pins::Pins::default();
+    let nodes = crate::nodes::Nodes::new(&cache, &pins, &req.output);
     let ctx = Context {
         nested_campaign: true,
         root: &req.root,
@@ -550,6 +475,7 @@ pub(crate) fn campaign_member_entry(path: &Path) -> Result<(), String> {
         threads: 1,
         guests: None,
         pins: &pins,
+        nodes: &nodes,
         scenarios: &Default::default(),
     };
     let progress = crate::progress::Journal::disabled();
@@ -593,8 +519,66 @@ fn attempt(
     let scenario = preflight(ctx, fixture, case, backend)?;
     drop(timer);
     let started = Instant::now();
+    let timer = stages.start(Stage::Plan);
+    let planned = crate::plan::plan(ctx.nodes, fixture, case, scenario);
+    drop(timer);
+    let planned = match planned {
+        Ok(planned) => planned,
+        Err(error) => {
+            result.timings.fixture_s = started.elapsed().as_secs_f64();
+            return Err(error);
+        }
+    };
+    if ctx.resource_accounting {
+        let resident_free_bytes = case
+            .id
+            .ends_with(".prebuilt")
+            .then(|| planned.resident_free_bytes())
+            .transpose()
+            .failed_in(Phase::Fixture)?;
+        result.resources = Some(crate::accounting::Resources {
+            selection: planned
+                .scenario
+                .as_ref()
+                .map(|scenario| crate::accounting::Selection::new(scenario, fixture.model)),
+            workload_sha256: planned.scenario.as_ref().and_then(|scenario| {
+                crate::catalog::resolved_scenario(scenario, fixture.model)
+                    .ok()
+                    .map(|workload| digest(&workload))
+            }),
+            resident_free_bytes,
+            ..Default::default()
+        });
+    }
+    if let Some(keys) = ctx.keys
+        && let Some(scenario) = &planned.scenario
+    {
+        let timer = stages.start(Stage::Identity);
+        let definition = crate::catalog::definition(case, Some(scenario), fixture.model)
+            .failed_in(Phase::Fixture)?;
+        let key = planned.key(
+            case,
+            backend,
+            &definition,
+            &keys.patch_assets,
+            ctx.resource_accounting,
+        );
+        drop(timer);
+        result.reuse_key = Some(key.clone());
+        // A reused case builds no fixture: its identity is the one recorded
+        // where it ran.
+        if !ctx.fixtures_only
+            && !ctx.update_references
+            && let Some(reusable) = keys.earlier.as_ref().and_then(|index| index.get(&key))
+            && crate::reuse::eligible(result, ctx.resource_accounting, reusable)
+        {
+            result.timings.fixture_s = started.elapsed().as_secs_f64();
+            result.identity = reusable.identity.clone();
+            return Ok(CaseRun::Reused(reusable.clone()));
+        }
+    }
     let built = (|| {
-        let prepared = build_fixture(ctx, fixture, case, scenario, dir, stages)?;
+        let prepared = build_fixture(ctx, planned, case, dir, stages)?;
         let _timer = stages.start(Stage::Invocation);
         let invocation = plan_invocation(
             ctx,
@@ -611,80 +595,7 @@ fn attempt(
     })();
     result.timings.fixture_s = started.elapsed().as_secs_f64();
     let (prepared, invocation) = built?;
-    let timer = stages.start(Stage::Identity);
     result.identity = identify(ctx, &prepared, &invocation).map(|identity| json!(identity));
-    if ctx.resource_accounting {
-        let resident_free_bytes = case
-            .id
-            .ends_with(".prebuilt")
-            .then(|| {
-                crate::accounting::resident_free_bytes(
-                    dir,
-                    &prepared.options.firmware_dir,
-                    fixture.model,
-                    !fixture.patches.is_empty() || fixture.sd_patches.is_some(),
-                )
-            })
-            .transpose()
-            .failed_in(Phase::Fixture)?;
-        result.resources = Some(crate::accounting::Resources {
-            selection: prepared
-                .scenario
-                .as_ref()
-                .map(|scenario| crate::accounting::Selection::new(scenario, fixture.model)),
-            workload_sha256: prepared.scenario.as_ref().and_then(|scenario| {
-                crate::catalog::resolved_scenario(scenario, fixture.model)
-                    .ok()
-                    .map(|workload| digest(&workload))
-            }),
-            resident_free_bytes,
-            ..Default::default()
-        });
-    }
-    if let Some(keys) = ctx.keys
-        && let Some(scenario) = &prepared.scenario
-    {
-        let inputs = &prepared.inputs;
-        let definition = crate::catalog::definition(case, Some(scenario), fixture.model)
-            .failed_in(Phase::Fixture)?;
-        let firmware = digest(&json!(inputs.firmware));
-        let installed = if crate::reuse::child_installs_patches(scenario) {
-            let options = &prepared.options;
-            let installation = l6max_host::firmware_patches::installation(
-                options,
-                &options.firmware_dir,
-                fixture.model,
-            )
-            .failed_in(Phase::Fixture)?;
-            Some(crate::reuse::installed(&installation))
-        } else {
-            None
-        };
-        let key = crate::reuse::key(&crate::reuse::KeyInputs {
-            case: &case.id,
-            model: fixture.model,
-            backend,
-            definition: &definition,
-            firmware: &firmware,
-            sd_modules: inputs.sd_patch_set_sha256.as_deref(),
-            update_package: inputs.update_package_sha256.as_deref(),
-            update_card_package: inputs.update_card_package_sha256.as_deref(),
-            installed: installed.as_deref(),
-            patch_assets: crate::reuse::tests_composer(scenario)
-                .then_some(keys.patch_assets.as_str()),
-            resources: ctx.resource_accounting,
-        });
-        result.reuse_key = Some(key.clone());
-        if !ctx.fixtures_only
-            && !ctx.update_references
-            && let Some(reusable) = keys.earlier.as_ref().and_then(|index| index.get(&key))
-            && crate::reuse::eligible(result, ctx.resource_accounting, reusable)
-        {
-            drop(timer);
-            return Ok(CaseRun::Reused(reusable.clone()));
-        }
-    }
-    drop(timer);
     if ctx.fixtures_only {
         return Ok(CaseRun::FixturesOnly);
     }
@@ -750,7 +661,11 @@ fn preflight(
         return blocked("QEMU changed since preflight".into());
     }
     if let Some(package) = &fixture.firmware_package {
-        let model = package_model(ctx.cache, package).blocked_in(Phase::Preflight)?;
+        let package = ctx.nodes.source(package).blocked_in(Phase::Preflight)?;
+        let model = ctx
+            .nodes
+            .package_model(&package)
+            .blocked_in(Phase::Preflight)?;
         if model != fixture.model {
             return blocked(format!(
                 "configured {} firmware is a {model} package",
@@ -761,172 +676,49 @@ fn preflight(
     Ok(scenario)
 }
 
-/// Build the case's firmware, SD bundle, update package, state and card.
+/// Write the case's fixture into its directory: the planned outputs, its
+/// state and card, and a managed update's staged card.
 fn build_fixture(
     ctx: &Context,
-    fixture: &Fixture,
+    planned: crate::plan::Planned,
     case: &Case,
-    scenario: Option<Scenario>,
     dir: &Path,
     stages: &StageRecorder,
 ) -> Result<Prepared, CaseError> {
     let failed = |message: String| CaseError::failed(Phase::Fixture, message);
-    let mut selected = fixture.clone();
-    let timer = stages.start(Stage::SdPatch);
-    prepare_sd_patch(&mut selected, dir, ctx.cache, stages).failed_in(Phase::Fixture)?;
-    drop(timer);
-    let timer = stages.start(Stage::UpdatePackage);
-    let update_patches = scenario
-        .as_ref()
-        .and_then(|scenario| scenario.update_patches.get(&fixture.model).cloned())
-        .unwrap_or_default();
-    if !update_patches.is_empty() {
-        let package = fixture.firmware_package.as_ref().ok_or_else(|| {
-            CaseError::blocked(Phase::Preflight, "update_patches require firmware")
-        })?;
-        let (cached, report) =
-            wasm_patch(ctx.cache, package, &update_patches).failed_in(Phase::Fixture)?;
-        fs::create_dir_all(dir).failed_in(Phase::Fixture)?;
-        let update = dir.join(layout::PATCHED_UPDATE);
-        fs::copy(&cached, &update).failed_in(Phase::Fixture)?;
-        // The post-update checks locate the installed hooks from the report
-        // that sits beside the package.
-        fs::write(
-            update.with_extension("json"),
-            serde_json::to_vec_pretty(&report).unwrap(),
-        )
+    let crate::fixture::Materialized {
+        mut options,
+        mut inputs,
+        mut card,
+        state,
+    } = crate::fixture::materialize(ctx.config, ctx.nodes, &planned, case.no_sd, dir, stages)
         .failed_in(Phase::Fixture)?;
-        selected.update_package = Some(update);
-    }
-    if case.no_sd {
-        selected.card_spec = None;
-    }
-    drop(timer);
-    let (mut options, mut inputs) =
-        fixture_options(ctx.config, &selected, dir, ctx.cache, stages).failed_in(Phase::Fixture)?;
-    if let Some(fixture) = scenario.as_ref().and_then(|s| s.update_fixture) {
-        if case.no_sd
-            || case.volatile
-            || selected.state_spec.is_some()
-            || selected.card_spec.is_some()
-        {
-            return Err(failed(
-                "managed update needs an isolated persistent state and its own card".into(),
-            ));
-        }
-        let expected_model = if fixture.is_l6() {
-            Model::L6
-        } else {
-            Model::L6max
-        };
-        if inputs.firmware.get("main_firmware.bin").map(String::as_str)
-            != Some(expected_model.stock_main_sha256())
-        {
-            return Err(failed(
-                "managed update needs the model’s hash-pinned stock MAIN".into(),
-            ));
-        }
-        let source = selected
-            .firmware_package
-            .as_ref()
-            .ok_or_else(|| failed("update card needs a firmware package".into()))?;
-        let source_bytes = fs::read(source).failed_in(Phase::Fixture)?;
-        let package = if matches!(
-            fixture,
-            smoke_core::UpdateFixture::L6Stock | smoke_core::UpdateFixture::L6Matching
-        ) {
-            let hash = format!("{:x}", Sha256::digest(&source_bytes));
-            if (fixture == smoke_core::UpdateFixture::L6Stock
-                && hash != smoke_core::firmware::STOCK_L6_PACKAGE_SHA256)
-                || inputs.package_sha256.as_deref() != Some(hash.as_str())
-            {
-                return Err(failed("L6 update requires the pinned stock package".into()));
-            }
-            if l6fw::model_from_package(&source_bytes).map_err(|e| failed(e.to_string()))?
-                != Model::L6
-            {
-                return Err(failed("L6 update package model mismatch".into()));
-            }
-            let (_, segments) = l6fw::unpack_bytes(&source_bytes).map_err(failed)?;
-            let main = segments
-                .get("main_firmware.bin")
-                .ok_or_else(|| failed("L6 update package has no MAIN".into()))?;
-            if format!("{:x}", Sha256::digest(main)) != inputs.firmware["main_firmware.bin"] {
-                return Err(failed(
-                    "L6 update package MAIN differs from selected firmware".into(),
-                ));
-            }
-            source_bytes
-        } else if fixture.is_patched() {
-            let stock_hash = format!("{:x}", Sha256::digest(&source_bytes));
-            if stock_hash
-                != if fixture.is_l6() {
-                    smoke_core::firmware::STOCK_L6_PACKAGE_SHA256
-                } else {
-                    smoke_core::firmware::STOCK_L6MAX_PACKAGE_SHA256
-                }
-                || inputs.package_sha256.as_deref() != Some(stock_hash.as_str())
-            {
-                return Err(failed(
-                    "patched update requires the pinned stock package".into(),
-                ));
-            }
-            let patched = selected
-                .update_package
-                .as_ref()
-                .ok_or_else(|| failed("missing patched update".into()))?;
-            let bytes = fs::read(patched).failed_in(Phase::Fixture)?;
-            if fixture.is_l6() {
-                if l6fw::model_from_package(&bytes).map_err(|e| failed(e.to_string()))? != Model::L6
-                {
-                    return Err(failed("patched L6 update package model mismatch".into()));
-                }
-                l6fw::unpack_bytes(&bytes).map_err(failed)?;
-                let version = Model::L6.main_trailer_offset() + 4;
-                if bytes.get(version..version + 4) != Some(Model::L6.patched_version().as_slice()) {
-                    return Err(failed(
-                        "patched L6 update must carry the patched version".into(),
-                    ));
-                }
-            } else {
-                l6fw::update::validate(&bytes).map_err(|e| failed(e.to_string()))?;
-                l6max_host::package::check_layout(&bytes).map_err(|e| failed(e.to_string()))?;
-                l6max_host::update_bootloader::validate(&bytes)
-                    .map_err(|e| failed(e.to_string()))?;
-                if bytes.get(0x1a31fc..0x1a3200) != Some(Model::L6max.patched_version().as_slice())
-                {
-                    return Err(failed(
-                        "patched L6max update must carry the patched version".into(),
-                    ));
-                }
-            }
-            if inputs.update_package_sha256.as_deref()
-                != Some(format!("{:x}", Sha256::digest(&bytes)).as_str())
-            {
-                return Err(failed(
-                    "patched update differs from its recorded identity".into(),
-                ));
-            }
-            bytes
-        } else {
-            checked_update(source_bytes, inputs.package_sha256.as_deref(), fixture)
-                .map_err(failed)?
-        };
+    let fixture = &planned.fixture;
+    let scenario = &planned.scenario;
+    if let (Some(update_fixture), Some(staged)) = (
+        scenario.as_ref().and_then(|s| s.update_fixture),
+        &planned.staged_update,
+    ) {
         let update = dir.join("staged-update.bin");
-        fs::write(&update, &package).failed_in(Phase::Fixture)?;
-        if fixture.is_patched() {
+        fs::copy(&staged.path, &update).failed_in(Phase::Fixture)?;
+        let package = fs::read(&update).failed_in(Phase::Fixture)?;
+        if update_fixture.is_patched() {
+            let expected_model = if update_fixture.is_l6() {
+                Model::L6
+            } else {
+                Model::L6max
+            };
             let report = dir.join(layout::PATCHED_UPDATE.replace(".bin", ".json"));
             let report_bytes = fs::read(&report).failed_in(Phase::Fixture)?;
             let report_json: Value =
                 serde_json::from_slice(&report_bytes).failed_in(Phase::Fixture)?;
-            let package_hash = format!("{:x}", Sha256::digest(&package));
             let patch_names = report_json["patches"]
                 .as_array()
                 .ok_or_else(|| failed("update report lacks patches".into()))?;
             let plan = patch_core::Plan::new(
                 expected_model,
                 patch_core::Delivery::Browser,
-                &update_patches,
+                planned.update_patches(),
                 &[],
             )
             .map_err(failed)?;
@@ -936,7 +728,7 @@ fn build_fixture(
                 .filter(|name| *name != "patch-loader")
                 .collect();
             if report_json["model"].as_str() != Some(expected_model.label())
-                || report_json["update_sha256"].as_str() != Some(package_hash.as_str())
+                || report_json["update_sha256"].as_str() != Some(staged.sha256.as_str())
                 || reported != plan.patches.iter().map(String::as_str).collect::<Vec<_>>()
             {
                 return Err(failed(
@@ -944,15 +736,16 @@ fn build_fixture(
                 ));
             }
             let verify = dir.join("verify-firmware");
-            let unpacked = crate::fixture::unpacked(ctx.cache, &update).map_err(failed)?;
-            crate::cache::copy_tree(&unpacked, &verify).map_err(failed)?;
+            let unpacked = ctx.nodes.unpack(staged).map_err(failed)?;
+            crate::cache::copy_tree(&unpacked.path, &verify).map_err(failed)?;
             fs::write(verify.join(layout::FIRMWARE_REPORT), &report_bytes)
                 .failed_in(Phase::Fixture)?;
             fs::write(verify.join(layout::PATCH_REPORT), &report_bytes)
                 .failed_in(Phase::Fixture)?;
             let main = fs::read(verify.join("main_firmware.bin")).failed_in(Phase::Fixture)?;
-            if fixture.is_l6() {
-                check_l6_patched_main(&main, Model::L6.stock_main_sha256()).map_err(failed)?;
+            if update_fixture.is_l6() {
+                crate::update::check_l6_patched_main(&main, Model::L6.stock_main_sha256())
+                    .map_err(failed)?;
             }
             if !matches!(
                 smoke_core::firmware::identify(&main, &verify),
@@ -963,26 +756,31 @@ fn build_fixture(
                 ));
             }
             inputs.update_report_sha256 = Some(format!("{:x}", Sha256::digest(&report_bytes)));
-            inputs.verify_firmware = Some(files(&verify).map_err(failed)?);
+            // The unpacked update's files and the report written twice.
+            let report_sha = format!("{:x}", Sha256::digest(&report_bytes));
+            let mut files = (*unpacked.files).clone();
+            files.insert(layout::FIRMWARE_REPORT.into(), report_sha.clone());
+            files.insert(layout::PATCH_REPORT.into(), report_sha);
+            inputs.verify_firmware = Some(files);
         }
-        let card = dir.join("staged-update-card.img");
-        let filename = if fixture.is_l6() {
+        let image = dir.join("staged-update-card.img");
+        let filename = if update_fixture.is_l6() {
             "L6.BIN"
         } else {
             "L6max.BIN"
         };
-        if fixture.is_l6() {
-            sd_image::create(&card, &update).map_err(|e| failed(e.to_string()))?;
+        if update_fixture.is_l6() {
+            sd_image::create(&image, &update).map_err(|e| failed(e.to_string()))?;
         } else {
             let mut volume =
-                sd_image::create_empty(&card, "L6MAX").map_err(|e| failed(e.to_string()))?;
+                sd_image::create_empty(&image, "L6MAX").map_err(|e| failed(e.to_string()))?;
             volume
                 .write(filename, &package)
                 .and_then(|()| volume.flush())
                 .map_err(|e| failed(e.to_string()))?;
             drop(volume);
         }
-        if sd_image::read_file(&card, filename, package.len() as u64 + 1)
+        if sd_image::read_file(&image, filename, package.len() as u64 + 1)
             .map_err(|error| failed(error.to_string()))?
             != package
         {
@@ -990,13 +788,15 @@ fn build_fixture(
                 "update card content differs from staged package".into(),
             ));
         }
-        inputs.update_card_package_sha256 = Some(hash(&update).failed_in(Phase::Fixture)?);
-        inputs.sd_sha256 = Some(hash_sparse(&card).failed_in(Phase::Fixture)?);
-        options.sd_image = Some(card);
+        inputs.update_card_package_sha256 = Some(staged.sha256.clone());
+        let hash = hash_sparse(&image).failed_in(Phase::Fixture)?;
+        inputs.sd_sha256 = Some(hash.clone());
+        card = Some((image.clone(), hash));
+        options.sd_image = Some(image);
         options.no_sd = false;
     }
     let timer = stages.start(Stage::ScenarioPreparation);
-    if case.volatile && selected.state_spec.is_none() {
+    if case.volatile && fixture.state_spec.is_none() {
         options.state_dir = None;
     }
     if case.no_sd {
@@ -1004,8 +804,8 @@ fn build_fixture(
         options.no_sd = true;
     }
     // Setup-input steps are skipped when the spec already built their result.
-    let spec_state = selected.state_spec.is_some();
-    if let Some(scenario) = &scenario {
+    let spec_state = fixture.state_spec.is_some();
+    if let Some(scenario) = scenario {
         for file in layout::required(scenario, fixture.model) {
             if !dir.join(&file).exists() {
                 return Err(failed(format!(
@@ -1024,9 +824,7 @@ fn build_fixture(
         // Firmware guards and other requirements. On the configured stock
         // image an unmet guard means the case cannot run here (BLOCKED); on an
         // image our tools built, a mismatch is a regression in that build.
-        let derived = !fixture.patches.is_empty()
-            || fixture.sd_patches.is_some()
-            || !update_patches.is_empty();
+        let derived = planned.derived();
         smoke_core::devices::prepare(&runnable, &mut options).map_err(|message| {
             if derived {
                 CaseError::failed(Phase::Fixture, message)
@@ -1038,12 +836,24 @@ fn build_fixture(
     drop(timer);
     let timer = stages.start(Stage::ExecutionInputs);
     (|| -> Result<(), String> {
+        // The card and state the fixture built are already hashed; only a
+        // replacement the scenario's devices made is hashed here.
+        let sd_sha256 = match (&options.sd_image, &card) {
+            (Some(path), Some((built, hash))) if path == built => Some(hash.clone()),
+            (Some(path), _) => Some(hash_sparse(path)?),
+            (None, _) => None,
+        };
+        let state_sha256 = match &options.state_dir {
+            Some(path) if *path == state.0 => Some((*state.1).clone()),
+            Some(path) => Some(files(path)?),
+            None => None,
+        };
         inputs.execution = Some(Execution {
             spec_state,
             volatile: case.volatile,
             no_sd: case.no_sd,
-            sd_sha256: options.sd_image.as_deref().map(hash_sparse).transpose()?,
-            state_sha256: options.state_dir.as_deref().map(files).transpose()?,
+            sd_sha256,
+            state_sha256,
         });
         fs::write(
             dir.join("inputs.json"),
@@ -1054,8 +864,8 @@ fn build_fixture(
     .failed_in(Phase::Fixture)?;
     drop(timer);
     Ok(Prepared {
-        scenario,
-        fixture: selected,
+        scenario: planned.scenario.clone(),
+        fixture: planned.fixture.clone(),
         options,
         inputs,
         spec_state,
@@ -1411,6 +1221,7 @@ mod tests {
             crate::fixture::case_fixture(&config, l6fw::Model::L6max, &case.id, None).unwrap();
         let cache = crate::cache::RunCache::new(dir.join("cache"));
         let pins = crate::pins::Pins::default();
+        let nodes = crate::nodes::Nodes::new(&cache, &pins, &dir);
         let ctx = super::Context {
             nested_campaign: false,
             root,
@@ -1425,6 +1236,7 @@ mod tests {
             threads: 1,
             guests: None,
             pins: &pins,
+            nodes: &nodes,
             scenarios: &Default::default(),
         };
         let progress = crate::progress::Journal::new(&dir, 1);
@@ -1512,95 +1324,7 @@ mod tests {
             assert!(super::check_campaign_scenario(&changed, l6fw::Model::L6max, &digest).is_err());
         }
     }
-    #[test]
-    fn l6_patched_main_cannot_be_identical_to_stock() {
-        use sha2::{Digest, Sha256};
-        let stock = b"stock firmware";
-        let digest = format!("{:x}", Sha256::digest(stock));
-        assert!(super::check_l6_patched_main(stock, &digest).is_err());
-        assert!(super::check_l6_patched_main(b"patched firmware", &digest).is_ok());
-    }
     use super::*;
-    #[test]
-    fn bad_checksum_fixture_rejects_invalid_source() {
-        assert!(synthetic_update(vec![0; 100], smoke_core::UpdateFixture::BadChecksum).is_err());
-        assert!(
-            checked_update(
-                vec![0; 100],
-                Some(smoke_core::firmware::STOCK_L6MAX_PACKAGE_SHA256),
-                smoke_core::UpdateFixture::BadChecksum
-            )
-            .is_err()
-        );
-    }
-
-    #[test]
-    #[ignore = "requires L6MAX_UPDATE_TEST_PACKAGE pointing at stock 1.10"]
-    fn stock_bad_checksum_fixture_flips_only_checksum_byte() {
-        let original = fs::read(std::env::var_os("L6MAX_UPDATE_TEST_PACKAGE").unwrap()).unwrap();
-        let fixture = smoke_core::UpdateFixture::BadChecksumStock;
-        let hash = smoke_core::firmware::STOCK_L6MAX_PACKAGE_SHA256;
-        assert!(checked_update(original.clone(), Some("incorrect"), fixture).is_err());
-        let mut altered = original.clone();
-        altered[0x300] ^= 1;
-        assert!(checked_update(altered, Some(hash), fixture).is_err());
-        let corrupt = checked_update(original.clone(), Some(hash), fixture).unwrap();
-        let mut expected = original;
-        expected[0x1fc] ^= 1;
-        assert_eq!(corrupt, expected);
-        assert!(
-            l6fw::update::validate(&corrupt)
-                .unwrap_err()
-                .to_string()
-                .contains("checksum")
-        );
-    }
-
-    #[test]
-    #[ignore = "requires L6MAX_UPDATE_TEST_PACKAGE pointing at stock 1.10"]
-    fn bad_checksum_fixture_matches_legacy_mutations() {
-        let path = std::env::var_os("L6MAX_UPDATE_TEST_PACKAGE").unwrap();
-        let original = fs::read(path).unwrap();
-        assert!(
-            checked_update(
-                original.clone(),
-                Some("incorrect identity"),
-                smoke_core::UpdateFixture::BadChecksum
-            )
-            .is_err()
-        );
-        let mut changed = original.clone();
-        changed[0x300] ^= 1;
-        assert!(
-            checked_update(
-                changed,
-                Some(smoke_core::firmware::STOCK_L6MAX_PACKAGE_SHA256),
-                smoke_core::UpdateFixture::BadChecksum
-            )
-            .is_err()
-        );
-        let mutated =
-            synthetic_update(original.clone(), smoke_core::UpdateFixture::BadChecksum).unwrap();
-        let valid =
-            synthetic_update(original.clone(), smoke_core::UpdateFixture::SyntheticValid).unwrap();
-        assert!(l6fw::update::validate(&valid).is_ok());
-        assert_eq!(&valid[0x200..], &mutated[0x200..]);
-        assert_ne!(&valid[0x1fc..0x200], &mutated[0x1fc..0x200]);
-        let mut expected = original;
-        for offset in [0x1a31fc, 0x1a81fc] {
-            expected[offset..offset + 4].copy_from_slice(&Model::L6max.patched_version());
-        }
-        expected[0x1a71fc..0x1a7200].copy_from_slice(b"0101");
-        expected[0x21c..0x220].copy_from_slice(&0x13579bdfu32.to_le_bytes());
-        expected[0x1a321c..0x1a3220].copy_from_slice(&0x2468ace0u32.to_le_bytes());
-        assert_eq!(mutated, expected);
-        assert!(
-            l6fw::update::validate(&mutated)
-                .unwrap_err()
-                .to_string()
-                .contains("checksum")
-        );
-    }
     #[test]
     fn expected_failure_does_not_match_a_step_label_instead_of_the_error() {
         let expected = [ExpectedFailure {

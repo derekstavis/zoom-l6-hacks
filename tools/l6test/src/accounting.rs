@@ -55,20 +55,19 @@ pub struct Resources {
     pub members: BTreeMap<String, Resources>,
 }
 
+/// Free resident patch capacity: from a patched boot's report, or computed
+/// for stock firmware from its unpacked files.
 pub fn resident_free_bytes(
-    dir: &Path,
+    report: Option<&Value>,
     firmware: &Path,
     model: Model,
     patched: bool,
 ) -> Result<u32, String> {
     if patched {
-        let report = dir.join(smoke_core::fixture_layout::FIRMWARE_REPORT);
-        let bytes = fs::read(&report).map_err(|error| format!("{}: {error}", report.display()))?;
-        return serde_json::from_slice::<Value>(&bytes)
-            .map_err(|err| err.to_string())?["resident_free_bytes"]
-            .as_u64()
+        return report
+            .and_then(|report| report["resident_free_bytes"].as_u64())
             .and_then(|bytes| u32::try_from(bytes).ok())
-            .ok_or_else(|| format!("{} has no resident capacity", report.display()));
+            .ok_or_else(|| "the patch report has no resident capacity".into());
     }
     let length = fs::metadata(firmware.join("main_firmware.bin"))
         .map_err(|err| err.to_string())?

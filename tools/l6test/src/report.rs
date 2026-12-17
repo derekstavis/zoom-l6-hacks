@@ -134,6 +134,7 @@ pub struct StageTiming {
 #[serde(rename_all = "snake_case")]
 pub enum Stage {
     Preflight,
+    Plan,
     SdPatch,
     SdStockFirmware,
     SdLoaderBuild,
@@ -160,6 +161,7 @@ impl fmt::Display for Stage {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         f.write_str(match self {
             Self::Preflight => "Preflight",
+            Self::Plan => "Fixture plan (shared builds)",
             Self::SdPatch => "SD patch preparation",
             Self::SdStockFirmware => "  Stock firmware for SD patch",
             Self::SdLoaderBuild => "  SD loader build",

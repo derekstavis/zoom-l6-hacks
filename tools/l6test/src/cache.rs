@@ -43,9 +43,6 @@ pub struct RunCache {
     builds: AtomicU64,
     entries: Mutex<HashMap<String, Entry>>,
     stats: Mutex<BTreeMap<String, Stats>>,
-    file_hashes: Mutex<HashMap<PathBuf, String>>,
-    tree_hashes: Mutex<HashMap<PathBuf, std::collections::BTreeMap<String, String>>>,
-    values: Mutex<HashMap<String, String>>,
 }
 
 #[derive(Clone, serde::Serialize, serde::Deserialize)]
@@ -85,9 +82,6 @@ impl RunCache {
             builds: AtomicU64::new(0),
             entries: Mutex::default(),
             stats: Mutex::default(),
-            file_hashes: Mutex::default(),
-            tree_hashes: Mutex::default(),
-            values: Mutex::default(),
         }
     }
 
@@ -312,54 +306,6 @@ impl RunCache {
             stats.hits += 1;
         }
         result.clone()
-    }
-
-    /// A small value computed once per run for `key`.
-    pub fn value(
-        &self,
-        key: &str,
-        compute: impl FnOnce() -> Result<String, String>,
-    ) -> Result<String, String> {
-        if let Some(value) = self.values.lock().unwrap().get(key) {
-            return Ok(value.clone());
-        }
-        let value = compute()?;
-        self.values
-            .lock()
-            .unwrap()
-            .insert(key.to_owned(), value.clone());
-        Ok(value)
-    }
-
-    /// SHA-256 of a file that does not change during the run (a configured
-    /// package or a cached output), computed once.
-    pub fn file_hash(&self, path: &Path) -> Result<String, String> {
-        if let Some(hash) = self.file_hashes.lock().unwrap().get(path) {
-            return Ok(hash.clone());
-        }
-        let hash = crate::hashing::hash(path)?;
-        self.file_hashes
-            .lock()
-            .unwrap()
-            .insert(path.to_owned(), hash.clone());
-        Ok(hash)
-    }
-
-    /// Every file of a directory the cache owns, by relative path, hashed
-    /// once per run: cached directories do not change once built.
-    pub fn tree_files(
-        &self,
-        dir: &Path,
-    ) -> Result<std::collections::BTreeMap<String, String>, String> {
-        if let Some(files) = self.tree_hashes.lock().unwrap().get(dir) {
-            return Ok(files.clone());
-        }
-        let files = crate::hashing::files(dir)?;
-        self.tree_hashes
-            .lock()
-            .unwrap()
-            .insert(dir.to_owned(), files.clone());
-        Ok(files)
     }
 
     /// Incorporate counters from an isolated, supervised campaign member.

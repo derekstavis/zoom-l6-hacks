@@ -219,7 +219,9 @@ impl Scenarios {
 
     /// The text of generated case `id`.
     fn generated_text(&self, id: &str) -> Option<&str> {
-        self.generated.get(id).map(|generated| generated.text.as_str())
+        self.generated
+            .get(id)
+            .map(|generated| generated.text.as_str())
     }
 
     #[cfg(test)]

@@ -9,9 +9,11 @@ mod gui_capture;
 mod gui_probe;
 mod hashing;
 mod identity;
+mod nodes;
 mod patch_matrix;
 mod patch_parity;
 mod pins;
+mod plan;
 mod progress;
 mod report;
 mod retention;
@@ -21,6 +23,7 @@ mod schema;
 mod screen_gif;
 mod select;
 mod supervise;
+mod update;
 
 use cache::RunCache;
 use case::{Context, run_case};
@@ -741,6 +744,7 @@ fn execute(args: Args) -> Result<i32, String> {
         },
     };
     let pins = pins::Pins::default();
+    let nodes = nodes::Nodes::new(&cache, &pins, &output);
     let ctx = Context {
         nested_campaign: false,
         root,
@@ -757,6 +761,7 @@ fn execute(args: Args) -> Result<i32, String> {
             .max(1),
         guests: None,
         pins: &pins,
+        nodes: &nodes,
         scenarios: &catalog.scenarios,
     };
     let run_job = |job: &Job, gate: &schedule::Gate| -> CaseResult {

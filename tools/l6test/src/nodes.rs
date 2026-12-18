@@ -49,7 +49,9 @@ pub(crate) struct Built {
 
 /// Values computed once per key. A failure is remembered like a success, so
 /// every dependent reports the same error.
-struct Memo<V>(Mutex<HashMap<String, Arc<OnceLock<Result<V, String>>>>>);
+struct Memo<V>(Mutex<HashMap<String, Arc<Slot<V>>>>);
+
+type Slot<V> = OnceLock<Result<V, String>>;
 
 impl<V> Default for Memo<V> {
     fn default() -> Self {

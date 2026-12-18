@@ -31,11 +31,15 @@ use patch_compile::{
     hook_registrations, hook_windows, symbol,
 };
 use patch_core::{
-    Delivery, Plan, catalog::package_name, plan::browser_profiles, verify_firmware_for,
+    Delivery, PackageKind, Plan,
+    catalog::{model_selections, package_name},
+    patch_catalog,
+    plan::browser_profiles,
+    verify_firmware_for,
 };
 use sha2::{Digest, Sha256};
 use std::{
-    collections::HashMap,
+    collections::{BTreeMap, HashMap},
     fs,
     path::{Path, PathBuf},
 };
@@ -552,6 +556,52 @@ where
     build
 }
 
+/// A patch's sources: its model folder when it has one.
+fn patch_root(patches_dir: &Path, name: &str, model: Model) -> std::io::Result<PathBuf> {
+    let root = patches_dir.join(package_name(name));
+    let model_root = root.join(model.name());
+    if model_root.join("src/payload.rs").is_file() {
+        model_root
+    } else {
+        root
+    }
+    .canonicalize()
+}
+
+/// The payload length of every selection `l6patch` can install in this
+/// model's firmware. A payload's length does not depend on its base, so the
+/// case generator can lay out any firmware selection without firmware.
+fn payload_lengths(
+    model: Model,
+    source: &Path,
+    patches_dir: &Path,
+    output: &Path,
+    base: u32,
+) -> Result<BTreeMap<String, usize>, Box<dyn std::error::Error>> {
+    let selections = patch_catalog()
+        .iter()
+        .filter(|package| {
+            package.kind == PackageKind::Patch && package.firmware_models.contains(&model)
+        })
+        .flat_map(|package| model_selections(package, model))
+        .collect::<Vec<_>>();
+    let lengths = super::parallel_map(&selections, |name| {
+        let root = patch_root(patches_dir, name, model)?;
+        let output = output.join(format!("length-{name}"));
+        fs::create_dir_all(&output)?;
+        let (payload, _) = compile(source, &root, &output, name, base)?;
+        Ok((name.clone(), payload.len()))
+    })?;
+    Ok(lengths.into_iter().collect())
+}
+
+/// One model's templates and the payload length of each firmware selection.
+type ModelTemplates = (
+    Vec<serde_json::Value>,
+    Vec<serde_json::Value>,
+    BTreeMap<String, usize>,
+);
+
 /// Build all combinations the browser offers for one model, both with and
 /// without the SD loader. Only the catalog differs between the models.
 fn model_templates(
@@ -561,7 +611,7 @@ fn model_templates(
     patches_dir: &Path,
     scratch: &Path,
     templates_dir: &Path,
-) -> Result<(Vec<serde_json::Value>, Vec<serde_json::Value>), Box<dyn std::error::Error>> {
+) -> Result<ModelTemplates, Box<dyn std::error::Error>> {
     struct PerPatch {
         root: PathBuf,
         rows: Vec<HookRow>,
@@ -585,14 +635,7 @@ fn model_templates(
     // Each patch's hook rows and sentinel firmware are independent.
     let names = supported.iter().copied().collect::<Vec<_>>();
     let prepared = super::parallel_map(&names, |&name| {
-        let root = patches_dir.join(package_name(name));
-        let model_root = root.join(model.name());
-        let root = if model_root.join("src/payload.rs").is_file() {
-            model_root
-        } else {
-            root
-        };
-        let root = root.canonicalize()?;
+        let root = patch_root(patches_dir, name, model)?;
         let output = output.join(format!("hooks-{name}"));
         fs::create_dir_all(&output)?;
         let rows = compile_hook_rows(source, &root, &output, name, firmware, firmware_base)?;
@@ -727,8 +770,21 @@ fn model_templates(
         }
     }
 
+    let lengths = payload_lengths(model, source, patches_dir, &output, first_base)?;
     let mut units: Vec<_> = units.into_values().collect();
     units.sort_by_key(|unit| (unit.name, unit.base));
+    for unit in &units {
+        if lengths.get(unit.name) != Some(&unit.template.len()) {
+            return Err(format!(
+                "{model:?} {name} at {base:#x} is {len} bytes, not its recorded {recorded:?}",
+                name = unit.name,
+                base = unit.base,
+                len = unit.template.len(),
+                recorded = lengths.get(unit.name),
+            )
+            .into());
+        }
+    }
     let mut unit_manifest = Vec::new();
     for unit in units {
         let stem = match model {
@@ -796,7 +852,7 @@ fn model_templates(
         }));
         println!("{stem}: {} payload bytes", unit.template.len());
     }
-    Ok((unit_manifest, loader_manifest))
+    Ok((unit_manifest, loader_manifest, lengths))
 }
 
 /// Regenerate the browser templates from locally supplied stock firmware.
@@ -815,12 +871,13 @@ pub(crate) fn generate(
     let mut units = Vec::new();
     let mut loaders = Vec::new();
     let mut digests = Vec::new();
+    let mut lengths = BTreeMap::new();
     for (model, source) in [(Model::L6max, l6max_source), (Model::L6, l6_source)] {
         let source = source.canonicalize()?;
         let firmware = fs::read(source.join("main_firmware.bin"))?;
         verify_firmware_for(model, &firmware)?;
         digests.push(format!("{:x}", Sha256::digest(&firmware)));
-        let (model_units, model_loaders) = model_templates(
+        let (model_units, model_loaders, model_lengths) = model_templates(
             model,
             &source,
             &firmware,
@@ -830,6 +887,7 @@ pub(crate) fn generate(
         )?;
         units.extend(model_units);
         loaders.extend(model_loaders);
+        lengths.insert(model.label(), model_lengths);
     }
     fs::write(
         staged.join("manifest.json"),
@@ -839,6 +897,7 @@ pub(crate) fn generate(
             "generator_source_sha256": fingerprint,
             "units": units,
             "loaders": loaders,
+            "payload_lengths": lengths,
         }))?,
     )?;
     // Keep the last set intact if a model fails to compile or verify.

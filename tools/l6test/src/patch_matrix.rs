@@ -357,6 +357,10 @@ fn combinations(model: Model) -> Result<Vec<Combination>, String> {
         if closure(&firmware)? != firmware.iter().cloned().collect() {
             continue;
         }
+        // SD patches and effects need the Patch loader, whose resident
+        // limit leaves room for only some firmware selections.
+        let fits_loader =
+            firmware.is_empty() || patch_wasm::native_firmware_fits_loader(model, &firmware)?;
         // This SD example imports both built-in APIs rather than shipping them.
         if sd.iter().any(|p| p == "config-example")
             && !["config-loader", "menu-loader"]
@@ -367,6 +371,9 @@ fn combinations(model: Model) -> Result<Vec<Combination>, String> {
         }
         for effects in effect_assignments(model) {
             if firmware.is_empty() && sd.is_empty() && effects.is_empty() {
+                continue;
+            }
+            if !fits_loader && (!sd.is_empty() || !effects.is_empty()) {
                 continue;
             }
             let added = effect_packages(&effects);

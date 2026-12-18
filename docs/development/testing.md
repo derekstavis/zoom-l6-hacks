@@ -802,6 +802,11 @@ compose the checks from each patch's test fragments. Hosted SD fixtures use the
 shipped binary. Effect assertions use a symbol report only after verifying byte
 identity with that binary.
 
+A combination with SD patches or effects needs the Patch loader. The generator
+leaves out firmware selections that would end past the loader's resident
+limit. It adds up the payload lengths `cargo l6patch prebuilt` records in
+`tools/patch-wasm/templates/manifest.json`, so listing cases needs no firmware.
+
 Prebuilt accounting includes `resident_free_bytes` from the firmware build.
 This is the space from the next aligned payload address to the allowed end
 of erased MAIN padding. The website uses the same field for builds composed

@@ -122,6 +122,20 @@ impl Planned {
         })
     }
 
+    /// The node outputs the case boots from, for [`Nodes::record_row`]:
+    /// the booted firmware, the SD modules and the update packages.
+    pub(crate) fn node_paths(&self) -> Vec<&std::path::Path> {
+        let mut paths = vec![self.unpacked.path.as_path()];
+        match self.sd.as_ref().and_then(|sd| sd.bundle.as_ref()) {
+            Some((Bundle::Built(built), _)) => paths.push(&built.dir),
+            Some((Bundle::Hosted { dir, .. }, _)) => paths.push(dir),
+            None => {}
+        }
+        paths.extend(self.update.as_ref().map(|p| p.package.path.as_path()));
+        paths.extend(self.staged_update.as_ref().map(|b| b.path.as_path()));
+        paths
+    }
+
     /// Free resident patch capacity of the booted firmware.
     pub(crate) fn resident_free_bytes(&self) -> Result<u32, String> {
         let patched = !self.fixture.patches.is_empty() || self.fixture.sd_patches.is_some();

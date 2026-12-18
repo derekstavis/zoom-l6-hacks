@@ -5,6 +5,7 @@ mod case;
 mod catalog;
 mod config;
 mod fixture;
+mod graph;
 mod gui_capture;
 mod gui_probe;
 mod hashing;
@@ -239,9 +240,9 @@ struct ScenarioChild {
     engine: l6max_host::engine::EngineArgs,
 }
 
-/// Leave CPU headroom for each guest and its scenario process.
+/// A quarter of the cores: headroom for each guest and its scenario process.
 fn default_jobs() -> u64 {
-    thread::available_parallelism().map_or(1, |cores| (cores.get() / 4).clamp(1, 4) as u64)
+    thread::available_parallelism().map_or(1, |cores| (cores.get() / 4).max(1) as u64)
 }
 
 #[cfg(test)]
@@ -882,7 +883,13 @@ fn execute(args: Args) -> Result<i32, String> {
     )?;
     run_timings.cases_s = started.elapsed().as_secs_f64();
     if args.command == "plan" {
-        return write_plan(&output, &results, keys.earlier.as_ref(), &cache.stats());
+        return write_plan(
+            &output,
+            &results,
+            keys.earlier.as_ref(),
+            &cache.stats(),
+            &nodes.graph(),
+        );
     }
     // Cases compare executables by file stamp; confirm their content once.
     let changed = pins.changed();
@@ -948,9 +955,11 @@ fn write_plan(
     results: &[CaseResult],
     earlier: Option<&reuse::Index>,
     cache: &Value,
+    graph: &Value,
 ) -> Result<i32, String> {
     let mut counts: BTreeMap<&str, usize> = BTreeMap::new();
     let mut reasons: BTreeMap<&str, (usize, String)> = BTreeMap::new();
+    let mut actions = BTreeMap::new();
     let rows = results
         .iter()
         .map(|result| {
@@ -963,6 +972,9 @@ fn write_plan(
                 _ => "failed",
             };
             *counts.entry(action).or_default() += 1;
+            let row =
+                crate::nodes::row_name(&result.case, result.model.name(), result.backend.name());
+            actions.insert(row, action);
             let changed = (action == "boot").then(|| {
                 match (
                     &result.reuse_inputs,
@@ -1012,7 +1024,12 @@ fn write_plan(
     for (kind, stats) in cache.as_object().into_iter().flatten() {
         println!("  {kind:<12} {:>6} / {}", stats["builds"], stats["hits"]);
     }
+    graph::write(output, graph, &actions)?;
     println!("Plan written to {}", output.join("plan.json").display());
+    println!(
+        "Fixture graph written to {} (diagrams: graph.mmd, graph-detail.mmd)",
+        output.join("graph.json").display()
+    );
     Ok(i32::from(
         counts.contains_key("failed") || counts.contains_key("blocked"),
     ))

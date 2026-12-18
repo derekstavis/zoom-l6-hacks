@@ -201,7 +201,7 @@ Validation is tiered; see [Test strategy](#test-strategy). Runtime varies with
 matrix size, host and backend.
 
 Up to `--jobs N` cases boot a guest at once (by default a quarter of the
-host's cores, between 1 and 4). Planning fixtures, computing reuse keys and
+host's cores, at least 1). Planning fixtures, computing reuse keys and
 reusing results run on every core, a little ahead of the guests, so a mostly
 reused run is not limited to N. Every execution holds a share of the cores
 (cores divided by N): a guest holds one of the N slots and its share, and a
@@ -396,7 +396,7 @@ tool that leaves every binary identical reruns nothing:
 | Updates | For update cases, the update package and the bytes staged on the card. |
 | Installed patches | When the case child installs patches itself (`installed_patches`, `installed_sd_patches`): the patched package and SD modules it will install, which the driver composes ahead of time with the same host code. |
 | Patch assets | Only for patch parity, which tests the composer itself: the prebuilt assets digest that also checks `accounting.json`. |
-| Measurement | Whether the run measures resources. |
+| Measurement | Whether the run measures resources. A run that does not measure also reuses a result that did. |
 
 Cards, NOR state and audio input are built from specs in the definition and
 are not hashed again. The harness is not in the key either: the driver,
@@ -425,6 +425,13 @@ directory. Only an executed, single-attempt PASS is
 reused: FLAKY, XFAIL, fixture-only and GUI results, campaign members and runs
 with `--update-references` always execute. With `--resource-accounting`, only
 results that carry measurements are reused, and their measurements are copied.
+
+`plan` also writes the fixture graph it built. `graph.json` lists every node
+with its kind and inputs, and the nodes each case reads. `graph.mmd` is a
+Mermaid summary: how many nodes of each kind were built, and how many cases
+reuse or boot what. `graph-detail.mmd` draws the cases grouped by the firmware
+they boot, the largest 40 groups only. Render either with any Mermaid viewer,
+for example `npx @mermaid-js/mermaid-cli -i graph.mmd -o graph.pdf`.
 
 ### Reference images
 

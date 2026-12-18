@@ -32,7 +32,7 @@ cargo l6test cache clean --persistent-cache target/l6test-fixtures
 - `plan` takes `run`'s options and shows what `run` would do: how many cases
   it would reuse, boot or run on the host, and for each that boots, the first
   key input that changed. It builds only the fixtures that decide this, boots
-  nothing, and writes `plan.json`; see
+  nothing, and writes `plan.json` and a diagram of the fixture graph; see
   [reusing results](../testing.md#reusing-results).
 - `watch RUN` shows live progress for a run in another terminal. It replays and tails
   the run and attempt `progress.jsonl` streams and shows startup phases,
@@ -83,7 +83,7 @@ cargo l6test cache clean --persistent-cache target/l6test-fixtures
 - `--jobs N` boots up to N guests at once, each holding its share of the
   cores; a host-side case such as patch parity holds a share without a guest
   slot. Fixture planning and reuse run on every core. The default is a
-  quarter of the host's cores, between 1 and 4. Each case has its own process group, state, card,
+  quarter of the host's cores, at least 1. Each case has its own process group, state, card,
   MIDI namespace, sockets and artifact directory. GUI cases run alone.
   Shareable cases run first. `--jobs 1` restores strictly sequential execution.
 

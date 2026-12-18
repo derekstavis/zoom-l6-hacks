@@ -14,7 +14,7 @@ use crate::{
 use l6fw::Model;
 use serde_json::{Value, json};
 use std::{
-    collections::{BTreeMap, HashMap},
+    collections::{BTreeMap, BTreeSet, HashMap},
     fs,
     path::{Path, PathBuf},
     sync::{Arc, Mutex, OnceLock},
@@ -72,6 +72,37 @@ impl<V: Clone> Memo<V> {
     }
 }
 
+/// The nodes a run built, what each was built from and which rows boot
+/// from them; see [`Nodes::graph`].
+#[derive(Default)]
+struct Graph {
+    /// Kind and label, by node id.
+    nodes: BTreeMap<String, (&'static str, String)>,
+    /// Node ids, by store directory.
+    dirs: BTreeMap<PathBuf, String>,
+    /// (input, node) pairs.
+    edges: BTreeSet<(String, String)>,
+    /// Node ids each row boots from, by row.
+    rows: BTreeMap<String, BTreeSet<String>>,
+}
+
+impl Graph {
+    /// The node that owns `path`: the store directory above it, or else a
+    /// source file.
+    fn owner(&mut self, path: &Path) -> String {
+        if let Some(id) = path.ancestors().find_map(|dir| self.dirs.get(dir)) {
+            return id.clone();
+        }
+        let id = format!("source:{}", path.display());
+        let label = path.file_name().map_or_else(
+            || path.display().to_string(),
+            |name| name.to_string_lossy().into_owned(),
+        );
+        self.nodes.entry(id.clone()).or_insert(("source", label));
+        id
+    }
+}
+
 /// The node builders of one run.
 pub(crate) struct Nodes<'a> {
     cache: &'a RunCache,
@@ -84,6 +115,7 @@ pub(crate) struct Nodes<'a> {
     trees: Memo<Arc<BTreeMap<String, String>>>,
     reports: Memo<Value>,
     models: Memo<Model>,
+    graph: Mutex<Graph>,
 }
 
 impl<'a> Nodes<'a> {
@@ -96,11 +128,54 @@ impl<'a> Nodes<'a> {
             trees: Memo::default(),
             reports: Memo::default(),
             models: Memo::default(),
+            graph: Mutex::default(),
         }
     }
 
     pub(crate) fn cache(&self) -> &RunCache {
         self.cache
+    }
+
+    /// Record the node stored at `dir` and the files it was built from.
+    fn record(&self, kind: &'static str, dir: &Path, label: String, inputs: &[&Path]) {
+        let mut graph = self.graph.lock().unwrap();
+        let name = dir.file_name().map(|n| n.to_string_lossy().into_owned());
+        let id = format!("{kind}:{}", name.unwrap_or_default());
+        graph.dirs.insert(dir.to_owned(), id.clone());
+        graph.nodes.insert(id.clone(), (kind, label));
+        for input in inputs {
+            let from = graph.owner(input);
+            graph.edges.insert((from, id.clone()));
+        }
+    }
+
+    /// Record that `row` boots from the nodes owning `paths`.
+    pub(crate) fn record_row(&self, row: String, paths: &[&Path]) {
+        let mut graph = self.graph.lock().unwrap();
+        let used = paths.iter().map(|path| graph.owner(path)).collect();
+        graph.rows.insert(row, used);
+    }
+
+    /// The recorded graph: `nodes` with their kind, label and inputs, and
+    /// `rows` with the nodes each boots from.
+    pub(crate) fn graph(&self) -> Value {
+        let graph = self.graph.lock().unwrap();
+        let mut inputs: BTreeMap<&str, Vec<&str>> = BTreeMap::new();
+        for (from, to) in &graph.edges {
+            inputs.entry(to).or_default().push(from);
+        }
+        let nodes = graph
+            .nodes
+            .iter()
+            .map(|(id, (kind, label))| {
+                let from = inputs.get(id.as_str()).cloned().unwrap_or_default();
+                (
+                    id.clone(),
+                    json!({"kind": kind, "label": label, "inputs": from}),
+                )
+            })
+            .collect::<serde_json::Map<_, _>>();
+        json!({"nodes": nodes, "rows": graph.rows})
     }
 
     /// A source file: a configured package or a file in the repository. It
@@ -158,6 +233,7 @@ impl<'a> Nodes<'a> {
         let dir = self.cache.directory("unpacked", &package.sha256, |out| {
             l6fw::unpack(&package.path, out)
         })?;
+        self.record("unpacked", &dir, short(&package.sha256), &[&package.path]);
         self.stored_tree(dir)
     }
 
@@ -183,6 +259,8 @@ impl<'a> Nodes<'a> {
             )
             .map_err(|e| e.to_string())
         })?;
+        let label = selection(names, loader.then_some("SD Patch loader"));
+        self.record("wasm-patch", &built, label, &[&package.path]);
         Ok(Patched {
             package: self.stored_file(built.join("patched.bin"))?,
             report: self.report(&built.join("report.json"))?,
@@ -217,6 +295,17 @@ impl<'a> Nodes<'a> {
             })
             .map_err(|error| format!("l6patch failed: {error}"))
         })?;
+        let effects = effect_replacements
+            .iter()
+            .map(|(slot, effect)| format!("{slot}={effect}"))
+            .collect::<Vec<_>>();
+        let kind = match mode {
+            l6patch::BuildMode::Firmware => "l6patch-firmware",
+            l6patch::BuildMode::PatchLoader => "l6patch-loader",
+            l6patch::BuildMode::Module => "l6patch-modules",
+        };
+        let label = selection(&[patches, &effects].concat(), None);
+        self.record(kind, &dir, label, &[&package.path]);
         Ok(Built { dir })
     }
 
@@ -253,7 +342,7 @@ impl<'a> Nodes<'a> {
             "symbols": symbols.as_ref().map(|built| built.dir.display().to_string()),
         })
         .to_string();
-        self.cache.directory("hosted", &key, |out| {
+        let dir = self.cache.directory("hosted", &key, |out| {
             let staged = stage_website_modules(
                 &root,
                 &manifest.path,
@@ -288,7 +377,16 @@ impl<'a> Nodes<'a> {
                 .map_err(|e| e.to_string())?;
             }
             Ok(())
-        })
+        })?;
+        let effects = effect_replacements
+            .iter()
+            .map(|(slot, effect)| format!("{slot}={effect}"))
+            .collect::<Vec<_>>();
+        let mut inputs = vec![manifest.path.as_path()];
+        inputs.extend(symbols.as_ref().map(|built| built.dir.as_path()));
+        let label = selection(&[patches, &effects].concat(), None);
+        self.record("hosted", &dir, label, &inputs);
+        Ok(dir)
     }
 
     /// A NOR state built from its spec, seeding missing NOR from `seed`.
@@ -303,6 +401,12 @@ impl<'a> Nodes<'a> {
             )
             .map_err(|e| e.to_string())
         })?;
+        self.record(
+            "state",
+            &built,
+            short(&spec.resolved),
+            &[&spec.path, &seed.path],
+        );
         Ok(State {
             tree: self.stored_tree(built.join("state"))?,
             applied: self.report(&built.join("applied.json"))?,
@@ -331,6 +435,12 @@ impl<'a> Nodes<'a> {
             }
             device.save(&target)
         })?;
+        self.record(
+            "reseeded",
+            &built,
+            String::new(),
+            &[&state.path, &firmware.path],
+        );
         self.stored_tree(built.join("state"))
     }
 
@@ -360,6 +470,7 @@ impl<'a> Nodes<'a> {
             card.build(&out.join("card.img"), base)
                 .map_err(|e| e.to_string())
         })?;
+        self.record("card", &built, short(&digest(&resolved)), &[]);
         let path = built.join("card.img");
         let sha256 = self.stored.get(&path.to_string_lossy(), || {
             crate::hashing::hash_sparse(&path)
@@ -399,6 +510,9 @@ impl<'a> Nodes<'a> {
             fs::create_dir_all(out).map_err(|e| e.to_string())?;
             fs::write(out.join("staged-update.bin"), bytes).map_err(|e| e.to_string())
         })?;
+        let mut inputs = vec![source.path.as_path()];
+        inputs.extend(patched.map(|patched| patched.package.path.as_path()));
+        self.record("update", &built, format!("{fixture:?}"), &inputs);
         self.stored_file(built.join("staged-update.bin"))
     }
 }
@@ -406,6 +520,7 @@ impl<'a> Nodes<'a> {
 /// A state spec: its file's hash, the spec with what it extends, and the
 /// resolved form's digest.
 pub(crate) struct StateSpec {
+    pub(crate) path: PathBuf,
     pub(crate) sha256: String,
     pub(crate) spec: l6nor::StateSpec,
     pub(crate) resolved: String,
@@ -415,6 +530,7 @@ impl StateSpec {
     pub(crate) fn load(nodes: &Nodes, path: &Path) -> Result<Self, String> {
         let spec = l6nor::StateSpec::load(path)?;
         Ok(Self {
+            path: path.to_owned(),
             sha256: nodes.source(path)?.sha256,
             resolved: digest(&serde_json::to_value(&spec).map_err(|e| e.to_string())?),
             spec,
@@ -505,4 +621,28 @@ fn stage_website_modules(
         .map(Some);
     }
     Ok(None)
+}
+
+/// How the graph names a row.
+pub(crate) fn row_name(case: &str, model: &str, backend: &str) -> String {
+    format!("{case} ({model}, {backend})")
+}
+
+/// The first 12 hex digits of a hash, for labels.
+fn short(sha256: &str) -> String {
+    sha256.chars().take(12).collect()
+}
+
+/// A selection's names for a label, and `extra` when given.
+fn selection(names: &[String], extra: Option<&str>) -> String {
+    let names = names
+        .iter()
+        .map(String::as_str)
+        .chain(extra)
+        .collect::<Vec<_>>();
+    if names.is_empty() {
+        "nothing".into()
+    } else {
+        names.join(", ")
+    }
 }

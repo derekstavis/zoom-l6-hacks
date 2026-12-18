@@ -13,7 +13,8 @@
 //!   modules it will install, composed by the same host code ahead of time;
 //! - for the patch-parity case, which tests the composer itself, the prebuilt
 //!   patch assets digest that also checks `accounting.json`;
-//! - whether the run measured resources.
+//! - whether the run measured resources. A run that does not measure also
+//!   accepts a result that did ([`crate::case`] looks up both keys).
 //!
 //! The harness and the QEMU executable are not keyed; see
 //! `docs/development/testing.md#reusing-results`.

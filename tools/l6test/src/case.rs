@@ -546,7 +546,11 @@ fn attempt(
     let planned = crate::plan::plan(ctx.nodes, fixture, case, scenario);
     drop(timer);
     let planned = match planned {
-        Ok(planned) => planned,
+        Ok(planned) => {
+            let row = crate::nodes::row_name(&case.id, fixture.model.name(), backend.name());
+            ctx.nodes.record_row(row, &planned.node_paths());
+            planned
+        }
         Err(error) => {
             result.timings.fixture_s = started.elapsed().as_secs_f64();
             return Err(error);
@@ -586,6 +590,12 @@ fn attempt(
             &keys.patch_assets,
             ctx.resource_accounting,
         );
+        // A result that measured resources also serves a run that does not.
+        let measured = (!ctx.resource_accounting).then(|| {
+            planned
+                .key(case, backend, &definition, &keys.patch_assets, true)
+                .0
+        });
         drop(timer);
         result.reuse_key = Some(key.clone());
         result.reuse_inputs = Some(inputs);
@@ -593,7 +603,11 @@ fn attempt(
         // where it ran.
         if !ctx.fixtures_only
             && !ctx.update_references
-            && let Some(reusable) = keys.earlier.as_ref().and_then(|index| index.get(&key))
+            && let Some(reusable) = keys.earlier.as_ref().and_then(|index| {
+                index
+                    .get(&key)
+                    .or_else(|| measured.as_ref().and_then(|key| index.get(key)))
+            })
             && crate::reuse::eligible(result, ctx.resource_accounting, reusable)
         {
             result.timings.fixture_s = started.elapsed().as_secs_f64();

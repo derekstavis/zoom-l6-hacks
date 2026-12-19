@@ -112,7 +112,7 @@ run out.
 ```sh
 cargo run --offline --locked -p l6patch -- firmware STOCK_DIR OUTPUT_DIR \
   --loader --patch menu-loader
-cargo run --offline --locked -p l6test -- run --case sd-menu-loader \
+cargo run --offline --locked -p l6test -- run --case l6max.patches.menu-loader.sd-menu-loader \
   --model l6max --backend headless --jobs 1
 ```
 

@@ -98,7 +98,7 @@ cargo l6patch firmware "$stock" "$output" --patch rate-44k1hz
 cargo l6patch firmware "$stock" "$output" --patch rate-44k1hz+selectable-native
 # Alternatively, on either model (use another empty output path)
 cargo l6patch firmware "$stock" "$output" --patch rate-44k1hz+usb-host
-cargo l6test run --case 'rate-44k1hz-*,rate-select-*,usb-audio-sample-rate' --model all --backend headless
+cargo l6test run --case '*patches.rate-44k1hz.*' --model all --backend headless
 ```
 
 QEMU's direct MAIN boot uses the nominal SAI route with a 32× divide

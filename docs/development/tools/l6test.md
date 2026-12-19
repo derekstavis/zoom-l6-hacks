@@ -9,15 +9,15 @@ Use [diagnostic tools](l6dbg.md) for observation without pass/fail assertions.
 
 ```sh
 cargo l6test list
-cargo l6test list --case encoder --model l6 --backend both
+cargo l6test list --case panel.encoder --model l6 --backend both
 cargo l6test check --config config.toml
 cargo l6test run --config config.toml --suite quick
-cargo l6test run --config config.toml --case boot --model l6
+cargo l6test run --config config.toml --case boot.boot --model l6
 cargo l6test run --config config.toml --suite quick --backend both
 cargo l6test watch /tmp/l6smk-RUN
 cargo l6test run --config config.toml --suite deep --reuse /tmp/l6smk-EARLIER
 cargo l6test plan --config config.toml --suite deep --reuse /tmp/l6smk-EARLIER
-cargo l6test run --case boot --persistent-cache target/l6test-fixtures
+cargo l6test run --case boot.boot --persistent-cache target/l6test-fixtures
 cargo l6test cache clean --persistent-cache target/l6test-fixtures
 ```
 
@@ -44,7 +44,7 @@ cargo l6test cache clean --persistent-cache target/l6test-fixtures
   output is a single plain-text snapshot. Only runs started by a version that writes
   `progress.jsonl` can be watched; a different progress format version is rejected.
 - `run` selects a `--suite NAME`, or `--case` with comma-separated ids or
-  globs (`--case 'patches-l6max_*'`), optionally filtered by
+  globs (`--case 'l6max.matrix.*'`), optionally filtered by
   `--model l6|l6max|all` and `--backend headless|gui|both`. With both
   `--suite` and `--case`, only the suite's cases that match run. `--patch NAME`
   drops the generated patch cases that do not install `NAME` and keeps every
@@ -234,7 +234,7 @@ and [USB-only case](../../../patches/rate-44k1hz/tests/emulator/cases/rate-44k1h
 ### Resource accounting
 
 ```sh
-cargo l6test run --case card-record --resource-accounting
+cargo l6test run --case storage.card-record --resource-accounting
 ```
 
 The flag writes `accounting.json` in the run directory. It includes case outcome,
@@ -273,7 +273,7 @@ playback and decay. The default `sound-pad-playback` window is six seconds;
 
 ```sh
 cargo run --offline --locked -p l6test -- run \
-  --config config.toml --case l6max-volume-meter-sweep \
+  --config config.toml --case l6max.audio.volume-meter-sweep \
   --backend headless
 ```
 
@@ -307,7 +307,7 @@ It needs L6 1.20 firmware. Run it with:
 
 ```sh
 cargo run --offline --locked -p l6test -- run \
-  --config config.toml --case l6-level-meter-pwm \
+  --config config.toml --case l6.panel.level-meter-pwm \
   --backend headless
 ```
 

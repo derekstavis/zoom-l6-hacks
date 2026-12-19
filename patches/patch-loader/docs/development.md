@@ -163,17 +163,17 @@ configured stock package. They require the cross-compilation tools documented
 for `l6patch` as well as the normal emulator prerequisites:
 
 ```sh
-cargo run --offline --locked -p l6test -- run --case sd-midi-sync --backend headless
-cargo run --offline --locked -p l6test -- run --case sd-l6max-midi-sync --backend headless
-cargo run --offline --locked -p l6test -- run --case sd-din-mixer-control --model l6max --backend headless
-cargo run --offline --locked -p l6test -- run --case sd-knob-dialog --model l6max --backend headless
-cargo run --offline --locked -p l6test -- run --case sd-knob-dialog-dynamic --model l6max --backend headless
-cargo run --offline --locked -p l6test -- run --case sd-all-patches --model l6max --backend headless
-cargo run --offline --locked -p l6test -- run --case sd-mixed-static --model l6max --backend headless
-cargo run --offline --locked -p l6test -- run --case sd-midi-absent --backend headless
-cargo run --offline --locked -p l6test -- run --case sd-midi-corrupt --backend headless
-cargo run --offline --locked -p l6test -- run --case sd-midi-volatile --backend headless
-cargo run --offline --locked -p l6test -- run --case sd-warm-reset --backend headless
+cargo run --offline --locked -p l6test -- run --case patches.midi-sync.sd-midi-sync --backend headless
+cargo run --offline --locked -p l6test -- run --case l6max.patches.midi-sync.sd-midi-sync-recorder --backend headless
+cargo run --offline --locked -p l6test -- run --case l6max.patches.din-mixer-control.sd-din-mixer-control --model l6max --backend headless
+cargo run --offline --locked -p l6test -- run --case l6max.patches.knob-dialog.sd-knob-dialog --model l6max --backend headless
+cargo run --offline --locked -p l6test -- run --case l6max.patches.knob-dialog.sd-knob-dialog-dynamic --model l6max --backend headless
+cargo run --offline --locked -p l6test -- run --case l6max.patching.sd-all-patches --model l6max --backend headless
+cargo run --offline --locked -p l6test -- run --case l6max.patching.sd-mixed-static --model l6max --backend headless
+cargo run --offline --locked -p l6test -- run --case patches.patch-loader.sd-midi-absent --backend headless
+cargo run --offline --locked -p l6test -- run --case patches.patch-loader.sd-midi-corrupt --backend headless
+cargo run --offline --locked -p l6test -- run --case patches.patch-loader.sd-midi-volatile --backend headless
+cargo run --offline --locked -p l6test -- run --case patches.patch-loader.sd-warm-reset --backend headless
 ```
 
 They are registered as focused cases. The L6 `sd-midi-sync` case exercises the

@@ -1,0 +1,85 @@
+version = 1
+models = ["l6max"]
+backends = ["headless"]
+patches = ["looper"]
+card = "looper-sd-playback"
+state = "volume-meter-ready"
+
+[case]
+suites = []
+wall_timeout_s = 240
+environment = { L6_AUDIO_RAW_CAPTURE = "{logs}/sai-output.s32" }
+
+[[step]]
+action = "include"
+path = "patches/looper/tests/emulator/fragments/open-looper-with-card.toml"
+
+# An unresolved DEMO must not be cleared through the empty UI state.
+[[step]]
+action = "press"
+control = "recorder-function-1"
+
+[[step]]
+action = "press"
+control = "recorder-function-2"
+
+[[step]]
+action = "press"
+control = "recorder-function-2"
+
+[[step]]
+action = "press"
+control = "recorder-function-4"
+
+[[step]]
+action = "press"
+control = "recorder-function-3"
+
+[[step]]
+action = "press"
+control = "recorder-function-4"
+
+[[step]]
+action = "include"
+path = "tests/emulator/fragments/l6max-recorder-notification-clear.toml"
+
+[[step]]
+action = "press"
+control = "recorder-function-1"
+
+[[step]]
+action = "press"
+control = "recorder-function-1"
+
+# Loading and buffering happen on the SD worker.
+[[step]]
+action = "press"
+control = "rec-play-stop"
+
+[[step]]
+action = "delay"
+guest_ms = 2000
+
+# The expected PCM level includes the stock Master gain.
+[[step]]
+action = "expect-output-tone"
+hz = 500.0
+left_db = -36.44
+right_db = -36.44
+tolerance_db = 1.0
+
+[[step]]
+action = "press"
+control = "rec-play-stop"
+
+[[step]]
+action = "expect-display-image"
+image = "patches/looper/tests/emulator/references/stopped.png"
+
+[[step]]
+action = "delay"
+guest_ms = 1200
+
+[[step]]
+action = "expect-output-tone"
+hz = 500.0

@@ -1,0 +1,14 @@
+[case]
+models = ["l6max"]
+suites = ["full"]
+wall_timeout_s = 1200
+
+[[case.campaign]]
+name = "stock-checksum-rejection"
+model = "l6max"
+scenario = "tests/emulator/cases/l6max/boot/update-stock-bad-checksum.toml"
+
+[[case.campaign]]
+name = "patched-knob-midi-install"
+model = "l6max"
+scenario = "tests/emulator/cases/l6max/boot/update-patched-knob-midi.toml"

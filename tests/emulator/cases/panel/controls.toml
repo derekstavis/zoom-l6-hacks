@@ -1,5 +1,4 @@
 version = 1
-name = "controls"
 models = ["l6", "l6max"]
 
 [case]

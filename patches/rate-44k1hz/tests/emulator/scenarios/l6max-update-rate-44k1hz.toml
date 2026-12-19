@@ -1,5 +1,4 @@
 version = 1
-name = "l6max-update-rate-44k1hz"
 models = ["l6max"]
 backends = ["headless"]
 state = "none"

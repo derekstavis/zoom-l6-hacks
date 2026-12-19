@@ -1,0 +1,73 @@
+# Opening the menu while the dialog shows must leave the menu as it draws
+# with no dialog: the dialog's cleanup clears only its own layer.
+version = 1
+models = ["l6max"]
+backends = ["headless"]
+patches = ["knob-dialog"]
+
+[case]
+suites = ["full"]
+
+[[step]]
+action = "wait"
+until = "mixer-ready"
+guest_timeout_ms = 60000
+wall_timeout_s = 300
+
+[[step]]
+action = "wait"
+until = "boot-ready"
+guest_timeout_ms = 60000
+wall_timeout_s = 300
+
+[[step]]
+models = ["l6max"]
+action = "expect-display-image"
+image = "tests/emulator/references/l6max-recorder-home.png"
+guest_timeout_ms = 30000
+wall_timeout_s = 300
+
+[[step]]
+action = "press"
+control = "recorder-function-1"
+
+[[step]]
+action = "expect-display-image"
+image = "tests/smoke/images/l6max-sound-assign/menu-project.png"
+
+[[step]]
+action = "checkpoint"
+name = "menu"
+
+[[step]]
+action = "press"
+control = "recorder-function-1"
+
+[[step]]
+action = "expect-display-image"
+image = "tests/emulator/references/l6max-recorder-home.png"
+guest_timeout_ms = 30000
+wall_timeout_s = 300
+
+[[step]]
+action = "checkpoint"
+name = "recorder"
+
+[[step]]
+action = "encoder"
+channel = 1
+steps = -2
+
+[[step]]
+action = "expect-display"
+checkpoint = "recorder"
+changed = true
+
+[[step]]
+action = "press"
+control = "recorder-function-1"
+
+[[step]]
+action = "expect-display"
+checkpoint = "menu"
+changed = false

@@ -1,5 +1,4 @@
 version = 1
-name = "sd-midi-corrupt"
 models = ["l6", "l6max"]
 backends = ["headless"]
 sd_patches = ["midi-sync"]

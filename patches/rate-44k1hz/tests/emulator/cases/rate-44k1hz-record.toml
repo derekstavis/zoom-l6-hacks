@@ -1,5 +1,4 @@
 version = 1
-name = "rate-44k1hz-record"
 models = ["l6", "l6max"]
 state = "volume-meter-ready"
 backends = ["headless"]

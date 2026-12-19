@@ -229,7 +229,7 @@ mod tests {
         let expected: Workloads = catalog
             .generated
             .iter()
-            .filter(|case| case.id.ends_with(".prebuilt"))
+            .filter(|case| crate::patch_matrix::is_prebuilt(&case.id))
             .map(|case| {
                 let model = case.model.parse().unwrap();
                 let scenario = catalog.scenarios.get(&case.id).unwrap().unwrap();
@@ -243,7 +243,7 @@ mod tests {
         if let Err(error) = check_workloads(&expected, &report.cases) {
             panic!(
                 "{PUBLISHED_REPORT}: {error}. Refresh it with cargo l6test run \
-                 --case 'patches-*.prebuilt' --model all --backend headless \
+                 --case '*.matrix.prebuilt.*' --model all --backend headless \
                  --resource-accounting web/public/loadable-patches \
                  --reuse {PUBLISHED_REPORT}"
             );

@@ -1,5 +1,6 @@
 //! Reproducible suite driver. All guest runners are supervised child processes.
 mod accounting;
+mod address;
 mod cache;
 mod case;
 mod catalog;
@@ -616,7 +617,9 @@ fn execute(args: Args) -> Result<i32, String> {
     // installs patches, and identify what published accounting measured.
     let patch_assets = l6patch::prebuilt::accounting::assets(root)?;
     let accounting_assets = (args.accounting_output.is_some()
-        && jobs.iter().any(|job| job.case.id.ends_with(".prebuilt")))
+        && jobs
+            .iter()
+            .any(|job| patch_matrix::is_prebuilt(&job.case.id)))
     .then(|| patch_assets.clone());
     let progress = progress::Journal::new(&output, jobs.len());
     let mut packages = BTreeSet::new();

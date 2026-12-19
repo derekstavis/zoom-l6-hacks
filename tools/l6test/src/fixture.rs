@@ -271,7 +271,7 @@ pub(crate) fn materialize(
     let state_spec = match &fixture.state_spec {
         None => None,
         Some(path) => {
-            let seed = if fixture.name.starts_with(crate::patch_matrix::PREFIX) {
+            let seed = if crate::patch_matrix::is_generated(&fixture.name) {
                 nodes.unpack(&planned.stock)?
             } else {
                 booted.clone()
@@ -778,16 +778,30 @@ mod tests {
             app: None,
         };
         let catalog = crate::catalog::load(&l6max_host::paths::repository_root()).unwrap();
-        let scenario = catalog.scenarios.get("host-midi-sync").unwrap().unwrap();
-        let fixture =
-            case_fixture(&config, Model::L6max, "host-midi-sync", Some(scenario)).unwrap();
+        let scenario = catalog
+            .scenarios
+            .get("l6max.patches.midi-sync.host-midi-sync")
+            .unwrap()
+            .unwrap();
+        let fixture = case_fixture(
+            &config,
+            Model::L6max,
+            "l6max.patches.midi-sync.host-midi-sync",
+            Some(scenario),
+        )
+        .unwrap();
         assert_eq!(fixture.patches, ["midi-sync"]);
         assert!(fixture.state_spec.unwrap().is_file());
         assert!(
-            case_fixture(&config, Model::L6, "host-midi-sync", Some(scenario))
-                .err()
-                .unwrap()
-                .contains("no firmware package")
+            case_fixture(
+                &config,
+                Model::L6,
+                "l6max.patches.midi-sync.host-midi-sync",
+                Some(scenario)
+            )
+            .err()
+            .unwrap()
+            .contains("no firmware package")
         );
     }
 

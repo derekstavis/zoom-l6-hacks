@@ -201,7 +201,12 @@ impl Scenarios {
         generated
             .parsed
             .get_or_init(|| {
-                Scenario::from_text(&generated.text).map_err(|error| format!("{id}: {error}"))
+                Scenario::from_text(&generated.text)
+                    .map(|scenario| Scenario {
+                        name: id.to_owned(),
+                        ..scenario
+                    })
+                    .map_err(|error| format!("{id}: {error}"))
             })
             .as_ref()
             .map(Some)
@@ -272,11 +277,16 @@ fn toml_files(dir: &Path, out: &mut Vec<PathBuf>) -> Result<(), String> {
 
 /// Read one case file, given from the repository root.
 fn load_case(root: &Path, file: &Path) -> Result<(Case, Option<Scenario>), String> {
-    let id = file
-        .file_stem()
-        .and_then(|stem| stem.to_str())
-        .ok_or("case file has no name")?
-        .to_owned();
+    load_case_as(root, file, case_id(file)?)
+}
+
+/// Read one case file as case `id`, which the model folder it is in, if any,
+/// scopes; see [`case_id`].
+fn load_case_as(
+    root: &Path,
+    file: &Path,
+    (id, folder_model): (String, Option<Model>),
+) -> Result<(Case, Option<Scenario>), String> {
     let mut table: toml::Table =
         toml::from_str(&fs::read_to_string(root.join(file)).map_err(|e| e.to_string())?)
             .map_err(|e| e.to_string())?;
@@ -299,7 +309,11 @@ fn load_case(root: &Path, file: &Path) -> Result<(Case, Option<Scenario>), Strin
     let scenario = scenario_path
         .as_ref()
         .map(|path| Scenario::load(&scenario_file(path)))
-        .transpose()?;
+        .transpose()?
+        .map(|scenario| Scenario {
+            name: id.clone(),
+            ..scenario
+        });
     let models = match (models, &scenario) {
         (Some(models), _) => models,
         (None, Some(scenario)) => scenario.models.clone(),
@@ -345,6 +359,20 @@ fn load_case(root: &Path, file: &Path) -> Result<(Case, Option<Scenario>), Strin
         blocked: header.blocked,
         wall_timeout_s: header.wall_timeout_s,
     };
+    match folder_model {
+        Some(model) if case.models != [model] => {
+            return Err(format!(
+                "a case in the {model} folder runs on {model} only; move it out of the folder"
+            ));
+        }
+        None if case.models.len() == 1 => {
+            return Err(format!(
+                "a case that runs on one model lives in that model's folder: cases/{}/…",
+                case.models[0]
+            ));
+        }
+        _ => {}
+    }
     validate_campaign(
         &mut case.campaign,
         &case.models,
@@ -352,6 +380,47 @@ fn load_case(root: &Path, file: &Path) -> Result<(Case, Option<Scenario>), Strin
         &mut Fingerprints::new(),
     )?;
     Ok((case, scenario))
+}
+
+/// A case's id, from its file's path below `cases/`: levels separated by
+/// `.`. A case owned by a patch starts with `patches.<patch>`. A case that
+/// runs on one model lives in that model's folder directly under `cases/`,
+/// and its id starts with the model, so ids are unique across models and a
+/// test's address never repeats its model; see [`crate::address`].
+fn case_id(file: &Path) -> Result<(String, Option<Model>), String> {
+    let text = file.to_str().ok_or("case path is not UTF-8")?;
+    let (owner, below) = match text.strip_prefix(&format!("{SPEC}/cases/")) {
+        Some(below) => (None, below),
+        None => {
+            let rest = text
+                .strip_prefix("patches/")
+                .ok_or("case file outside a spec")?;
+            let (patch, below) = rest
+                .split_once(&format!("/{PATCH_SPEC}/cases/"))
+                .ok_or("case file outside a spec")?;
+            (Some(patch), below)
+        }
+    };
+    let below = below.strip_suffix(".toml").ok_or("case file is not TOML")?;
+    let mut levels: Vec<&str> = below.split('/').collect();
+    let model = match levels.first().and_then(|level| level.parse::<Model>().ok()) {
+        Some(model) if levels.len() > 1 => {
+            levels.remove(0);
+            Some(model)
+        }
+        _ => None,
+    };
+    let mut id = Vec::new();
+    if let Some(model) = model {
+        id.push(model.name());
+    }
+    if let Some(patch) = owner {
+        id.extend(["patches", patch]);
+    }
+    id.extend(levels);
+    let id = id.join(".");
+    crate::address::check_case_id(&id)?;
+    Ok((id, model))
 }
 
 /// Member fingerprints by scenario file and model, so a member scenario that
@@ -485,6 +554,22 @@ pub fn load(root: &Path) -> Result<Catalog, String> {
             },
         );
         generated_index.insert(case.id.clone(), index);
+    }
+    // Ids are unique, but a shared case and a single-model one could still
+    // name the same test: `midi.x` on l6max and `l6max.midi.x`.
+    let mut tests = BTreeMap::new();
+    for case in &cases {
+        for model in &case.models {
+            let address = crate::address::Address::test(&case.id, *model, Backend::Headless);
+            if let Some(other) = tests.insert((model.name(), address.subject.clone()), &case.id) {
+                return Err(format!(
+                    "cases {other} and {} both name test.{}.{}",
+                    case.id,
+                    model.name(),
+                    address.subject
+                ));
+            }
+        }
     }
     let suites = Suites::load(root)?;
     for case in &cases {
@@ -755,7 +840,7 @@ mod tests {
         let root = l6max_host::paths::repository_root();
         let (case, scenario) = load_case(
             root,
-            Path::new("tests/emulator/cases/panel/ui-input-l6.toml"),
+            Path::new("tests/emulator/cases/l6/panel/ui-input.toml"),
         )
         .unwrap();
         let catalog = Catalog {
@@ -768,8 +853,8 @@ mod tests {
         let path =
             std::env::temp_dir().join(format!("l6test-job-selection-{}.json", std::process::id()));
         fs::write(&path, r#"{"schema":1,"outcome":"FAIL","results":[
-          {"case":"ui-input-l6","model":"l6","backend":"headless","outcome":"FAIL","detail":"","artifacts":"/x"},
-          {"case":"ui-input-l6","model":"l6","backend":"gui","outcome":"FAIL","detail":"","artifacts":"/x"}
+          {"case":"l6.panel.ui-input","model":"l6","backend":"headless","outcome":"FAIL","detail":"","artifacts":"/x"},
+          {"case":"l6.panel.ui-input","model":"l6","backend":"gui","outcome":"FAIL","detail":"","artifacts":"/x"}
         ]}"#).unwrap();
         let rerun = crate::select::Rerun::load(&path, crate::select::RERUN_DEFAULT).unwrap();
         fs::remove_file(path).unwrap();
@@ -790,7 +875,7 @@ mod tests {
             [(0, Model::L6, Backend::Gui)]
         );
         for command in ["list", "check", "run"] {
-            let impossible = args(&[command, "--case", "ui-input-l6", "--model", "l6max"]);
+            let impossible = args(&[command, "--case", "l6.panel.ui-input", "--model", "l6max"]);
             assert!(crate::select_jobs(&catalog, &impossible, None).is_err());
         }
     }
@@ -800,9 +885,9 @@ mod tests {
         use smoke_core::Action;
         let root = l6max_host::paths::repository_root();
         for path in [
-            "tests/emulator/cases/patching/sd-all-patches.toml",
-            "tests/emulator/cases/patching/sd-mixed-static.toml",
-            "patches/din-mixer-control/tests/emulator/cases/sd-din-mixer-control.toml",
+            "tests/emulator/cases/l6max/patching/sd-all-patches.toml",
+            "tests/emulator/cases/l6max/patching/sd-mixed-static.toml",
+            "patches/din-mixer-control/tests/emulator/cases/l6max/sd-din-mixer-control.toml",
         ] {
             let source = fs::read_to_string(root.join(path)).unwrap();
             let old = source.replace("l6max-din-mixer-usb.toml", "l6max-din-mixer-setup.toml");
@@ -888,22 +973,27 @@ mod tests {
         use smoke_core::UpdateFixture::*;
         let catalog = load(l6max_host::paths::repository_root()).unwrap();
         for (id, model, expected, wall) in [
-            ("firmware-update", Model::L6, vec![L6Matching], 1200),
+            ("boot.firmware-update", Model::L6, vec![L6Matching], 1200),
             (
-                "firmware-update",
+                "boot.firmware-update",
                 Model::L6max,
                 vec![BadChecksum, SyntheticValid],
                 1200,
             ),
-            ("patched-update", Model::L6, vec![L6PatchedMidi], 900),
             (
-                "patched-update",
+                "patching.patched-update",
+                Model::L6,
+                vec![L6PatchedMidi],
+                900,
+            ),
+            (
+                "patching.patched-update",
                 Model::L6max,
                 vec![BadChecksumStock, PatchedKnob],
                 900,
             ),
             (
-                "patched-update-knob-midi",
+                "l6max.patching.patched-update-knob-midi",
                 Model::L6max,
                 vec![BadChecksumStock, PatchedKnobMidi],
                 1200,
@@ -935,8 +1025,8 @@ mod tests {
             std::process::id()
         ));
         let prefix = "[case]\nmodels=['l6', 'l6max']\nsuites=['full']\n";
-        let l6 = "[[case.campaign]]\nname='l6'\nmodel='l6'\nscenario='tests/emulator/cases/boot/l6-update-stock-install.toml'\n";
-        let l6max = "[[case.campaign]]\nname='l6max'\nmodel='l6max'\nscenario='tests/emulator/cases/boot/l6max-update-bad-checksum.toml'\n";
+        let l6 = "[[case.campaign]]\nname='l6'\nmodel='l6'\nscenario='tests/emulator/cases/l6/boot/update-stock-install.toml'\n";
+        let l6max = "[[case.campaign]]\nname='l6max'\nmodel='l6max'\nscenario='tests/emulator/cases/l6max/boot/update-bad-checksum.toml'\n";
         for source in [
             format!("{prefix}campaign=[]\n"),
             format!("{prefix}{l6}"),
@@ -948,10 +1038,10 @@ mod tests {
             ),
         ] {
             fs::write(&file, source).unwrap();
-            assert!(load_case(root, &file).is_err());
+            assert!(load_case_as(root, &file, ("campaign".into(), None)).is_err());
         }
         fs::write(&file, format!("{prefix}{l6}{l6max}")).unwrap();
-        assert!(load_case(root, &file).is_ok());
+        assert!(load_case_as(root, &file, ("campaign".into(), None)).is_ok());
         fs::remove_file(file).unwrap();
     }
 

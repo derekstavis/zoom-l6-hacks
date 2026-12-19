@@ -117,23 +117,43 @@ Use the [firmware revision workflow](firmware-revisions.md) for either model.
 | Path | Holds |
 | --- | --- |
 | `tests/emulator/cases/<area>/` | Device behavior cases, by area: `boot`, `panel`, `audio`, `midi`, `usb`, `storage`, `app`, and `patching` for cases that combine patches or exercise patch infrastructure. |
-| `patches/<name>/tests/emulator/cases/` | A patch's own cases; the Patch loader's cases live in `patches/patch-loader/`. |
+| `tests/emulator/cases/<model>/<area>/` | Cases that run on one model only. |
+| `patches/<name>/tests/emulator/cases/`, `…/cases/<model>/` | A patch's own cases; the Patch loader's cases live in `patches/patch-loader/`. |
 | `tests/emulator/fragments/`, `patches/<name>/tests/emulator/fragments/` | Step fragments shared by several cases, next to the cases that include them. |
 | `tests/emulator/references/`, `patches/<name>/tests/emulator/references/` | Reviewed 128×64 display images, next to the cases that compare against them. |
 | `tests/emulator/fixtures/states/`, `tests/emulator/fixtures/cards/` | State and card specs, shared by every case. |
 
-One tree holds both models: a case's scenario names its models, so per-model
-folders would split cases that run on both.
+A case that runs on both models lives once, in its area; a case that runs on
+one model lives in that model's folder directly under `cases/`. `cargo l6test
+list` refuses a case in the wrong place either way.
+
+### Case ids
+
+A case's id is its file's path below `cases/`, with `/` written as `.` and
+without `.toml`; nothing in the file repeats it. A patch's own case starts
+with `patches.<patch>`, and a single-model case starts with its model:
+
+| File | Case id |
+| --- | --- |
+| `tests/emulator/cases/audio/audio-path.toml` | `audio.audio-path` |
+| `tests/emulator/cases/l6max/boot/state-spec.toml` | `l6max.boot.state-spec` |
+| `patches/patch-loader/tests/emulator/cases/sd-midi-absent.toml` | `patches.patch-loader.sd-midi-absent` |
+| `patches/looper/tests/emulator/cases/l6max/looper-ui.toml` | `l6max.patches.looper.looper-ui` |
+| generated | `<model>.matrix.…`; see [Generated patch matrix](#generated-patch-matrix) |
+
+Ids use lowercase letters, digits and `-`, levels separated by `.`. A test,
+one case on one model and backend, is named `test.<model>.<id>.<backend>`,
+where a single-model case's model is not repeated:
+`test.l6max.boot.state-spec.headless`, `test.l6.audio.audio-path.gui`. Two
+cases may not name the same test.
 
 ### Case files
 
-Every TOML file under a `cases/` directory is a case, and its file name is the
-case id. A case file is a scenario (see [the format](scenario-format.md)) with
-a `[case]` table saying how the driver runs it:
+A case file is a scenario (see [the format](scenario-format.md)) with a
+`[case]` table saying how the driver runs it:
 
 ```toml
 version = 1
-name = "audio-path"
 models = ["l6", "l6max"]
 state = "setup-complete"
 card = "empty"
@@ -150,8 +170,8 @@ until = "boot-ready"
 ```
 
 A file with only a `[case]` table either runs another case's scenario
-differently (`scenario`, such as `ui-input-l6-gui` running `ui-input-l6` on the
-GUI backend) or, naming no scenario, drives the packaged application. Both
+differently (`scenario`, such as `l6.panel.ui-input-gui` running
+`l6.panel.ui-input` on the GUI backend) or, naming no scenario, drives the packaged application. Both
 need `models`; a case with its own scenario takes them from the scenario.
 
 | `[case]` field | Default | Purpose |
@@ -168,7 +188,7 @@ need `models`; a case with its own scenario takes them from the scenario.
 | `wall_timeout_s` | `900` | Per-case host wall limit. |
 
 A case without a scenario runs the packaged application and is BLOCKED
-without `--app`. Case ids must be unique across every `cases/` directory.
+without `--app`.
 
 The local configuration, `[case]` tables, and scenario headers reject unknown
 fields. Scenario action blocks are tagged by the required `action` value and
@@ -194,8 +214,8 @@ every patch combination. `l6test list` shows each case's suites. The generated
 `patches` suites are described under [Patch combinations](#patch-combinations);
 which suite to run when is under [Test strategy](#test-strategy).
 
-Select single cases with `--case`, for example `--case boot` for the shared
-sweep/readiness gate only, `--case encoder` or `--case mute`.
+Select single cases with `--case`, for example `--case boot.boot` for the shared
+sweep/readiness gate only, `--case panel.encoder` or `--case panel.mute`.
 
 Validation is tiered; see [Test strategy](#test-strategy). Runtime varies with
 matrix size, host and backend.
@@ -360,7 +380,7 @@ directory (`smoke_core::fixture_layout`); a missing one is a fixture FAIL.
 
 ### Selecting and rerunning cases
 
-- `--case` takes comma-separated ids or globs: `--case 'patches-l6max_*'`.
+- `--case` takes comma-separated ids or globs: `--case 'l6max.matrix.*'`.
 - `--shard I/N` runs the I-th of N parts. A case's shard depends only on its
   case, model and backend, so N machines can split a suite and each run
   `--jobs 1`.
@@ -496,8 +516,8 @@ application with `--app`; the catalog gives each test an isolated `L6_APP_DATA`,
 driver checks the QEMU inside it. Run them on macOS with:
 
 ```sh
-cargo run --offline --locked -p l6test -- run --case gui-bundle --model l6max --backend gui --app "/path/to/L6max Emulator.app"
-cargo run --offline --locked -p l6test -- run --case gui-menu --model l6max --backend gui --app "/path/to/L6max Emulator.app"
+cargo run --offline --locked -p l6test -- run --case l6max.app.gui-bundle --model l6max --backend gui --app "/path/to/L6max Emulator.app"
+cargo run --offline --locked -p l6test -- run --case l6max.app.gui-menu --model l6max --backend gui --app "/path/to/L6max Emulator.app"
 ```
 
 `gui-bundle` imports L6 then L6max firmware and checks isolated persisted state;
@@ -512,7 +532,7 @@ in `stderr.log`; QEMU's device trace is a separate artifact.
 
 ```sh
 RUST_LOG=warn,l6test=info,smoke_core=debug cargo run --offline --locked -p l6test -- run --suite quick
-L6_LOG_FORMAT=text cargo run --offline --locked -p l6test -- run --case boot
+L6_LOG_FORMAT=text cargo run --offline --locked -p l6test -- run --case boot.boot
 ```
 
 `L6_LOG_FORMAT=json|text` chooses JSON or compact text. `RUST_LOG` accepts normal
@@ -684,7 +704,7 @@ affect, and invariant tests that need no guest keep the smaller tiers honest.
 | Once at the top of a stack | `--suite stack` | hundreds of cases |
 | Periodically, and when a shared patch layer changes | `--suite deep` | every combination, thousands of cases |
 | Periodically, to reset the reuse baseline | `--suite deep` without `--reuse` | every combination |
-| When prebuilt assets or their workloads change | every `.prebuilt` case with `--resource-accounting`, reusing the published report | the changed prebuilt bundles |
+| When prebuilt assets or their workloads change | every `*.matrix.prebuilt.*` case with `--resource-accounting`, reusing the published report | the changed prebuilt bundles |
 
 **No-boot checks first.** `cargo test` (including the `l6test` invariants
 below), `cargo l6test list`, `cargo l6patch prebuilt --check` and the
@@ -809,6 +829,18 @@ compose the checks from each patch's test fragments. Hosted SD fixtures use the
 shipped binary. Effect assertions use a symbol report only after verifying byte
 identity with that binary.
 
+Generated case ids name what the case installs. A patch set lists `fw-NAME`
+for a patch built into firmware, `sd-NAME` for one on the card and
+`fx-EFFECT@SLOT` for an effect in a slot, in package order, joined with `_`:
+
+| Case id | What it runs |
+| --- | --- |
+| `<model>.matrix.<patch set>` | a combination, e.g. `l6max.matrix.sd-knob-dialog_fw-midi-sync_fx-plateau@room` |
+| `<model>.matrix.prebuilt.<patch set>` | the same with the website's prebuilt modules |
+| `<model>.matrix.installed.<patch>` | the patch installed by the engine on stock firmware |
+| `<model>.matrix.update.<patch>` | the patch installed through a firmware update |
+| `<model>.matrix.hosted.<patch>` | the website's hosted module on the card |
+
 A combination with SD patches or effects needs the Patch loader. The generator
 leaves out firmware selections that would end past the loader's resident
 limit. It adds up the payload lengths `cargo l6patch prebuilt` records in
@@ -840,7 +872,7 @@ measurements, or if you changed a card or persistent-state fixture used by the
 prebuilt workloads, regenerate the report from the complete prebuilt selection:
 
 ```sh
-cargo l6test run --case 'patches-*.prebuilt' --model all --backend headless \
+cargo l6test run --case '*.matrix.prebuilt.*' --model all --backend headless \
   --resource-accounting web/public/loadable-patches \
   --reuse web/public/loadable-patches/accounting.json
 cargo l6patch prebuilt --check
@@ -871,8 +903,8 @@ firmware placement and the SD loader's heap allocation. The
 records observed usage and the firmware, fixture, and executable identities for
 each measured workload.
 
-- [`l6-patch-heap`](../../tests/emulator/cases/patching/l6-patch-heap.toml)
-  and [`l6max-patch-heap`](../../tests/emulator/cases/patching/l6max-patch-heap.toml)
+- [`l6-patch-heap`](../../tests/emulator/cases/l6/patching/patch-heap.toml)
+  and [`l6max-patch-heap`](../../tests/emulator/cases/l6max/patching/patch-heap.toml)
   qualify the patch selections and thresholds in those cases. Use
   [`expect-heap`](scenario-format.md#step-operations) to assert a minimum for
   another workload.
@@ -914,7 +946,7 @@ loading matrix:
 
 ```sh
 cargo run --offline --locked -p l6test -- run --config config.toml \
-  --case wasm-patch --model all --backend headless
+  --case patching.wasm-patch --model all --backend headless
 cargo run --offline --locked -p l6test -- run --config config.toml \
   --suite sd-matrix --model all --backend headless
 ```
@@ -968,7 +1000,7 @@ these cases the diagnostic leaves the guest stopped and reports the cleanup fail
 cleanup is best effort and does not run after process termination or panic; it
 does not roll back firmware activity that ran while the guest was resumed.
 
-Each generated `patches-l6max_update_midi-sync`, `patches-l6max_update_knob-dialog`, and `patches-l6max_update_din-mixer-control` case is an ordered campaign: it first
+Each generated `l6max.matrix.update.midi-sync`, `l6max.matrix.update.knob-dialog`, and `l6max.matrix.update.din-mixer-control` case is an ordered campaign: it first
 checks rejection of the stock package with one checksum byte flipped, then
 installs and verifies the corresponding browser-patched package. The DIN update case verifies installation and first-boot setup; the installed-patch case covers DIN behavior. Each member gets its
 own fixture, card, saved state and artifact directory. The case fails at the

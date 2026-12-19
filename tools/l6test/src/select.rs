@@ -129,7 +129,7 @@ mod tests {
 
     #[test]
     fn globs_match_ids() {
-        assert!(glob("patches-*", "patches-l6max-sd-knob-dialog"));
+        assert!(glob("*.matrix.*", "l6max.matrix.sd-knob-dialog"));
         assert!(glob("*knob*", "sd-knob-dialog"));
         assert!(glob("l6?-boot", "l6x-boot"));
         assert!(glob("boot", "boot"));

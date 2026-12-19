@@ -1,0 +1,273 @@
+version = 1
+models = ["l6max"]
+backends = ["headless"]
+patches = ["looper"]
+card = "empty"
+state = "volume-meter-ready"
+
+[case]
+suites = []
+wall_timeout_s = 300
+environment = { L6_AUDIO_RAW_CAPTURE = "{logs}/sai-output.s32" }
+
+# Both frequencies make a whole number of cycles in a 64-frame capture block.
+[[audio_input]]
+channel = 1
+loop-tone = { hz = 750.0, seconds = 1.0, amplitude = 0.025 }
+
+[[audio_input]]
+channel = 2
+loop-tone = { hz = 1500.0, seconds = 1.0, amplitude = 0.0125 }
+
+[[step]]
+action = "include"
+path = "patches/looper/tests/emulator/fragments/open-looper-with-card.toml"
+
+[[step]]
+action = "audio-input-transport"
+command = "play"
+
+[[step]]
+action = "wait-audio-input"
+playing = true
+min_ms = 250
+max_ms = 999
+
+[[step]]
+action = "press"
+control = "rec-record"
+
+[[step]]
+action = "delay"
+guest_ms = 1800
+
+[[step]]
+action = "press"
+control = "rec-play-stop"
+
+[[step]]
+action = "expect-display-image"
+image = "patches/looper/tests/emulator/references/stopped.png"
+
+[[step]]
+action = "press"
+control = "recorder-function-3"
+
+[[step]]
+action = "press"
+control = "rec-record"
+
+[[step]]
+action = "delay"
+guest_ms = 7000
+
+[[step]]
+action = "audio-input-transport"
+command = "stop"
+
+[[step]]
+action = "delay"
+guest_ms = 1800
+
+[[step]]
+action = "expect-output-tone"
+hz = 750.0
+left_db = -27.46
+right_db = -27.46
+tolerance_db = 1.5
+
+[[step]]
+action = "expect-output-tone"
+hz = 1500.0
+left_db = -33.48
+right_db = -33.48
+tolerance_db = 1.5
+
+[[step]]
+action = "checkpoint"
+name = "two-audio-parts-share-playback"
+
+[[step]]
+action = "press"
+control = "recorder-function-4"
+
+[[step]]
+action = "delay"
+guest_ms = 5000
+
+[[step]]
+action = "expect-output-tone"
+hz = 750.0
+left_db = -27.46
+right_db = -27.46
+tolerance_db = 1.5
+
+[[step]]
+action = "expect-output-tone"
+hz = 1500.0
+
+[[step]]
+action = "checkpoint"
+name = "undo-removes-the-last-pass"
+
+[[step]]
+action = "press"
+control = "recorder-function-4"
+
+[[step]]
+action = "delay"
+guest_ms = 5000
+
+[[step]]
+action = "expect-output-tone"
+hz = 1500.0
+left_db = -33.48
+right_db = -33.48
+tolerance_db = 1.5
+
+[[step]]
+action = "checkpoint"
+name = "redo-restores-the-last-pass"
+
+[[step]]
+action = "press"
+control = "scene-b"
+
+[[step]]
+action = "delay"
+guest_ms = 3500
+
+[[step]]
+action = "expect-output-tone"
+hz = 750.0
+left_db = -27.46
+right_db = -27.46
+tolerance_db = 1.5
+
+[[step]]
+action = "expect-output-tone"
+hz = 1500.0
+
+[[step]]
+action = "checkpoint"
+name = "scene-b-mutes-only-part-b"
+
+[[step]]
+action = "press"
+control = "rec-play-stop"
+
+[[step]]
+action = "delay"
+guest_ms = 1000
+
+[[step]]
+action = "restart"
+
+[[step]]
+action = "include"
+path = "patches/looper/tests/emulator/fragments/open-looper-with-card.toml"
+
+[[step]]
+action = "press"
+control = "rec-play-stop"
+
+[[step]]
+action = "delay"
+guest_ms = 1800
+
+[[step]]
+action = "expect-output-tone"
+hz = 750.0
+left_db = -27.46
+right_db = -27.46
+tolerance_db = 1.5
+
+[[step]]
+action = "expect-output-tone"
+hz = 1500.0
+
+[[step]]
+action = "press"
+control = "scene-b"
+
+[[step]]
+action = "delay"
+guest_ms = 3500
+
+[[step]]
+action = "expect-output-tone"
+hz = 1500.0
+left_db = -33.48
+right_db = -33.48
+tolerance_db = 1.5
+
+[[step]]
+action = "checkpoint"
+name = "reopening-restores-both-parts-and-the-saved-mute"
+
+[[step]]
+action = "press"
+control = "recorder-function-3"
+
+[[step]]
+action = "audio-input-transport"
+command = "play"
+
+[[step]]
+action = "wait-audio-input"
+playing = true
+min_ms = 250
+max_ms = 999
+
+[[step]]
+action = "press"
+control = "rec-record"
+
+[[step]]
+action = "delay"
+guest_ms = 7000
+
+[[step]]
+action = "audio-input-transport"
+command = "stop"
+
+[[step]]
+action = "delay"
+guest_ms = 1800
+
+[[step]]
+action = "expect-output-tone"
+hz = 750.0
+left_db = -27.46
+right_db = -27.46
+tolerance_db = 1.5
+
+[[step]]
+action = "expect-output-tone"
+hz = 1500.0
+left_db = -27.46
+right_db = -27.46
+tolerance_db = 1.5
+
+[[step]]
+action = "checkpoint"
+name = "overdub-adds-to-the-existing-part"
+
+[[step]]
+action = "press"
+control = "recorder-function-4"
+
+[[step]]
+action = "delay"
+guest_ms = 5000
+
+[[step]]
+action = "expect-output-tone"
+hz = 1500.0
+left_db = -33.48
+right_db = -33.48
+tolerance_db = 1.5
+
+[[step]]
+action = "checkpoint"
+name = "undo-restores-the-prior-part-audio"

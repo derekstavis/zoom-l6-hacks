@@ -95,8 +95,22 @@ struct Invocation {
     audio_input: Vec<(u8, String)>,
 }
 
-fn supervised_din_case(id: &str, nested: bool, wall_timeout_s: u64, backend: Backend) -> bool {
-    id == "l6-din-sweep" && !nested && wall_timeout_s <= 900 && backend == Backend::Headless
+/// Whether a case runs under DIN supervision: a direct headless run of a
+/// scenario that sweeps the L6's DIN port.
+fn supervised_din_case(
+    scenario: Option<&Scenario>,
+    nested: bool,
+    wall_timeout_s: u64,
+    backend: Backend,
+) -> bool {
+    scenario.is_some_and(|scenario| {
+        scenario
+            .step
+            .iter()
+            .any(|step| matches!(step.action, smoke_core::Action::L6DinSweepBegin))
+    }) && !nested
+        && wall_timeout_s <= 900
+        && backend == Backend::Headless
 }
 
 /// Run one attempt of a case in `dir`.
@@ -557,9 +571,7 @@ fn attempt(
         }
     };
     if ctx.resource_accounting {
-        let resident_free_bytes = case
-            .id
-            .ends_with(".prebuilt")
+        let resident_free_bytes = crate::patch_matrix::is_prebuilt(&case.id)
             .then(|| planned.resident_free_bytes())
             .transpose()
             .failed_in(Phase::Fixture)?;
@@ -1003,8 +1015,12 @@ fn plan_invocation(
     if let Some(path) = &case.scenario {
         let scenario = crate::catalog::scenario_file(path);
         if backend == Backend::Headless {
-            let supervised_din =
-                supervised_din_case(&case.id, ctx.nested_campaign, case.wall_timeout_s, backend);
+            let supervised_din = supervised_din_case(
+                prepared.scenario.as_ref(),
+                ctx.nested_campaign,
+                case.wall_timeout_s,
+                backend,
+            );
             command
                 .arg(if supervised_din {
                     "__supervised-din-scenario"
@@ -1219,33 +1235,39 @@ fn apply_expected(result: &mut CaseResult, scenario: &Value, expected: &[Expecte
 mod tests {
     #[test]
     fn din_supervision_is_limited_to_direct_headless_case() {
-        use smoke_core::Backend;
+        use smoke_core::{Backend, Scenario};
+        let root = l6max_host::paths::repository_root();
+        let sweep =
+            Scenario::load(&root.join("tests/emulator/cases/l6/midi/din-sweep.toml")).unwrap();
+        let other = Scenario::load(&root.join("tests/emulator/cases/boot/boot.toml")).unwrap();
+        let sweep = Some(&sweep);
         assert!(super::supervised_din_case(
-            "l6-din-sweep",
+            sweep,
             false,
             900,
             Backend::Headless
         ));
         assert!(!super::supervised_din_case(
-            "l6-din-sweep",
+            sweep,
             true,
             900,
             Backend::Headless
         ));
         assert!(!super::supervised_din_case(
-            "l6-din-sweep",
+            sweep,
             false,
             901,
             Backend::Headless
         ));
+        assert!(!super::supervised_din_case(sweep, false, 900, Backend::Gui));
         assert!(!super::supervised_din_case(
-            "l6-din-sweep",
+            Some(&other),
             false,
             900,
-            Backend::Gui
+            Backend::Headless
         ));
         assert!(!super::supervised_din_case(
-            "other",
+            None,
             false,
             900,
             Backend::Headless
@@ -1258,7 +1280,7 @@ mod tests {
         let case = catalog
             .cases
             .iter()
-            .find(|case| case.id == "firmware-update")
+            .find(|case| case.id == "boot.firmware-update")
             .unwrap();
         let dir =
             std::env::temp_dir().join(format!("l6test-failed-campaign-{}", std::process::id()));
@@ -1361,8 +1383,8 @@ mod tests {
     #[test]
     fn expanded_campaign_scenarios_round_trip_with_identity() {
         for path in [
-            "tests/emulator/cases/boot/l6max-update-stock-bad-checksum.toml",
-            "tests/emulator/cases/boot/l6max-update-patched-midi.toml",
+            "tests/emulator/cases/l6max/boot/update-stock-bad-checksum.toml",
+            "tests/emulator/cases/l6max/boot/update-patched-midi.toml",
         ] {
             let scenario = smoke_core::Scenario::load(&crate::catalog::scenario_file(
                 std::path::Path::new(path),

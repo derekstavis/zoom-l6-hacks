@@ -122,17 +122,17 @@ as the [heap table](../../README.md#heap-headroom):
 
 The patch allocates 14,368 bytes in four blocks at the first take (state,
 task stack, task control block and semaphore) and frees nothing, on both
-models. The L6 figures come from the `patches-l6_midi-recorder.fw.prebuilt` and
-`.sd.prebuilt` accounting runs, which record the same two takes; the L6's own
+models. The L6 figures come from the `l6.matrix.prebuilt.fw-midi-recorder` and
+`l6.matrix.prebuilt.sd-midi-recorder` accounting runs, which record the same two takes; the L6's own
 recorder allocates and frees one block per take, which the allocation counts
 include.
 
 ## Validation
 
 ```sh
-cargo l6test run --case 'l6max-midi-recorder*,l6-midi-recorder'
-cargo l6test run --case sd-midi-recorder --model all
-cargo l6test run --case 'patches-l6max_*midi-recorder*,patches-l6_*midi-recorder*' --model all
+cargo l6test run --case '*patches.midi-recorder.midi-recorder*'
+cargo l6test run --case patches.midi-recorder.sd-midi-recorder --model all
+cargo l6test run --case '*.matrix.*midi-recorder*' --model all
 ```
 
 The cases record a take while sending MIDI to the MIDI IN jack and as a USB

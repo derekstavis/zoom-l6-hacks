@@ -7,7 +7,7 @@ session through its USB MIDI interface. It uses disposable state and media;
 the scenario does not start calibration or change hardware routing.
 
 ```sh
-cargo run --offline --locked -p l6test -- run --case factory-protocol \
+cargo run --offline --locked -p l6test -- run --case l6max.boot.factory-protocol \
   --model l6max --config config.toml
 ```
 

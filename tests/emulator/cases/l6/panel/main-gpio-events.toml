@@ -1,0 +1,219 @@
+version = 1
+models = ["l6"]
+backends = ["headless"]
+
+[case]
+suites = []
+no_sd = true
+wall_timeout_s = 900
+
+[[step]]
+action = "wait"
+until = "boot-ready"
+guest_timeout_ms = 600000
+wall_timeout_s = 1800
+
+[[step]]
+action = "l6-gpio-begin"
+target = 48
+event = 25
+guest_timeout_ms = 30000
+wall_timeout_s = 60
+
+[[step]]
+action = "l6-gpio-press"
+guest_timeout_ms = 30000
+wall_timeout_s = 60
+
+[[step]]
+action = "l6-gpio-submit"
+guest_timeout_ms = 30000
+wall_timeout_s = 60
+
+[[step]]
+action = "l6-gpio-assert"
+guest_timeout_ms = 30000
+wall_timeout_s = 60
+
+[[step]]
+action = "l6-gpio-release"
+guest_timeout_ms = 30000
+wall_timeout_s = 60
+
+[[step]]
+action = "l6-gpio-settle"
+guest_timeout_ms = 30000
+wall_timeout_s = 60
+
+[[step]]
+action = "l6-gpio-end"
+guest_timeout_ms = 30000
+wall_timeout_s = 60
+
+[[step]]
+action = "l6-gpio-begin"
+target = 49
+event = 21
+guest_timeout_ms = 30000
+wall_timeout_s = 60
+
+[[step]]
+action = "l6-gpio-press"
+guest_timeout_ms = 30000
+wall_timeout_s = 60
+
+[[step]]
+action = "l6-gpio-submit"
+guest_timeout_ms = 30000
+wall_timeout_s = 60
+
+[[step]]
+action = "l6-gpio-assert"
+guest_timeout_ms = 30000
+wall_timeout_s = 60
+
+[[step]]
+action = "l6-gpio-dispatch"
+guest_timeout_ms = 30000
+wall_timeout_s = 60
+
+[[step]]
+action = "l6-gpio-release"
+guest_timeout_ms = 30000
+wall_timeout_s = 60
+
+[[step]]
+action = "l6-gpio-settle"
+guest_timeout_ms = 30000
+wall_timeout_s = 60
+
+[[step]]
+action = "l6-gpio-end"
+guest_timeout_ms = 30000
+wall_timeout_s = 60
+
+[[step]]
+action = "l6-gpio-begin"
+target = 50
+event = 22
+guest_timeout_ms = 30000
+wall_timeout_s = 60
+
+[[step]]
+action = "l6-gpio-press"
+guest_timeout_ms = 30000
+wall_timeout_s = 60
+
+[[step]]
+action = "l6-gpio-submit"
+guest_timeout_ms = 30000
+wall_timeout_s = 60
+
+[[step]]
+action = "l6-gpio-assert"
+guest_timeout_ms = 30000
+wall_timeout_s = 60
+
+[[step]]
+action = "l6-gpio-dispatch"
+guest_timeout_ms = 30000
+wall_timeout_s = 60
+
+[[step]]
+action = "l6-gpio-release"
+guest_timeout_ms = 30000
+wall_timeout_s = 60
+
+[[step]]
+action = "l6-gpio-settle"
+guest_timeout_ms = 30000
+wall_timeout_s = 60
+
+[[step]]
+action = "l6-gpio-end"
+guest_timeout_ms = 30000
+wall_timeout_s = 60
+
+[[step]]
+action = "l6-gpio-begin"
+target = 51
+event = 23
+guest_timeout_ms = 30000
+wall_timeout_s = 60
+
+[[step]]
+action = "l6-gpio-press"
+guest_timeout_ms = 30000
+wall_timeout_s = 60
+
+[[step]]
+action = "l6-gpio-submit"
+guest_timeout_ms = 30000
+wall_timeout_s = 60
+
+[[step]]
+action = "l6-gpio-assert"
+guest_timeout_ms = 30000
+wall_timeout_s = 60
+
+[[step]]
+action = "l6-gpio-dispatch"
+guest_timeout_ms = 30000
+wall_timeout_s = 60
+
+[[step]]
+action = "l6-gpio-release"
+guest_timeout_ms = 30000
+wall_timeout_s = 60
+
+[[step]]
+action = "l6-gpio-settle"
+guest_timeout_ms = 30000
+wall_timeout_s = 60
+
+[[step]]
+action = "l6-gpio-end"
+guest_timeout_ms = 30000
+wall_timeout_s = 60
+
+[[step]]
+action = "l6-gpio-begin"
+target = 52
+event = 24
+guest_timeout_ms = 30000
+wall_timeout_s = 60
+
+[[step]]
+action = "l6-gpio-press"
+guest_timeout_ms = 30000
+wall_timeout_s = 60
+
+[[step]]
+action = "l6-gpio-submit"
+guest_timeout_ms = 30000
+wall_timeout_s = 60
+
+[[step]]
+action = "l6-gpio-assert"
+guest_timeout_ms = 30000
+wall_timeout_s = 60
+
+[[step]]
+action = "l6-gpio-dispatch"
+guest_timeout_ms = 30000
+wall_timeout_s = 60
+
+[[step]]
+action = "l6-gpio-release"
+guest_timeout_ms = 30000
+wall_timeout_s = 60
+
+[[step]]
+action = "l6-gpio-settle"
+guest_timeout_ms = 30000
+wall_timeout_s = 60
+
+[[step]]
+action = "l6-gpio-end"
+guest_timeout_ms = 30000
+wall_timeout_s = 60

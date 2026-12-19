@@ -283,8 +283,18 @@ impl std::fmt::Display for Backend {
 #[serde(deny_unknown_fields)]
 pub struct Scenario {
     pub version: u32,
+    /// What logs and reports call the scenario: its file's name, or the
+    /// case id when the test driver loads it. Never written in the file, so
+    /// a case has one name, from its path, and renaming it changes nothing
+    /// the scenario does.
+    #[serde(skip)]
+    #[schemars(skip)]
     pub name: String,
     pub models: Vec<Model>,
+    /// The scenario owns a disposable factory state and card instead of the
+    /// driver's, as the factory protocol test needs.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub factory_fixture: bool,
     /// Boot from the state spec `tests/emulator/fixtures/states/<model>-<state>.toml`;
     /// [`DEFAULT_STATE`] when the file names none, and no state (first boot)
     /// for `"none"`.
@@ -1567,6 +1577,9 @@ impl Scenario {
     fn compose(text: &str, path: Option<PathBuf>) -> Result<Self, String> {
         let mut value: Self = toml::from_str(text).map_err(|e| e.to_string())?;
         value.apply_defaults();
+        if let Some(stem) = path.as_ref().and_then(|path| path.file_stem()) {
+            value.name = stem.to_string_lossy().into_owned();
+        }
         value.sources.extend(path.clone());
         let scope = value.models.clone();
         value.step = expand_steps(
@@ -2394,7 +2407,7 @@ mod callback_race_fragment_tests {
 mod l6_meter_tests {
     use super::*;
     const CASE: &str =
-        include_str!("../../../../tests/emulator/cases/panel/l6-level-meter-pwm.toml");
+        include_str!("../../../../tests/emulator/cases/l6/panel/level-meter-pwm.toml");
     #[test]
     fn meter_requires_ordered_windows_matching_model_and_budget() {
         assert!(Scenario::parse(CASE).is_ok());
@@ -2425,7 +2438,7 @@ mod panel_event_fragment_tests {
     #[test]
     fn all_panel_rows_expand_into_complete_scopes() {
         let path = Path::new(env!("CARGO_MANIFEST_DIR"))
-            .join("../../tests/emulator/cases/panel/l6-panel-event-map.toml");
+            .join("../../tests/emulator/cases/l6/panel/panel-event-map.toml");
         let scenario = Scenario::load(&path).unwrap();
         let starts = scenario
             .step
@@ -2506,20 +2519,23 @@ mod knob_delivery_tests {
         let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
         for (path, expected) in [
             (
-                "patches/knob-dialog/tests/emulator/cases/knob-dialog.toml",
+                "patches/knob-dialog/tests/emulator/cases/l6max/knob-dialog.toml",
                 false,
             ),
             (
-                "patches/knob-dialog/tests/emulator/cases/sd-knob-dialog.toml",
+                "patches/knob-dialog/tests/emulator/cases/l6max/sd-knob-dialog.toml",
                 false,
             ),
             (
-                "patches/knob-dialog/tests/emulator/cases/sd-knob-dialog-dynamic.toml",
+                "patches/knob-dialog/tests/emulator/cases/l6max/sd-knob-dialog-dynamic.toml",
                 true,
             ),
-            ("tests/emulator/cases/patching/sd-all-patches.toml", true),
             (
-                "tests/emulator/cases/boot/l6max-update-patched-knob.toml",
+                "tests/emulator/cases/l6max/patching/sd-all-patches.toml",
+                true,
+            ),
+            (
+                "tests/emulator/cases/l6max/boot/update-patched-knob.toml",
                 false,
             ),
         ] {

@@ -7,12 +7,18 @@
 //! give one identity on every platform, so macOS and Linux keys agree; see
 //! `docs/development/testing.md#artifacts`.
 //!
-//! `l6patch` also reads the patch sources at build time; its identity is the
-//! prebuilt fingerprint, which covers them. Steps implemented here name the
+//! `l6patch` also reads the patch sources at build time. A build's identity
+//! covers the sources every build shares and the patches it compiles, so a
+//! patch change rebuilds only the packages that contain it; see
+//! [`l6patch::prebuilt::Sources`]. Steps implemented here name the
 //! source file that implements them. Digest-only compositions carry a version
 //! that must be bumped when they change; a verifying run catches a missed
 //! bump as a digest mismatch.
-use l6patch::prebuilt::Package;
+use l6fw::Model;
+use l6patch::{
+    BuildMode,
+    prebuilt::{Package, Sources},
+};
 use sha2::{Digest, Sha256};
 use std::{
     collections::BTreeMap,
@@ -39,8 +45,12 @@ const TOOLS: &[(&str, &[&str], &[&str])] = &[
 const COMPOSITIONS: &[(&str, &str)] = &[("compose", "1")];
 
 /// The identity of every tool a node may name in `built_by`.
-#[derive(Clone, Debug, Default, serde::Serialize, serde::Deserialize)]
-pub(crate) struct Tools(BTreeMap<String, String>);
+#[derive(Clone, Debug, serde::Serialize, serde::Deserialize)]
+pub(crate) struct Tools {
+    ids: BTreeMap<String, String>,
+    /// What `l6patch` builds read; `None` in unit tests.
+    l6patch: Option<Sources>,
+}
 
 impl Tools {
     pub(crate) fn load(root: &Path) -> Result<Self, String> {
@@ -49,6 +59,7 @@ impl Tools {
         let crates = TOOLS
             .iter()
             .flat_map(|(_, crates, _)| crates.iter().copied())
+            .chain(["l6patch"])
             .collect::<std::collections::BTreeSet<_>>()
             .into_iter()
             .collect::<Vec<_>>();
@@ -80,37 +91,53 @@ impl Tools {
             }
             ids.insert((*tool).to_owned(), format!("{:x}", hash.finalize()));
         }
-        ids.insert(
-            "l6patch".into(),
-            l6patch::prebuilt::source_fingerprint(root)?,
-        );
         for (name, version) in COMPOSITIONS {
             ids.insert((*name).to_owned(), (*version).to_owned());
         }
         ids.insert("source".into(), String::new());
-        Ok(Self(ids))
+        Ok(Self {
+            ids,
+            l6patch: Some(Sources::load(root, &closures["l6patch"])?),
+        })
     }
 
-    /// A tool's identity.
+    /// A tool's identity. `l6patch` has one per build: see [`Self::l6patch`].
     pub(crate) fn id(&self, tool: &str) -> Result<&str, String> {
-        self.0
+        self.ids
             .get(tool)
             .map(String::as_str)
             .ok_or_else(|| format!("unknown tool {tool}"))
     }
 
+    /// The identity of an `l6patch` build: the shared sources and the
+    /// patches it compiles.
+    pub(crate) fn l6patch(
+        &self,
+        model: Model,
+        mode: BuildMode,
+        patches: &[String],
+        effect_replacements: &[(String, String)],
+    ) -> Result<String, String> {
+        let packages = l6patch::compiled_packages(model, mode, patches, effect_replacements)?;
+        match &self.l6patch {
+            Some(sources) => sources.identity(&packages),
+            None => Ok(format!("l6patch-test {}", packages.join(" "))),
+        }
+    }
+
     /// Every tool, with a placeholder identity.
     #[cfg(test)]
     pub(crate) fn for_tests() -> Self {
-        Self(
-            TOOLS
+        Self {
+            ids: TOOLS
                 .iter()
                 .map(|(tool, _, _)| *tool)
                 .chain(COMPOSITIONS.iter().map(|(tool, _)| *tool))
-                .chain(["l6patch", "source"])
+                .chain(["source"])
                 .map(|tool| (tool.to_owned(), format!("{tool}-test")))
                 .collect(),
-        )
+            l6patch: None,
+        }
     }
 }
 
@@ -164,7 +191,6 @@ mod tests {
         for tool in [
             "l6fw",
             "l6nor",
-            "l6patch",
             "patch-wasm",
             "sd-image",
             "website",

@@ -361,6 +361,50 @@ fn prebuilt(args: PrebuiltArgs) -> Result<(), Box<dyn std::error::Error>> {
     prebuilt::generate(stock, skip_accounting)
 }
 
+/// What a build of `patches` composes: the requested patches, with the
+/// model's default when a firmware build names none, and their dependencies.
+fn plan(
+    model: l6fw::Model,
+    mode: BuildMode,
+    patches: &[String],
+    effect_replacements: &[(String, String)],
+) -> Result<patch_core::Plan, String> {
+    let delivery = if mode == BuildMode::Module {
+        patch_core::Delivery::SdCard
+    } else {
+        patch_core::Delivery::Firmware
+    };
+    let default_build = patches.is_empty() && mode == BuildMode::Firmware;
+    let requested = match model {
+        l6fw::Model::L6 if default_build => vec!["midi-sync".to_owned()],
+        l6fw::Model::L6max if default_build => vec!["knob-dialog".to_owned()],
+        _ => patches.to_vec(),
+    };
+    patch_core::Plan::new(model, delivery, &requested, effect_replacements)
+}
+
+/// The patch packages a build compiles, by directory name under `patches/`:
+/// what [`build`] reads besides the sources every build shares. See
+/// [`prebuilt::Sources`].
+pub fn compiled_packages(
+    model: l6fw::Model,
+    mode: BuildMode,
+    patches: &[String],
+    effect_replacements: &[(String, String)],
+) -> Result<Vec<String>, String> {
+    let mut packages = plan(model, mode, patches, effect_replacements)?
+        .patches
+        .iter()
+        .map(|name| patch_core::catalog::package_name(name).to_owned())
+        .collect::<Vec<_>>();
+    if mode == BuildMode::PatchLoader {
+        packages.push("patch-loader".into());
+    }
+    packages.sort();
+    packages.dedup();
+    Ok(packages)
+}
+
 /// Build firmware or SD patch artifacts directly, without spawning the CLI.
 pub fn build(options: BuildRequest) -> Result<(), Box<dyn std::error::Error>> {
     let source = options.source.canonicalize()?;
@@ -373,18 +417,12 @@ pub fn build(options: BuildRequest) -> Result<(), Box<dyn std::error::Error>> {
     let model = l6fw::model_from_main(&firmware)?;
     let (firmware_base, slot_end) = (model.main_base(), model.slot_end());
     let (resident_limit, reserve_end) = model.sd_loader_limits();
-    let delivery = if options.mode == BuildMode::Module {
-        patch_core::Delivery::SdCard
-    } else {
-        patch_core::Delivery::Firmware
-    };
-    let default_build = options.patches.is_empty() && options.mode == BuildMode::Firmware;
-    let requested = match model {
-        l6fw::Model::L6 if default_build => vec!["midi-sync".to_owned()],
-        l6fw::Model::L6max if default_build => vec!["knob-dialog".to_owned()],
-        _ => options.patches.clone(),
-    };
-    let plan = patch_core::Plan::new(model, delivery, &requested, &options.effect_replacements)?;
+    let plan = plan(
+        model,
+        options.mode,
+        &options.patches,
+        &options.effect_replacements,
+    )?;
     let patches = plan.patches.clone();
     let version = match options.version {
         Some(version) => parse_version(&version)?,
@@ -805,6 +843,35 @@ fn exported_symbol_offsets(symbols: &str) -> serde_json::Value {
 #[cfg(test)]
 mod manifest_tests {
     use super::*;
+
+    #[test]
+    fn a_build_compiles_its_patches_and_their_dependencies() {
+        let names = |patches: &[&str]| {
+            patches
+                .iter()
+                .map(|name| name.to_string())
+                .collect::<Vec<_>>()
+        };
+        assert_eq!(
+            compiled_packages(
+                l6fw::Model::L6max,
+                BuildMode::Module,
+                &names(&["efx-plateau"]),
+                &[]
+            )
+            .unwrap(),
+            names(&["efx-plateau", "knob-dialog"])
+        );
+        assert_eq!(
+            compiled_packages(l6fw::Model::L6, BuildMode::Firmware, &[], &[]).unwrap(),
+            names(&["midi-sync"])
+        );
+        assert!(
+            compiled_packages(l6fw::Model::L6max, BuildMode::PatchLoader, &[], &[])
+                .unwrap()
+                .contains(&"patch-loader".to_owned())
+        );
+    }
 
     #[test]
     fn exported_symbol_offsets_keep_global_data_and_clear_thumb_bits() {

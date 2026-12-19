@@ -5,7 +5,7 @@
 pub mod accounting;
 mod fingerprint;
 
-pub use fingerprint::{Package, closures, source_fingerprint};
+pub use fingerprint::{Package, Sources, closures, source_fingerprint};
 mod modules;
 mod package_inputs;
 mod templates;

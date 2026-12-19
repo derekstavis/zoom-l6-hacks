@@ -246,6 +246,9 @@ struct Request {
     inputs: BTreeMap<String, Input>,
     /// The cache directory kind, for a node with bytes.
     kind: Option<&'static str>,
+    /// The tool's identity, when it depends on the recipe; otherwise the
+    /// identity of `built_by`.
+    tool: Option<String>,
 }
 
 fn request(
@@ -261,6 +264,7 @@ fn request(
         recipe,
         inputs,
         kind,
+        tool: None,
     }
 }
 
@@ -356,7 +360,10 @@ impl<'a> Nodes<'a> {
         make: impl FnOnce(&Path) -> Result<(String, BTreeMap<String, String>), String>,
         build: impl FnOnce(&Path) -> Result<(), String>,
     ) -> Result<Produced, String> {
-        let tool = self.tools.id(request.built_by)?.to_owned();
+        let tool = match &request.tool {
+            Some(tool) => tool.clone(),
+            None => self.tools.id(request.built_by)?.to_owned(),
+        };
         let key = key(request.built_by, &tool, &request.recipe, &request.inputs);
         let node = |digest: &str, outputs: &BTreeMap<String, String>| Node {
             address: request.at.to_string(),
@@ -667,17 +674,23 @@ impl<'a> Nodes<'a> {
     ) -> Result<Built, String> {
         let produced = self.produce(
             mode,
-            request(
-                at,
-                "l6patch",
-                Some("l6patch"),
-                json!({
-                    "mode": format!("{build_mode:?}"),
-                    "patches": patches,
-                    "effect_replacements": effect_replacements,
-                }),
-                BTreeMap::from([("package".into(), package.input())]),
-            ),
+            Request {
+                tool: Some(
+                    self.tools
+                        .l6patch(model, build_mode, patches, effect_replacements)?,
+                ),
+                ..request(
+                    at,
+                    "l6patch",
+                    Some("l6patch"),
+                    json!({
+                        "mode": format!("{build_mode:?}"),
+                        "patches": patches,
+                        "effect_replacements": effect_replacements,
+                    }),
+                    BTreeMap::from([("package".into(), package.input())]),
+                )
+            },
             |dir| {
                 let output = match build_mode {
                     l6patch::BuildMode::Module => self.bundle_digest(&dir.join("PATCHES"))?,

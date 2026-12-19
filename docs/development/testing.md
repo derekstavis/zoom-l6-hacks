@@ -476,9 +476,11 @@ outputs; addresses are labels, and several artifacts may share one.
 
 A tool is identified by the sources it is compiled from, never by a binary:
 the workspace crates it depends on, the registry crates by version, and the
-pinned `rust-toolchain.toml` (see `tools/l6test/src/tools.rs`); `l6patch` also
-covers the patch sources it reads. The same sources give the same keys on
-macOS and Linux. Because a key determines its output, a recorded artifact
+pinned `rust-toolchain.toml` (see `tools/l6test/src/tools.rs`). An `l6patch`
+build also covers the patch sources it reads: `patches/api`, every package
+manifest, and the packages it compiles (its patches and their dependencies)
+with the files they include. A patch change makes stale only the builds that
+compile it. The same sources give the same keys on macOS and Linux. Because a key determines its output, a recorded artifact
 predicts its digest: a test whose artifacts are all recorded is keyed without
 building anything, and only a stale test builds what its fixture needs. Every
 build is compared with any record of its key; a difference is a mismatch,
@@ -1004,7 +1006,8 @@ each measured workload.
 
 The committed browser templates and the SD modules the web page and emulator
 serve are generated, and their manifests record a fingerprint of the sources
-that produced them: everything under `patches/` except `tests/`,
+that produced them: the payload sources under `patches/` outside `tests/`
+(Rust, TOML, linker scripts, assembly, and the files they include),
 `rust-toolchain.toml`, and the crates `l6patch` is built from. A change to any
 of these, including a new `patches/api` declaration, makes them stale, and
 `cargo l6patch prebuilt --check` and `cargo test -p l6patch` fail until they

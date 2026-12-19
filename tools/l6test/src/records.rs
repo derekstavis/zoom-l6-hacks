@@ -304,19 +304,127 @@ fn node_change(
     if now.built_by == "source" {
         return vec![format!("{} changed", now.address)];
     }
+    let mut causes = Vec::new();
     if now.built_by != before.built_by || now.tool != before.tool {
-        return vec![format!("{}: {} changed", now.address, now.built_by)];
+        causes.push(format!("{}: {} changed", now.address, now.built_by));
     }
     if now.recipe != before.recipe {
-        return vec![format!("{}: recipe changed", now.address)];
+        causes.push(format!("{}: recipe changed", now.address));
     }
-    let deeper = changed(&now.inputs, &before.inputs, current, records, depth + 1);
-    if deeper.is_empty() {
-        // Same recipe and inputs, different output: the tool changed.
-        vec![format!("{} changed", now.address)]
-    } else {
-        deeper
+    causes.extend(changed(
+        &now.inputs,
+        &before.inputs,
+        current,
+        records,
+        depth + 1,
+    ));
+    if causes.is_empty() {
+        // Same tool, recipe and inputs, different output: not reproducible.
+        causes.push(format!("{} changed", now.address));
     }
+    causes
+}
+
+/// A test's inputs, role by role and down through the nodes that produced
+/// them, each marked against the records: `=` unchanged, `~` changed, `+`
+/// not recorded.
+pub(crate) fn explain(
+    result: &crate::report::CaseResult,
+    current: &BTreeMap<String, Node>,
+    records: &Records,
+) -> String {
+    let recorded = records.test(&result.test);
+    let state = match (recorded, &result.key) {
+        (None, _) => "new",
+        (Some((key, _)), Some(now)) if key == now => "up to date",
+        _ => "stale",
+    };
+    let mut text = format!("{} ({state})\n", result.test);
+    let before = recorded.map(|(_, inputs)| inputs);
+    explain_inputs(&mut text, &result.inputs, before, current, records, 1);
+    text
+}
+
+fn explain_inputs(
+    text: &mut String,
+    now: &BTreeMap<String, Input>,
+    before: Option<&BTreeMap<String, Input>>,
+    current: &BTreeMap<String, Node>,
+    records: &Records,
+    depth: usize,
+) {
+    for (role, input) in now {
+        let old = before.and_then(|before| before.get(role));
+        let mark = match old {
+            None => '+',
+            Some(old) if old.digest == input.digest => '=',
+            Some(_) => '~',
+        };
+        let node = input.node.as_ref().and_then(|key| current.get(key));
+        let indent = "  ".repeat(depth);
+        let short = |digest: &str| digest.chars().take(12).collect::<String>();
+        match node {
+            Some(node) => text.push_str(&format!(
+                "{indent}{mark} {role}: {} [{}] {}{}\n",
+                node.address,
+                node.built_by,
+                short(&input.digest),
+                old.filter(|_| mark == '~')
+                    .map(|old| format!(" (was {})", short(&old.digest)))
+                    .unwrap_or_default(),
+            )),
+            None => text.push_str(&format!(
+                "{indent}{mark} {role}: {}\n",
+                short(&input.digest)
+            )),
+        }
+        // Follow a changed input to the nodes that changed it.
+        if mark == '~'
+            && let Some(node) = node
+        {
+            let old_node = old
+                .and_then(|old| old.node.as_ref())
+                .and_then(|key| records.node(key));
+            if node.built_by != "source" {
+                if old_node.is_some_and(|old| old.tool != node.tool) {
+                    text.push_str(&format!("{indent}  ~ {} changed\n", node.built_by));
+                }
+                if old_node.is_some_and(|old| old.recipe != node.recipe) {
+                    text.push_str(&format!("{indent}  ~ recipe: {}\n", node.recipe));
+                }
+                explain_inputs(
+                    text,
+                    &node.inputs,
+                    old_node.map(|old| &old.inputs),
+                    current,
+                    records,
+                    depth + 1,
+                );
+            }
+        }
+    }
+}
+
+/// `changes.mmd`: each cause and the stale tests it makes, as a Mermaid
+/// flowchart.
+pub(crate) fn changes_diagram(causes: &BTreeMap<String, Vec<&str>>) -> String {
+    let mut text = String::from("flowchart LR\n");
+    for (index, (cause, tests)) in causes.iter().enumerate() {
+        let label = |text: &str| text.replace('"', "'");
+        text.push_str(&format!(
+            "  cause{index}[\"{}\"] --> tests{index}[\"{} stale: {}{}\"]\n",
+            label(cause),
+            tests.len(),
+            tests
+                .iter()
+                .take(3)
+                .map(|test| label(test))
+                .collect::<Vec<_>>()
+                .join("<br>"),
+            if tests.len() > 3 { "<br>…" } else { "" }
+        ));
+    }
+    text
 }
 
 fn read_json(file: &Path) -> Result<Value, String> {
@@ -446,7 +554,7 @@ mod tests {
         recipe.get_mut("package-new").unwrap().recipe = json!(2);
         assert_eq!(
             cause(&now, &before, &recipe, &records),
-            "package.l6max.fw-a: recipe changed"
+            "package.l6max.fw-a: recipe changed; source.firmware/l6max changed"
         );
         let mut definition = now.clone();
         definition.insert("definition".into(), Input::value("e"));

@@ -136,6 +136,10 @@ struct Args {
     /// Leave the committed baseline unchanged.
     #[arg(long)]
     no_record: bool,
+    /// With `plan`, show the inputs of the tests whose address matches GLOB,
+    /// role by role, against their records.
+    #[arg(long, value_name = "GLOB")]
+    explain: Option<String>,
     #[arg(long = "resource-accounting", value_name = "DIRECTORY", num_args = 0..=1)]
     accounting: Option<Option<PathBuf>>,
     #[arg(skip)]
@@ -948,6 +952,7 @@ fn execute(args: Args) -> Result<i32, String> {
             keys.records.as_ref(),
             &lineage,
             &nodes.mismatches(),
+            args.explain.as_deref(),
         );
     }
     // Cases compare executables by file stamp; confirm their content once.
@@ -1053,6 +1058,7 @@ fn write_plan(
     records: Option<&records::Records>,
     lineage: &BTreeMap<String, nodes::Node>,
     mismatches: &[String],
+    explain: Option<&str>,
 ) -> Result<i32, String> {
     let mut counts: BTreeMap<&str, usize> = BTreeMap::new();
     let mut causes: BTreeMap<String, Vec<&str>> = BTreeMap::new();
@@ -1138,6 +1144,21 @@ fn write_plan(
     for mismatch in mismatches {
         println!("! artifact differs from its record: {mismatch}");
     }
+    if let Some(pattern) = explain {
+        let empty = records::Records::default();
+        let records = records.unwrap_or(&empty);
+        for result in results
+            .iter()
+            .filter(|result| select::case_matches(pattern, &result.test))
+        {
+            print!("{}", records::explain(result, lineage, records));
+        }
+    }
+    fs::write(
+        output.join("changes.mmd"),
+        records::changes_diagram(&causes),
+    )
+    .map_err(|e| e.to_string())?;
     println!("Plan written to {}", output.join("plan.json").display());
     Ok(i32::from(
         count("failed") + count("blocked") > 0 || !mismatches.is_empty(),

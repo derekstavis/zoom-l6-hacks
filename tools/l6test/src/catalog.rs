@@ -632,12 +632,23 @@ pub fn write_generated(
 /// case runs on the GUI whatever was requested; a case without a scenario runs
 /// on its declared backend.
 /// Every test a record can stand for, by address: each model of each
-/// written or generated case that runs headless. GUI tests and campaigns
-/// always run; see [`crate::baseline`].
-pub(crate) fn keyed_tests(catalog: &Catalog) -> Result<std::collections::BTreeSet<String>, String> {
+/// written or generated case that runs headless, in `suite` when given.
+/// GUI tests and campaigns always run; see [`crate::baseline`].
+pub(crate) fn keyed_tests(
+    catalog: &Catalog,
+    suite: Option<&str>,
+) -> Result<std::collections::BTreeSet<String>, String> {
+    let members = suite
+        .map(|suite| catalog.suites.members(suite))
+        .transpose()?;
     let mut tests = std::collections::BTreeSet::new();
     for case in &catalog.cases {
-        if case.gui || !case.campaign.is_empty() {
+        if case.gui
+            || !case.campaign.is_empty()
+            || members
+                .as_ref()
+                .is_some_and(|members| !case.suites.iter().any(|s| members.contains(s)))
+        {
             continue;
         }
         let Some(scenario) = catalog.scenarios.get(&case.id)? else {

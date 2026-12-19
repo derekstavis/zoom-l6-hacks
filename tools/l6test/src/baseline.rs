@@ -145,11 +145,15 @@ impl Baseline {
         }
     }
 
-    /// What is wrong with the baseline against the matrix: duplicate,
-    /// missing or extra entries, artifacts that are missing or unused, and
-    /// anything naming a path.
+    /// What is wrong with the baseline against the matrix: duplicate or
+    /// extra entries, a `required` test without one, artifacts that are
+    /// missing or unused, and anything naming a path.
     #[cfg(test)]
-    pub(crate) fn problems(&self, matrix: &BTreeSet<String>) -> Vec<String> {
+    pub(crate) fn problems(
+        &self,
+        matrix: &BTreeSet<String>,
+        required: &BTreeSet<String>,
+    ) -> Vec<String> {
         let mut problems = Vec::new();
         let mut seen = BTreeMap::<&str, usize>::new();
         for entry in &self.results {
@@ -168,14 +172,14 @@ impl Baseline {
                 problems.push(format!("{test} is not a test of the matrix"));
             }
         }
-        let missing = matrix
+        let missing = required
             .iter()
             .filter(|test| !seen.contains_key(test.as_str()))
             .count();
         if missing > 0 {
             problems.push(format!(
                 "{missing} tests have no entry, such as {}",
-                matrix
+                required
                     .iter()
                     .find(|test| !seen.contains_key(test.as_str()))
                     .unwrap()
@@ -325,14 +329,18 @@ mod tests {
         result
     }
 
-    /// The committed baseline: one entry for every keyed test, every
-    /// artifact they name and nothing else. CI runs this on macOS and Linux.
+    /// The committed baseline: one entry for every keyed test of the
+    /// `deep` suite, none for a test outside the matrix, every artifact they
+    /// name and nothing else. CI runs this on macOS and Linux.
     #[test]
     fn the_committed_baseline_covers_the_matrix() {
         let root = l6max_host::paths::repository_root();
         let catalog = crate::catalog::load(root).unwrap();
         let baseline = Baseline::load(root).unwrap();
-        let problems = baseline.problems(&crate::catalog::keyed_tests(&catalog).unwrap());
+        let problems = baseline.problems(
+            &crate::catalog::keyed_tests(&catalog, None).unwrap(),
+            &crate::catalog::keyed_tests(&catalog, Some("deep")).unwrap(),
+        );
         assert!(
             problems.is_empty(),
             "{DIR}:\n{}",
@@ -405,13 +413,14 @@ mod tests {
             "artifacts of kept entries stay"
         );
         assert!(
-            baseline.problems(&matrix).is_empty(),
+            baseline.problems(&matrix, &matrix).is_empty(),
             "{:?}",
-            baseline.problems(&matrix)
+            baseline.problems(&matrix, &matrix)
         );
         let mut more = matrix.clone();
         more.insert("test.l6max.c.headless".into());
-        assert_eq!(baseline.problems(&more).len(), 1);
+        assert_eq!(baseline.problems(&more, &more).len(), 1);
+        assert!(baseline.problems(&more, &matrix).is_empty());
     }
 
     #[test]

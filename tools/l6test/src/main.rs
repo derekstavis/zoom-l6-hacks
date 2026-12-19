@@ -1006,7 +1006,7 @@ fn execute(args: Args) -> Result<i32, String> {
         let mut baseline = baseline;
         baseline.update(
             &results,
-            &catalog::keyed_tests(&catalog)?,
+            &catalog::keyed_tests(&catalog, None)?,
             &lineage,
             &run_label,
         );

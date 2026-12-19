@@ -1,5 +1,4 @@
 version = 1
-name = "editor-pad-assignments-fresh"
 models = ["l6", "l6max"]
 card = "pad-files"
 state = "none"

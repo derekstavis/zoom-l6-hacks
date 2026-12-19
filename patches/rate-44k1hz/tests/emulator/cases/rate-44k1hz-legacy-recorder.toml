@@ -1,5 +1,4 @@
 version = 1
-name = "rate-44k1hz-legacy-recorder"
 models = ["l6", "l6max"]
 backends = ["headless"]
 patches = ["rate-44k1hz"]

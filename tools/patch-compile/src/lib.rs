@@ -95,13 +95,34 @@ impl HookWindow {
     }
 }
 
-/// The active toolchain's `bin` directory, which holds `rust-lld` and, with the
-/// `llvm-tools` component (listed in `rust-toolchain.toml`), `llvm-nm` and
-/// `llvm-objcopy`.
+/// `compute(key)`, once per key for the life of the process. For lookups of
+/// toolchain and build artifacts that a running process cannot see change;
+/// a build would otherwise repeat them for every payload it compiles.
+fn memoized<K: Ord + Clone, V: Clone>(
+    cache: &'static std::sync::OnceLock<std::sync::Mutex<std::collections::BTreeMap<K, V>>>,
+    key: K,
+    compute: impl FnOnce(&K) -> Option<V>,
+) -> Option<V> {
+    let mut cache = cache.get_or_init(Default::default).lock().unwrap();
+    if let Some(value) = cache.get(&key) {
+        return Some(value.clone());
+    }
+    let value = compute(&key)?;
+    cache.insert(key, value.clone());
+    Some(value)
+}
+
+/// The active toolchain's `rustc`. Rustup selects the toolchain from the
+/// current directory, so the answer is kept per directory.
 fn rustc_executable() -> Option<PathBuf> {
-    let sysroot = run(Command::new("rustc").args(["--print", "sysroot"])).ok()?;
-    let rustc = PathBuf::from(sysroot.trim()).join("bin/rustc");
-    rustc.is_file().then_some(rustc)
+    static CACHE: std::sync::OnceLock<
+        std::sync::Mutex<std::collections::BTreeMap<PathBuf, PathBuf>>,
+    > = std::sync::OnceLock::new();
+    memoized(&CACHE, std::env::current_dir().ok()?, |_| {
+        let sysroot = run(Command::new("rustc").args(["--print", "sysroot"])).ok()?;
+        let rustc = PathBuf::from(sysroot.trim()).join("bin/rustc");
+        rustc.is_file().then_some(rustc)
+    })
 }
 
 /// Target-library flags for the immediate-abort sysroot. Changing them
@@ -222,13 +243,21 @@ fn immediate_abort_sysroot(rustc: &Path) -> Result<PathBuf, Box<dyn std::error::
     Ok(root)
 }
 
+/// The active toolchain's `bin` directory, which holds `rust-lld` and, with the
+/// `llvm-tools` component (listed in `rust-toolchain.toml`), `llvm-nm` and
+/// `llvm-objcopy`.
 fn toolchain_bin() -> Option<PathBuf> {
-    let sysroot = run(Command::new("rustc").args(["--print", "sysroot"])).ok()?;
-    fs::read_dir(PathBuf::from(sysroot.trim()).join("lib/rustlib"))
-        .ok()?
-        .flatten()
-        .map(|host| host.path().join("bin"))
-        .find(|bin| bin.join("rust-lld").is_file())
+    static CACHE: std::sync::OnceLock<
+        std::sync::Mutex<std::collections::BTreeMap<PathBuf, PathBuf>>,
+    > = std::sync::OnceLock::new();
+    memoized(&CACHE, std::env::current_dir().ok()?, |_| {
+        let sysroot = run(Command::new("rustc").args(["--print", "sysroot"])).ok()?;
+        fs::read_dir(PathBuf::from(sysroot.trim()).join("lib/rustlib"))
+            .ok()?
+            .flatten()
+            .map(|host| host.path().join("bin"))
+            .find(|bin| bin.join("rust-lld").is_file())
+    })
 }
 
 /// An explicit `variable` override, then a Homebrew LLVM install, then the Rust
@@ -1708,6 +1737,23 @@ fn patch_hook_macro_library() -> Result<PathBuf, Box<dyn std::error::Error>> {
     } else {
         executable_dir.to_path_buf()
     };
+    static CACHE: std::sync::OnceLock<
+        std::sync::Mutex<std::collections::BTreeMap<PathBuf, PathBuf>>,
+    > = std::sync::OnceLock::new();
+    memoized(&CACHE, profile_dir.clone(), |profile_dir| {
+        newest_hook_macro_library(profile_dir)
+    })
+    .ok_or_else(|| {
+        format!(
+            "patch-hook-macros artifact not found under {}",
+            profile_dir.display()
+        )
+        .into()
+    })
+}
+
+/// Search a Cargo profile directory for the newest `patch-hook-macros` build.
+fn newest_hook_macro_library(profile_dir: &Path) -> Option<PathBuf> {
     let expected_extension = std::env::consts::DLL_SUFFIX.trim_start_matches('.');
     let mut pending = vec![profile_dir.join("deps"), profile_dir.join("build")];
     let mut candidates = Vec::new();
@@ -1739,13 +1785,7 @@ fn patch_hook_macro_library() -> Result<PathBuf, Box<dyn std::error::Error>> {
             .and_then(|metadata| metadata.modified())
             .ok()
     });
-    candidates.pop().ok_or_else(|| {
-        format!(
-            "patch-hook-macros artifact not found under {}",
-            profile_dir.display()
-        )
-        .into()
-    })
+    candidates.pop()
 }
 
 fn validate_asm_symbol(symbol: &str) -> Result<(), Box<dyn std::error::Error>> {

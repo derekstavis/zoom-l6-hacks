@@ -69,6 +69,24 @@ fn effect_bundle(
         .ok_or_else(|| format!("effect replacement bundle {file_name} is not embedded"))
 }
 
+/// The modules [`install`] puts on the card for a selection, by file name.
+pub fn modules(
+    model: l6fw::Model,
+    selected: &[String],
+    effect_replacements: &BTreeMap<String, String>,
+) -> Result<Vec<(String, &'static [u8])>, String> {
+    check(model, selected)?;
+    let mut modules = selected
+        .iter()
+        .filter_map(|patch| module(model, patch))
+        .map(|module| (card_file_name(module), module.bytes))
+        .collect::<Vec<_>>();
+    if let Some(bundle) = effect_bundle(model, effect_replacements)? {
+        modules.push((effect_card_file_name(bundle), bundle.bytes));
+    }
+    Ok(modules)
+}
+
 /// Validate an effect map and ensure its generated SD module is available.
 pub fn check_effect_replacements(
     model: l6fw::Model,
@@ -279,6 +297,34 @@ mod tests {
         let path = card("untouched");
         assert!(!install(&path, l6fw::Model::L6, &[], &no_effects()).unwrap());
         assert!(files(&path).is_empty());
+        std::fs::remove_file(path).unwrap();
+    }
+
+    #[test]
+    fn modules_are_what_install_writes() {
+        let path = card("modules");
+        let selected = ["knob-dialog".to_owned(), "midi-sync".to_owned()];
+        let effects = [("room".to_owned(), "velvet".to_owned())]
+            .into_iter()
+            .collect::<BTreeMap<_, _>>();
+        install(&path, l6fw::Model::L6max, &selected, &effects).unwrap();
+        let mut volume = sd_image::open(&path).unwrap();
+        let mut written = files(&path)
+            .into_iter()
+            .map(|name| {
+                let bytes = volume.read(&format!("{FOLDER}/{name}")).unwrap();
+                (name, bytes)
+            })
+            .collect::<Vec<_>>();
+        let mut expected = modules(l6fw::Model::L6max, &selected, &effects)
+            .unwrap()
+            .into_iter()
+            .map(|(name, bytes)| (name.to_ascii_uppercase(), bytes.to_vec()))
+            .collect::<Vec<_>>();
+        written.sort();
+        expected.sort();
+        assert_eq!(written.len(), 3);
+        assert_eq!(written, expected);
         std::fs::remove_file(path).unwrap();
     }
 

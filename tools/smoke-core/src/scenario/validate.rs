@@ -4,8 +4,8 @@ use super::*;
 impl Scenario {
     pub(super) fn validate(&self) -> Result<(), String> {
         let value = self;
-        if value.version != 1 || value.name.is_empty() || value.step.is_empty() {
-            return Err("scenario needs version=1, a name and nonempty steps".into());
+        if value.version != 1 || value.step.is_empty() {
+            return Err("scenario needs version=1 and nonempty steps".into());
         }
         validate_models(&value.models)?;
         crate::requirements::check_scope(value)?;
@@ -3446,7 +3446,7 @@ mod popup_transaction_tests {
     use super::super::Scenario;
     #[test]
     fn requires_each_observation_in_order_with_one_budget() {
-        let header = "version=1\nname='popup'\nmodels=['l6max']\nbackends=['headless']\n";
+        let header = "version=1\nmodels=['l6max']\nbackends=['headless']\n";
         let fragment =
             include_str!("../../../../patches/knob-dialog/tests/emulator/fragments/check.toml");
         Scenario::from_text(&format!("{header}{fragment}")).unwrap();
@@ -3478,7 +3478,7 @@ mod popup_transaction_tests {
 mod l6_midi_probe_tests {
     fn parse(steps: &str, model: &str) -> Result<super::super::Scenario, String> {
         super::super::Scenario::from_text(&format!(
-            "version=1\nname='probe'\nmodels=['{model}']\nbackends=['headless']\n{steps}"
+            "version=1\nmodels=['{model}']\nbackends=['headless']\n{steps}"
         ))
     }
     fn step(action: &str) -> String {
@@ -3516,7 +3516,7 @@ mod l6_midi_probe_tests {
 mod sd_inspection_tests {
     fn parse(steps: &str, fixture: &str) -> Result<super::super::Scenario, String> {
         super::super::Scenario::from_text(&format!(
-            "version=1\nname='sd-inspection'\nmodels=['l6','l6max']\nbackends=['headless']\n{fixture}\n{steps}"
+            "version=1\nmodels=['l6','l6max']\nbackends=['headless']\n{fixture}\n{steps}"
         ))
     }
     #[test]
@@ -3616,7 +3616,7 @@ mod panel_key_scope_tests {
     #[test]
     fn rejects_incomplete_or_modified_panel_key_scope() {
         let path = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
-            .join("../../tests/emulator/cases/panel/l6max-input-smoke.toml");
+            .join("../../tests/emulator/cases/l6max/panel/input-smoke.toml");
         let source = std::fs::read_to_string(path).unwrap();
         assert!(crate::Scenario::parse(&source).is_ok());
         assert!(crate::Scenario::parse(&source.replace("target = 15", "target = 16")).is_ok());
@@ -3642,7 +3642,7 @@ mod din_usb_scope_tests {
     #[test]
     fn requires_bounded_paired_messages_and_complete_scope() {
         let path = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
-            .join("../../tests/emulator/cases/midi/l6-din-usb-forwarding.toml");
+            .join("../../tests/emulator/cases/l6/midi/din-usb-forwarding.toml");
         let source = std::fs::read_to_string(path).unwrap();
         // Scenario::parse does not expand includes, so keep just the scope.
         let tail = source
@@ -3650,7 +3650,7 @@ mod din_usb_scope_tests {
             .nth(1)
             .unwrap();
         let text = format!(
-            "version=1\nname='din'\nmodels=['l6']\nbackends=['headless']\n[[step]]\naction='din-usb-begin'\n{tail}"
+            "version=1\nmodels=['l6']\nbackends=['headless']\n[[step]]\naction='din-usb-begin'\n{tail}"
         );
         assert!(crate::Scenario::parse(&text).is_ok());
         assert!(crate::Scenario::parse(&text.replace("cable = 0", "cable = 16")).is_err());
@@ -3796,7 +3796,7 @@ fn validate_power_steps(scenario: &Scenario) -> Result<(), String> {
 mod menu_scope_tests {
     fn parse(steps: &str, model: &str) -> Result<super::super::Scenario, String> {
         super::super::Scenario::from_text(&format!(
-            "version=1\nname='menu'\nmodels=['{model}']\nbackends=['headless']\n{steps}"
+            "version=1\nmodels=['{model}']\nbackends=['headless']\n{steps}"
         ))
     }
     #[test]
@@ -3821,7 +3821,7 @@ mod menu_scope_tests {
 mod effect_state_scope_tests {
     fn parse(steps: &str) -> Result<super::super::Scenario, String> {
         super::super::Scenario::from_text(&format!(
-            "version=1\nname='modes'\nmodels=['l6max']\nbackends=['headless']\n{steps}"
+            "version=1\nmodels=['l6max']\nbackends=['headless']\n{steps}"
         ))
     }
     #[test]
@@ -3919,7 +3919,7 @@ mod effect_state_scope_tests {
 mod effect_ring_scope_tests {
     fn parse(steps: &str, model: &str) -> Result<super::super::Scenario, String> {
         super::super::Scenario::from_text(&format!(
-            "version=1\nname='ring'\nmodels=['{model}']\nbackends=['headless']\n{steps}"
+            "version=1\nmodels=['{model}']\nbackends=['headless']\n{steps}"
         ))
     }
     #[test]
@@ -3958,7 +3958,7 @@ mod effect_ring_scope_tests {
 mod usb_enumeration_scope_tests {
     fn parse(steps: &str) -> Result<super::super::Scenario, String> {
         super::super::Scenario::from_text(&format!(
-            "version=1\nname='usb'\nmodels=['l6max']\nbackends=['headless']\n{steps}"
+            "version=1\nmodels=['l6max']\nbackends=['headless']\n{steps}"
         ))
     }
     #[test]

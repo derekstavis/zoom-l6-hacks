@@ -9,7 +9,6 @@ symbol.
 
 ```toml
 version = 1
-name = "mute"
 models = ["l6", "l6max"]
 
 [[step]]
@@ -35,12 +34,14 @@ LEVEL selection); see the checked-in
 ## Scenario header and common step fields
 
 The scenario document has one header table followed by one or more `[[step]]`
-tables. Unknown header fields fail parsing.
+tables. Unknown header fields fail parsing. A scenario has no name of its
+own: reports call it by its case id, which comes from its path (see
+[Case ids](testing.md#case-ids)), or by its file name when run directly.
 
 | Header field | Required | Meaning |
 | --- | --- | --- |
 | `version` | yes | Schema version; currently `1`. |
-| `name` | yes | Nonempty scenario name used in reports. |
+| `factory_fixture` | no | The scenario owns a disposable factory state and card instead of the driver's, as the factory protocol test needs. |
 | `models` | yes | One or both of `"l6"` and `"l6max"`. |
 | `state` | no, default `setup-complete` | Boot from `tests/emulator/fixtures/states/<model>-<state>.toml`; `"none"` boots without a state (first boot). |
 | `card` | no, default `empty` | Card to build for each run, from `tests/emulator/fixtures/cards/<card>.toml`, resolved for the model; `"none"` attaches no card. |

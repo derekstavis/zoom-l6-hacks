@@ -1,0 +1,5 @@
+[case]
+scenario = "tests/emulator/cases/l6/panel/ui-input.toml"
+models = ["l6"]
+suites = ["full"]
+gui = true

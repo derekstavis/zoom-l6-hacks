@@ -1,5 +1,4 @@
 version = 1
-name = "l6max-update-patched-din"
 models = ["l6max"]
 backends = ["headless"]
 state = "none"

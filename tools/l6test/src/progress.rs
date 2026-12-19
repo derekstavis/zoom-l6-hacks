@@ -439,7 +439,7 @@ fn render_details(view: &View) -> String {
         ));
     }
     if view.incomplete {
-        s.push_str("  Progress stream ended early; see report.json.\n");
+        s.push_str("  Progress stream ended early; see results.json.\n");
     }
     if view.active.is_empty()
         && view.outcome.is_none()
@@ -495,6 +495,7 @@ fn render_details(view: &View) -> String {
         {
             let label = match phase {
                 progress::Phase::PreparingFixture => "Preparing fixture",
+                progress::Phase::WaitingForGuest => "Waiting for a guest slot",
                 progress::Phase::Executing => "Starting scenario",
             };
             s.push_str(&format!("\n    {label}"));
@@ -540,7 +541,7 @@ fn follow(root: PathBuf, terminal: bool, snapshots: mpsc::SyncSender<Result<View
                         path.is_dir()
                             || matches!(
                                 path.file_name().and_then(|name| name.to_str()),
-                                Some("progress.jsonl" | "report.json")
+                                Some("progress.jsonl" | crate::report::RESULTS)
                             )
                     })
             }
@@ -598,7 +599,7 @@ fn follow(root: PathBuf, terminal: bool, snapshots: mpsc::SyncSender<Result<View
             view.read_cases(&root)?;
             if view.outcome.is_none()
                 && view.run_id.is_some()
-                && let Ok(bytes) = std::fs::read(root.join("report.json"))
+                && let Ok(bytes) = std::fs::read(root.join(crate::report::RESULTS))
                 && let Ok(value) = serde_json::from_slice::<serde_json::Value>(&bytes)
                 && let Some(status) = value.get("outcome")
                 && let Ok(outcome) = serde_json::from_value::<Outcome>(status.clone())

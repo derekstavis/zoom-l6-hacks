@@ -626,7 +626,7 @@ mod tests {
             .map(|action| format!("[[step]]\naction='{action}'\n"))
             .collect();
         Scenario::from_text(&format!(
-            "version=1\nname='t'\nmodels={models}\nbackends=['headless']\n{steps}"
+            "version=1\nmodels={models}\nbackends=['headless']\n{steps}"
         ))
         .unwrap()
     }
@@ -643,7 +643,7 @@ mod tests {
             sha256: "c".repeat(64),
         };
         let reads_stock = Scenario::from_text(include_str!(
-            "../../../tests/emulator/cases/midi/l6-din-sweep.toml"
+            "../../../tests/emulator/cases/l6/midi/din-sweep.toml"
         ))
         .unwrap();
         let ordinary = scenario("['l6']", &["restart"]);
@@ -661,7 +661,7 @@ mod tests {
 
     #[test]
     fn scope_and_position_come_from_the_table() {
-        let source = include_str!("../../../tests/emulator/cases/midi/l6-din-sweep.toml");
+        let source = include_str!("../../../tests/emulator/cases/l6/midi/din-sweep.toml");
         let error =
             Scenario::from_text(&source.replace("models = [\"l6\"]", "models = [\"l6max\"]"))
                 .unwrap_err();
@@ -669,7 +669,7 @@ mod tests {
             error.contains("l6-din-sweep-begin supports only l6"),
             "{error}"
         );
-        let usb = include_str!("../../../tests/emulator/cases/usb/l6-usb-startup.toml");
+        let usb = include_str!("../../../tests/emulator/cases/l6/usb/usb-startup.toml");
         let late = Scenario::from_text(&usb.replacen(
             "[[step]]",
             "[[step]]\naction='delay'\nguest_ms=1\n[[step]]",
@@ -681,7 +681,7 @@ mod tests {
             "{late}"
         );
         let gui = Scenario::from_text(
-            "version=1\nname='t'\nmodels=['l6max']\nbackends=['headless','gui']\n[[step]]\naction='usb-controller-ready'\n[[step]]\naction='usb-enumerate'\n",
+            "version=1\nmodels=['l6max']\nbackends=['headless','gui']\n[[step]]\naction='usb-controller-ready'\n[[step]]\naction='usb-enumerate'\n",
         )
         .unwrap_err();
         assert!(
@@ -689,7 +689,7 @@ mod tests {
             "{gui}"
         );
         let undeclared = Scenario::from_text(
-            "version=1\nname='t'\nmodels=['l6','l6max']\nbackends=['headless']\n[[step]]\naction='expect-memory'\nsymbol='system_mode'\nbytes=[0]\n",
+            "version=1\nmodels=['l6','l6max']\nbackends=['headless']\n[[step]]\naction='expect-memory'\nsymbol='system_mode'\nbytes=[0]\n",
         )
         .unwrap_err();
         assert!(

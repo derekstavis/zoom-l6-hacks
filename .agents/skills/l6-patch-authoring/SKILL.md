@@ -19,7 +19,7 @@ behavior. Reuse an existing patch, hook site, or fixture before adding one.
   [l6dbg recipe](../../../docs/development/tools/l6dbg.md).
 - Translate the observation to a focused [l6test case](../../../docs/development/tools/l6test.md)
   with a typed assertion, prepared state, and reviewed OLED reference when
-  relevant. Check `report.json` before reporting a result.
+  relevant. Check `results.json` before reporting a result, and commit the baseline diff the run leaves.
 - Read the [patch API](../../../docs/development/patch-api.md) before choosing a
   hook. Put verified model-and-revision addresses in the shared firmware API.
   Use [`static_buffers!`](../../../docs/development/patch-api.md#boot-reserved-static-buffers)

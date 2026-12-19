@@ -109,5 +109,11 @@ from the package the user uploads. For every template, `prebuilt` checks that
 filling it from the real firmware rebuilds the native payload byte for byte, so
 no Zoom bytes are committed.
 
+The templates manifest also records `payload_lengths`: the native payload
+length of every selection each model can install in firmware. A payload's
+length does not depend on its base, and `prebuilt` fails if any template
+disagrees. The case generator uses these lengths to leave out combinations
+that exceed the Patch loader's resident limit.
+
 See the [prebuilt artifact workflow](../testing.md#generated-firmware-and-sd-artifacts)
 for source fingerprints and validation.

@@ -94,9 +94,9 @@ treated identically whether or not `midi-sync` is present.
 ```sh
 cargo run -p l6patch -- firmware unpacked firmware-din-mixer-control --patch din-mixer-control
 cargo run --offline --locked -p l6test -- run --config config.toml \
-  --case l6max-din-mixer-control-patched --model l6max
+  --case l6max.patches.din-mixer-control.din-mixer-control-patched --model l6max
 cargo run --offline --locked -p l6test -- run --config config.toml \
-  --case l6max-din-mixer-control --model l6max
+  --case l6max.midi.din-mixer-control --model l6max
 ```
 
 The driver cases run the editor's identity request, global-setting dump, and

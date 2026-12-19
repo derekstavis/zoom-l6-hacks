@@ -5,7 +5,6 @@
     {
       "required": [
         "version",
-        "name",
         "models",
         "step"
       ]
@@ -21854,6 +21853,10 @@
       "description": "Explicit stock effect slot assignments for the composed SD bundle.",
       "type": "object"
     },
+    "factory_fixture": {
+      "description": "The scenario owns a disposable factory state and card instead of the\ndriver's, as the factory protocol test needs.",
+      "type": "boolean"
+    },
     "gdb": {
       "default": false,
       "type": "boolean"
@@ -21879,9 +21882,6 @@
         "$ref": "#/definitions/Model"
       },
       "type": "array"
-    },
-    "name": {
-      "type": "string"
     },
     "patches": {
       "default": [],

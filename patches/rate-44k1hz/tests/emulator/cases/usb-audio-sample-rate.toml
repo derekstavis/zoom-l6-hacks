@@ -1,5 +1,4 @@
 version = 1
-name = "usb-audio-sample-rate"
 models = ["l6", "l6max"]
 backends = ["headless"]
 patches = ["rate-44k1hz+usb-host"]

@@ -61,6 +61,17 @@ fn main() {
     }
     generated.push_str("];\n");
 
+    generated.push_str("pub(crate) static PAYLOAD_LENGTHS: &[(&str, &str, usize)] = &[\n");
+    if let Some(models) = manifest["payload_lengths"].as_object() {
+        for (model, lengths) in models {
+            for (name, length) in lengths.as_object().expect("payload lengths") {
+                let length = length.as_u64().expect("payload length");
+                generated.push_str(&format!("    ({model:?}, {name:?}, {length}),\n"));
+            }
+        }
+    }
+    generated.push_str("];\n");
+
     let out_dir = env::var("OUT_DIR").expect("OUT_DIR");
     fs::write(
         Path::new(&out_dir).join("templates_generated.rs"),

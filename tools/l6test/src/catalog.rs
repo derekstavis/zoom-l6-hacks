@@ -16,6 +16,7 @@ use std::{
     collections::BTreeMap,
     fs,
     path::{Path, PathBuf},
+    sync::OnceLock,
 };
 
 /// The shared emulator test spec, from the repository root.
@@ -165,9 +166,76 @@ fn case_timeout() -> u64 {
 pub struct Catalog {
     pub cases: Vec<Case>,
     pub suites: Suites,
+    /// The generated cases. Their scenario text moves into `scenarios`.
     pub generated: Vec<patch_matrix::GeneratedCase>,
     /// Every case's scenario, by case id.
-    pub scenarios: BTreeMap<String, Scenario>,
+    pub scenarios: Scenarios,
+    /// Each generated case's position in `generated`, by id.
+    generated_index: BTreeMap<String, usize>,
+}
+
+/// Every case's scenario, by case id. Case files are parsed when the catalog
+/// loads; a generated scenario is parsed the first time a run asks for it, so
+/// a run pays only for the cases it selects. The case-matrix snapshot test
+/// parses them all.
+#[derive(Default)]
+pub struct Scenarios {
+    written: BTreeMap<String, Scenario>,
+    generated: BTreeMap<String, Generated>,
+}
+
+struct Generated {
+    text: String,
+    parsed: OnceLock<Result<Scenario, String>>,
+}
+
+impl Scenarios {
+    /// The scenario of case `id`, or None for a case without one.
+    pub fn get(&self, id: &str) -> Result<Option<&Scenario>, String> {
+        if let Some(scenario) = self.written.get(id) {
+            return Ok(Some(scenario));
+        }
+        let Some(generated) = self.generated.get(id) else {
+            return Ok(None);
+        };
+        generated
+            .parsed
+            .get_or_init(|| {
+                Scenario::from_text(&generated.text)
+                    .map(|scenario| Scenario {
+                        name: id.to_owned(),
+                        ..scenario
+                    })
+                    .map_err(|error| format!("{id}: {error}"))
+            })
+            .as_ref()
+            .map(Some)
+            .map_err(Clone::clone)
+    }
+
+    /// Every case's scenario, parsing each generated one.
+    #[cfg(test)]
+    pub(crate) fn iter(&self) -> impl Iterator<Item = (&str, Result<&Scenario, String>)> {
+        self.written
+            .keys()
+            .chain(self.generated.keys())
+            .map(|id| (id.as_str(), self.get(id).map(Option::unwrap)))
+    }
+
+    /// The text of generated case `id`.
+    fn generated_text(&self, id: &str) -> Option<&str> {
+        self.generated
+            .get(id)
+            .map(|generated| generated.text.as_str())
+    }
+
+    #[cfg(test)]
+    pub(crate) fn of(id: &str, scenario: Scenario) -> Self {
+        Self {
+            written: BTreeMap::from([(id.to_owned(), scenario)]),
+            generated: BTreeMap::new(),
+        }
+    }
 }
 
 /// Every directory holding emulator test files: the shared spec, then each
@@ -209,11 +277,16 @@ fn toml_files(dir: &Path, out: &mut Vec<PathBuf>) -> Result<(), String> {
 
 /// Read one case file, given from the repository root.
 fn load_case(root: &Path, file: &Path) -> Result<(Case, Option<Scenario>), String> {
-    let id = file
-        .file_stem()
-        .and_then(|stem| stem.to_str())
-        .ok_or("case file has no name")?
-        .to_owned();
+    load_case_as(root, file, case_id(file)?)
+}
+
+/// Read one case file as case `id`, which the model folder it is in, if any,
+/// scopes; see [`case_id`].
+fn load_case_as(
+    root: &Path,
+    file: &Path,
+    (id, folder_model): (String, Option<Model>),
+) -> Result<(Case, Option<Scenario>), String> {
     let mut table: toml::Table =
         toml::from_str(&fs::read_to_string(root.join(file)).map_err(|e| e.to_string())?)
             .map_err(|e| e.to_string())?;
@@ -236,7 +309,11 @@ fn load_case(root: &Path, file: &Path) -> Result<(Case, Option<Scenario>), Strin
     let scenario = scenario_path
         .as_ref()
         .map(|path| Scenario::load(&scenario_file(path)))
-        .transpose()?;
+        .transpose()?
+        .map(|scenario| Scenario {
+            name: id.clone(),
+            ..scenario
+        });
     let models = match (models, &scenario) {
         (Some(models), _) => models,
         (None, Some(scenario)) => scenario.models.clone(),
@@ -282,14 +359,79 @@ fn load_case(root: &Path, file: &Path) -> Result<(Case, Option<Scenario>), Strin
         blocked: header.blocked,
         wall_timeout_s: header.wall_timeout_s,
     };
-    validate_campaign(&mut case.campaign, &case.models, &case.id)?;
+    match folder_model {
+        Some(model) if case.models != [model] => {
+            return Err(format!(
+                "a case in the {model} folder runs on {model} only; move it out of the folder"
+            ));
+        }
+        None if case.models.len() == 1 => {
+            return Err(format!(
+                "a case that runs on one model lives in that model's folder: cases/{}/…",
+                case.models[0]
+            ));
+        }
+        _ => {}
+    }
+    validate_campaign(
+        &mut case.campaign,
+        &case.models,
+        &case.id,
+        &mut Fingerprints::new(),
+    )?;
     Ok((case, scenario))
 }
+
+/// A case's id, from its file's path below `cases/`: levels separated by
+/// `.`. A case owned by a patch starts with `patches.<patch>`. A case that
+/// runs on one model lives in that model's folder directly under `cases/`,
+/// and its id starts with the model, so ids are unique across models and a
+/// test's address never repeats its model; see [`crate::address`].
+fn case_id(file: &Path) -> Result<(String, Option<Model>), String> {
+    let text = file.to_str().ok_or("case path is not UTF-8")?;
+    let (owner, below) = match text.strip_prefix(&format!("{SPEC}/cases/")) {
+        Some(below) => (None, below),
+        None => {
+            let rest = text
+                .strip_prefix("patches/")
+                .ok_or("case file outside a spec")?;
+            let (patch, below) = rest
+                .split_once(&format!("/{PATCH_SPEC}/cases/"))
+                .ok_or("case file outside a spec")?;
+            (Some(patch), below)
+        }
+    };
+    let below = below.strip_suffix(".toml").ok_or("case file is not TOML")?;
+    let mut levels: Vec<&str> = below.split('/').collect();
+    let model = match levels.first().and_then(|level| level.parse::<Model>().ok()) {
+        Some(model) if levels.len() > 1 => {
+            levels.remove(0);
+            Some(model)
+        }
+        _ => None,
+    };
+    let mut id = Vec::new();
+    if let Some(model) = model {
+        id.push(model.name());
+    }
+    if let Some(patch) = owner {
+        id.extend(["patches", patch]);
+    }
+    id.extend(levels);
+    let id = id.join(".");
+    crate::address::check_case_id(&id)?;
+    Ok((id, model))
+}
+
+/// Member fingerprints by scenario file and model, so a member scenario that
+/// many generated campaigns share is parsed once.
+type Fingerprints = BTreeMap<(PathBuf, Model), String>;
 
 fn validate_campaign(
     members: &mut [CampaignMember],
     models: &[Model],
     id: &str,
+    fingerprints: &mut Fingerprints,
 ) -> Result<(), String> {
     if members.is_empty() {
         return Ok(());
@@ -315,6 +457,11 @@ fn validate_campaign(
         {
             return Err(format!("{id} has an invalid or duplicate campaign member"));
         }
+        let key = (member.scenario.clone(), member.model);
+        if let Some(fingerprint) = fingerprints.get(&key) {
+            member.fingerprint = fingerprint.clone();
+            continue;
+        }
         let scenario = Scenario::load(&scenario_file(&member.scenario))?;
         if !scenario.models.contains(&member.model)
             || !scenario.backends.contains(&Backend::Headless)
@@ -325,6 +472,7 @@ fn validate_campaign(
             ));
         }
         member.fingerprint = crate::hashing::digest(&resolved_scenario(&scenario, member.model)?);
+        fingerprints.insert(key, member.fingerprint.clone());
     }
     if models
         .iter()
@@ -335,9 +483,10 @@ fn validate_campaign(
     Ok(())
 }
 
-/// Load every case under `root` (the repository), append the generated
-/// cases, and parse and validate every scenario. Generated scenarios exist
-/// only as text until [`write_generated`] writes them into a run.
+/// Load every case under `root` (the repository), parse and validate their
+/// scenarios, and append the generated cases. Generated scenarios are parsed
+/// on demand (see [`Scenarios`]) and exist as files only once
+/// [`write_generated`] writes the selected ones into a run.
 pub fn load(root: &Path) -> Result<Catalog, String> {
     let mut files = Vec::new();
     for dir in spec_dirs(root)? {
@@ -351,7 +500,7 @@ pub fn load(root: &Path) -> Result<Catalog, String> {
     }
     let mut cases: Vec<Case> = Vec::new();
     let mut origins = BTreeMap::new();
-    let mut scenarios = BTreeMap::new();
+    let mut scenarios = Scenarios::default();
     for path in files {
         let file = path.strip_prefix(root).unwrap().to_owned();
         let (case, scenario) =
@@ -365,13 +514,20 @@ pub fn load(root: &Path) -> Result<Catalog, String> {
             ));
         }
         if let Some(scenario) = scenario {
-            scenarios.insert(case.id.clone(), scenario);
+            scenarios.written.insert(case.id.clone(), scenario);
         }
         cases.push(case);
     }
     let mut generated = patch_matrix::generate()?;
-    for case in &mut generated {
-        validate_campaign(&mut case.campaign, &[case.model.parse()?], &case.id)?;
+    let mut fingerprints = Fingerprints::new();
+    let mut generated_index = BTreeMap::new();
+    for (index, case) in generated.iter_mut().enumerate() {
+        validate_campaign(
+            &mut case.campaign,
+            &[case.model.parse()?],
+            &case.id,
+            &mut fingerprints,
+        )?;
         if origins.contains_key(&case.id) {
             return Err(format!("generated case {} duplicates a case file", case.id));
         }
@@ -390,9 +546,30 @@ pub fn load(root: &Path) -> Result<Catalog, String> {
             blocked: None,
             wall_timeout_s: 1200,
         });
-        let scenario =
-            Scenario::from_text(&case.scenario).map_err(|error| format!("{}: {error}", case.id))?;
-        scenarios.insert(case.id.clone(), scenario);
+        scenarios.generated.insert(
+            case.id.clone(),
+            Generated {
+                text: std::mem::take(&mut case.scenario),
+                parsed: OnceLock::new(),
+            },
+        );
+        generated_index.insert(case.id.clone(), index);
+    }
+    // Ids are unique, but a shared case and a single-model one could still
+    // name the same test: `midi.x` on l6max and `l6max.midi.x`.
+    let mut tests = BTreeMap::new();
+    for case in &cases {
+        for model in &case.models {
+            let address = crate::address::Address::test(&case.id, *model, Backend::Headless);
+            if let Some(other) = tests.insert((model.name(), address.subject.clone()), &case.id) {
+                return Err(format!(
+                    "cases {other} and {} both name test.{}.{}",
+                    case.id,
+                    model.name(),
+                    address.subject
+                ));
+            }
+        }
     }
     let suites = Suites::load(root)?;
     for case in &cases {
@@ -410,6 +587,7 @@ pub fn load(root: &Path) -> Result<Catalog, String> {
         suites,
         generated,
         scenarios,
+        generated_index,
     })
 }
 
@@ -417,10 +595,9 @@ impl Catalog {
     /// Whether `--patch patch` keeps a case: a generated case if it installs
     /// the patch, directly or as a dependency; every other case always.
     pub fn patch_selects(&self, id: &str, patch: &str) -> bool {
-        self.generated
-            .iter()
-            .find(|case| case.id == id)
-            .is_none_or(|case| case.installs.contains(patch))
+        self.generated_index
+            .get(id)
+            .is_none_or(|index| self.generated[*index].installs.contains(patch))
     }
 }
 
@@ -430,20 +607,23 @@ pub fn scenario_file(path: &Path) -> PathBuf {
     l6max_host::paths::repository_root().join(path)
 }
 
-/// Write the generated scenarios into `dir` (a run's `generated/`), point
-/// their cases at those files, and reload them so their sources are files the
-/// case processes can read. Hand-written scenarios run from the spec in place.
-pub fn write_generated(catalog: &mut Catalog, dir: &Path) -> Result<(), String> {
+/// Write the selected generated scenarios into `dir` (a run's `generated/`)
+/// and point their cases at those files, which case processes load.
+/// Hand-written scenarios run from the spec in place.
+pub fn write_generated(
+    catalog: &mut Catalog,
+    dir: &Path,
+    selected: &std::collections::BTreeSet<usize>,
+) -> Result<(), String> {
     fs::create_dir_all(dir).map_err(|e| e.to_string())?;
-    for generated in &catalog.generated {
-        let path = dir.join(format!("{}.toml", generated.id));
-        fs::write(&path, &generated.scenario).map_err(|e| e.to_string())?;
-        let scenario =
-            Scenario::load(&path).map_err(|error| format!("{}: {error}", generated.id))?;
-        catalog.scenarios.insert(generated.id.clone(), scenario);
-        if let Some(case) = catalog.cases.iter_mut().find(|c| c.id == generated.id) {
-            case.scenario = Some(path);
-        }
+    for index in selected {
+        let case = &mut catalog.cases[*index];
+        let Some(text) = catalog.scenarios.generated_text(&case.id) else {
+            continue;
+        };
+        let path = dir.join(format!("{}.toml", case.id));
+        fs::write(&path, text).map_err(|e| e.to_string())?;
+        case.scenario = Some(path);
     }
     Ok(())
 }
@@ -451,6 +631,40 @@ pub fn write_generated(catalog: &mut Catalog, dir: &Path) -> Result<(), String> 
 /// The backends a case runs on, given the requested ones. A `gui` scenario
 /// case runs on the GUI whatever was requested; a case without a scenario runs
 /// on its declared backend.
+/// Every test a record can stand for, by address: each model of each
+/// written or generated case that runs headless, in `suite` when given.
+/// GUI tests and campaigns always run; see [`crate::baseline`].
+pub(crate) fn keyed_tests(
+    catalog: &Catalog,
+    suite: Option<&str>,
+) -> Result<std::collections::BTreeSet<String>, String> {
+    let members = suite
+        .map(|suite| catalog.suites.members(suite))
+        .transpose()?;
+    let mut tests = std::collections::BTreeSet::new();
+    for case in &catalog.cases {
+        if case.gui
+            || !case.campaign.is_empty()
+            || members
+                .as_ref()
+                .is_some_and(|members| !case.suites.iter().any(|s| members.contains(s)))
+        {
+            continue;
+        }
+        let Some(scenario) = catalog.scenarios.get(&case.id)? else {
+            continue;
+        };
+        if !backends(case, Some(scenario), &[Backend::Headless]).is_empty() {
+            for model in &case.models {
+                tests.insert(
+                    crate::address::Address::test(&case.id, *model, Backend::Headless).to_string(),
+                );
+            }
+        }
+    }
+    Ok(tests)
+}
+
 pub fn backends(case: &Case, scenario: Option<&Scenario>, requested: &[Backend]) -> Vec<Backend> {
     if !case.campaign.is_empty() {
         return requested
@@ -484,13 +698,18 @@ pub struct Row {
     pub suites: Vec<String>,
     /// Digest of what the case runs for this model, independent of where its
     /// files live and how they are composed: the scenario's steps for this
-    /// model after includes, its reference images, its state and card specs
-    /// as data, and the behavioral catalog fields.
+    /// model after includes, its reference images and the files its card and
+    /// audio input copy (by content), its state and card specs as data, and
+    /// the behavioral catalog fields.
     pub definition: String,
 }
 
 /// Digest of what `case` runs for `model`; see [`Row::definition`].
-fn definition(case: &Case, scenario: Option<&Scenario>, model: Model) -> Result<String, String> {
+pub(crate) fn definition(
+    case: &Case,
+    scenario: Option<&Scenario>,
+    model: Model,
+) -> Result<String, String> {
     let (scenario, state, card) = match scenario {
         Some(scenario) => (
             Some(resolved_scenario(scenario, model)?),
@@ -507,7 +726,11 @@ fn definition(case: &Case, scenario: Option<&Scenario>, model: Model) -> Result<
                 .card
                 .as_ref()
                 .map(|name| {
-                    let spec = sd_image::spec::CardSpec::load_for(&card_spec(name), model.name())?;
+                    let mut spec =
+                        sd_image::spec::CardSpec::load_for(&card_spec(name), model.name())?;
+                    for file in &mut spec.file {
+                        copied_bytes(&mut file.content);
+                    }
                     serde_json::to_value(spec).map_err(|e| e.to_string())
                 })
                 .transpose()?,
@@ -547,12 +770,28 @@ fn definition(case: &Case, scenario: Option<&Scenario>, model: Model) -> Result<
     Ok(crate::hashing::digest(&value))
 }
 
+/// Name a copied file by its bytes, not its path. `copy` paths are from the
+/// repository root; a missing file fails when its case runs.
+fn copied_bytes(content: &mut sd_image::spec::Content) {
+    if let sd_image::spec::Content::Copy(path) = content {
+        let identity = match fs::read(l6max_host::paths::repository_root().join(&*path)) {
+            Ok(bytes) => format!("sha256:{:x}", Sha256::digest(bytes)),
+            Err(_) => format!("missing:{}", path.display()),
+        };
+        *path = PathBuf::from(identity);
+    }
+}
+
 /// What a scenario runs on `model`, independent of where its files live and
 /// how they are composed: its steps after includes, kept to those for `model`,
 /// without its name or model list, and with each reference image replaced by
 /// its content hash.
 pub(crate) fn resolved_scenario(scenario: &Scenario, model: Model) -> Result<Value, String> {
-    let mut value = serde_json::to_value(scenario).map_err(|e| e.to_string())?;
+    let mut scenario = scenario.clone();
+    for input in &mut scenario.audio_input {
+        copied_bytes(&mut input.content);
+    }
+    let mut value = serde_json::to_value(&scenario).map_err(|e| e.to_string())?;
     let object = value.as_object_mut().unwrap();
     object.remove("name");
     object.remove("models");
@@ -583,7 +822,7 @@ pub(crate) fn resolved_scenario(scenario: &Scenario, model: Model) -> Result<Val
 pub fn matrix(catalog: &Catalog) -> Result<Vec<Row>, String> {
     let mut rows = Vec::new();
     for case in &catalog.cases {
-        let scenario = catalog.scenarios.get(&case.id);
+        let scenario = catalog.scenarios.get(&case.id)?;
         for model in &case.models {
             let definition = definition(case, scenario, *model)
                 .map_err(|error| format!("{}: {error}", case.id))?;
@@ -615,7 +854,7 @@ pub(crate) fn selected_row(
     model: Model,
     backend: Backend,
 ) -> Result<Row, String> {
-    let definition = definition(case, catalog.scenarios.get(&case.id), model)
+    let definition = definition(case, catalog.scenarios.get(&case.id)?, model)
         .map_err(|error| format!("{}: {error}", case.id))?;
     Ok(Row {
         case: case.id.clone(),
@@ -635,20 +874,21 @@ mod tests {
         let root = l6max_host::paths::repository_root();
         let (case, scenario) = load_case(
             root,
-            Path::new("tests/emulator/cases/panel/ui-input-l6.toml"),
+            Path::new("tests/emulator/cases/l6/panel/ui-input.toml"),
         )
         .unwrap();
         let catalog = Catalog {
-            scenarios: BTreeMap::from([(case.id.clone(), scenario.unwrap())]),
+            scenarios: Scenarios::of(&case.id, scenario.unwrap()),
+            generated_index: BTreeMap::new(),
             cases: vec![case],
             suites: Suites::load(root).unwrap(),
             generated: Vec::new(),
         };
         let path =
             std::env::temp_dir().join(format!("l6test-job-selection-{}.json", std::process::id()));
-        fs::write(&path, r#"{"schema":1,"outcome":"FAIL","results":[
-          {"case":"ui-input-l6","model":"l6","backend":"headless","outcome":"FAIL","detail":"","artifacts":"/x"},
-          {"case":"ui-input-l6","model":"l6","backend":"gui","outcome":"FAIL","detail":"","artifacts":"/x"}
+        fs::write(&path, r#"{"schema":3,"outcome":"FAIL","results":[
+          {"test":"test.l6.panel.ui-input.headless","case":"l6.panel.ui-input","model":"l6","backend":"headless","outcome":"FAIL","detail":"","artifacts":"/x","phase":"execute"},
+          {"test":"test.l6.panel.ui-input.gui","case":"l6.panel.ui-input","model":"l6","backend":"gui","outcome":"FAIL","detail":"","artifacts":"/x","phase":"execute"}
         ]}"#).unwrap();
         let rerun = crate::select::Rerun::load(&path, crate::select::RERUN_DEFAULT).unwrap();
         fs::remove_file(path).unwrap();
@@ -669,7 +909,7 @@ mod tests {
             [(0, Model::L6, Backend::Gui)]
         );
         for command in ["list", "check", "run"] {
-            let impossible = args(&[command, "--case", "ui-input-l6", "--model", "l6max"]);
+            let impossible = args(&[command, "--case", "l6.panel.ui-input", "--model", "l6max"]);
             assert!(crate::select_jobs(&catalog, &impossible, None).is_err());
         }
     }
@@ -679,9 +919,9 @@ mod tests {
         use smoke_core::Action;
         let root = l6max_host::paths::repository_root();
         for path in [
-            "tests/emulator/cases/patching/sd-all-patches.toml",
-            "tests/emulator/cases/patching/sd-mixed-static.toml",
-            "patches/din-mixer-control/tests/emulator/cases/sd-din-mixer-control.toml",
+            "tests/emulator/cases/l6max/patching/sd-all-patches.toml",
+            "tests/emulator/cases/l6max/patching/sd-mixed-static.toml",
+            "patches/din-mixer-control/tests/emulator/cases/l6max/sd-din-mixer-control.toml",
         ] {
             let source = fs::read_to_string(root.join(path)).unwrap();
             let old = source.replace("l6max-din-mixer-usb.toml", "l6max-din-mixer-setup.toml");
@@ -767,22 +1007,27 @@ mod tests {
         use smoke_core::UpdateFixture::*;
         let catalog = load(l6max_host::paths::repository_root()).unwrap();
         for (id, model, expected, wall) in [
-            ("firmware-update", Model::L6, vec![L6Matching], 1200),
+            ("boot.firmware-update", Model::L6, vec![L6Matching], 1200),
             (
-                "firmware-update",
+                "boot.firmware-update",
                 Model::L6max,
                 vec![BadChecksum, SyntheticValid],
                 1200,
             ),
-            ("patched-update", Model::L6, vec![L6PatchedMidi], 900),
             (
-                "patched-update",
+                "patching.patched-update",
+                Model::L6,
+                vec![L6PatchedMidi],
+                900,
+            ),
+            (
+                "patching.patched-update",
                 Model::L6max,
                 vec![BadChecksumStock, PatchedKnob],
                 900,
             ),
             (
-                "patched-update-knob-midi",
+                "l6max.patching.patched-update-knob-midi",
                 Model::L6max,
                 vec![BadChecksumStock, PatchedKnobMidi],
                 1200,
@@ -814,8 +1059,8 @@ mod tests {
             std::process::id()
         ));
         let prefix = "[case]\nmodels=['l6', 'l6max']\nsuites=['full']\n";
-        let l6 = "[[case.campaign]]\nname='l6'\nmodel='l6'\nscenario='tests/emulator/cases/boot/l6-update-stock-install.toml'\n";
-        let l6max = "[[case.campaign]]\nname='l6max'\nmodel='l6max'\nscenario='tests/emulator/cases/boot/l6max-update-bad-checksum.toml'\n";
+        let l6 = "[[case.campaign]]\nname='l6'\nmodel='l6'\nscenario='tests/emulator/cases/l6/boot/update-stock-install.toml'\n";
+        let l6max = "[[case.campaign]]\nname='l6max'\nmodel='l6max'\nscenario='tests/emulator/cases/l6max/boot/update-bad-checksum.toml'\n";
         for source in [
             format!("{prefix}campaign=[]\n"),
             format!("{prefix}{l6}"),
@@ -827,10 +1072,10 @@ mod tests {
             ),
         ] {
             fs::write(&file, source).unwrap();
-            assert!(load_case(root, &file).is_err());
+            assert!(load_case_as(root, &file, ("campaign".into(), None)).is_err());
         }
         fs::write(&file, format!("{prefix}{l6}{l6max}")).unwrap();
-        assert!(load_case(root, &file).is_ok());
+        assert!(load_case_as(root, &file, ("campaign".into(), None)).is_ok());
         fs::remove_file(file).unwrap();
     }
 

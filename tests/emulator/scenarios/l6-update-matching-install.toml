@@ -1,5 +1,4 @@
 version = 1
-name = "l6-update-matching-install"
 models = ["l6"]
 backends = ["headless"]
 state = "none"

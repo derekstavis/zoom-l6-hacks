@@ -5,14 +5,14 @@ suites = ["full"]
 [[case.campaign]]
 name = "patched-midi-install"
 model = "l6"
-scenario = "tests/emulator/cases/boot/l6-update-patched-midi.toml"
+scenario = "tests/emulator/cases/l6/boot/update-patched-midi.toml"
 
 [[case.campaign]]
 name = "stock-checksum-rejection"
 model = "l6max"
-scenario = "tests/emulator/cases/boot/l6max-update-stock-bad-checksum.toml"
+scenario = "tests/emulator/cases/l6max/boot/update-stock-bad-checksum.toml"
 
 [[case.campaign]]
 name = "patched-knob-install"
 model = "l6max"
-scenario = "tests/emulator/cases/boot/l6max-update-patched-knob.toml"
+scenario = "tests/emulator/cases/l6max/boot/update-patched-knob.toml"

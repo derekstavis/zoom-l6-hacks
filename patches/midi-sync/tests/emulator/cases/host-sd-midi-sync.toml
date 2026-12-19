@@ -1,5 +1,4 @@
 version = 1
-name = "host-sd-midi-sync"
 models = ["l6", "l6max"]
 backends = ["headless"]
 # The engine installs the Patch loader in the stock firmware and writes the

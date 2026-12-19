@@ -1,5 +1,4 @@
 version = 1
-name = "rate-44k1hz-usb-stream"
 patches = ["rate-44k1hz"]
 models = ["l6", "l6max"]
 backends = ["headless"]

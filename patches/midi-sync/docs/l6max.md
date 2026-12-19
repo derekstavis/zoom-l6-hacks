@@ -131,8 +131,8 @@ numbers this yields.
 cargo test -p l6patch
 python3 -m pip install unicorn
 python3 patches/midi-sync/l6max/tests/cpu_sim.py firmware-midi-sync/main_firmware.bin
-cargo run -p l6test -- run --config config.toml --case host-midi-sync --model l6max
-cargo run -p l6test -- run --config config.toml --case l6max-direct-midi-sync --model l6max
+cargo run -p l6test -- run --config config.toml --case l6max.patches.midi-sync.host-midi-sync --model l6max
+cargo run -p l6test -- run --config config.toml --case l6max.patches.midi-sync.direct-midi-sync --model l6max
 ```
 
 Supply the L6max stock package in `config.toml`. The cases declare their own

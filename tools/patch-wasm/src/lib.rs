@@ -307,6 +307,35 @@ pub fn firmware_fits_loader(model: Model, selected: &[String]) -> Result<bool, S
     firmware_payload_layout(model, selected, true).map(|(_, fits)| fits)
 }
 
+/// Whether `l6patch` can place this firmware selection after the Patch
+/// loader. Unlike [`firmware_fits_loader`], this covers selections the browser
+/// does not offer: it adds the recorded payload length of each selection,
+/// which does not depend on where the payload is placed.
+pub fn native_firmware_fits_loader(model: Model, selected: &[String]) -> Result<bool, String> {
+    let plan = Plan::new(model, Delivery::Firmware, selected, &[])?;
+    let (_, payload, metadata) = EMBEDDED_LOADERS
+        .iter()
+        .find(|(label, _, _)| *label == model.label())
+        .ok_or_else(|| format!("missing firmware templates for {}", model.label()))?;
+    let loader = parse_loader(payload, metadata)?;
+    let align = |base: u32, length: usize| (base + length as u32 + 15) & !15;
+    let mut base = align(loader.base, loader.template.len());
+    for name in &plan.patches {
+        let length = PAYLOAD_LENGTHS
+            .iter()
+            .find(|(label, patch, _)| *label == model.label() && patch == name)
+            .map(|(_, _, length)| *length)
+            .ok_or_else(|| {
+                format!(
+                    "no recorded payload length for {name} on {}; regenerate with `cargo l6patch prebuilt`",
+                    model.label()
+                )
+            })?;
+        base = align(base, length);
+    }
+    Ok(base <= loader.resident_limit)
+}
+
 fn firmware_payload_layout(
     model: Model,
     selected: &[String],
@@ -647,8 +676,43 @@ pub fn apply_patches_wasm(
 
 #[cfg(test)]
 mod tests {
-    use super::{find_unit, firmware_payload_size, parse_unit, stock_payload_base};
+    use super::{
+        EMBEDDED_UNITS, PAYLOAD_LENGTHS, find_unit, firmware_payload_size,
+        native_firmware_fits_loader, parse_unit, stock_payload_base,
+    };
     use l6fw::Model;
+
+    /// The case generator lays out selections from recorded lengths, which
+    /// holds only while a payload's length does not depend on its base.
+    #[test]
+    fn recorded_payload_lengths_cover_firmware_selections_and_match_every_template() {
+        let recorded = |model: Model, name: &str| {
+            PAYLOAD_LENGTHS
+                .iter()
+                .find(|(label, patch, _)| *label == model.label() && *patch == name)
+                .map(|(_, _, length)| *length)
+        };
+        for (name, payload, metadata) in EMBEDDED_UNITS {
+            let unit = parse_unit(payload, metadata).unwrap();
+            assert_eq!(
+                recorded(unit.model, name),
+                Some(unit.template.len()),
+                "{name} at {:#x}",
+                unit.base
+            );
+        }
+        for model in Model::ALL {
+            for package in patch_core::patch_catalog().iter().filter(|package| {
+                package.kind == patch_core::PackageKind::Patch
+                    && package.firmware_models.contains(&model)
+            }) {
+                for name in patch_core::catalog::model_selections(package, model) {
+                    assert!(recorded(model, &name).is_some(), "{name} on {model:?}");
+                }
+            }
+            assert!(native_firmware_fits_loader(model, &[]).unwrap());
+        }
+    }
 
     #[test]
     fn audio_payload_preview_includes_only_the_selected_mode_and_dependencies() {

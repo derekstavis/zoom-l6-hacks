@@ -205,10 +205,10 @@ event can therefore reuse the same inline state safely.
 
 ```sh
 cargo test --offline -p l6patch
-cargo run --offline -p l6test -- run --config config.toml --case knob-dialog --model l6max
+cargo run --offline -p l6test -- run --config config.toml --case l6max.patches.knob-dialog.knob-dialog --model l6max
 
 cargo run --offline -p l6test -- run --config config.toml \
-  --case patched-update --model l6max
+  --case patching.patched-update --model l6max
 ```
 
 The branch-encoding test checks synthetic Thumb instructions. The QEMU

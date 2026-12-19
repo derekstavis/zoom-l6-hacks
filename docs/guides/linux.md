@@ -108,7 +108,7 @@ distributions (`sudo usermod -aG audio "$USER"`, then log in again).
 
 ```sh
 cargo run -p l6patch -- firmware unpacked firmware-knob-midi --patch knob-dialog --patch midi-sync
-cargo run --offline --locked -p l6test -- run --case knob-dialog --model l6max --config config.toml
+cargo run --offline --locked -p l6test -- run --case l6max.patches.knob-dialog.knob-dialog --model l6max --config config.toml
 ```
 
 These cases use the QEMU binary and patched firmware pinned in

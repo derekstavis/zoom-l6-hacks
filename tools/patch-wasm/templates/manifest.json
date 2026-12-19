@@ -1,5 +1,5 @@
 {
-  "generator_source_sha256": "e20e1e2e2aecb018c988a12167d14acfe350302cf573f5f1b5c941c23febf3ba",
+  "generator_source_sha256": "2638b0a935c5d1108f2febbd59d16704373e2ae26bc6493f4b6accb1f01be286",
   "l6_source_firmware_sha256": "23a81cc8b0a6bcf4497b50c95c6fcaa9fc9b4d4411b2faf08771029e7aada07d",
   "loaders": [
     {
@@ -1023,6 +1023,28 @@
       "model": "L6"
     }
   ],
+  "payload_lengths": {
+    "L6": {
+      "midi-recorder": 3960,
+      "midi-sync": 324,
+      "rate-44k1hz": 720,
+      "rate-44k1hz+usb-host": 11096
+    },
+    "L6max": {
+      "config-loader": 1916,
+      "din-mixer-control": 156,
+      "dump-rom": 3132,
+      "knob-dialog": 2816,
+      "looper": 46512,
+      "looper+ui-preview": 14524,
+      "menu-loader": 1472,
+      "midi-recorder": 3376,
+      "midi-sync": 692,
+      "rate-44k1hz": 764,
+      "rate-44k1hz+selectable-native": 2760,
+      "rate-44k1hz+usb-host": 11104
+    }
+  },
   "source_firmware_sha256": "980d92272c1f84bed200b4d2f83575202f6a00082c928d99b9e8b53af8d44461",
   "units": [
     {

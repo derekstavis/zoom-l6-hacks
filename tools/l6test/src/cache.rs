@@ -43,8 +43,6 @@ pub struct RunCache {
     builds: AtomicU64,
     entries: Mutex<HashMap<String, Entry>>,
     stats: Mutex<BTreeMap<String, Stats>>,
-    file_hashes: Mutex<HashMap<PathBuf, String>>,
-    values: Mutex<HashMap<String, String>>,
 }
 
 #[derive(Clone, serde::Serialize, serde::Deserialize)]
@@ -84,8 +82,6 @@ impl RunCache {
             builds: AtomicU64::new(0),
             entries: Mutex::default(),
             stats: Mutex::default(),
-            file_hashes: Mutex::default(),
-            values: Mutex::default(),
         }
     }
 
@@ -97,94 +93,41 @@ impl RunCache {
         }
     }
 
-    /// Opt-in experiment: isolate entries by the executable, checkout and
-    /// toolchain, including uncommitted source changes.
-    pub fn persistent(root: &Path, repository: &Path) -> Result<Self, String> {
-        use std::os::unix::ffi::OsStrExt;
-        let checkout_id = checkout_id(repository)?;
+    /// A cache kept between runs, which runs from any checkout may share:
+    /// every key names the identity of the tool that builds it and the
+    /// digests of its inputs, so an entry never goes stale.
+    pub fn persistent(root: &Path) -> Result<Self, String> {
         fs::create_dir_all(root).map_err(|e| e.to_string())?;
-        // Keep this lock outside the removable tree for the life of the run.
-        let lease = CacheLock::shared(&root.join(format!("{checkout_id}.lock")))?;
-        let mut sha = Sha256::new();
-        sha.update(b"l6test-persistent-experiment-v2\0");
-        sha.update(crate::hashing::hash(
-            &std::env::current_exe().map_err(|e| e.to_string())?,
-        )?);
-        let files = std::process::Command::new("git")
-            .current_dir(repository)
-            .args([
-                "ls-files",
-                "-z",
-                "--cached",
-                "--others",
-                "--exclude-standard",
-            ])
-            .output()
-            .map_err(|e| e.to_string())?;
-        if !files.status.success() {
-            return Err("cannot enumerate checkout for fixture cache".into());
-        }
-        for name in files.stdout.split(|b| *b == 0).filter(|s| !s.is_empty()) {
-            sha.update((name.len() as u64).to_le_bytes());
-            sha.update(name);
-            let path = repository.join(std::ffi::OsStr::from_bytes(name));
-            if path.is_file() {
-                sha.update(crate::hashing::hash(&path)?);
-            } else {
-                sha.update(b"missing");
-            }
-        }
-        let rustc = std::process::Command::new("rustc")
-            .arg("-vV")
-            .output()
-            .map_err(|e| e.to_string())?;
-        if !rustc.status.success() {
-            return Err("cannot identify rustc for fixture cache".into());
-        }
-        sha.update(rustc.stdout);
-        let mut environment: Vec<_> = std::env::vars()
-            .filter(|(n, _)| {
-                n.starts_with("L6_")
-                    || n.starts_with("RUST")
-                    || n.starts_with("LD_")
-                    || n.starts_with("DYLD_")
-            })
-            .collect();
-        environment.sort();
-        for (name, value) in environment {
-            sha.update(name.as_bytes());
-            sha.update([0]);
-            sha.update(value.as_bytes());
-            sha.update([0]);
-        }
-        let mut cache = Self::new(root.join(checkout_id).join(format!("{:x}", sha.finalize())));
+        // Held for the life of the run: a case may keep using a cached file.
+        let lease = CacheLock::shared(&root.join(LEASE))?;
+        let mut cache = Self::new(root.to_path_buf());
         cache.persistent = true;
         cache._checkout_lease = Some(lease);
         Ok(cache)
     }
 
-    /// Remove only this checkout's persistent cache. Never wait for a run:
-    /// a cached firmware file may still be in use until its lease is dropped.
-    pub fn clean(root: &Path, repository: &Path) -> Result<bool, String> {
-        let checkout_id = checkout_id(repository)?;
+    /// Remove every entry of a persistent cache. Never wait for a run: a
+    /// cached file may still be in use until its lease is dropped.
+    pub fn clean(root: &Path) -> Result<bool, String> {
         if !root.exists() {
             return Ok(false);
         }
-        let _lease = CacheLock::exclusive_nonblocking(&root.join(format!("{checkout_id}.lock")))?;
-        let checkout_root = root.join(checkout_id);
-        match fs::symlink_metadata(&checkout_root) {
-            Ok(metadata) if metadata.is_dir() && !metadata.file_type().is_symlink() => {
-                fs::remove_dir_all(&checkout_root)
-                    .map_err(|e| format!("{}: {e}", checkout_root.display()))?;
-                Ok(true)
+        let _lease = CacheLock::exclusive_nonblocking(&root.join(LEASE))?;
+        let mut removed = false;
+        for entry in fs::read_dir(root).map_err(|e| format!("{}: {e}", root.display()))? {
+            let path = entry.map_err(|e| e.to_string())?.path();
+            if path.file_name().is_some_and(|name| name == LEASE) {
+                continue;
             }
-            Ok(_) => Err(format!(
-                "cache path is not a directory: {}",
-                checkout_root.display()
-            )),
-            Err(error) if error.kind() == std::io::ErrorKind::NotFound => Ok(false),
-            Err(error) => Err(format!("{}: {error}", checkout_root.display())),
+            let metadata = fs::symlink_metadata(&path).map_err(|e| e.to_string())?;
+            if metadata.is_dir() && !metadata.file_type().is_symlink() {
+                fs::remove_dir_all(&path).map_err(|e| format!("{}: {e}", path.display()))?;
+            } else {
+                fs::remove_file(&path).map_err(|e| format!("{}: {e}", path.display()))?;
+            }
+            removed = true;
         }
+        Ok(removed)
     }
 
     /// Whether a copy into a case directory is a clone: then a large sparse
@@ -312,37 +255,6 @@ impl RunCache {
         result.clone()
     }
 
-    /// A small value computed once per run for `key`.
-    pub fn value(
-        &self,
-        key: &str,
-        compute: impl FnOnce() -> Result<String, String>,
-    ) -> Result<String, String> {
-        if let Some(value) = self.values.lock().unwrap().get(key) {
-            return Ok(value.clone());
-        }
-        let value = compute()?;
-        self.values
-            .lock()
-            .unwrap()
-            .insert(key.to_owned(), value.clone());
-        Ok(value)
-    }
-
-    /// SHA-256 of a file that does not change during the run (a configured
-    /// package or a cached output), computed once.
-    pub fn file_hash(&self, path: &Path) -> Result<String, String> {
-        if let Some(hash) = self.file_hashes.lock().unwrap().get(path) {
-            return Ok(hash.clone());
-        }
-        let hash = crate::hashing::hash(path)?;
-        self.file_hashes
-            .lock()
-            .unwrap()
-            .insert(path.to_owned(), hash.clone());
-        Ok(hash)
-    }
-
     /// Incorporate counters from an isolated, supervised campaign member.
     pub(crate) fn merge_stats(&self, value: &Value) -> Result<(), String> {
         let entries = value.as_object().ok_or("invalid member cache statistics")?;
@@ -403,14 +315,9 @@ impl CacheLock {
     }
 }
 
-fn checkout_id(repository: &Path) -> Result<String, String> {
-    use std::os::unix::ffi::OsStrExt;
-    let checkout = repository.canonicalize().map_err(|e| e.to_string())?;
-    Ok(format!(
-        "{:x}",
-        Sha256::digest(checkout.as_os_str().as_bytes())
-    ))
-}
+/// The lock a run holds shared and `cache clean` takes exclusively.
+const LEASE: &str = "lease.lock";
+
 impl Drop for CacheLock {
     fn drop(&mut self) {
         use std::os::fd::AsRawFd;
@@ -590,123 +497,39 @@ mod tests {
     }
 
     #[test]
-    fn changing_nor_or_patching_source_invalidates_persistent_namespace() {
-        let dir = temp("nor-fingerprint");
-        fs::create_dir_all(dir.join("tools/l6nor/src")).unwrap();
-        assert!(
-            std::process::Command::new("git")
-                .current_dir(&dir)
-                .args(["init", "-q"])
-                .status()
-                .unwrap()
-                .success()
-        );
-        let source = dir.join("tools/l6nor/src/lib.rs");
-        fs::create_dir_all(dir.join("tools/l6patch/src")).unwrap();
-        let patch_source = dir.join("tools/l6patch/src/lib.rs");
-        fs::write(&source, b"before").unwrap();
-        fs::write(&patch_source, b"before").unwrap();
-        assert!(
-            std::process::Command::new("git")
-                .current_dir(&dir)
-                .args(["add", "tools/l6nor/src/lib.rs", "tools/l6patch/src/lib.rs"])
-                .status()
-                .unwrap()
-                .success()
-        );
-        let first = RunCache::persistent(&dir.join("cache"), &dir).unwrap().root;
-        fs::write(&source, b"after").unwrap();
-        let second = RunCache::persistent(&dir.join("cache"), &dir).unwrap().root;
-        assert_ne!(first, second);
-        fs::write(&patch_source, b"after").unwrap();
-        let third = RunCache::persistent(&dir.join("cache"), &dir).unwrap().root;
-        assert_ne!(second, third);
-        fs::remove_dir_all(dir).unwrap();
-    }
-
-    #[test]
-    fn identical_checkouts_have_independent_cache_roots() {
-        let dir = temp("checkout-isolation");
-        let parent = dir.join("shared-parent");
-        let mut roots = Vec::new();
-        for name in ["checkout-a", "checkout-b"] {
-            let checkout = dir.join(name);
-            fs::create_dir_all(&checkout).unwrap();
-            assert!(
-                std::process::Command::new("git")
-                    .current_dir(&checkout)
-                    .args(["init", "-q"])
-                    .status()
-                    .unwrap()
-                    .success()
-            );
-            fs::write(checkout.join("same.rs"), b"same contents").unwrap();
-            roots.push(RunCache::persistent(&parent, &checkout).unwrap().root);
-        }
-        assert_ne!(roots[0].parent(), roots[1].parent());
-        let a = RunCache {
-            root: roots[0].clone(),
-            persistent: true,
-            ..RunCache::new(roots[0].clone())
+    fn runs_share_a_persistent_cache() {
+        let dir = temp("shared");
+        let first = RunCache::persistent(&dir).unwrap();
+        let second = RunCache::persistent(&dir).unwrap();
+        let builds = AtomicUsize::new(0);
+        let build = |path: &Path| {
+            builds.fetch_add(1, Ordering::Relaxed);
+            fs::create_dir_all(path).map_err(|e| e.to_string())
         };
-        let b = RunCache {
-            root: roots[1].clone(),
-            persistent: true,
-            ..RunCache::new(roots[1].clone())
-        };
-        let first = a
-            .directory("test", "same", |path| {
-                fs::create_dir_all(path).map_err(|e| e.to_string())
-            })
-            .unwrap();
-        let second = b
-            .directory("test", "same", |path| {
-                fs::create_dir_all(path).map_err(|e| e.to_string())
-            })
-            .unwrap();
-        assert_ne!(first, second);
+        assert_eq!(
+            first.directory("test", "same", build).unwrap(),
+            second.directory("test", "same", build).unwrap()
+        );
+        assert_eq!(builds.load(Ordering::Relaxed), 1);
         fs::remove_dir_all(&dir).unwrap();
     }
 
     #[test]
-    fn clean_refuses_active_checkout_and_preserves_other_checkouts() {
-        let dir = temp("clean-checkout");
-        let parent = dir.join("cache");
-        let a = dir.join("a");
-        let b = dir.join("b");
-        for checkout in [&a, &b] {
-            fs::create_dir_all(checkout).unwrap();
-            assert!(
-                std::process::Command::new("git")
-                    .current_dir(checkout)
-                    .args(["init", "-q"])
-                    .status()
-                    .unwrap()
-                    .success()
-            );
-            fs::write(checkout.join("source"), b"source").unwrap();
-        }
-        let a_cache = RunCache::persistent(&parent, &a).unwrap();
-        let b_cache = RunCache::persistent(&parent, &b).unwrap();
-        for cache in [&a_cache, &b_cache] {
-            cache
-                .directory("test", "fixture", |path| {
-                    fs::create_dir_all(path).map_err(|e| e.to_string())?;
-                    fs::write(path.join("fixture"), b"cached").map_err(|e| e.to_string())
-                })
-                .unwrap();
-        }
-        let a_root = a_cache.root.clone();
-        let b_root = b_cache.root.clone();
-        let err = RunCache::clean(&parent, &a).unwrap_err();
+    fn clean_refuses_an_active_run() {
+        let dir = temp("clean");
+        let cache = RunCache::persistent(&dir).unwrap();
+        let entry = cache
+            .directory("test", "fixture", |path| {
+                fs::create_dir_all(path).map_err(|e| e.to_string())
+            })
+            .unwrap();
+        let err = RunCache::clean(&dir).unwrap_err();
         assert!(err.contains("active run"), "{err}");
-        assert!(a_root.exists());
-        drop(a_cache);
-        assert!(RunCache::clean(&parent, &a).unwrap());
-        assert!(!a_root.exists());
-        assert!(b_root.exists());
-        assert!(!RunCache::clean(&parent, &a).unwrap());
-        drop(b_cache);
+        assert!(entry.exists());
+        drop(cache);
+        assert!(RunCache::clean(&dir).unwrap());
+        assert!(!entry.exists());
+        assert!(!RunCache::clean(&dir).unwrap());
         fs::remove_dir_all(dir).unwrap();
     }
 

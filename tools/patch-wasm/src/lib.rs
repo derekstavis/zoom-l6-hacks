@@ -310,9 +310,17 @@ pub fn firmware_fits_loader(model: Model, selected: &[String]) -> Result<bool, S
 /// Whether `l6patch` can place this firmware selection after the Patch
 /// loader. Unlike [`firmware_fits_loader`], this covers selections the browser
 /// does not offer: it adds the recorded payload length of each selection,
-/// which does not depend on where the payload is placed.
-pub fn native_firmware_fits_loader(model: Model, selected: &[String]) -> Result<bool, String> {
-    let plan = Plan::new(model, Delivery::Firmware, selected, &[])?;
+/// which does not depend on where the payload is placed. An effect map is
+/// one composed unit, placed where its first member would be.
+pub fn native_firmware_fits_loader(
+    model: Model,
+    selected: &[String],
+    effects: &[(String, String)],
+) -> Result<bool, String> {
+    let plan = Plan::new(model, Delivery::Firmware, selected, effects)?;
+    let unit = plan.effect_unit()?;
+    let unit_label = patch_core::catalog::effect_unit_label(effects);
+    let mut placed_unit = false;
     let (_, payload, metadata) = EMBEDDED_LOADERS
         .iter()
         .find(|(label, _, _)| *label == model.label())
@@ -321,6 +329,14 @@ pub fn native_firmware_fits_loader(model: Model, selected: &[String]) -> Result<
     let align = |base: u32, length: usize| (base + length as u32 + 15) & !15;
     let mut base = align(loader.base, loader.template.len());
     for name in &plan.patches {
+        let name = if unit.contains(name) {
+            if std::mem::replace(&mut placed_unit, true) {
+                continue;
+            }
+            &unit_label
+        } else {
+            name
+        };
         let length = PAYLOAD_LENGTHS
             .iter()
             .find(|(label, patch, _)| *label == model.label() && patch == name)
@@ -702,15 +718,22 @@ mod tests {
             );
         }
         for model in Model::ALL {
-            for package in patch_core::patch_catalog().iter().filter(|package| {
+            let catalog = patch_core::patch_catalog();
+            for package in catalog.iter().filter(|package| {
                 package.kind == patch_core::PackageKind::Patch
                     && package.firmware_models.contains(&model)
+                    && !patch_core::catalog::builds_in_effect_unit(package)
             }) {
                 for name in patch_core::catalog::model_selections(package, model) {
                     assert!(recorded(model, &name).is_some(), "{name} on {model:?}");
                 }
             }
-            assert!(native_firmware_fits_loader(model, &[]).unwrap());
+            for effects in patch_core::catalog::firmware_effect_maps(catalog, model) {
+                let label = patch_core::catalog::effect_unit_label(&effects);
+                assert!(recorded(model, &label).is_some(), "{label} on {model:?}");
+                native_firmware_fits_loader(model, &[], &effects).unwrap();
+            }
+            assert!(native_firmware_fits_loader(model, &[], &[]).unwrap());
         }
     }
 

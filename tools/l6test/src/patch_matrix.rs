@@ -415,7 +415,7 @@ fn combinations(model: Model) -> Result<Vec<Combination>, String> {
         // SD patches and effects need the Patch loader, whose resident
         // limit leaves room for only some firmware selections.
         let fits_loader =
-            firmware.is_empty() || patch_wasm::native_firmware_fits_loader(model, &firmware)?;
+            firmware.is_empty() || patch_wasm::native_firmware_fits_loader(model, &firmware, &[])?;
         // This SD example imports both built-in APIs rather than shipping them.
         if sd.iter().any(|p| p == "config-example")
             && !["config-loader", "menu-loader"]
@@ -426,9 +426,6 @@ fn combinations(model: Model) -> Result<Vec<Combination>, String> {
         }
         for effects in effect_assignments(model) {
             if firmware.is_empty() && sd.is_empty() && effects.is_empty() {
-                continue;
-            }
-            if !fits_loader && (!sd.is_empty() || !effects.is_empty()) {
                 continue;
             }
             let added = effect_packages(&effects);
@@ -458,6 +455,25 @@ fn combinations(model: Model) -> Result<Vec<Combination>, String> {
                             .any(|fw| package_name(fw) == package_name(name))
                     })
                 {
+                    continue;
+                }
+                // The Patch loader runs for SD patches and SD effects, and
+                // what firmware installs, an effect unit included, must fit
+                // beside it.
+                let firmware_effects = placement == Placement::Firmware && !effects.is_empty();
+                let needs_loader = !sd.is_empty() || (!effects.is_empty() && !firmware_effects);
+                let fits = if !needs_loader {
+                    true
+                } else if firmware_effects {
+                    let effects = effects
+                        .iter()
+                        .map(|(slot, effect)| ((*slot).to_owned(), effect.clone()))
+                        .collect::<Vec<_>>();
+                    patch_wasm::native_firmware_fits_loader(model, &firmware, &effects)?
+                } else {
+                    fits_loader
+                };
+                if !fits {
                     continue;
                 }
                 result.push(Combination {

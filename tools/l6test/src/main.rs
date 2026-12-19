@@ -921,6 +921,10 @@ fn execute(args: Args) -> Result<i32, String> {
     // booting a guest is limited to --jobs. --jobs 1 stays sequential.
     let cores = thread::available_parallelism().map_or(1, |cores| cores.get());
     let workers = if args.jobs > 1 { cores } else { 1 };
+    // The running snapshot is for people watching a long run. Writing it
+    // after every result would serialize up-to-date tests, which finish in
+    // microseconds, behind a rewrite of every result so far.
+    let snapshot = std::sync::Mutex::new(None::<Instant>);
     let results = schedule(
         &jobs,
         workers,
@@ -929,6 +933,11 @@ fn execute(args: Args) -> Result<i32, String> {
         |job| job.exclusive,
         run_job,
         |finished| {
+            let mut last = snapshot.lock().unwrap();
+            if last.is_some_and(|last| last.elapsed() < std::time::Duration::from_secs(10)) {
+                return Ok(());
+            }
+            *last = Some(Instant::now());
             let finished: Vec<CaseResult> = finished.iter().map(|r| (*r).clone()).collect();
             fs::write(
                 output.join(report::RESULTS),

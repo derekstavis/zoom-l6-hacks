@@ -35,9 +35,9 @@ pub(crate) struct Entry {
     #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
     pub(crate) inputs: BTreeMap<String, Input>,
     /// The run that produced the result: its tooling commit and date.
+    /// Measurements stay in that run's results and in published
+    /// accounting, so a run that measures reads them with `--records`.
     pub(crate) recorded_in: String,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub(crate) resources: Option<crate::accounting::Resources>,
 }
 
 #[derive(serde::Serialize, serde::Deserialize)]
@@ -73,7 +73,7 @@ impl Baseline {
         for (number, line) in lines(&dir.join(ARTIFACTS))? {
             let artifact: Artifact = serde_json::from_str(&line)
                 .map_err(|e| format!("{DIR}/{ARTIFACTS}:{number}: {e}"))?;
-            artifacts.insert(artifact.key, artifact.node);
+            crate::nodes::keep(&mut artifacts, artifact.key, artifact.node);
         }
         Ok(Self { results, artifacts })
     }
@@ -123,11 +123,9 @@ impl Baseline {
             .retain(|entry| matrix.contains(&entry.test) && !current.contains_key(&entry.test));
         self.results.extend(current.into_values());
         let mut known = std::mem::take(&mut self.artifacts);
-        known.extend(
-            lineage
-                .iter()
-                .map(|(key, node)| (key.clone(), node.clone())),
-        );
+        for (key, node) in lineage {
+            crate::nodes::keep(&mut known, key.clone(), node.clone());
+        }
         let mut pending: Vec<String> = self
             .results
             .iter()
@@ -238,10 +236,6 @@ fn entry(result: &CaseResult, run: &str) -> Option<Entry> {
         key,
         inputs: result.inputs.clone(),
         recorded_in: result.recorded_in.clone().unwrap_or_else(|| run.to_owned()),
-        resources: result
-            .resources
-            .clone()
-            .filter(|resources| !resources.boots.is_empty()),
     })
 }
 

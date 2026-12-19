@@ -153,7 +153,7 @@ impl Records {
                     serde_json::from_value(data["nodes"].clone())
                         .map_err(|e| format!("{}: {e}", artifacts.display()))?;
                 for (key, node) in nodes {
-                    records.nodes.entry(key).or_insert(node);
+                    crate::nodes::keep(&mut records.nodes, key, node);
                 }
             }
         }
@@ -166,7 +166,7 @@ impl Records {
         for entry in &baseline.results {
             self.results.entry(entry.key.clone()).or_insert(Recorded {
                 origin: entry.recorded_in.clone(),
-                resources: entry.resources.clone(),
+                resources: None,
                 identity: None,
             });
             self.tests

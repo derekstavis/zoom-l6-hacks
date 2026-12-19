@@ -517,7 +517,9 @@ the matrix can key (`results.jsonl`) and the artifacts they depend on
 (`artifacts.jsonl`). It is committed so that anyone, on any machine, skips
 the tests a change does not affect. Both files have one JSON value per line,
 sorted, LF-terminated, and name runs by their label, never by a path or
-machine.
+machine. An entry holds the test's key and inputs, not measurements: a run
+with `--resource-accounting` reads them from the published accounting or
+`--records`.
 
 `run` updates the baseline the way `terraform apply` updates its state:
 
@@ -538,7 +540,7 @@ test keeps the one whose key matches. The `l6test` test
 `the_committed_baseline_covers_the_matrix` runs on macOS and Linux CI and fails
 when the files are unsorted or not LF, a keyed test has no entry or two, an
 entry names a test outside the matrix or an artifact that is missing, or an
-artifact is unused. See [Regenerating after a rebase](#regenerating-after-a-rebase).
+artifact is unused. Only tests the `deep` suite runs need an entry. See [Regenerating after a rebase](#regenerating-after-a-rebase).
 
 ### Planning
 

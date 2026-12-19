@@ -188,6 +188,30 @@ pub(crate) struct Node {
     pub(crate) outputs: BTreeMap<String, String>,
 }
 
+/// Add a node to a map by key. Byte-identical inputs from different
+/// producers give one key, so several nodes may describe it; every run and
+/// every machine keeps the same one, the least by address and inputs, so the
+/// baseline does not change with the order in which a run reached them.
+pub(crate) fn keep(nodes: &mut BTreeMap<String, Node>, key: String, node: Node) {
+    use std::collections::btree_map::Entry;
+    let rank = |node: &Node| {
+        (
+            node.address.clone(),
+            serde_json::to_string(&node.inputs).ok(),
+        )
+    };
+    match nodes.entry(key) {
+        Entry::Vacant(entry) => {
+            entry.insert(node);
+        }
+        Entry::Occupied(mut entry) => {
+            if rank(&node) < rank(entry.get()) {
+                entry.insert(node);
+            }
+        }
+    }
+}
+
 /// A node's key: the digest of the tool that built it, its recipe and its
 /// inputs' digests. Byte-identical inputs give one key however they were
 /// produced.
@@ -318,11 +342,7 @@ impl<'a> Nodes<'a> {
     }
 
     fn insert(&self, key: &str, node: Node) {
-        self.lineage
-            .lock()
-            .unwrap()
-            .entry(key.to_owned())
-            .or_insert(node);
+        keep(&mut self.lineage.lock().unwrap(), key.to_owned(), node);
     }
 
     /// Produce a node: in [`Mode::Predict`] from this run or a record, in
@@ -1050,4 +1070,41 @@ impl StateSpec {
 pub(crate) struct State {
     pub(crate) tree: Tree,
     pub(crate) applied: Value,
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn unpack(producer: &str) -> Node {
+        Node {
+            address: format!("firmware.l6.{producer}"),
+            built_by: "l6fw".into(),
+            tool: "l6fw".into(),
+            recipe: Value::Null,
+            inputs: BTreeMap::from([(
+                "package".into(),
+                Input {
+                    digest: "same bytes".into(),
+                    node: Some(producer.into()),
+                },
+            )]),
+            digest: "unpacked".into(),
+            outputs: BTreeMap::new(),
+        }
+    }
+
+    /// Byte-identical packages from two producers unpack under one key; the
+    /// node kept for it must not depend on which a run reached first.
+    #[test]
+    fn a_shared_key_keeps_one_node_in_any_order() {
+        let mut forward = BTreeMap::new();
+        keep(&mut forward, "k".into(), unpack("loader"));
+        keep(&mut forward, "k".into(), unpack("loader.hosted"));
+        let mut backward = BTreeMap::new();
+        keep(&mut backward, "k".into(), unpack("loader.hosted"));
+        keep(&mut backward, "k".into(), unpack("loader"));
+        assert_eq!(forward["k"].address, "firmware.l6.loader");
+        assert_eq!(backward["k"].address, forward["k"].address);
+    }
 }

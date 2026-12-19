@@ -8,7 +8,7 @@ use std::{
 };
 
 pub(crate) const FILE: &str = "accounting.json";
-pub const SCHEMA: u64 = 1;
+pub const SCHEMA: u64 = 2;
 pub(crate) const MANIFEST_KEY: &str = "accounting_assets_sha256";
 const TEMPLATES: &str = "tools/patch-wasm/templates";
 

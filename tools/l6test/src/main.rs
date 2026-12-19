@@ -1017,7 +1017,7 @@ fn execute(args: Args) -> Result<i32, String> {
         if outcome == Outcome::Pass && assets.is_some() {
             let current = l6patch::prebuilt::accounting::assets(root);
             if current.as_deref().ok() != assets {
-                accounting::write_run(&output, None, outcome, &results, assets)?;
+                accounting::write_run(&output, None, outcome, &results, assets, Some(&run_label))?;
                 return Err("prebuilt assets changed or became unreadable during the run; external accounting left unchanged".into());
             }
         }
@@ -1027,6 +1027,7 @@ fn execute(args: Args) -> Result<i32, String> {
             outcome,
             &results,
             assets,
+            Some(&run_label),
         )?;
     }
     report::write_summary(

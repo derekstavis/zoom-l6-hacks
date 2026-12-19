@@ -131,6 +131,15 @@ pub(crate) fn run_case(
     progress: &crate::progress::Journal,
     campaign_deadline: Option<Instant>,
 ) -> CaseResult {
+    if !case.campaign.is_empty() && ctx.plan_only {
+        // Campaigns are not keyed: they always run, so a plan says so
+        // without starting their members.
+        let mut result = CaseResult::new(&case.id, fixture.model, backend, dir);
+        result.outcome = Outcome::Pass;
+        result.phase = Phase::Preflight;
+        result.detail = "plan: run in a guest; a campaign always runs".into();
+        return result;
+    }
     if !case.campaign.is_empty() {
         return run_campaign(
             ctx,

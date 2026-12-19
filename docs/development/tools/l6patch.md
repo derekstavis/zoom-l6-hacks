@@ -5,8 +5,8 @@ unpacked stock update package (`l6fw unpack`), lists the patch catalog, and
 regenerates the prebuilt files. It never edits its input.
 
 ```sh
-cargo l6patch firmware STOCK_DIR OUTPUT_DIR [--patch NAME]... [--version DIGITS]
-cargo l6patch firmware STOCK_DIR OUTPUT_DIR --loader [--patch NAME]...
+cargo l6patch firmware STOCK_DIR OUTPUT_DIR [--patch NAME]... [--effect SLOT=ID]... [--version DIGITS]
+cargo l6patch firmware STOCK_DIR OUTPUT_DIR --loader [--patch NAME]... [--effect SLOT=ID]...
 cargo l6patch module STOCK_DIR OUTPUT_DIR [--patch NAME]... [--effect SLOT=ID]...
 cargo l6patch catalog [--model l6|l6max] [--format text|json]
 cargo l6patch new NAME [--model l6|l6max|both] [--delivery firmware|module|both] [--effect] [--requires PACKAGE]...
@@ -59,12 +59,20 @@ scaffold through emulator qualification.
 
 `firmware` writes an update package with the patches applied. With `--loader`
 it also installs the experimental Patch loader, which loads SD modules at
-startup. `module` writes one composed SD module under `PATCHES/`; `--effect
-room=velvet` assigns a custom effect to a stock effect slot. Both write a
+startup. `module` writes one composed SD module under `PATCHES/`. Both write a
 `patch.json` report.
 
-A plain `firmware` build without `--patch` selects `knob-dialog` on L6max
-and `midi-sync` on L6. A `firmware --loader` build without `--patch` selects
+On L6max, `--effect room=velvet` assigns a custom effect to a stock effect
+slot, in either command. A firmware build compiles the effect router, the
+assigned effects and `knob-dialog` into one resident unit named
+`effect-replacements`; its report entry lists the `members`, the assignments,
+the exports and the writable range. See
+[effect replacements](../effect-replacements.md#composition-and-runtime).
+Effect packages are installed only through `--effect`, not by name with
+`--patch`.
+
+A plain `firmware` build without `--patch` or `--effect` selects
+`knob-dialog` on L6max and `midi-sync` on L6. A `firmware --loader` build without `--patch` selects
 only the loader. Repeat `--patch` to combine compatible patches. Use a new
 output directory. The firmware package version defaults to `0125` on L6 and
 `0115` on L6max. Override it with `--version` and exactly four digits. For
@@ -90,7 +98,9 @@ into the package.
 
 ## Catalog
 
-`cargo l6patch catalog` lists packages and installation methods. Use
+`cargo l6patch catalog` lists packages and installation methods. The kind
+column marks the effect router and effect implementations as `effect`; they
+are installed with `--effect SLOT=ID`, not `--patch`. Use
 `--model l6` or `--model l6max` to filter packages and profiles.
 `--format json` exports the catalog used by the website.
 

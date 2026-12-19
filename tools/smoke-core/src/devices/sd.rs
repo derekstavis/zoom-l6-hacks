@@ -958,6 +958,14 @@ pub(super) fn effect_slot_reader(
 ) -> Result<l6max_host::effect_editor::SlotReader, String> {
     check()?;
     let main = selected_main_image(options)?;
+    if let Some(report) = firmware_effect_report(options, &main)? {
+        let binding = l6ctl::EffectSlotBinding::from_firmware(&report, &main)?;
+        check()?;
+        return session
+            .control()
+            .effect_slot_reader_before_checked(binding, deadline, check)
+            .map_err(|e| e.to_string());
+    }
     sd_fixture_edits(options, &main, session.model())?;
     check()?;
     let output = sd_fixture_root(options)?.join(crate::fixture_layout::SD_BUNDLE_BUILD);
@@ -980,6 +988,45 @@ pub(super) fn effect_slot_reader(
         .map_err(|e| e.to_string())
 }
 
+/// The build report of the MAIN image the case boots, when that image carries
+/// the effect replacements in firmware: a unit with efx-loader as a member.
+fn firmware_effect_report(options: &Options, main: &[u8]) -> Result<Option<Vec<u8>>, String> {
+    use sha2::{Digest, Sha256};
+    let digest = format!("{:x}", Sha256::digest(main));
+    let candidates = [
+        options.logs.join(crate::fixture_layout::FIRMWARE_REPORT),
+        options.fixture_firmware_report.clone().unwrap_or_default(),
+        options
+            .firmware_dir
+            .join(crate::fixture_layout::FIRMWARE_REPORT),
+        options
+            .firmware_dir
+            .join(crate::fixture_layout::PATCH_REPORT),
+    ];
+    for path in candidates {
+        if !path.is_file() {
+            continue;
+        }
+        let bytes = fs::read(&path).map_err(|e| format!("{}: {e}", path.display()))?;
+        let Ok(report) = serde_json::from_slice::<Value>(&bytes) else {
+            continue;
+        };
+        let has_router = report["patches"].as_array().is_some_and(|units| {
+            units.iter().any(|unit| {
+                unit["members"].as_array().is_some_and(|members| {
+                    members.iter().any(|member| {
+                        member.as_str() == Some(patch_core::EFFECT_REPLACEMENT_ROUTER_PACKAGE)
+                    })
+                })
+            })
+        });
+        if has_router && report["patched_sha256"].as_str() == Some(digest.as_str()) {
+            return Ok(Some(bytes));
+        }
+    }
+    Ok(None)
+}
+
 /// Fixture-scoped control of the effect editor's single-slot mailbox.
 pub(super) fn effect_editor_reader(
     options: &Options,
@@ -988,6 +1035,13 @@ pub(super) fn effect_editor_reader(
     check: &dyn Fn() -> Result<(), String>,
 ) -> Result<l6max_host::effect_editor::Reader, String> {
     let main = selected_main_image(options)?;
+    if let Some(report) = firmware_effect_report(options, &main)? {
+        let binding = l6ctl::EffectEditorBinding::from_firmware(&report, &main)?;
+        return session
+            .control()
+            .effect_editor_reader_before_checked(binding, deadline, check)
+            .map_err(|e| e.to_string());
+    }
     sd_fixture_edits(options, &main, session.model())?;
     let root = sd_fixture_root(options)?;
     let output = root.join(crate::fixture_layout::SD_BUNDLE_BUILD);

@@ -264,6 +264,19 @@ pub enum L6UpdateField {
     ResourceNor,
 }
 
+/// Where a scenario's effect replacements are installed.
+#[derive(
+    Clone, Copy, Debug, Default, PartialEq, Eq, Deserialize, schemars::JsonSchema, Serialize,
+)]
+#[serde(rename_all = "kebab-case")]
+pub enum EffectPlacement {
+    /// In the composed SD bundle the Patch loader loads; needs `sd_patches`.
+    #[default]
+    Sd,
+    /// In the firmware the case boots, with its `patches`.
+    Firmware,
+}
+
 impl Backend {
     pub fn name(self) -> &'static str {
         match self {
@@ -320,9 +333,14 @@ pub struct Scenario {
     /// Build the experimental persistent Patch loader and the selected SD bundle.
     /// An empty list installs only the loader for a no-module baseline.
     pub sd_patches: Option<Vec<String>>,
-    /// Explicit stock effect slot assignments for the composed SD bundle.
+    /// Explicit stock effect slot assignments, installed where
+    /// `effect_placement` says.
     #[serde(default)]
     pub effect_replacements: std::collections::BTreeMap<String, String>,
+    /// Where `effect_replacements` are installed: the SD bundle (default) or
+    /// the firmware.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub effect_placement: Option<EffectPlacement>,
     /// SD bundle content: valid (default), absent, or deliberately corrupted.
     pub sd_bundle_mode: Option<String>,
     /// Patches for the update package, per model, applied to the configured package.
@@ -1535,6 +1553,23 @@ pub enum Action {
 }
 
 impl Scenario {
+    /// The effect replacements the SD bundle carries.
+    pub fn sd_effect_replacements(&self) -> Vec<(String, String)> {
+        self.effect_replacements_at(EffectPlacement::Sd)
+    }
+    /// The effect replacements the firmware build carries.
+    pub fn firmware_effect_replacements(&self) -> Vec<(String, String)> {
+        self.effect_replacements_at(EffectPlacement::Firmware)
+    }
+    fn effect_replacements_at(&self, placement: EffectPlacement) -> Vec<(String, String)> {
+        if self.effect_placement.unwrap_or_default() != placement {
+            return Vec::new();
+        }
+        self.effect_replacements
+            .iter()
+            .map(|(slot, effect)| (slot.clone(), effect.clone()))
+            .collect()
+    }
     pub(crate) fn expects_sd_knob(&self) -> bool {
         self.sd_patches
             .as_ref()

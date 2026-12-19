@@ -34,6 +34,9 @@ pub struct Binding {
     pub pending_offset: u32,
     pub gate_offset: u32,
     pub fixture_module_sha256: String,
+    /// See [`SlotIdentity::resident_base`].
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub resident_base: Option<u32>,
 }
 
 #[derive(Clone, Debug, Deserialize, Serialize, PartialEq, Eq)]
@@ -96,6 +99,55 @@ impl Binding {
             pending_offset: symbol("DUAL_EFFECT_EDIT_EVENT")?,
             gate_offset: symbol("DUAL_EFFECT_CALLBACK_GATE")?,
             fixture_module_sha256: identity.fixture_module_sha256,
+            resident_base: None,
+        };
+        result.validate()?;
+        Ok(result)
+    }
+    /// Bind the static firmware unit that holds efx-loader, from the
+    /// firmware build report and the MAIN image it describes.
+    pub fn from_firmware(report: &[u8], image: &[u8]) -> Result<Self, String> {
+        let (identity, unit) = SlotIdentity::from_firmware_member(report, image, "efx-loader")?;
+        let symbol = |name: &str| -> Result<u32, String> {
+            unit["exports"][name]
+                .as_u64()
+                .and_then(|v| u32::try_from(v).ok())
+                .ok_or_else(|| format!("missing effect loader symbol {name}"))
+        };
+        if !unit["hooks"].as_array().is_some_and(|hooks| {
+            hooks.iter().any(|hook| {
+                hook["address"].as_u64()
+                    == Some(u64::from(
+                        firmware_api::l6max::mixer_apply_channel_parameter,
+                    ))
+            })
+        }) {
+            return Err("effect encoder hook is absent from the firmware unit".into());
+        }
+        let hook_offset = symbol("effect_replacements_encoder_event")?;
+        let base = identity
+            .resident_base
+            .ok_or("unit has no firmware address")?;
+        let start = (base - Model::L6max.main_base() + hook_offset) as usize;
+        let hook_guard = image
+            .get(start..start + GUARD_LEN)
+            .ok_or("effect hook guard outside image")?
+            .try_into()
+            .unwrap();
+        let result = Self {
+            module_len: identity.module_len,
+            code_len: identity.code_len,
+            state_offset: identity.state_offset,
+            hook_offset,
+            hook_guard,
+            immutable_sha256: identity.immutable_sha256,
+            masked_words: identity.masked_words,
+            applied_offset: symbol("DUAL_EFFECT_EDIT_APPLIED")?,
+            dropped_offset: symbol("DUAL_EFFECT_EDIT_DROPPED")?,
+            pending_offset: symbol("DUAL_EFFECT_EDIT_EVENT")?,
+            gate_offset: symbol("DUAL_EFFECT_CALLBACK_GATE")?,
+            fixture_module_sha256: identity.fixture_module_sha256,
+            resident_base: identity.resident_base,
         };
         result.validate()?;
         Ok(result)
@@ -163,7 +215,7 @@ pub struct Reader {
     qmp: QmpClient,
     binding: Binding,
     module: u32,
-    registry: u32,
+    registry: Option<u32>,
 }
 impl Reader {
     pub fn new(qmp: &QmpClient, model: Model, binding: Binding) -> Result<Self, String> {
@@ -221,17 +273,7 @@ impl Reader {
                     .map_err(|_| "short effect registry word")?,
             ))
         };
-        let root = read_word(registry::L6MAX_POINTER)?;
-        if !external_ram_span(root, registry::SITE_COUNT_OFFSET + 4)
-            || read_word(root)? != registry::MAGIC
-        {
-            return Err("invalid effect loader registry".into());
-        }
-        let module = read_word(root + registry::MODULE_PTR_OFFSET)?;
-        let length = read_word(root + registry::MODULE_LEN_OFFSET)?;
-        if length != binding.module_len || !external_ram_span(module, length) {
-            return Err("effect loader module bounds do not match fixture".into());
-        }
+        let (root, module) = locate_unit(&read_word, binding.module_len, binding.resident_base)?;
         let actual = read(module + binding.hook_offset, GUARD_LEN)?;
         if actual != binding.hook_guard {
             return Err("loaded effect hook does not match fixture".into());
@@ -285,11 +327,12 @@ impl Reader {
                     .map_err(|_| "short effect registry word")?,
             ))
         };
-        if read_address(registry::L6MAX_POINTER)? != self.registry
-            || read_address(self.registry)? != registry::MAGIC
-            || read_address(self.registry + registry::MODULE_PTR_OFFSET)? != self.module
-            || read_address(self.registry + registry::MODULE_LEN_OFFSET)? != self.binding.module_len
-        {
+        if !unit_unchanged(
+            &read_address,
+            self.registry,
+            self.module,
+            self.binding.module_len,
+        )? {
             return Err("effect loader module changed during inspection".into());
         }
         let hook = read(self.module + self.binding.hook_offset, GUARD_LEN)?;
@@ -368,6 +411,7 @@ mod tests {
             pending_offset: 264,
             gate_offset: 128,
             fixture_module_sha256: "0".repeat(64),
+            resident_base: None,
         };
         assert!(binding.validate().is_ok());
         binding.gate_offset = 264;
@@ -403,6 +447,10 @@ pub struct SlotIdentity {
     pub immutable_sha256: String,
     pub masked_words: Vec<u32>,
     pub fixture_module_sha256: String,
+    /// The firmware address of a static composed unit. An SD module has
+    /// none: the Patch loader's registry names its allocation.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub resident_base: Option<u32>,
 }
 impl SlotIdentity {
     fn from_fixture(report: &[u8], bytes: &[u8]) -> Result<Self, String> {
@@ -493,9 +541,87 @@ impl SlotIdentity {
             immutable_sha256: format!("{:x}", Sha256::digest(&immutable)),
             masked_words,
             fixture_module_sha256: format!("{:x}", Sha256::digest(bytes)),
+            resident_base: None,
         };
         result.validate()?;
         Ok(result)
+    }
+    /// Build the identity of the static firmware unit that holds `member`,
+    /// from the firmware build report and the MAIN image it describes, and
+    /// return that unit's report entry for its exports.
+    pub(crate) fn from_firmware_member(
+        report: &[u8],
+        image: &[u8],
+        member: &str,
+    ) -> Result<(Self, serde_json::Value), String> {
+        let report: serde_json::Value =
+            serde_json::from_slice(report).map_err(|e| e.to_string())?;
+        if report["model"].as_str() != Some("L6max")
+            || report["image_length"].as_u64() != Some(image.len() as u64)
+            || report["patched_sha256"].as_str()
+                != Some(format!("{:x}", Sha256::digest(image)).as_str())
+        {
+            return Err("firmware report does not identify the selected L6max MAIN image".into());
+        }
+        let mut units = report["patches"]
+            .as_array()
+            .ok_or("firmware report has no patches")?
+            .iter()
+            .filter(|unit| {
+                unit["members"]
+                    .as_array()
+                    .is_some_and(|members| members.iter().any(|m| m.as_str() == Some(member)))
+            });
+        let unit = units
+            .next()
+            .ok_or_else(|| format!("firmware report has no unit with member {member}"))?
+            .clone();
+        if units.next().is_some() {
+            return Err(format!(
+                "firmware report has several units with member {member}"
+            ));
+        }
+        let base = unit["payload_address"]
+            .as_str()
+            .and_then(|s| u32::from_str_radix(s.trim_start_matches("0x"), 16).ok())
+            .ok_or("invalid unit payload address")?;
+        let length = unit["payload_length"]
+            .as_u64()
+            .and_then(|v| u32::try_from(v).ok())
+            .ok_or("invalid unit payload length")?;
+        let state_offset = unit["writable_data"]["offset"]
+            .as_u64()
+            .and_then(|v| u32::try_from(v).ok())
+            .ok_or("unit writable state missing")?;
+        let main_base = Model::L6max.main_base();
+        let end = base.checked_add(length).ok_or("unit payload overflow")?;
+        if base < main_base || end > Model::L6max.slot_end() {
+            return Err("unit outside the MAIN slot".into());
+        }
+        let start = (base - main_base) as usize;
+        let code = image
+            .get(start..start + length as usize)
+            .ok_or("unit outside the MAIN image")?;
+        let immutable = code
+            .get(..state_offset as usize)
+            .ok_or("unit state starts outside its payload")?;
+        let result = Self {
+            module_len: length,
+            code_len: length,
+            state_offset,
+            guard_offset: 0,
+            guard: immutable
+                .get(..GUARD_LEN)
+                .ok_or("unit too short for a guard")?
+                .try_into()
+                .unwrap(),
+            immutable_sha256: format!("{:x}", Sha256::digest(immutable)),
+            masked_words: Vec::new(),
+            fixture_module_sha256: format!("{:x}", Sha256::digest(code)),
+            resident_base: Some(base),
+        };
+        result.validate()?;
+        Ok((result, unit))
     }
     pub(crate) fn validate(&self) -> Result<(), String> {
         if self.module_len == 0
@@ -526,8 +652,56 @@ impl SlotIdentity {
         {
             return Err("invalid module identity".into());
         }
+        if self.resident_base.is_some_and(|base| {
+            base < Model::L6max.main_base()
+                || base
+                    .checked_add(self.module_len)
+                    .is_none_or(|end| end > Model::L6max.slot_end())
+                || !self.masked_words.is_empty()
+        }) {
+            return Err("invalid resident unit identity".into());
+        }
         Ok(())
     }
+}
+
+/// The address of a bound composed unit, and the Patch loader registry that
+/// allocated it when it is an SD module. A resident unit is at its firmware
+/// address.
+fn locate_unit(
+    word: &dyn Fn(u32) -> Result<u32, String>,
+    module_len: u32,
+    resident_base: Option<u32>,
+) -> Result<(Option<u32>, u32), String> {
+    if let Some(base) = resident_base {
+        return Ok((None, base));
+    }
+    let root = word(registry::L6MAX_POINTER)?;
+    if !external_ram_span(root, registry::SITE_COUNT_OFFSET + 4) || word(root)? != registry::MAGIC {
+        return Err("invalid effect loader registry".into());
+    }
+    let module = word(root + registry::MODULE_PTR_OFFSET)?;
+    let length = word(root + registry::MODULE_LEN_OFFSET)?;
+    if length != module_len || !external_ram_span(module, length) {
+        return Err("effect loader module bounds do not match fixture".into());
+    }
+    Ok((Some(root), module))
+}
+
+/// Whether the registry still names the unit [`locate_unit`] found.
+fn unit_unchanged(
+    word: &dyn Fn(u32) -> Result<u32, String>,
+    registry: Option<u32>,
+    module: u32,
+    module_len: u32,
+) -> Result<bool, String> {
+    let Some(root) = registry else {
+        return Ok(true);
+    };
+    Ok(word(registry::L6MAX_POINTER)? == root
+        && word(root)? == registry::MAGIC
+        && word(root + registry::MODULE_PTR_OFFSET)? == module
+        && word(root + registry::MODULE_LEN_OFFSET)? == module_len)
 }
 
 /// Module-bound offsets for read-only effect-slot inspection.
@@ -588,7 +762,16 @@ impl SlotBinding {
         let identity = SlotIdentity::from_fixture(report, bytes)?;
         let report: serde_json::Value =
             serde_json::from_slice(report).map_err(|e| e.to_string())?;
-        let exports = report["patches"][0]["exports"]
+        Self::from_exports(identity, &report["patches"][0])
+    }
+    /// Bind the static firmware unit that holds efx-loader, from the
+    /// firmware build report and the MAIN image it describes.
+    pub fn from_firmware(report: &[u8], image: &[u8]) -> Result<Self, String> {
+        let (identity, unit) = SlotIdentity::from_firmware_member(report, image, "efx-loader")?;
+        Self::from_exports(identity, &unit)
+    }
+    fn from_exports(identity: SlotIdentity, unit: &serde_json::Value) -> Result<Self, String> {
+        let exports = unit["exports"]
             .as_object()
             .ok_or("effect module exports missing")?;
         let optional = |name: &str| -> Result<Option<u32>, String> {
@@ -659,7 +842,7 @@ impl SlotBinding {
 
 pub struct SlotReader {
     qmp: QmpClient,
-    registry: u32,
+    registry: Option<u32>,
     module: u32,
     binding: SlotBinding,
 }
@@ -702,17 +885,11 @@ impl SlotReader {
                     .map_err(|_| "short effect registry word")?,
             ))
         };
-        let registry = word(registry::L6MAX_POINTER)?;
-        if !external_ram_span(registry, registry::SITE_COUNT_OFFSET + 4)
-            || word(registry)? != registry::MAGIC
-        {
-            return Err("invalid effect loader registry".into());
-        }
-        let module = word(registry + registry::MODULE_PTR_OFFSET)?;
-        let length = word(registry + registry::MODULE_LEN_OFFSET)?;
-        if length != binding.identity.module_len || !external_ram_span(module, length) {
-            return Err("effect loader module bounds do not match fixture".into());
-        }
+        let (registry, module) = locate_unit(
+            &word,
+            binding.identity.module_len,
+            binding.identity.resident_base,
+        )?;
         let mut immutable = Vec::with_capacity(binding.identity.state_offset as usize);
         let mut offset = 0u32;
         while offset < binding.identity.state_offset {
@@ -757,13 +934,13 @@ impl SlotReader {
                     .map_err(|_| "short effect registry word")?,
             ))
         };
-        if registry_word(registry::L6MAX_POINTER)? != self.registry
-            || registry_word(self.registry)? != registry::MAGIC
-            || registry_word(self.registry + registry::MODULE_PTR_OFFSET)? != self.module
-            || registry_word(self.registry + registry::MODULE_LEN_OFFSET)?
-                != self.binding.identity.module_len
-            || read(self.module + self.binding.identity.guard_offset, GUARD_LEN)?
-                != self.binding.identity.guard
+        if !unit_unchanged(
+            &registry_word,
+            self.registry,
+            self.module,
+            self.binding.identity.module_len,
+        )? || read(self.module + self.binding.identity.guard_offset, GUARD_LEN)?
+            != self.binding.identity.guard
         {
             return Err("effect loader module changed during inspection".into());
         }
@@ -844,7 +1021,11 @@ impl SlotReader {
             Some(if pointer == 0 || length == 0 {
                 Vec::new()
             } else {
-                if !external_ram_span(pointer, length) {
+                let in_unit = pointer >= self.module
+                    && pointer
+                        .checked_add(length)
+                        .is_some_and(|end| end <= self.module + self.binding.identity.module_len);
+                if !in_unit && !external_ram_span(pointer, length) {
                     return Err("active effect ID outside external RAM".into());
                 }
                 read(pointer, length as usize)?
@@ -896,6 +1077,66 @@ impl SlotReader {
 #[cfg(test)]
 mod slot_tests {
     use super::*;
+
+    /// A firmware image with one composed unit and the report that
+    /// describes it.
+    fn firmware_fixture() -> (Vec<u8>, serde_json::Value) {
+        let main = Model::L6max.main_base();
+        let base = 0x8010_8000;
+        let mut image = vec![0u8; (base - main) as usize + 0x400];
+        for (index, byte) in image[(base - main) as usize..].iter_mut().enumerate() {
+            *byte = index as u8;
+        }
+        let report = serde_json::json!({
+            "model": "L6max",
+            "image_length": image.len(),
+            "patched_sha256": format!("{:x}", Sha256::digest(&image)),
+            "patches": [{
+                "name": "effect-replacements",
+                "members": ["knob-dialog", "efx-loader", "efx-velvet"],
+                "payload_address": format!("{base:#x}"),
+                "payload_length": 0x400,
+                "writable_data": {"offset": 0x300, "length": 0x100},
+                "hooks": [{"address": firmware_api::l6max::mixer_apply_channel_parameter}],
+                "exports": {
+                    "effect_replacements_encoder_event": 0x40,
+                    "DUAL_EFFECT_PROCESSOR_TYPE": 0x300,
+                    "DUAL_EFFECT_PANEL_MODE": 0x304,
+                    "DUAL_EFFECT_PARAMETER_EDIT_MODE": 0x308,
+                    "DUAL_EFFECT_EDIT_APPLIED": 0x30c,
+                    "DUAL_EFFECT_EDIT_DROPPED": 0x310,
+                    "DUAL_EFFECT_EDIT_EVENT": 0x314,
+                    "DUAL_EFFECT_CALLBACK_GATE": 0x318,
+                },
+            }],
+        });
+        (image, report)
+    }
+
+    #[test]
+    fn firmware_unit_binds_at_its_address() {
+        let (image, report) = firmware_fixture();
+        let bytes = serde_json::to_vec(&report).unwrap();
+        let slot = SlotBinding::from_firmware(&bytes, &image).unwrap();
+        assert_eq!(slot.identity.resident_base, Some(0x8010_8000));
+        assert_eq!(slot.identity.state_offset, 0x300);
+        assert_eq!(slot.processor, 0x300);
+        let editor = Binding::from_firmware(&bytes, &image).unwrap();
+        assert_eq!(editor.hook_guard[0], 0x40);
+        assert_eq!(editor.resident_base, Some(0x8010_8000));
+
+        let mut altered = image.clone();
+        altered[0] ^= 1;
+        assert!(SlotBinding::from_firmware(&bytes, &altered).is_err());
+        let mut missing = report.clone();
+        missing["patches"][0]["members"] = serde_json::json!(["knob-dialog"]);
+        assert!(
+            SlotBinding::from_firmware(&serde_json::to_vec(&missing).unwrap(), &image).is_err()
+        );
+        let mut unhooked = report;
+        unhooked["patches"][0]["hooks"] = serde_json::json!([]);
+        assert!(Binding::from_firmware(&serde_json::to_vec(&unhooked).unwrap(), &image).is_err());
+    }
 
     #[test]
     #[ignore = "requires L6_EFFECT_REPORT and L6_EFFECT_MODULE"]

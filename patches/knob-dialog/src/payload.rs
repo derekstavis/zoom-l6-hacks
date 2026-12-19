@@ -53,14 +53,14 @@ const MODE_TITLES: [&[u8]; MODE_COUNT as usize] = [
 // mailbox. Atomic words plus a nonblocking writer claim let an audio task
 // update it without calling GUI code or waiting for the display task.
 const EXTERNAL_TEXT_BYTES: usize = 24;
-#[cfg(sd_dynamic_module)]
+#[cfg(any(sd_dynamic_module, static_composed))]
 struct ExternalTextRequest {
     sequence: AtomicU32,
     title_len: AtomicU32,
     value_len: AtomicU32,
     words: [AtomicU32; 12],
 }
-#[cfg(sd_dynamic_module)]
+#[cfg(any(sd_dynamic_module, static_composed))]
 impl ExternalTextRequest {
     const fn new() -> Self {
         Self {
@@ -71,17 +71,17 @@ impl ExternalTextRequest {
         }
     }
 }
-#[cfg(sd_dynamic_module)]
+#[cfg(any(sd_dynamic_module, static_composed))]
 static EXTERNAL_TEXT: ExternalTextRequest = ExternalTextRequest::new();
-#[cfg(sd_dynamic_module)]
+#[cfg(any(sd_dynamic_module, static_composed))]
 static EXTERNAL_TEXT_WRITER: AtomicBool = AtomicBool::new(false);
-#[cfg(sd_dynamic_module)]
+#[cfg(any(sd_dynamic_module, static_composed))]
 static EXTERNAL_TEXT_PENDING: AtomicU8 = AtomicU8::new(0);
-#[cfg(sd_dynamic_module)]
+#[cfg(any(sd_dynamic_module, static_composed))]
 #[unsafe(no_mangle)]
 pub(crate) static KNOB_DIALOG_EXTERNAL_TEXT_ACTIVE: AtomicU8 = AtomicU8::new(0);
 
-#[cfg(sd_dynamic_module)]
+#[cfg(any(sd_dynamic_module, static_composed))]
 unsafe fn publish_external_text(
     title: *const u8,
     title_len: u32,
@@ -146,13 +146,13 @@ unsafe fn publish_external_text(
 }
 
 /// Prepare the shared dialog before a composed dependent patch publishes text.
-#[cfg(sd_dynamic_module)]
+#[cfg(any(sd_dynamic_module, static_composed))]
 pub(crate) fn prepare_external_text() -> bool {
     unsafe { !ensure_state().is_null() }
 }
 
 /// Publish bounded ASCII text from another patch in the same composed module.
-#[cfg(sd_dynamic_module)]
+#[cfg(any(sd_dynamic_module, static_composed))]
 pub(crate) fn show_external_text(title: &[u8], value: &[u8]) -> bool {
     unsafe {
         if state().is_null() {
@@ -167,7 +167,7 @@ pub(crate) fn show_external_text(title: &[u8], value: &[u8]) -> bool {
     }
 }
 
-#[cfg(sd_dynamic_module)]
+#[cfg(any(sd_dynamic_module, static_composed))]
 unsafe fn take_external_text() -> Option<([u16; 24], [u16; 24])> {
     if EXTERNAL_TEXT_PENDING.swap(0, Ordering::AcqRel) == 0 {
         return None;
@@ -203,7 +203,7 @@ unsafe fn take_external_text() -> Option<([u16; 24], [u16; 24])> {
     Some((title, value))
 }
 
-#[cfg(not(sd_dynamic_module))]
+#[cfg(not(any(sd_dynamic_module, static_composed)))]
 unsafe fn take_external_text() -> Option<([u16; 24], [u16; 24])> {
     None
 }
@@ -460,7 +460,7 @@ unsafe fn restore_scene(discard_pending: bool) {
         }
         return_descriptors();
         write(core::ptr::addr_of_mut!((*pointer).ticks), 0);
-        #[cfg(sd_dynamic_module)]
+        #[cfg(any(sd_dynamic_module, static_composed))]
         KNOB_DIALOG_EXTERNAL_TEXT_ACTIVE.store(0, Ordering::Release);
         if discard_pending {
             (*pointer)
@@ -564,7 +564,7 @@ pub unsafe extern "C" fn knob_dialog_display_tick() {
             } else {
                 (*pointer).pending.store(NO_PENDING_EVENT, Ordering::Relaxed);
             }
-            #[cfg(sd_dynamic_module)]
+            #[cfg(any(sd_dynamic_module, static_composed))]
             {
                 EXTERNAL_TEXT_PENDING.store(0, Ordering::Release);
                 KNOB_DIALOG_EXTERNAL_TEXT_ACTIVE.store(0, Ordering::Release);
@@ -572,7 +572,7 @@ pub unsafe extern "C" fn knob_dialog_display_tick() {
             return;
         }
         if notification_busy.read() == 0 && notification_active.read() == 0 {
-            #[cfg(sd_dynamic_module)]
+            #[cfg(any(sd_dynamic_module, static_composed))]
             if let Some((title, value)) = take_external_text() {
                 if (*pointer).ticks == 0 && !scene_is_available_for_first_draw() {
                     KNOB_DIALOG_EXTERNAL_TEXT_ACTIVE.store(0, Ordering::Release);
@@ -614,7 +614,7 @@ pub unsafe fn knob_changed(
         if current_window.read() != GUI_RECORDER_WINDOW {
             return;
         }
-        #[cfg(sd_dynamic_module)]
+        #[cfg(any(sd_dynamic_module, static_composed))]
         if KNOB_DIALOG_EXTERNAL_TEXT_ACTIVE.load(Ordering::Acquire) != 0 {
             return;
         }

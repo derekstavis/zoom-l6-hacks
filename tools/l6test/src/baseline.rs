@@ -122,10 +122,15 @@ impl Baseline {
         self.results
             .retain(|entry| matrix.contains(&entry.test) && !current.contains_key(&entry.test));
         self.results.extend(current.into_values());
+        // The run's artifact replaces a recorded one of the same key: a key
+        // digests inputs, not the artifacts that produced them, so the
+        // recorded one may still name inputs the run no longer builds.
         let mut known = std::mem::take(&mut self.artifacts);
-        for (key, node) in lineage {
-            crate::nodes::keep(&mut known, key.clone(), node.clone());
-        }
+        known.extend(
+            lineage
+                .iter()
+                .map(|(key, node)| (key.clone(), node.clone())),
+        );
         let mut pending: Vec<String> = self
             .results
             .iter()
@@ -415,6 +420,44 @@ mod tests {
         more.insert("test.l6max.c.headless".into());
         assert_eq!(baseline.problems(&more, &more).len(), 1);
         assert!(baseline.problems(&more, &matrix).is_empty());
+    }
+
+    /// After a tool's identity changes, an artifact downstream keeps its key
+    /// but now names the rekeyed one; the old one must leave the baseline.
+    #[test]
+    fn a_run_replaces_an_artifact_of_the_same_key() {
+        let matrix = BTreeSet::from(["test.l6max.a.headless".to_owned()]);
+        let mut baseline = Baseline::default();
+        let before = BTreeMap::from([
+            (
+                "unpacked".to_owned(),
+                node("unpacked.l6max.x", &[("package", "built-a")]),
+            ),
+            ("built-a".to_owned(), node("package.l6max.x", &[])),
+        ]);
+        baseline.update(
+            &[result("l6max.a", "a1", Outcome::Pass, "unpacked")],
+            &matrix,
+            &before,
+            "run1",
+        );
+        let after = BTreeMap::from([
+            (
+                "unpacked".to_owned(),
+                node("unpacked.l6max.x", &[("package", "built-z")]),
+            ),
+            ("built-z".to_owned(), node("package.l6max.x", &[])),
+        ]);
+        baseline.update(
+            &[result("l6max.a", "a1", Outcome::Pass, "unpacked")],
+            &matrix,
+            &after,
+            "run2",
+        );
+        assert_eq!(
+            baseline.artifacts.keys().collect::<Vec<_>>(),
+            ["built-z", "unpacked"]
+        );
     }
 
     #[test]

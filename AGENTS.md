@@ -35,8 +35,9 @@ socket input receipts mean enqueue, not guest acknowledgement.
 they cannot attribute an acknowledgement to a particular caller.
 Local firmware package and audio paths belong in ignored `config.toml`; never commit
 firmware, SD cards, saved flash, generated analysis artifacts or runtime logs.
-Persistent fixture caching is experimental and must not be used for qualification;
-see `docs/development/testing.md#fixture-cache` for scope and cleanup.
+`--cache DIR` keeps built artifacts between runs; keep it local and ignored, and
+run `--verify` without it so every artifact is rebuilt; see
+`docs/development/testing.md#artifacts`.
 
 Validate without booting a guest when practical. Prefer existing focused Rust
 tests, build/artifact checks, and `cargo l6test list` for what they can prove.
@@ -54,11 +55,12 @@ Patch loader, the patch tools, the case generator or a shared fragment. Do not
 shrink a suite without an invariant test for what it stops running. Do not
 separately rerun coverage already provided by the same qualification run. Fix
 failures in the PR that owns the cause. Run one suite at a time; use the
-default `--jobs`. Pass earlier reports with `--reuse` so unchanged cases are
-not booted again, and preview with `cargo l6test plan`; see
-[Reusing results](docs/development/testing.md#reusing-results). The harness
-is not in the reuse key: run the cases a harness or QEMU change affects
-without `--reuse`.
+default `--jobs`. Every run skips tests the committed
+[baseline](docs/development/testing.md#the-baseline) holds as up to date and
+writes back what it ran; commit that diff with the change, never edit it by
+hand. Preview with `cargo l6test plan`, and `--explain` a surprising test. The
+harness is not in a test's key: `--force` the tests a harness or QEMU change
+affects. Pass `--verify` to every deep run.
 
 Resolve source conflicts before regenerating prebuilt assets, scenario schemas,
 or the case matrix snapshot. After a rebase, check the artifacts at each changed
@@ -68,13 +70,13 @@ the final tip's artifacts into a lower PR. See
 for commands and when to use them.
 Before pushing changes to shipped patch assets or measured workloads, run the
 local accounting checks in [Generated patch matrix](docs/development/testing.md#generated-patch-matrix).
-Refresh stale measurements by rerunning the prebuilt cases with `--reuse` of the
+Refresh stale measurements by rerunning the prebuilt cases with `--records` of the
 published report, not by editing the report.
 
-Read `report.json`, not the exit code alone: BLOCKED cases did not run, and
+Read `results.json`, not the exit code alone: BLOCKED cases did not run, and
 FLAKY is a timing flake to report, never a pass. Use short hashes from
 `manifest.json` and each result's `identity` in validation comments, and say
-how many results were reused and from which runs (`reused_from`).
+how many results were up to date and from which runs (`recorded_in`).
 
 Before suites, use execution permissions that allow POSIX shared memory and
 inherited sockets. Shared Git worktrees need access to their parent Git metadata.

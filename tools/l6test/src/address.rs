@@ -1,7 +1,8 @@
 //! Addresses: the stable, readable name of every node a run knows about.
 //!
 //! An address reads from general to specific, levels separated by `.`:
-//! `<kind>.<model>.<subject>[.<backend>]`. Sources and tools have no model.
+//! `<kind>.<model>.<subject>[.<backend>]`. Sources have no model; the tool that built
+//! an artifact is recorded beside it, not in its address.
 //! Addresses identify; they are never part of a key, so renaming costs no
 //! run. See `docs/development/testing.md#addresses`.
 //!
@@ -17,8 +18,6 @@ use std::{fmt, str::FromStr};
 pub(crate) enum Kind {
     /// A file only read.
     Source,
-    /// A tool, identified by its source or declared release.
-    Tool,
     /// An unpacked update package, stock or patched.
     Package,
     /// The image a guest boots.
@@ -36,9 +35,8 @@ pub(crate) enum Kind {
 }
 
 impl Kind {
-    pub(crate) const ALL: [Kind; 9] = [
+    pub(crate) const ALL: [Kind; 8] = [
         Kind::Source,
-        Kind::Tool,
         Kind::Package,
         Kind::Firmware,
         Kind::Loader,
@@ -51,7 +49,6 @@ impl Kind {
     pub(crate) fn name(self) -> &'static str {
         match self {
             Kind::Source => "source",
-            Kind::Tool => "tool",
             Kind::Package => "package",
             Kind::Firmware => "firmware",
             Kind::Loader => "loader",
@@ -64,7 +61,7 @@ impl Kind {
 
     /// Whether addresses of this kind name a model.
     fn has_model(self) -> bool {
-        !matches!(self, Kind::Source | Kind::Tool)
+        self != Kind::Source
     }
 }
 
@@ -84,16 +81,6 @@ impl Address {
             kind: Kind::Source,
             model: None,
             subject: path.to_owned(),
-            backend: None,
-        }
-    }
-
-    #[expect(dead_code, reason = "tool identity nodes come with prediction")]
-    pub(crate) fn tool(name: &str) -> Self {
-        Self {
-            kind: Kind::Tool,
-            model: None,
-            subject: name.to_owned(),
             backend: None,
         }
     }
@@ -284,7 +271,6 @@ mod tests {
     fn addresses_round_trip() {
         for text in [
             "source.patches/looper/src/engine_ui.c",
-            "tool.l6patch",
             "package.l6max.stock",
             "firmware.l6max.fw-midi-sync_fw-rate-44k1hz+usb-host",
             "modules.l6max.sd-plateau_fx-plateau@room",

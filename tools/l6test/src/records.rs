@@ -130,7 +130,7 @@ impl Records {
                 (path.clone(), path.parent().map(|dir| dir.join(ARTIFACTS)))
             };
             let data = read_json(&file)?;
-            let rows = data["results"]
+            let results = data["results"]
                 .as_array()
                 .or_else(|| data["cases"].as_array())
                 .ok_or_else(|| format!("{} has no results", file.display()))?;
@@ -144,8 +144,8 @@ impl Records {
                 },
                 str::to_owned,
             );
-            for row in rows {
-                records.add(row, &run);
+            for result in results {
+                records.add(result, &run);
             }
             if let Some(artifacts) = artifacts.filter(|file| file.is_file()) {
                 let data = read_json(&artifacts)?;
@@ -180,16 +180,16 @@ impl Records {
         }
     }
 
-    fn add(&mut self, row: &Value, run: &str) {
-        let Some(key) = row["key"].as_str() else {
+    fn add(&mut self, result: &Value, run: &str) {
+        let Some(key) = result["key"].as_str() else {
             return;
         };
         // Only a clean single-attempt pass that executed. FLAKY, XFAIL and
         // fixture-only results are never recorded as up to date.
-        if row["outcome"] != json!(Outcome::Pass) || row["phase"] != json!(Phase::Execute) {
+        if result["outcome"] != json!(Outcome::Pass) || result["phase"] != json!(Phase::Execute) {
             return;
         }
-        let resources = match row.get("resources").filter(|value| !value.is_null()) {
+        let resources = match result.get("resources").filter(|value| !value.is_null()) {
             Some(value) => match serde_json::from_value(value.clone()) {
                 Ok(resources) => Some(resources),
                 Err(_) => return,
@@ -197,8 +197,8 @@ impl Records {
             None => None,
         };
         if let (Some(test), Ok(inputs)) = (
-            row["test"].as_str(),
-            serde_json::from_value::<BTreeMap<String, Input>>(row["inputs"].clone()),
+            result["test"].as_str(),
+            serde_json::from_value::<BTreeMap<String, Input>>(result["inputs"].clone()),
         ) {
             self.tests
                 .entry(test.to_owned())
@@ -206,14 +206,14 @@ impl Records {
         }
         // Where the result ran: the run it names, never a local path, so a
         // baseline that records it reads the same on every machine.
-        let origin = row["recorded_in"]
+        let origin = result["recorded_in"]
             .as_str()
             .map(str::to_owned)
             .unwrap_or_else(|| run.to_owned());
         self.results.entry(key.to_owned()).or_insert(Recorded {
             origin,
             resources,
-            identity: row
+            identity: result
                 .get("identity")
                 .filter(|value| !value.is_null())
                 .cloned(),

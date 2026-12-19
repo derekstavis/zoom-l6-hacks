@@ -26,7 +26,7 @@ flowchart LR
     S --> W["l6test watch"]
     P1 --> W
     P2 --> W
-    D --> R["report.json and artifacts"]
+    D --> R["results.json and artifacts"]
 ```
 
 The driver already controls case scheduling, fixture creation and retries. It
@@ -37,7 +37,7 @@ suite-stream phase event; only the child writes its per-attempt stream. Cases
 without a scenario process, including packaged-app checks, can expose driver
 phases without promising step detail.
 
-`report.json`, attempt records, input identities and case artifacts remain the
+`results.json`, attempt records, input identities and case artifacts remain the
 source of truth for test results. Progress is an advisory view of activity,
 not proof that a test ran, passed or was physically qualified. A completed
 case's driver outcome takes precedence over any incomplete child stream.
@@ -167,7 +167,7 @@ per timer tick, and should bound display refresh separately from file polling.
 A not-yet-created case stream is a normal startup condition. If a stream is
 unreadable, ends unexpectedly, has an incomplete final record, or is malformed,
 the watcher displays progress as unavailable or incomplete and can still
-show the driver result and inspect `report.json`. It must not silently accept
+show the driver result and inspect `results.json`. It must not silently accept
 a version mismatch. A crash or forced termination may leave no `RunFinished`;
 EOF alone is not completion. The watcher should consult the run's actual
 liveness mechanism and final report where available, and report uncertainty

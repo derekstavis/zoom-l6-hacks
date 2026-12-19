@@ -70,7 +70,7 @@ and start from an existing case for that delivery path.
 4. Run `cargo l6test list`, then `cargo l6test run --case CASE --model MODEL` for
    each model the patch changes. Replace the uppercase placeholders with a case
    ID and `l6` or `l6max`. Follow the [test strategy](testing.md#test-strategy)
-   for broader cases. Inspect `report.json` and record the artifact identities
+   for broader cases. Inspect `results.json` and record the artifact identities
    and outcomes in the PR validation comment. A diagnostic observation and an
    emulator pass carry different evidence from a physical-device check.
 

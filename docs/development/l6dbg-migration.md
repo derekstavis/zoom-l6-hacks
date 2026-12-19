@@ -264,7 +264,7 @@ disposable guests for the behavior that needs booting. For shared host changes,
 run the smallest existing `l6test` case set exercising the affected path,
 using [the qualification tiers](testing.md#test-strategy) for wider changes.
 Inspect `diagnostic.json` and the actual recipe artifacts for observation
-parity. Inspect `report.json` for case results and record the identities used.
+parity. Inspect `results.json` for case results and record the identities used.
 
 | Gate | Evidence to land the change |
 | --- | --- |

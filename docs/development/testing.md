@@ -709,8 +709,8 @@ the dynamic checks; placement selection and case composition stay unchanged.
   from the SD card, wherever its package declares that model. Each stock
   effect slot (Room, Spring) keeps its effect or runs a declared replacement.
   A replacement map is installed in the SD bundle or in firmware, wherever
-  every effect package declares that model; case IDs mark a firmware map
-  with `.fw` after each effect (`spring.velvet.fw`).
+  every effect package declares that model; case IDs name a firmware map's
+  effects `fw-fx-EFFECT@SLOT` (`fw-fx-velvet@spring`).
 - **Valid:** the firmware set and the SD set each include their own
   dependencies, and none is in both. Effect replacements therefore need
   knob-dialog on the card for an SD map and in firmware for a firmware map.
@@ -922,21 +922,26 @@ shipped binary. Effect assertions use a symbol report only after verifying byte
 identity with that binary.
 
 Generated case ids name what the case installs. A patch set lists `fw-NAME`
-for a patch built into firmware, `sd-NAME` for one on the card and
-`fx-EFFECT@SLOT` for an effect in a slot, in package order, joined with `_`:
+for a patch built into firmware, `sd-NAME` for one on the card, then
+`fx-EFFECT@SLOT` for an effect the SD bundle puts in a slot or
+`fw-fx-EFFECT@SLOT` for one the firmware does, in package order, joined
+with `_`:
 
 | Case id | What it runs |
 | --- | --- |
-| `<model>.matrix.<patch set>` | a combination, e.g. `l6max.matrix.sd-knob-dialog_fw-midi-sync_fx-plateau@room` |
+| `<model>.matrix.<patch set>` | a combination, e.g. `l6max.matrix.sd-knob-dialog_fw-midi-sync_fx-plateau@room` or `l6max.matrix.fw-knob-dialog_fw-fx-velvet@spring` |
 | `<model>.matrix.prebuilt.<patch set>` | the same with the website's prebuilt modules |
 | `<model>.matrix.installed.<patch>` | the patch installed by the engine on stock firmware |
 | `<model>.matrix.update.<patch>` | the patch installed through a firmware update |
 | `<model>.matrix.hosted.<patch>` | the website's hosted module on the card |
 
-A combination with SD patches or effects needs the Patch loader. The generator
-leaves out firmware selections that would end past the loader's resident
-limit. It adds up the payload lengths `cargo l6patch prebuilt` records in
-`tools/patch-wasm/templates/manifest.json`, so listing cases needs no firmware.
+A combination with SD patches or SD effects needs the Patch loader. The
+generator leaves out firmware selections that would end past the loader's
+resident limit. It adds up the payload lengths `cargo l6patch prebuilt` records
+in `tools/patch-wasm/templates/manifest.json`, so listing cases needs no
+firmware. Effects in firmware are one composed unit with the effect router and
+the packages they require, so each firmware effect map records one length,
+under `effects` and its `slot=effect` assignments.
 
 Prebuilt accounting includes `resident_free_bytes` from the firmware build.
 This is the space from the next aligned payload address to the allowed end

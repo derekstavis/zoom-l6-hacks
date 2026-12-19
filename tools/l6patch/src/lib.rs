@@ -938,16 +938,14 @@ mod manifest_tests {
                 .map(|name| name.to_string())
                 .collect::<Vec<_>>()
         };
-        assert_eq!(
-            compiled_packages(
-                l6fw::Model::L6max,
-                BuildMode::Module,
-                &names(&["efx-plateau"]),
-                &[]
-            )
-            .unwrap(),
-            names(&["efx-plateau", "knob-dialog"])
-        );
+        let room = [("room".to_owned(), "plateau".to_owned())];
+        for mode in [BuildMode::Module, BuildMode::Firmware] {
+            assert_eq!(
+                compiled_packages(l6fw::Model::L6max, mode, &[], &room).unwrap(),
+                names(&["efx-loader", "efx-plateau", "knob-dialog"]),
+                "{mode:?}"
+            );
+        }
         assert_eq!(
             compiled_packages(l6fw::Model::L6, BuildMode::Firmware, &[], &[]).unwrap(),
             names(&["midi-sync"])

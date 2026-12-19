@@ -1,5 +1,4 @@
 version = 1
-name = "fw-effect-replacement-map"
 models = ["l6max"]
 backends = ["headless"]
 state = "effects-room"

@@ -27,12 +27,15 @@
 use l6fw::Model;
 use patch_compile::{
     compile, compile_l6_patch_loader, compile_sentinel, compile_sentinel_l6_patch_loader,
-    compile_sentinel_with_continuations, compile_with_continuations, function_hook_sites,
-    hook_registrations, hook_windows, symbol,
+    compile_sentinel_with_continuations, compile_static_composed, compile_with_continuations,
+    function_hook_sites, hook_registrations, hook_windows, symbol,
 };
 use patch_core::{
     Delivery, PackageKind, Plan,
-    catalog::{model_selections, package_name},
+    catalog::{
+        builds_in_effect_unit, effect_unit_label, firmware_effect_maps, model_selections,
+        package_name,
+    },
     patch_catalog,
     plan::browser_profiles,
     verify_firmware_for,
@@ -569,8 +572,10 @@ fn patch_root(patches_dir: &Path, name: &str, model: Model) -> std::io::Result<P
 }
 
 /// The payload length of every selection `l6patch` can install in this
-/// model's firmware. A payload's length does not depend on its base, so the
-/// case generator can lay out any firmware selection without firmware.
+/// model's firmware, and of the effect unit of every firmware effect map
+/// (see [`effect_unit_label`]). A payload's length does not depend on its
+/// base, so the case generator can lay out any firmware selection without
+/// firmware.
 fn payload_lengths(
     model: Model,
     source: &Path,
@@ -581,17 +586,43 @@ fn payload_lengths(
     let selections = patch_catalog()
         .iter()
         .filter(|package| {
-            package.kind == PackageKind::Patch && package.firmware_models.contains(&model)
+            package.kind == PackageKind::Patch
+                && package.firmware_models.contains(&model)
+                && !builds_in_effect_unit(package)
         })
         .flat_map(|package| model_selections(package, model))
         .collect::<Vec<_>>();
-    let lengths = super::parallel_map(&selections, |name| {
+    let mut lengths = super::parallel_map(&selections, |name| {
         let root = patch_root(patches_dir, name, model)?;
         let output = output.join(format!("length-{name}"));
         fs::create_dir_all(&output)?;
         let (payload, _) = compile(source, &root, &output, name, base)?;
         Ok((name.clone(), payload.len()))
     })?;
+    let maps = firmware_effect_maps(patch_catalog(), model);
+    lengths.extend(super::parallel_map(&maps, |effects| {
+        let label = effect_unit_label(effects);
+        let members = Plan::new(model, Delivery::Firmware, &[], effects)?.effect_unit()?;
+        let roots = members
+            .iter()
+            .map(|name| Ok((name.as_str(), patch_root(patches_dir, name, model)?)))
+            .collect::<Result<Vec<_>, std::io::Error>>()?;
+        let roots = roots
+            .iter()
+            .map(|(name, root)| (*name, root.as_path()))
+            .collect::<Vec<_>>();
+        let output = output.join(format!("length-{}", label.replace([' ', '='], "-")));
+        fs::create_dir_all(&output)?;
+        let (payload, _) = compile_static_composed(
+            source,
+            &roots,
+            effects,
+            &output,
+            crate::EFFECT_UNIT_NAME,
+            base,
+        )?;
+        Ok((label, payload.len()))
+    })?);
     Ok(lengths.into_iter().collect())
 }
 

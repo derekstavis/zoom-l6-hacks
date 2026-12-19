@@ -1,6 +1,7 @@
 //! Reproducible suite driver. All guest runners are supervised child processes.
 mod accounting;
 mod address;
+mod baseline;
 mod cache;
 mod case;
 mod catalog;
@@ -108,8 +109,10 @@ struct Args {
     fixtures_only: bool,
     #[arg(long)]
     no_cache: bool,
-    #[arg(long)]
-    persistent_cache: Option<PathBuf>,
+    /// Keep built artifacts in DIRECTORY between runs. Runs from any
+    /// checkout may share it.
+    #[arg(long, value_name = "DIRECTORY")]
+    cache: Option<PathBuf>,
     /// Replace changed or missing display references for review.
     #[arg(long)]
     update_references: bool,
@@ -126,6 +129,13 @@ struct Args {
     /// if one differs from a record of the same key.
     #[arg(long)]
     verify: bool,
+    /// Treat tests and artifacts whose address matches GLOB as stale. Repeat
+    /// or separate globs with commas.
+    #[arg(long, value_name = "GLOB")]
+    force: Vec<String>,
+    /// Leave the committed baseline unchanged.
+    #[arg(long)]
+    no_record: bool,
     #[arg(long = "resource-accounting", value_name = "DIRECTORY", num_args = 0..=1)]
     accounting: Option<Option<PathBuf>>,
     #[arg(skip)]
@@ -221,10 +231,10 @@ enum CliCommand {
 
 #[derive(clap::Subcommand)]
 enum CacheCommand {
-    /// Remove this checkout's persistent fixture entries.
+    /// Remove every entry of a cache kept with `--cache`.
     Clean {
-        #[arg(long)]
-        persistent_cache: PathBuf,
+        #[arg(long, value_name = "DIRECTORY")]
+        cache: PathBuf,
     },
 }
 
@@ -277,6 +287,38 @@ fn git(root: &Path, args: &[&str]) -> Result<Vec<u8>, String> {
         ));
     }
     Ok(output.stdout)
+}
+
+/// How a run names itself in the records it leaves: its tooling commit,
+/// `+` when the working tree differs from it, and its UTC date. It names no
+/// machine or path.
+fn run_label(root: &Path) -> Result<String, String> {
+    let commit = git(root, &["rev-parse", "--short=8", "HEAD"])?;
+    let dirty = !git(root, &["status", "--porcelain", "--untracked-files=no"])?.is_empty();
+    let days = SystemTime::now()
+        .duration_since(UNIX_EPOCH)
+        .map_err(|e| e.to_string())?
+        .as_secs()
+        / 86_400;
+    let (year, month, day) = civil_date(days as i64);
+    Ok(format!(
+        "{}{} {year:04}-{month:02}-{day:02}",
+        String::from_utf8_lossy(&commit).trim(),
+        if dirty { "+" } else { "" }
+    ))
+}
+
+/// The proleptic Gregorian date `days` after 1970-01-01.
+fn civil_date(days: i64) -> (i64, u32, u32) {
+    let z = days + 719_468;
+    let era = z.div_euclid(146_097);
+    let doe = z.rem_euclid(146_097);
+    let yoe = (doe - doe / 1460 + doe / 36_524 - doe / 146_096) / 365;
+    let doy = doe - (365 * yoe + yoe / 4 - yoe / 100);
+    let mp = (5 * doy + 2) / 153;
+    let day = (doy - (153 * mp + 2) / 5 + 1) as u32;
+    let month = if mp < 10 { mp + 3 } else { mp - 9 } as u32;
+    (yoe + era * 400 + i64::from(month <= 2), month, day)
 }
 
 fn git_provenance(root: &Path) -> Result<Value, String> {
@@ -621,6 +663,7 @@ fn execute(args: Args) -> Result<i32, String> {
     // The prebuilt patch assets key the results of cases whose child
     // installs patches, and identify what published accounting measured.
     let patch_assets = l6patch::prebuilt::accounting::assets(root)?;
+    let run_label = run_label(root)?;
     let accounting_assets = (args.accounting_output.is_some()
         && jobs
             .iter()
@@ -734,30 +777,30 @@ fn execute(args: Args) -> Result<i32, String> {
         fs::copy(&source, output.join("bin").join(package))
             .map_err(|e| format!("cannot stage release executable {}: {e}", source.display()))?;
     }
-    if args.no_cache && args.persistent_cache.is_some() {
-        return Err("--no-cache and --persistent-cache cannot be combined".into());
+    if args.no_cache && args.cache.is_some() {
+        return Err("--no-cache and --cache cannot be combined".into());
     }
     let cache = if args.no_cache {
         RunCache::disabled(output.join("cache"))
-    } else if let Some(path) = &args.persistent_cache {
-        RunCache::persistent(path, root)?
+    } else if let Some(path) = &args.cache {
+        RunCache::persistent(path)?
     } else {
         RunCache::new(output.join("cache"))
     };
     run_timings.staging_s = started.elapsed().as_secs_f64();
+    let baseline = baseline::Baseline::load(root)?;
+    let mut records = records::Records::load(&args.records)?;
+    records.add_baseline(&baseline);
+    tracing::info!(results = records.len(), "loaded records");
     let keys = records::Keys {
         patch_assets: patch_assets.clone(),
-        records: if args.records.is_empty() {
-            None
-        } else {
-            let records = records::Records::load(&args.records)?;
-            tracing::info!(results = records.len(), "loaded records");
-            Some(records)
-        },
+        records: Some(records),
+        force: args.force.join(","),
     };
     let pins = pins::Pins::default();
     let tools = tools::Tools::load(root)?;
-    let nodes = nodes::Nodes::new(&cache, &pins, &tools, keys.records.as_ref(), &output);
+    let nodes = nodes::Nodes::new(&cache, &pins, &tools, keys.records.as_ref(), &output)
+        .with_force(&keys.force);
     let ctx = Context {
         nested_campaign: false,
         root,
@@ -885,8 +928,12 @@ fn execute(args: Args) -> Result<i32, String> {
             let finished: Vec<CaseResult> = finished.iter().map(|r| (*r).clone()).collect();
             fs::write(
                 output.join(report::RESULTS),
-                serde_json::to_vec_pretty(&report::report("RUNNING", &finished, json!({})))
-                    .unwrap(),
+                serde_json::to_vec_pretty(&report::report(
+                    "RUNNING",
+                    &finished,
+                    json!({"run": run_label}),
+                ))
+                .unwrap(),
             )
             .map_err(|e| e.to_string())
         },
@@ -936,14 +983,30 @@ fn execute(args: Args) -> Result<i32, String> {
     let report = report::report(
         &outcome.to_string(),
         &results,
-        json!({"cache": cache_stats, "strict": args.strict, "fixtures_only": args.fixtures_only, "run_timings": run_timings, "mismatches": mismatches}),
+        json!({"run": run_label, "cache": cache_stats, "strict": args.strict, "fixtures_only": args.fixtures_only, "run_timings": run_timings, "mismatches": mismatches}),
     );
     fs::write(
         output.join(report::RESULTS),
         serde_json::to_vec_pretty(&report).unwrap(),
     )
     .map_err(|e| e.to_string())?;
-    write_artifacts(&output, &nodes.lineage())?;
+    let lineage = nodes.lineage();
+    write_artifacts(&output, &lineage)?;
+    if args.command == "run"
+        && !args.no_record
+        && !args.fixtures_only
+        && !args.update_references
+        && mismatches.is_empty()
+    {
+        let mut baseline = baseline;
+        baseline.update(
+            &results,
+            &catalog::keyed_tests(&catalog)?,
+            &lineage,
+            &run_label,
+        );
+        baseline.write(root)?;
+    }
     if args.resource_accounting {
         let assets = accounting_assets.as_deref();
         if outcome == Outcome::Pass && assets.is_some() {
@@ -1111,14 +1174,14 @@ fn main() {
     let result = match cli.command {
         CliCommand::Schema => schema::write(root).map(|()| 0),
         CliCommand::Cache {
-            command: CacheCommand::Clean { persistent_cache },
-        } => RunCache::clean(&persistent_cache, root).map(|removed| {
+            command: CacheCommand::Clean { cache },
+        } => RunCache::clean(&cache).map(|removed| {
             println!(
                 "{}",
                 if removed {
-                    "Removed this checkout's fixture cache."
+                    "Removed the cached artifacts."
                 } else {
-                    "No fixture cache for this checkout."
+                    "The cache is empty."
                 }
             );
             0
@@ -1175,5 +1238,15 @@ fn main() {
             tracing::error!(event, %error, "{message}");
             std::process::exit(code);
         }
+    }
+}
+
+#[cfg(test)]
+mod run_label_tests {
+    #[test]
+    fn civil_dates_follow_the_gregorian_calendar() {
+        assert_eq!(super::civil_date(0), (1970, 1, 1));
+        assert_eq!(super::civil_date(11_016), (2000, 2, 29));
+        assert_eq!(super::civil_date(20_805), (2026, 12, 18));
     }
 }

@@ -761,6 +761,9 @@ fn up_to_date(
     if ctx.fixtures_only || ctx.update_references {
         return Ok(None);
     }
+    if keys.forced(&result.test) {
+        return Ok(None);
+    }
     let Some(recorded) = keys
         .records
         .as_ref()

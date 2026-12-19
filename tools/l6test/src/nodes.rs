@@ -261,6 +261,8 @@ pub(crate) struct Nodes<'a> {
     lineage: Mutex<BTreeMap<String, Node>>,
     /// Nodes whose output differs from a record of the same key.
     mismatches: Mutex<BTreeMap<String, String>>,
+    /// `--force`: addresses built even when a record predicts them.
+    force: String,
 }
 
 impl<'a> Nodes<'a> {
@@ -285,7 +287,15 @@ impl<'a> Nodes<'a> {
             produced: Memo::default(),
             lineage: Mutex::default(),
             mismatches: Mutex::default(),
+            force: String::new(),
         }
+    }
+
+    /// Build nodes whose address matches `force` (comma-separated globs)
+    /// instead of predicting them.
+    pub(crate) fn with_force(mut self, force: &str) -> Self {
+        self.force = force.to_owned();
+        self
     }
 
     pub(crate) fn cache(&self) -> &RunCache {
@@ -340,6 +350,11 @@ impl<'a> Nodes<'a> {
         if mode == Mode::Predict {
             if let Some(produced) = self.produced.peek(&key) {
                 return produced;
+            }
+            if !self.force.is_empty()
+                && crate::select::case_matches(&self.force, &request.at.to_string())
+            {
+                return Err(UNRECORDED.into());
             }
             let recorded = self
                 .records
@@ -467,9 +482,9 @@ impl<'a> Nodes<'a> {
 
     /// A package unpacked, unrecorded: a step inside an `l6patch` build.
     fn unpacked(&self, package: &Blob) -> Result<PathBuf, String> {
-        self.cache.directory("unpacked", &package.sha256, |out| {
-            l6fw::unpack(&package.path, out)
-        })
+        let key = format!("{}\0{}", self.tools.id("l6fw")?, package.sha256);
+        self.cache
+            .directory("unpacked", &key, |out| l6fw::unpack(&package.path, out))
     }
 
     /// A package, unpacked, as firmware `at`. Its secondary output is the

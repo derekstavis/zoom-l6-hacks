@@ -69,8 +69,17 @@ pub(crate) fn test_key(
 pub(crate) struct Keys {
     /// The prebuilt patch assets digest, an input of the composer test.
     pub(crate) patch_assets: String,
-    /// The records `--records` named, if any.
+    /// The records `--records` named and the committed baseline.
     pub(crate) records: Option<Records>,
+    /// `--force`: addresses that are stale whatever the records say.
+    pub(crate) force: String,
+}
+
+impl Keys {
+    /// Whether `--force` makes the address stale.
+    pub(crate) fn forced(&self, address: &str) -> bool {
+        !self.force.is_empty() && crate::select::case_matches(&self.force, address)
+    }
 }
 
 /// A result a record holds.
@@ -125,8 +134,18 @@ impl Records {
                 .as_array()
                 .or_else(|| data["cases"].as_array())
                 .ok_or_else(|| format!("{} has no results", file.display()))?;
+            let run = data["run"].as_str().map_or_else(
+                || {
+                    if data["method"].is_string() {
+                        "published accounting".to_owned()
+                    } else {
+                        "an unnamed run".to_owned()
+                    }
+                },
+                str::to_owned,
+            );
             for row in rows {
-                records.add(row, &file);
+                records.add(row, &run);
             }
             if let Some(artifacts) = artifacts.filter(|file| file.is_file()) {
                 let data = read_json(&artifacts)?;
@@ -141,7 +160,27 @@ impl Records {
         Ok(records)
     }
 
-    fn add(&mut self, row: &Value, file: &Path) {
+    /// Add the committed baseline. Records named with `--records` come
+    /// first.
+    pub(crate) fn add_baseline(&mut self, baseline: &crate::baseline::Baseline) {
+        for entry in &baseline.results {
+            self.results.entry(entry.key.clone()).or_insert(Recorded {
+                origin: entry.recorded_in.clone(),
+                resources: entry.resources.clone(),
+                identity: None,
+            });
+            self.tests
+                .entry(entry.test.clone())
+                .or_insert((entry.key.clone(), entry.inputs.clone()));
+        }
+        for (key, node) in &baseline.artifacts {
+            self.nodes
+                .entry(key.clone())
+                .or_insert_with(|| node.clone());
+        }
+    }
+
+    fn add(&mut self, row: &Value, run: &str) {
         let Some(key) = row["key"].as_str() else {
             return;
         };
@@ -165,16 +204,12 @@ impl Records {
                 .entry(test.to_owned())
                 .or_insert((key.to_owned(), inputs));
         }
-        let origin = row["recorded_in"].as_str().map_or_else(
-            || {
-                format!(
-                    "{} ({})",
-                    file.display(),
-                    row["artifacts"].as_str().unwrap_or("published accounting")
-                )
-            },
-            str::to_owned,
-        );
+        // Where the result ran: the run it names, never a local path, so a
+        // baseline that records it reads the same on every machine.
+        let origin = row["recorded_in"]
+            .as_str()
+            .map(str::to_owned)
+            .unwrap_or_else(|| run.to_owned());
         self.results.entry(key.to_owned()).or_insert(Recorded {
             origin,
             resources,
@@ -447,7 +482,13 @@ mod tests {
         .unwrap();
         let records = Records::load(std::slice::from_ref(&dir)).unwrap();
         assert_eq!(records.len(), 2);
-        assert!(records.get("pass").unwrap().origin.contains("/run/case"));
+        assert!(
+            records
+                .get("pass")
+                .unwrap()
+                .origin
+                .contains("an unnamed run")
+        );
         assert_eq!(records.get("chained").unwrap().origin, "first run");
         assert!(records.get("flaky").is_none() && records.get("fixture").is_none());
         assert!(records.test("test.l6max.pass.headless").is_some());

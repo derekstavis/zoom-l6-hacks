@@ -631,6 +631,29 @@ pub fn write_generated(
 /// The backends a case runs on, given the requested ones. A `gui` scenario
 /// case runs on the GUI whatever was requested; a case without a scenario runs
 /// on its declared backend.
+/// Every test a record can stand for, by address: each model of each
+/// written or generated case that runs headless. GUI tests and campaigns
+/// always run; see [`crate::baseline`].
+pub(crate) fn keyed_tests(catalog: &Catalog) -> Result<std::collections::BTreeSet<String>, String> {
+    let mut tests = std::collections::BTreeSet::new();
+    for case in &catalog.cases {
+        if case.gui || !case.campaign.is_empty() {
+            continue;
+        }
+        let Some(scenario) = catalog.scenarios.get(&case.id)? else {
+            continue;
+        };
+        if !backends(case, Some(scenario), &[Backend::Headless]).is_empty() {
+            for model in &case.models {
+                tests.insert(
+                    crate::address::Address::test(&case.id, *model, Backend::Headless).to_string(),
+                );
+            }
+        }
+    }
+    Ok(tests)
+}
+
 pub fn backends(case: &Case, scenario: Option<&Scenario>, requested: &[Backend]) -> Vec<Backend> {
     if !case.campaign.is_empty() {
         return requested

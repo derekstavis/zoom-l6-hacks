@@ -1,20 +1,21 @@
-//! Planning a case: the graph nodes it boots from, built before its case
-//! directory exists, and the reuse key read from their outputs.
+//! Planning a test: the nodes it boots from, built before its case directory
+//! exists, and its key, read from their outputs.
 //!
-//! A reused case stops here. A case that runs materializes the same outputs
-//! into its directory ([`crate::fixture::materialize`]), so the key, the
-//! fixture and `inputs.json` cannot disagree.
+//! A test whose result is recorded stops here. A test that runs materializes
+//! the same outputs into its directory ([`crate::fixture::materialize`]), so
+//! the key, the fixture and `inputs.json` cannot disagree.
 use crate::{
+    address::{Address, Kind, Placement, patch_set},
     catalog::Case,
     fixture::Fixture,
     hashing::digest,
-    nodes::{Blob, Built, Nodes, Patched, Tree},
+    nodes::{Blob, Built, Input, Nodes, Patched, Tree},
     report::{CaseError, InPhase, Phase},
 };
 use l6fw::Model;
 use serde_json::{Value, json};
-use smoke_core::{Backend, Scenario};
-use std::{collections::BTreeMap, fs, path::PathBuf, sync::Arc};
+use smoke_core::Scenario;
+use std::{collections::BTreeMap, fs, sync::Arc};
 
 /// The firmware a case boots.
 #[derive(Clone)]
@@ -40,7 +41,15 @@ pub(crate) enum Bundle {
     /// Built with `l6patch`.
     Built(Built),
     /// The website's hosted files.
-    Hosted { dir: PathBuf, symbols: bool },
+    Hosted { built: Built, symbols: bool },
+}
+
+impl Bundle {
+    fn node(&self) -> &str {
+        match self {
+            Bundle::Built(built) | Bundle::Hosted { built, .. } => &built.node,
+        }
+    }
 }
 
 #[derive(Clone)]
@@ -91,49 +100,47 @@ impl Planned {
             .map_or(&[], Vec::as_slice)
     }
 
-    /// The reuse key and its inputs; see [`crate::reuse`].
-    pub(crate) fn key(
-        &self,
-        case: &Case,
-        backend: Backend,
-        definition: &str,
-        patch_assets: &str,
-        resources: bool,
-    ) -> (String, Value) {
-        let scenario = self.scenario.as_ref();
-        crate::reuse::key(&crate::reuse::KeyInputs {
-            case: &case.id,
-            model: self.fixture.model,
-            backend,
-            definition,
-            firmware: &digest(&json!(*self.firmware)),
-            sd_modules: self
-                .sd
-                .as_ref()
-                .and_then(|sd| sd.bundle.as_ref())
-                .map(|(_, digest)| digest.as_str()),
-            update_package: self.update.as_ref().map(|p| p.package.sha256.as_str()),
-            update_card_package: self.staged_update.as_ref().map(|b| b.sha256.as_str()),
-            installed: self.installed.as_deref(),
-            patch_assets: scenario
-                .is_some_and(crate::reuse::tests_composer)
-                .then_some(patch_assets),
-            resources,
-        })
-    }
-
-    /// The node outputs the case boots from, for [`Nodes::record_row`]:
-    /// the booted firmware, the SD modules and the update packages.
-    pub(crate) fn node_paths(&self) -> Vec<&std::path::Path> {
-        let mut paths = vec![self.unpacked.path.as_path()];
-        match self.sd.as_ref().and_then(|sd| sd.bundle.as_ref()) {
-            Some((Bundle::Built(built), _)) => paths.push(&built.dir),
-            Some((Bundle::Hosted { dir, .. }, _)) => paths.push(dir),
-            None => {}
+    /// The test's inputs, by role: everything its result depends on
+    /// besides the model and backend; see [`crate::records::test_key`].
+    /// Neither the case id nor the scenario's name is among them, so
+    /// renaming a case costs no run.
+    pub(crate) fn inputs(&self, definition: &str, patch_assets: &str) -> BTreeMap<String, Input> {
+        let mut inputs = BTreeMap::from([
+            ("definition".to_owned(), Input::value(definition)),
+            (
+                "firmware".to_owned(),
+                Input {
+                    digest: digest(&json!(*self.firmware)),
+                    node: Some(self.unpacked.node.clone()),
+                },
+            ),
+        ]);
+        if let Some((bundle, digest)) = self.sd.as_ref().and_then(|sd| sd.bundle.as_ref()) {
+            inputs.insert(
+                "modules".into(),
+                Input {
+                    digest: digest.clone(),
+                    node: Some(bundle.node().to_owned()),
+                },
+            );
         }
-        paths.extend(self.update.as_ref().map(|p| p.package.path.as_path()));
-        paths.extend(self.staged_update.as_ref().map(|b| b.path.as_path()));
-        paths
+        if let Some(update) = &self.update {
+            inputs.insert("update".into(), update.package.input());
+        }
+        if let Some(staged) = &self.staged_update {
+            inputs.insert("card_update".into(), staged.input());
+        }
+        if let Some(installed) = &self.installed {
+            inputs.insert("installed".into(), Input::value(installed.clone()));
+        }
+        if self
+            .scenario
+            .as_ref()
+            .is_some_and(crate::records::tests_composer)
+        {
+            inputs.insert("patch_assets".into(), Input::value(patch_assets));
+        }
+        inputs
     }
 
     /// Free resident patch capacity of the booted firmware.
@@ -161,7 +168,11 @@ pub(crate) fn plan(
         .firmware_package
         .as_ref()
         .ok_or_else(|| failed("no firmware package configured".into()))?;
-    let stock = nodes.source(configured).failed_in(Phase::Fixture)?;
+    let stock = nodes
+        .configured_package(configured, model)
+        .failed_in(Phase::Fixture)?;
+    let at = |kind, subject: String| Address::artifact(kind, model, subject);
+    let firmware_set = set(&fixture.patches, &[], &BTreeMap::new());
     // The SD Patch loader replaces the booted firmware of an SD case.
     let sd = match &fixture.sd_patches {
         None => None,
@@ -176,10 +187,16 @@ pub(crate) fn plan(
                 return Err(failed("SD patches need a card spec".into()));
             }
             let website = fixture.sd_bundle_mode.as_deref() == Some("website");
+            let sd_set = set(&[], patches, effects);
             let loader = if website {
                 Loader::Browser(
                     nodes
-                        .wasm_patch(&stock, &fixture.patches, true)
+                        .wasm_patch(
+                            &stock,
+                            &fixture.patches,
+                            true,
+                            at(Kind::Loader, format!("hosted.{firmware_set}")),
+                        )
                         .failed_in(Phase::Fixture)?,
                 )
             } else {
@@ -190,6 +207,7 @@ pub(crate) fn plan(
                             l6patch::BuildMode::PatchLoader,
                             &fixture.patches,
                             &[],
+                            at(Kind::Loader, firmware_set.clone()),
                         )
                         .failed_in(Phase::Fixture)?,
                 )
@@ -197,15 +215,21 @@ pub(crate) fn plan(
             let bundle = if patches.is_empty() && effects.is_empty() {
                 None
             } else if website {
-                let dir = nodes
-                    .hosted_modules(&stock, model, patches, effects)
+                let built = nodes
+                    .hosted_modules(
+                        &stock,
+                        model,
+                        patches,
+                        effects,
+                        at(Kind::Modules, format!("hosted.{sd_set}")),
+                    )
                     .failed_in(Phase::Fixture)?;
                 let digest = nodes
-                    .bundle_digest(&dir.join("PATCHES"))
+                    .bundle_digest(&built.dir.join("PATCHES"))
                     .failed_in(Phase::Fixture)?;
                 Some((
                     Bundle::Hosted {
-                        dir,
+                        built,
                         symbols: !effects.is_empty(),
                     },
                     digest,
@@ -216,7 +240,13 @@ pub(crate) fn plan(
                     .map(|(slot, effect)| (slot.clone(), effect.clone()))
                     .collect::<Vec<_>>();
                 let built = nodes
-                    .l6patch(&stock, l6patch::BuildMode::Module, patches, &assignments)
+                    .l6patch(
+                        &stock,
+                        l6patch::BuildMode::Module,
+                        patches,
+                        &assignments,
+                        at(Kind::Modules, sd_set.clone()),
+                    )
                     .failed_in(Phase::Fixture)?;
                 let digest = nodes
                     .bundle_digest(&built.dir.join("PATCHES"))
@@ -224,7 +254,9 @@ pub(crate) fn plan(
                 Some((Bundle::Built(built), digest))
             };
             Some(Sd {
-                stock: nodes.unpack(&stock).failed_in(Phase::Fixture)?,
+                stock: nodes
+                    .unpack(&stock, at(Kind::Firmware, "stock".into()))
+                    .failed_in(Phase::Fixture)?,
                 loader,
                 bundle,
             })
@@ -262,7 +294,12 @@ pub(crate) fn plan(
             .is_ok() =>
         {
             let patched = nodes
-                .wasm_patch(&stock, &fixture.patches, false)
+                .wasm_patch(
+                    &stock,
+                    &fixture.patches,
+                    false,
+                    at(Kind::Package, firmware_set.clone()),
+                )
                 .failed_in(Phase::Fixture)?;
             (
                 Boot::Browser(patched.clone()),
@@ -272,7 +309,13 @@ pub(crate) fn plan(
         }
         (None, false) => {
             let built = nodes
-                .l6patch(&stock, l6patch::BuildMode::Firmware, &fixture.patches, &[])
+                .l6patch(
+                    &stock,
+                    l6patch::BuildMode::Firmware,
+                    &fixture.patches,
+                    &[],
+                    at(Kind::Package, firmware_set.clone()),
+                )
                 .failed_in(Phase::Fixture)?;
             let report = nodes
                 .report(&built.dir.join("patch.json"))
@@ -286,7 +329,18 @@ pub(crate) fn plan(
             )
         }
     };
-    let unpacked = nodes.unpack(&package).failed_in(Phase::Fixture)?;
+    // The firmware is named after the package it unpacks.
+    let booted = match (&sd, &boot) {
+        (Some(sd), _) => match sd.loader {
+            Loader::Browser(_) => format!("loader.hosted.{firmware_set}"),
+            Loader::Built(_) => format!("loader.{firmware_set}"),
+        },
+        (None, Boot::Package) => "stock".into(),
+        (None, Boot::Browser(_) | Boot::Built(_)) => firmware_set.clone(),
+    };
+    let unpacked = nodes
+        .unpack(&package, at(Kind::Firmware, booted))
+        .failed_in(Phase::Fixture)?;
     let firmware = match &boot {
         Boot::Package => unpacked.files.clone(),
         Boot::Browser(_) | Boot::Built(_) => {
@@ -314,7 +368,12 @@ pub(crate) fn plan(
         None
     } else {
         let patched = nodes
-            .wasm_patch(&stock, &update_patches, false)
+            .wasm_patch(
+                &stock,
+                &update_patches,
+                false,
+                at(Kind::Package, set(&update_patches, &[], &BTreeMap::new())),
+            )
             .failed_in(Phase::Fixture)?;
         if nodes
             .package_model(&patched.package)
@@ -360,15 +419,25 @@ pub(crate) fn plan(
                 package: package.sha256.clone(),
                 main: firmware["main_firmware.bin"].clone(),
             };
+            let name = serde_json::to_value(update_fixture)
+                .ok()
+                .and_then(|name| name.as_str().map(str::to_owned))
+                .unwrap_or_default();
             Some(
                 nodes
-                    .staged_update(update_fixture, &source, &boot, update.as_ref())
+                    .staged_update(
+                        update_fixture,
+                        &source,
+                        &boot,
+                        update.as_ref(),
+                        at(Kind::Card, format!("update.{name}")),
+                    )
                     .failed_in(Phase::Fixture)?,
             )
         }
     };
     let installed = match &scenario {
-        Some(scenario) if crate::reuse::child_installs_patches(scenario) => {
+        Some(scenario) if crate::records::child_installs_patches(scenario) => {
             Some(installed(nodes, &stock, model, fixture).failed_in(Phase::Fixture)?)
         }
         _ => None,
@@ -413,7 +482,18 @@ fn installed(
     let package = if selected.is_empty() && !loader {
         None
     } else {
-        Some(nodes.wasm_patch(stock, &selected, loader)?.package.sha256)
+        let selection = set(&selected, &[], &BTreeMap::new());
+        let at = if loader {
+            Address::artifact(Kind::Loader, model, format!("hosted.{selection}"))
+        } else {
+            Address::artifact(Kind::Package, model, selection)
+        };
+        Some(
+            nodes
+                .wasm_patch(stock, &selected, loader, at)?
+                .package
+                .sha256,
+        )
     };
     let sha = |bytes: &[u8]| format!("{:x}", <sha2::Sha256 as sha2::Digest>::digest(bytes));
     Ok(digest(&json!({
@@ -423,4 +503,18 @@ fn installed(
             .map(|(name, bytes)| json!([name, sha(bytes)]))
             .collect::<Vec<_>>(),
     })))
+}
+
+/// A selection as an address level: firmware patches, SD patches and
+/// effects; see [`patch_set`].
+fn set(firmware: &[String], sd: &[String], effects: &BTreeMap<String, String>) -> String {
+    patch_set(
+        firmware
+            .iter()
+            .map(|name| (Placement::Firmware, name.as_str()))
+            .chain(sd.iter().map(|name| (Placement::Sd, name.as_str()))),
+        effects
+            .iter()
+            .map(|(slot, effect)| (slot.as_str(), effect.as_str())),
+    )
 }

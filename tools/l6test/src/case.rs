@@ -36,13 +36,14 @@ pub(crate) struct Context<'a> {
     pub(crate) patch_artifact_dir: &'a Path,
     /// Stop after building fixtures and computing identities.
     pub(crate) fixtures_only: bool,
-    /// Stop after deciding whether each case is reused; see `l6test plan`.
+    /// Stop after deciding whether each test is up to date; see `l6test plan`.
     pub(crate) plan_only: bool,
     /// Let display checks replace references that differ.
     pub(crate) update_references: bool,
     pub(crate) resource_accounting: bool,
-    /// How results are keyed and reused. Campaign members are not keyed.
-    pub(crate) keys: Option<&'a crate::reuse::Keys>,
+    /// How tests are keyed and where their results may be recorded.
+    /// Campaign members are not keyed.
+    pub(crate) keys: Option<&'a crate::records::Keys>,
     /// Threads a case may use for host-side work: its share of the machine
     /// across the run's parallel jobs.
     pub(crate) threads: usize,
@@ -51,7 +52,7 @@ pub(crate) struct Context<'a> {
     pub(crate) guests: Option<&'a crate::schedule::Gate<'a>>,
     /// The executables the run has hashed; see [`crate::pins`].
     pub(crate) pins: &'a crate::pins::Pins,
-    /// The run's fixture graph.
+    /// The run's artifacts.
     pub(crate) nodes: &'a crate::nodes::Nodes<'a>,
     /// The catalog's parsed scenarios, by case. A case missing here loads its
     /// scenario file.
@@ -65,14 +66,16 @@ enum CaseRun {
         scenario: Value,
     },
     FixturesOnly,
-    Reused(crate::reuse::Reusable),
+    /// The test was up to date: a record holds its result.
+    Recorded(crate::records::Recorded),
     /// What a run would do; see [`Context::plan_only`].
     Planned(Planned),
 }
 
-/// A planned case's action.
+/// What a run would do with a test.
 pub(crate) enum Planned {
-    Reuse(String),
+    /// Nothing: it is up to date, recorded where the string says.
+    UpToDate(String),
     Run(crate::schedule::Work),
 }
 
@@ -185,9 +188,9 @@ pub(crate) fn run_case(
             result.outcome = Outcome::Pass;
             result.phase = Phase::Preflight;
             result.detail = match planned {
-                Planned::Reuse(origin) => format!("plan: reuse from {origin}"),
+                Planned::UpToDate(origin) => format!("plan: up to date, recorded in {origin}"),
                 Planned::Run(crate::schedule::Work::Host) => "plan: run on the host".into(),
-                Planned::Run(crate::schedule::Work::Guest) => "plan: boot".into(),
+                Planned::Run(crate::schedule::Work::Guest) => "plan: run in a guest".into(),
             };
         }
         Ok(CaseRun::FixturesOnly) => {
@@ -195,14 +198,14 @@ pub(crate) fn run_case(
             result.phase = Phase::Fixture;
             result.detail = "fixtures built; not run".into();
         }
-        Ok(CaseRun::Reused(reused)) => {
+        Ok(CaseRun::Recorded(recorded)) => {
             result.outcome = Outcome::Pass;
             result.phase = Phase::Execute;
-            result.detail = format!("reused from {}", reused.origin);
-            if let (Some(resources), Some(measured)) = (&mut result.resources, reused.resources) {
+            result.detail = format!("up to date, recorded in {}", recorded.origin);
+            if let (Some(resources), Some(measured)) = (&mut result.resources, recorded.resources) {
                 resources.boots = measured.boots;
             }
-            result.reused_from = Some(reused.origin);
+            result.recorded_in = Some(recorded.origin);
         }
         Err(error) => {
             result.outcome = error.outcome;
@@ -560,11 +563,7 @@ fn attempt(
     let planned = crate::plan::plan(ctx.nodes, fixture, case, scenario);
     drop(timer);
     let planned = match planned {
-        Ok(planned) => {
-            let row = crate::nodes::row_name(&case.id, fixture.model.name(), backend.name());
-            ctx.nodes.record_row(row, &planned.node_paths());
-            planned
-        }
+        Ok(planned) => planned,
         Err(error) => {
             result.timings.fixture_s = started.elapsed().as_secs_f64();
             return Err(error);
@@ -595,46 +594,31 @@ fn attempt(
         let timer = stages.start(Stage::Identity);
         let definition = crate::catalog::definition(case, Some(scenario), fixture.model)
             .failed_in(Phase::Fixture)?;
-        let (key, inputs) = planned.key(
-            case,
-            backend,
-            &definition,
-            &keys.patch_assets,
-            ctx.resource_accounting,
-        );
-        // A result that measured resources also serves a run that does not.
-        let measured = (!ctx.resource_accounting).then(|| {
-            planned
-                .key(case, backend, &definition, &keys.patch_assets, true)
-                .0
-        });
+        let inputs = planned.inputs(&definition, &keys.patch_assets);
+        let key = crate::records::test_key(fixture.model, backend, &inputs);
         drop(timer);
-        result.reuse_key = Some(key.clone());
-        result.reuse_inputs = Some(inputs);
-        // A reused case builds no fixture: its identity is the one recorded
-        // where it ran.
+        result.key = Some(key.clone());
+        result.inputs = inputs;
+        // An up-to-date test builds no fixture: its identity is the one
+        // recorded where it ran.
         if !ctx.fixtures_only
             && !ctx.update_references
-            && let Some(reusable) = keys.earlier.as_ref().and_then(|index| {
-                index
-                    .get(&key)
-                    .or_else(|| measured.as_ref().and_then(|key| index.get(key)))
-            })
-            && crate::reuse::eligible(result, ctx.resource_accounting, reusable)
+            && let Some(recorded) = keys.records.as_ref().and_then(|records| records.get(&key))
+            && recorded.satisfies(result, ctx.resource_accounting)
         {
             result.timings.fixture_s = started.elapsed().as_secs_f64();
-            result.identity = reusable.identity.clone();
+            result.identity = recorded.identity.clone();
             if ctx.plan_only {
-                return Ok(CaseRun::Planned(Planned::Reuse(reusable.origin.clone())));
+                return Ok(CaseRun::Planned(Planned::UpToDate(recorded.origin.clone())));
             }
-            return Ok(CaseRun::Reused(reusable.clone()));
+            return Ok(CaseRun::Recorded(recorded.clone()));
         }
     }
     // The patch-parity case tests the composer on the host and boots no guest.
     let work = if planned
         .scenario
         .as_ref()
-        .is_some_and(crate::reuse::tests_composer)
+        .is_some_and(crate::records::tests_composer)
     {
         crate::schedule::Work::Host
     } else {
@@ -728,7 +712,10 @@ fn preflight(
         return blocked("QEMU changed since preflight".into());
     }
     if let Some(package) = &fixture.firmware_package {
-        let package = ctx.nodes.source(package).blocked_in(Phase::Preflight)?;
+        let package = ctx
+            .nodes
+            .configured_package(package, fixture.model)
+            .blocked_in(Phase::Preflight)?;
         let model = ctx
             .nodes
             .package_model(&package)
@@ -803,7 +790,17 @@ fn build_fixture(
                 ));
             }
             let verify = dir.join("verify-firmware");
-            let unpacked = ctx.nodes.unpack(staged).map_err(failed)?;
+            let unpacked = ctx
+                .nodes
+                .unpack(
+                    staged,
+                    crate::address::Address::artifact(
+                        crate::address::Kind::Firmware,
+                        expected_model,
+                        "update.staged",
+                    ),
+                )
+                .map_err(failed)?;
             crate::cache::copy_tree(&unpacked.path, &verify).map_err(failed)?;
             fs::write(verify.join(layout::FIRMWARE_REPORT), &report_bytes)
                 .failed_in(Phase::Fixture)?;

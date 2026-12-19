@@ -1,5 +1,6 @@
 //! Building a case's fixture: patched firmware, SD bundle, state and card.
 use crate::{
+    address::{Address, Kind},
     cache,
     config::Config,
     hashing::hash_sparse,
@@ -18,7 +19,7 @@ use std::{
 };
 
 /// What a case's fixture was built from, written to `inputs.json`. The
-/// identity record in `report.json` is read from it.
+/// identity record in `results.json` is read from it.
 #[derive(Clone, Debug, serde::Serialize)]
 pub(crate) struct Inputs {
     pub(crate) fixture: String,
@@ -193,11 +194,8 @@ pub(crate) fn materialize(
                     cache::copy_tree(&built.dir, &target)?;
                     write_log("sd-patches-build.log", "Module")?;
                 }
-                Bundle::Hosted {
-                    dir: hosted,
-                    symbols,
-                } => {
-                    cache::copy_tree(hosted, &target)?;
+                Bundle::Hosted { built, symbols } => {
+                    cache::copy_tree(&built.dir, &target)?;
                     if *symbols {
                         write_log("sd-patches-build.log", "Module")?;
                     }
@@ -241,6 +239,7 @@ pub(crate) fn materialize(
     let booted = Tree {
         path: firmware.clone(),
         files: planned.firmware.clone(),
+        node: planned.unpacked.node.clone(),
     };
     let update_package = planned
         .update
@@ -271,15 +270,20 @@ pub(crate) fn materialize(
     let state_spec = match &fixture.state_spec {
         None => None,
         Some(path) => {
+            let at = |subject: String| Address::artifact(Kind::Flash, fixture.model, subject);
+            let name = spec_name(path, fixture.model);
             let seed = if crate::patch_matrix::is_generated(&fixture.name) {
-                nodes.unpack(&planned.stock)?
+                nodes.unpack(
+                    &planned.stock,
+                    Address::artifact(Kind::Firmware, fixture.model, "stock"),
+                )?
             } else {
                 booted.clone()
             };
             let spec = crate::nodes::StateSpec::load(nodes, path)?;
-            let built = nodes.state(&spec, &seed)?;
+            let built = nodes.state(&spec, &seed, at(name.clone()))?;
             let tree = if seed.path != booted.path {
-                nodes.reseed(&built.tree, &booted)?
+                nodes.reseed(&built.tree, &booted, at(format!("{name}.reseeded")))?
             } else {
                 built.tree.clone()
             };
@@ -470,7 +474,15 @@ pub(crate) fn materialize(
         // `copy` paths in a card spec are from the repository root.
         let base = l6max_host::paths::repository_root();
         let hash = if nodes.cache().clones() {
-            let built = nodes.card(&card, base)?;
+            let name = fixture
+                .card_spec
+                .as_deref()
+                .map_or_else(|| "empty".into(), |path| spec_name(path, fixture.model));
+            let built = nodes.card(
+                &card,
+                base,
+                Address::artifact(Kind::Card, fixture.model, name),
+            )?;
             fs::copy(&built.path, &target).map_err(|e| e.to_string())?;
             built.sha256
         } else {
@@ -616,6 +628,17 @@ pub(crate) fn expand(value: &str, options: &Options) -> String {
         text = text.replace("{package}", &package.display().to_string());
     }
     text
+}
+
+/// A state or card spec's name from its file, without the model prefix
+/// state specs carry, for an address.
+fn spec_name(path: &Path, model: Model) -> String {
+    let stem = path
+        .file_stem()
+        .map(|stem| stem.to_string_lossy().into_owned())
+        .unwrap_or_default();
+    stem.strip_prefix(&format!("{}-", model.name()))
+        .map_or(stem.clone(), str::to_owned)
 }
 
 #[cfg(test)]

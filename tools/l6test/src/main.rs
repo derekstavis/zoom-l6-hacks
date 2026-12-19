@@ -6,7 +6,6 @@ mod case;
 mod catalog;
 mod config;
 mod fixture;
-mod graph;
 mod gui_capture;
 mod gui_probe;
 mod hashing;
@@ -17,9 +16,9 @@ mod patch_parity;
 mod pins;
 mod plan;
 mod progress;
+mod records;
 mod report;
 mod retention;
-mod reuse;
 mod schedule;
 mod schema;
 mod screen_gif;
@@ -116,11 +115,11 @@ struct Args {
     /// only its results, identities, logs and display captures.
     #[arg(long)]
     keep_artifacts: bool,
-    /// Reuse passing results from an earlier `report.json`, run directory or
-    /// published `accounting.json` when their inputs are unchanged. Repeat
-    /// to add sources.
-    #[arg(long, value_name = "REPORT")]
-    reuse: Vec<PathBuf>,
+    /// Find results in earlier runs: a run directory, its `results.json`, or
+    /// published `accounting.json`. A test whose key a record holds is up to
+    /// date and does not run. Repeat to add records.
+    #[arg(long, value_name = "RUN")]
+    records: Vec<PathBuf>,
     #[arg(long = "resource-accounting", value_name = "DIRECTORY", num_args = 0..=1)]
     accounting: Option<Option<PathBuf>>,
     #[arg(skip)]
@@ -184,8 +183,8 @@ enum CliCommand {
     Check(Args),
     /// Execute a suite or selection of cases.
     Run(Args),
-    /// Show what `run` would build, reuse and boot, building only the
-    /// fixtures that decide it; boots nothing.
+    /// Show which tests are new, stale or up to date and why, building only
+    /// the artifacts that decide it; runs nothing.
     Plan(Args),
     /// Write the scenario schemas.
     Schema,
@@ -315,7 +314,7 @@ fn child_scenario(args: ScenarioChild, supervised_din: bool) -> Result<(), Strin
 struct RunJournal(PathBuf, bool);
 impl Drop for RunJournal {
     fn drop(&mut self) {
-        let path = self.0.join("report.json");
+        let path = self.0.join(report::RESULTS);
         let mut report = fs::read(&path)
             .ok()
             .and_then(|bytes| serde_json::from_slice::<Value>(&bytes).ok())
@@ -525,7 +524,7 @@ fn execute(args: Args) -> Result<i32, String> {
     run_timings.generated_s = started.elapsed().as_secs_f64();
     let blocked_report = |error: &str, timings: &report::RunTimings| {
         fs::write(
-            output.join("report.json"),
+            output.join(report::RESULTS),
             serde_json::to_vec_pretty(
                 &json!({"schema":report::SCHEMA,"outcome":"BLOCKED","error":error,"run_timings":timings}),
             )
@@ -588,7 +587,7 @@ fn execute(args: Args) -> Result<i32, String> {
     let started = Instant::now();
     if args.command == "check" {
         fs::write(
-            output.join("report.json"),
+            output.join(report::RESULTS),
             serde_json::to_vec_pretty(
                 &json!({"schema":report::SCHEMA,"outcome":"PASS","preflight_only":true,"selected_jobs":selected.len()}),
             )
@@ -740,14 +739,14 @@ fn execute(args: Args) -> Result<i32, String> {
         RunCache::new(output.join("cache"))
     };
     run_timings.staging_s = started.elapsed().as_secs_f64();
-    let keys = reuse::Keys {
+    let keys = records::Keys {
         patch_assets: patch_assets.clone(),
-        earlier: if args.reuse.is_empty() {
+        records: if args.records.is_empty() {
             None
         } else {
-            let index = reuse::Index::load(&args.reuse)?;
-            tracing::info!(results = index.len(), "loaded reusable results");
-            Some(index)
+            let records = records::Records::load(&args.records)?;
+            tracing::info!(results = records.len(), "loaded records");
+            Some(records)
         },
     };
     let pins = pins::Pins::default();
@@ -863,7 +862,7 @@ fn execute(args: Args) -> Result<i32, String> {
     jobs.sort_by_key(|job| job.exclusive);
     progress.run_phase(smoke_core::progress::RunPhase::Executing);
     let started = Instant::now();
-    // Fixtures, keys and reuse are host work and run across every core; only
+    // Artifacts and keys are host work and run across every core; only
     // booting a guest is limited to --jobs. --jobs 1 stays sequential.
     let cores = thread::available_parallelism().map_or(1, |cores| cores.get());
     let workers = if args.jobs > 1 { cores } else { 1 };
@@ -877,7 +876,7 @@ fn execute(args: Args) -> Result<i32, String> {
         |finished| {
             let finished: Vec<CaseResult> = finished.iter().map(|r| (*r).clone()).collect();
             fs::write(
-                output.join("report.json"),
+                output.join(report::RESULTS),
                 serde_json::to_vec_pretty(&report::report("RUNNING", &finished, json!({})))
                     .unwrap(),
             )
@@ -886,13 +885,9 @@ fn execute(args: Args) -> Result<i32, String> {
     )?;
     run_timings.cases_s = started.elapsed().as_secs_f64();
     if args.command == "plan" {
-        return write_plan(
-            &output,
-            &results,
-            keys.earlier.as_ref(),
-            &cache.stats(),
-            &nodes.graph(),
-        );
+        let lineage = nodes.lineage();
+        write_artifacts(&output, &lineage)?;
+        return write_plan(&output, &results, keys.records.as_ref(), &lineage);
     }
     // Cases compare executables by file stamp; confirm their content once.
     let changed = pins.changed();
@@ -906,7 +901,7 @@ fn execute(args: Args) -> Result<i32, String> {
         tracing::error!(%names, "an executable changed during the run");
         for result in results
             .iter_mut()
-            .filter(|result| result.phase == report::Phase::Execute && result.reused_from.is_none())
+            .filter(|result| result.phase == report::Phase::Execute && result.recorded_in.is_none())
         {
             result.outcome = Outcome::Blocked;
             result.detail = format!("{names} changed during the run; result is invalid");
@@ -920,10 +915,11 @@ fn execute(args: Args) -> Result<i32, String> {
         json!({"cache": cache_stats, "strict": args.strict, "fixtures_only": args.fixtures_only, "run_timings": run_timings}),
     );
     fs::write(
-        output.join("report.json"),
+        output.join(report::RESULTS),
         serde_json::to_vec_pretty(&report).unwrap(),
     )
     .map_err(|e| e.to_string())?;
+    write_artifacts(&output, &nodes.lineage())?;
     if args.resource_accounting {
         let assets = accounting_assets.as_deref();
         if outcome == Outcome::Pass && assets.is_some() {
@@ -952,90 +948,107 @@ fn execute(args: Args) -> Result<i32, String> {
     progress.complete(outcome);
     Ok(code)
 }
-/// Write `plan.json` and print what a run would do.
+/// Write `artifacts.json`: the nodes this run's tests depend on, by key.
+fn write_artifacts(output: &Path, lineage: &BTreeMap<String, nodes::Node>) -> Result<(), String> {
+    fs::write(
+        output.join(report::ARTIFACTS),
+        serde_json::to_vec_pretty(&json!({"schema": 1, "nodes": lineage}))
+            .map_err(|e| e.to_string())?,
+    )
+    .map_err(|e| e.to_string())
+}
+
+/// Write `plan.json` and print which tests are new, stale or up to date,
+/// and why the stale ones are.
 fn write_plan(
     output: &Path,
     results: &[CaseResult],
-    earlier: Option<&reuse::Index>,
-    cache: &Value,
-    graph: &Value,
+    records: Option<&records::Records>,
+    lineage: &BTreeMap<String, nodes::Node>,
 ) -> Result<i32, String> {
     let mut counts: BTreeMap<&str, usize> = BTreeMap::new();
-    let mut reasons: BTreeMap<&str, (usize, String)> = BTreeMap::new();
-    let mut actions = BTreeMap::new();
-    let rows = results
+    let mut causes: BTreeMap<String, Vec<&str>> = BTreeMap::new();
+    let tests = results
         .iter()
         .map(|result| {
-            let action = match (result.outcome, result.detail.as_str()) {
-                (Outcome::Pass, detail) if detail.starts_with("plan: reuse") => "reuse",
-                (Outcome::Pass, "plan: run on the host") => "host",
-                (Outcome::Pass, _) if result.backend == Backend::Gui => "gui",
-                (Outcome::Pass, _) => "boot",
-                (Outcome::Blocked, _) => "blocked",
-                _ => "failed",
-            };
-            *counts.entry(action).or_default() += 1;
-            let row =
-                crate::nodes::row_name(&result.case, result.model.name(), result.backend.name());
-            actions.insert(row, action);
-            let changed = (action == "boot").then(|| {
-                match (
-                    &result.reuse_inputs,
-                    earlier.and_then(|index| {
-                        index.inputs(&result.case, result.model.name(), result.backend.name())
-                    }),
-                ) {
-                    (Some(now), Some(before)) => reuse::changed(now, before),
-                    (None, _) => "not keyed",
-                    (Some(_), None) => "no earlier result",
+            let recorded = records.and_then(|records| records.test(&result.test));
+            let (state, cause) = match (result.outcome, result.detail.as_str()) {
+                (Outcome::Pass, detail) if detail.starts_with("plan: up to date") => {
+                    ("up to date", None)
                 }
-            });
-            if let Some(changed) = changed {
-                reasons
-                    .entry(changed)
-                    .or_insert_with(|| (0, format!("{} ({})", result.case, result.model)))
-                    .0 += 1;
+                (Outcome::Pass, _) => match recorded {
+                    None => ("new", None),
+                    Some((key, before)) => (
+                        "stale",
+                        Some(if result.backend == Backend::Gui {
+                            "GUI tests always run".to_owned()
+                        } else if result.inputs.is_empty() {
+                            "not keyed".to_owned()
+                        } else if *before != result.inputs {
+                            records::cause(&result.inputs, before, lineage, records.unwrap())
+                        } else if result.key.as_ref() != Some(key) {
+                            "the test key format changed".to_owned()
+                        } else {
+                            "recorded without measurements".to_owned()
+                        }),
+                    ),
+                },
+                (Outcome::Blocked, _) => ("blocked", None),
+                _ => ("failed", None),
+            };
+            *counts.entry(state).or_default() += 1;
+            if let Some(cause) = &cause {
+                causes.entry(cause.clone()).or_default().push(&result.test);
             }
             json!({
+                "test": result.test,
                 "case": result.case,
                 "model": result.model,
                 "backend": result.backend,
-                "action": action,
+                "state": state,
+                "cause": cause,
                 "detail": result.detail,
-                "reuse_key": result.reuse_key,
-                "changed": changed,
+                "key": result.key,
+                "inputs": result.inputs,
             })
         })
         .collect::<Vec<_>>();
     fs::write(
         output.join("plan.json"),
-        serde_json::to_vec_pretty(&json!({"schema": 1, "rows": rows, "cache": cache}))
+        serde_json::to_vec_pretty(&json!({"schema": 2, "tests": tests}))
             .map_err(|e| e.to_string())?,
     )
     .map_err(|e| e.to_string())?;
-    println!("Selected {} rows", results.len());
-    for (action, count) in &counts {
-        println!("  {action:<8} {count:>6}");
-    }
-    if !reasons.is_empty() {
-        println!("Why rows boot (first changed key input):");
-        for (reason, (count, example)) in &reasons {
-            println!("  {reason:<20} {count:>6}  e.g. {example}");
+    for (cause, tests) in &causes {
+        println!("~ {cause} ({} tests)", tests.len());
+        for test in tests.iter().take(5) {
+            println!("    {test}");
+        }
+        if tests.len() > 5 {
+            println!("    … {} more", tests.len() - 5);
         }
     }
-    println!("Fixture nodes (built / reused from the store):");
-    for (kind, stats) in cache.as_object().into_iter().flatten() {
-        println!("  {kind:<12} {:>6} / {}", stats["builds"], stats["hits"]);
+    for result in results {
+        if result.outcome != Outcome::Pass {
+            println!("! {}: {}", result.test, result.detail);
+        }
     }
-    graph::write(output, graph, &actions)?;
-    println!("Plan written to {}", output.join("plan.json").display());
+    let count = |state| counts.get(state).copied().unwrap_or(0);
     println!(
-        "Fixture graph written to {} (diagrams: graph.mmd, graph-detail.mmd)",
-        output.join("graph.json").display()
+        "Plan: {} new, {} stale, {} up to date.",
+        count("new"),
+        count("stale"),
+        count("up to date")
     );
-    Ok(i32::from(
-        counts.contains_key("failed") || counts.contains_key("blocked"),
-    ))
+    if count("blocked") + count("failed") > 0 {
+        println!(
+            "{} blocked, {} failed while planning.",
+            count("blocked"),
+            count("failed")
+        );
+    }
+    println!("Plan written to {}", output.join("plan.json").display());
+    Ok(i32::from(count("failed") + count("blocked") > 0))
 }
 struct Job<'a> {
     case: &'a Case,

@@ -79,7 +79,6 @@ pub(crate) struct Address {
 
 impl Address {
     /// A file only read, by its path from the repository root.
-    #[expect(dead_code, reason = "phase 2: the artifact engine names nodes")]
     pub(crate) fn source(path: &str) -> Self {
         Self {
             kind: Kind::Source,
@@ -89,7 +88,7 @@ impl Address {
         }
     }
 
-    #[expect(dead_code, reason = "phase 2: the artifact engine names nodes")]
+    #[expect(dead_code, reason = "tool identity nodes come with prediction")]
     pub(crate) fn tool(name: &str) -> Self {
         Self {
             kind: Kind::Tool,
@@ -100,7 +99,6 @@ impl Address {
     }
 
     /// An artifact of `kind` for `model`.
-    #[expect(dead_code, reason = "phase 2: the artifact engine names nodes")]
     pub(crate) fn artifact(kind: Kind, model: Model, subject: impl Into<String>) -> Self {
         Self {
             kind,

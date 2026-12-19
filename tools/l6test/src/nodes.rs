@@ -1,12 +1,14 @@
-//! The run's fixture graph: every artifact a case boots from, built once per
-//! distinct input and carrying the hashes of its outputs.
+//! The run's artifacts: every node a test depends on, built once per
+//! distinct input and carrying the digest of its output.
 //!
-//! A node's store key names its inputs by their output hashes, so two
-//! requests whose inputs are byte-identical share one build however they were
-//! produced. The planner ([`crate::plan`]), the case directory
-//! ([`crate::fixture`]), `inputs.json` and the reuse key all read these
-//! outputs; nothing re-hashes a case's copy of them.
+//! A node's key digests what built it, its recipe and its inputs' digests,
+//! so requests whose inputs are byte-identical share one build however they
+//! were produced. Each node is recorded with a readable address and its
+//! inputs by role; `artifacts.json` lists them. The planner ([`crate::plan`]),
+//! the case directory ([`crate::fixture`]), `inputs.json` and test keys all
+//! read these outputs; nothing re-hashes a case's copy of them.
 use crate::{
+    address::{Address, Kind},
     cache::RunCache,
     hashing::{digest, files, hash_patch_directory},
     pins::Pins,
@@ -14,24 +16,64 @@ use crate::{
 use l6fw::Model;
 use serde_json::{Value, json};
 use std::{
-    collections::{BTreeMap, BTreeSet, HashMap},
+    collections::{BTreeMap, HashMap},
     fs,
     path::{Path, PathBuf},
     sync::{Arc, Mutex, OnceLock},
 };
 
-/// A file and the SHA-256 of its bytes.
+/// What a node's output is to a node that reads it: the digest its key
+/// uses and, when a node produced it, that node's key.
+#[derive(Clone, Debug, serde::Serialize, serde::Deserialize, PartialEq, Eq)]
+pub(crate) struct Input {
+    pub(crate) digest: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub(crate) node: Option<String>,
+}
+
+impl Input {
+    /// A value that no node produced, such as a definition digest.
+    pub(crate) fn value(digest: impl Into<String>) -> Self {
+        Self {
+            digest: digest.into(),
+            node: None,
+        }
+    }
+}
+
+/// A file, the SHA-256 of its bytes and the node it came from.
 #[derive(Clone, Debug)]
 pub(crate) struct Blob {
     pub(crate) path: PathBuf,
     pub(crate) sha256: String,
+    pub(crate) node: String,
 }
 
-/// A directory and the SHA-256 of each file, by relative path.
+impl Blob {
+    pub(crate) fn input(&self) -> Input {
+        Input {
+            digest: self.sha256.clone(),
+            node: Some(self.node.clone()),
+        }
+    }
+}
+
+/// A directory, the SHA-256 of each file by relative path and the node it
+/// came from.
 #[derive(Clone, Debug)]
 pub(crate) struct Tree {
     pub(crate) path: PathBuf,
     pub(crate) files: Arc<BTreeMap<String, String>>,
+    pub(crate) node: String,
+}
+
+impl Tree {
+    pub(crate) fn input(&self) -> Input {
+        Input {
+            digest: digest(&json!(*self.files)),
+            node: Some(self.node.clone()),
+        }
+    }
 }
 
 /// A patched package and the report of patching it.
@@ -41,10 +83,11 @@ pub(crate) struct Patched {
     pub(crate) report: Value,
 }
 
-/// An `l6patch` build directory.
+/// A build directory and the node that wrote it.
 #[derive(Clone, Debug)]
 pub(crate) struct Built {
     pub(crate) dir: PathBuf,
+    pub(crate) node: String,
 }
 
 /// Values computed once per key. A failure is remembered like a success, so
@@ -72,41 +115,40 @@ impl<V: Clone> Memo<V> {
     }
 }
 
-/// The nodes a run built, what each was built from and which rows boot
-/// from them; see [`Nodes::graph`].
-#[derive(Default)]
-struct Graph {
-    /// Kind and label, by node id.
-    nodes: BTreeMap<String, (&'static str, String)>,
-    /// Node ids, by store directory.
-    dirs: BTreeMap<PathBuf, String>,
-    /// (input, node) pairs.
-    edges: BTreeSet<(String, String)>,
-    /// Node ids each row boots from, by row.
-    rows: BTreeMap<String, BTreeSet<String>>,
+/// One node of the run's dependency graph, as `artifacts.json` records it;
+/// see `docs/development/testing.md#artifacts`.
+#[derive(Clone, Debug, serde::Serialize, serde::Deserialize)]
+pub(crate) struct Node {
+    /// A readable name. Nodes built from different inputs may share one.
+    pub(crate) address: String,
+    /// The tool that built it, or `source` for a file only read.
+    pub(crate) built_by: String,
+    /// What the tool was asked to build, beyond its inputs.
+    #[serde(default, skip_serializing_if = "Value::is_null")]
+    pub(crate) recipe: Value,
+    /// Its inputs, by role.
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    pub(crate) inputs: BTreeMap<String, Input>,
+    /// The digest of its output, which nodes that read it key on.
+    pub(crate) digest: String,
 }
 
-impl Graph {
-    /// The node that owns `path`: the store directory above it, or else a
-    /// source file.
-    fn owner(&mut self, path: &Path) -> String {
-        if let Some(id) = path.ancestors().find_map(|dir| self.dirs.get(dir)) {
-            return id.clone();
-        }
-        let id = format!("source:{}", path.display());
-        let label = path.file_name().map_or_else(
-            || path.display().to_string(),
-            |name| name.to_string_lossy().into_owned(),
-        );
-        self.nodes.entry(id.clone()).or_insert(("source", label));
-        id
-    }
+/// A node's key: the digest of what built it, its recipe and its inputs'
+/// digests. Byte-identical inputs give one key however they were produced.
+pub(crate) fn key(built_by: &str, recipe: &Value, inputs: &BTreeMap<String, Input>) -> String {
+    let digests: BTreeMap<&str, &str> = inputs
+        .iter()
+        .map(|(role, input)| (role.as_str(), input.digest.as_str()))
+        .collect();
+    digest(&json!({"built_by": built_by, "recipe": recipe, "inputs": digests}))
 }
 
 /// The node builders of one run.
 pub(crate) struct Nodes<'a> {
     cache: &'a RunCache,
     pins: &'a Pins,
+    /// The repository root: sources are named by their path from it.
+    root: PathBuf,
     /// The run directory: files under it belong to cases and are not pinned.
     output: &'a Path,
     /// Hashes of files and trees the store owns, by path. Store outputs do
@@ -115,7 +157,8 @@ pub(crate) struct Nodes<'a> {
     trees: Memo<Arc<BTreeMap<String, String>>>,
     reports: Memo<Value>,
     models: Memo<Model>,
-    graph: Mutex<Graph>,
+    /// Every node the run built or read, by key.
+    lineage: Mutex<BTreeMap<String, Node>>,
 }
 
 impl<'a> Nodes<'a> {
@@ -123,12 +166,13 @@ impl<'a> Nodes<'a> {
         Self {
             cache,
             pins,
+            root: l6max_host::paths::repository_root().to_path_buf(),
             output,
             stored: Memo::default(),
             trees: Memo::default(),
             reports: Memo::default(),
             models: Memo::default(),
-            graph: Mutex::default(),
+            lineage: Mutex::default(),
         }
     }
 
@@ -136,71 +180,87 @@ impl<'a> Nodes<'a> {
         self.cache
     }
 
-    /// Record the node stored at `dir` and the files it was built from.
-    fn record(&self, kind: &'static str, dir: &Path, label: String, inputs: &[&Path]) {
-        let mut graph = self.graph.lock().unwrap();
-        let name = dir.file_name().map(|n| n.to_string_lossy().into_owned());
-        let id = format!("{kind}:{}", name.unwrap_or_default());
-        graph.dirs.insert(dir.to_owned(), id.clone());
-        graph.nodes.insert(id.clone(), (kind, label));
-        for input in inputs {
-            let from = graph.owner(input);
-            graph.edges.insert((from, id.clone()));
-        }
+    /// Every node the run built or read, by key.
+    pub(crate) fn lineage(&self) -> BTreeMap<String, Node> {
+        self.lineage.lock().unwrap().clone()
     }
 
-    /// Record that `row` boots from the nodes owning `paths`.
-    pub(crate) fn record_row(&self, row: String, paths: &[&Path]) {
-        let mut graph = self.graph.lock().unwrap();
-        let used = paths.iter().map(|path| graph.owner(path)).collect();
-        graph.rows.insert(row, used);
+    /// Record a node and return its key.
+    fn record(
+        &self,
+        address: Address,
+        built_by: &str,
+        recipe: Value,
+        inputs: BTreeMap<String, Input>,
+        output: &str,
+    ) -> String {
+        let key = key(built_by, &recipe, &inputs);
+        self.lineage
+            .lock()
+            .unwrap()
+            .entry(key.clone())
+            .or_insert_with(|| Node {
+                address: address.to_string(),
+                built_by: built_by.into(),
+                recipe,
+                inputs,
+                digest: output.into(),
+            });
+        key
     }
 
-    /// The recorded graph: `nodes` with their kind, label and inputs, and
-    /// `rows` with the nodes each boots from.
-    pub(crate) fn graph(&self) -> Value {
-        let graph = self.graph.lock().unwrap();
-        let mut inputs: BTreeMap<&str, Vec<&str>> = BTreeMap::new();
-        for (from, to) in &graph.edges {
-            inputs.entry(to).or_default().push(from);
-        }
-        let nodes = graph
-            .nodes
-            .iter()
-            .map(|(id, (kind, label))| {
-                let from = inputs.get(id.as_str()).cloned().unwrap_or_default();
-                (
-                    id.clone(),
-                    json!({"kind": kind, "label": label, "inputs": from}),
-                )
-            })
-            .collect::<serde_json::Map<_, _>>();
-        json!({"nodes": nodes, "rows": graph.rows})
-    }
-
-    /// A source file: a configured package or a file in the repository. It
-    /// is hashed once per run and pinned; see [`Pins`].
+    /// A file in the repository, named by its path from the root. It is
+    /// hashed once per run and pinned; see [`Pins`].
     pub(crate) fn source(&self, path: &Path) -> Result<Blob, String> {
+        let relative = path
+            .strip_prefix(&self.root)
+            .unwrap_or(path)
+            .to_str()
+            .filter(|relative| !Path::new(relative).is_absolute())
+            .ok_or_else(|| format!("{} is not a repository file", path.display()))?
+            .to_owned();
+        self.source_at(path, Address::source(&relative))
+    }
+
+    /// The firmware package `config.toml` configures for `model`. Named by
+    /// its model, never its local path.
+    pub(crate) fn configured_package(&self, path: &Path, model: Model) -> Result<Blob, String> {
+        self.source_at(path, Address::source(&format!("firmware/{}", model.name())))
+    }
+
+    fn source_at(&self, path: &Path, address: Address) -> Result<Blob, String> {
+        let sha256 = self.pins.sha256(path)?;
+        // A source has no inputs: its content is its recipe.
+        let node = self.record(
+            address,
+            "source",
+            json!({"sha256": sha256}),
+            BTreeMap::new(),
+            &sha256,
+        );
         Ok(Blob {
             path: path.to_owned(),
-            sha256: self.pins.sha256(path)?,
+            sha256,
+            node,
         })
     }
 
-    /// A file the store owns.
-    fn stored_file(&self, path: PathBuf) -> Result<Blob, String> {
+    /// A file the store owns, produced by node `node`.
+    fn stored_file(&self, path: PathBuf, node: &str) -> Result<Blob, String> {
         let sha256 = self
             .stored
             .get(&path.to_string_lossy(), || crate::hashing::hash(&path))?;
-        Ok(Blob { path, sha256 })
+        Ok(Blob {
+            path,
+            sha256,
+            node: node.into(),
+        })
     }
 
     /// A directory the store owns.
-    fn stored_tree(&self, path: PathBuf) -> Result<Tree, String> {
-        let files = self
-            .trees
-            .get(&path.to_string_lossy(), || files(&path).map(Arc::new))?;
-        Ok(Tree { path, files })
+    fn stored_tree(&self, path: &Path) -> Result<Arc<BTreeMap<String, String>>, String> {
+        self.trees
+            .get(&path.to_string_lossy(), || files(path).map(Arc::new))
     }
 
     /// The digest of an SD bundle's `PATCHES` directory the store owns.
@@ -227,14 +287,30 @@ impl<'a> Nodes<'a> {
         })
     }
 
-    /// A package, unpacked. Cases only read the directory; one that needs a
-    /// `patch.json` beside the files copies it first.
-    pub(crate) fn unpack(&self, package: &Blob) -> Result<Tree, String> {
-        let dir = self.cache.directory("unpacked", &package.sha256, |out| {
+    /// A package unpacked, unrecorded: a step inside another node.
+    fn unpacked(&self, package: &Blob) -> Result<PathBuf, String> {
+        self.cache.directory("unpacked", &package.sha256, |out| {
             l6fw::unpack(&package.path, out)
-        })?;
-        self.record("unpacked", &dir, short(&package.sha256), &[&package.path]);
-        self.stored_tree(dir)
+        })
+    }
+
+    /// A package, unpacked, as firmware `at`. Cases only read the directory;
+    /// one that needs a `patch.json` beside the files copies it first.
+    pub(crate) fn unpack(&self, package: &Blob, at: Address) -> Result<Tree, String> {
+        let dir = self.unpacked(package)?;
+        let files = self.stored_tree(&dir)?;
+        let node = self.record(
+            at,
+            "l6fw",
+            Value::Null,
+            BTreeMap::from([("package".into(), package.input())]),
+            &digest(&json!(*files)),
+        );
+        Ok(Tree {
+            path: dir,
+            files,
+            node,
+        })
     }
 
     /// A package patched with the browser patcher, with or without the SD
@@ -244,7 +320,9 @@ impl<'a> Nodes<'a> {
         package: &Blob,
         names: &[String],
         loader: bool,
+        at: Address,
     ) -> Result<Patched, String> {
+        let recipe = json!({"patches": names, "loader": loader});
         let key =
             json!({"package": package.sha256, "patches": names, "loader": loader}).to_string();
         let built = self.cache.directory("wasm-patch", &key, |out| {
@@ -259,22 +337,39 @@ impl<'a> Nodes<'a> {
             )
             .map_err(|e| e.to_string())
         })?;
-        let label = selection(names, loader.then_some("SD Patch loader"));
-        self.record("wasm-patch", &built, label, &[&package.path]);
+        let sha256 = self
+            .stored
+            .get(&built.join("patched.bin").to_string_lossy(), || {
+                crate::hashing::hash(&built.join("patched.bin"))
+            })?;
+        let node = self.record(
+            at,
+            "patch-wasm",
+            recipe,
+            BTreeMap::from([("package".into(), package.input())]),
+            &sha256,
+        );
         Ok(Patched {
-            package: self.stored_file(built.join("patched.bin"))?,
+            package: self.stored_file(built.join("patched.bin"), &node)?,
             report: self.report(&built.join("report.json"))?,
         })
     }
 
-    /// One `l6patch` build of `package`.
+    /// One `l6patch` build of `package`. Its output is the package it writes
+    /// or, for modules, the SD bundle.
     pub(crate) fn l6patch(
         &self,
         package: &Blob,
         mode: l6patch::BuildMode,
         patches: &[String],
         effect_replacements: &[(String, String)],
+        at: Address,
     ) -> Result<Built, String> {
+        let recipe = json!({
+            "mode": format!("{mode:?}"),
+            "patches": patches,
+            "effect_replacements": effect_replacements,
+        });
         let key = json!({
             "package": package.sha256,
             "mode": format!("{mode:?}"),
@@ -284,7 +379,7 @@ impl<'a> Nodes<'a> {
         })
         .to_string();
         let dir = self.cache.directory("l6patch", &key, |out| {
-            let source = self.unpack(package)?.path;
+            let source = self.unpacked(package)?;
             l6patch::build(l6patch::BuildRequest {
                 source,
                 output: out.to_path_buf(),
@@ -295,23 +390,27 @@ impl<'a> Nodes<'a> {
             })
             .map_err(|error| format!("l6patch failed: {error}"))
         })?;
-        let effects = effect_replacements
-            .iter()
-            .map(|(slot, effect)| format!("{slot}={effect}"))
-            .collect::<Vec<_>>();
-        let kind = match mode {
-            l6patch::BuildMode::Firmware => "l6patch-firmware",
-            l6patch::BuildMode::PatchLoader => "l6patch-loader",
-            l6patch::BuildMode::Module => "l6patch-modules",
+        let output = match mode {
+            l6patch::BuildMode::Module => self.bundle_digest(&dir.join("PATCHES"))?,
+            l6patch::BuildMode::Firmware | l6patch::BuildMode::PatchLoader => {
+                let file = dir.join(self.package_model(package)?.package_file_name());
+                self.stored
+                    .get(&file.to_string_lossy(), || crate::hashing::hash(&file))?
+            }
         };
-        let label = selection(&[patches, &effects].concat(), None);
-        self.record(kind, &dir, label, &[&package.path]);
-        Ok(Built { dir })
+        let node = self.record(
+            at,
+            "l6patch",
+            recipe,
+            BTreeMap::from([("package".into(), package.input())]),
+            &output,
+        );
+        Ok(Built { dir, node })
     }
 
     /// The package an `l6patch` firmware or loader build wrote.
     pub(crate) fn built_package(&self, built: &Built, model: Model) -> Result<Blob, String> {
-        self.stored_file(built.dir.join(model.package_file_name()))
+        self.stored_file(built.dir.join(model.package_file_name()), &built.node)
     }
 
     /// The hosted SD modules the website offers for a selection, verified
@@ -324,15 +423,30 @@ impl<'a> Nodes<'a> {
         model: Model,
         patches: &[String],
         effect_replacements: &BTreeMap<String, String>,
-    ) -> Result<PathBuf, String> {
-        let root = l6max_host::paths::repository_root().join("web/public/loadable-patches");
+        at: Address,
+    ) -> Result<Built, String> {
+        let root = self.root.join("web/public/loadable-patches");
         let manifest = self.source(&root.join("manifest.json"))?;
         let assignments = effect_replacements
             .iter()
             .map(|(slot, effect)| (slot.clone(), effect.clone()))
             .collect::<Vec<_>>();
         let symbols = (!assignments.is_empty())
-            .then(|| self.l6patch(package, l6patch::BuildMode::Module, &[], &assignments))
+            .then(|| {
+                let set = crate::address::patch_set(
+                    [],
+                    assignments
+                        .iter()
+                        .map(|(slot, effect)| (slot.as_str(), effect.as_str())),
+                );
+                self.l6patch(
+                    package,
+                    l6patch::BuildMode::Module,
+                    &[],
+                    &assignments,
+                    Address::artifact(Kind::Modules, model, set),
+                )
+            })
             .transpose()?;
         let key = json!({
             "manifest": manifest.sha256,
@@ -378,19 +492,33 @@ impl<'a> Nodes<'a> {
             }
             Ok(())
         })?;
-        let effects = effect_replacements
-            .iter()
-            .map(|(slot, effect)| format!("{slot}={effect}"))
-            .collect::<Vec<_>>();
-        let mut inputs = vec![manifest.path.as_path()];
-        inputs.extend(symbols.as_ref().map(|built| built.dir.as_path()));
-        let label = selection(&[patches, &effects].concat(), None);
-        self.record("hosted", &dir, label, &inputs);
-        Ok(dir)
+        let mut inputs = BTreeMap::from([("manifest".into(), manifest.input())]);
+        if let Some(symbols) = &symbols {
+            inputs.insert(
+                "symbols".into(),
+                Input {
+                    digest: self.bundle_digest(&symbols.dir.join("PATCHES"))?,
+                    node: Some(symbols.node.clone()),
+                },
+            );
+        }
+        let node = self.record(
+            at,
+            "website",
+            json!({"patches": patches, "effect_replacements": effect_replacements}),
+            inputs,
+            &self.bundle_digest(&dir.join("PATCHES"))?,
+        );
+        Ok(Built { dir, node })
     }
 
     /// A NOR state built from its spec, seeding missing NOR from `seed`.
-    pub(crate) fn state(&self, spec: &StateSpec, seed: &Tree) -> Result<State, String> {
+    pub(crate) fn state(
+        &self,
+        spec: &StateSpec,
+        seed: &Tree,
+        at: Address,
+    ) -> Result<State, String> {
         let key = json!({"spec": spec.resolved, "firmware": *seed.files}).to_string();
         let built = self.cache.directory("state", &key, |out| {
             fs::create_dir_all(out.join("state")).map_err(|e| e.to_string())?;
@@ -401,21 +529,41 @@ impl<'a> Nodes<'a> {
             )
             .map_err(|e| e.to_string())
         })?;
-        self.record(
-            "state",
-            &built,
-            short(&spec.resolved),
-            &[&spec.path, &seed.path],
+        let files = self.stored_tree(&built.join("state"))?;
+        let node = self.record(
+            at,
+            "l6nor",
+            Value::Null,
+            BTreeMap::from([
+                (
+                    "spec".into(),
+                    Input {
+                        digest: spec.resolved.clone(),
+                        node: Some(spec.node.clone()),
+                    },
+                ),
+                ("seed".into(), seed.input()),
+            ]),
+            &digest(&json!(*files)),
         );
         Ok(State {
-            tree: self.stored_tree(built.join("state"))?,
+            tree: Tree {
+                path: built.join("state"),
+                files,
+                node,
+            },
             applied: self.report(&built.join("applied.json"))?,
         })
     }
 
     /// `state` with its MAIN NOR seeded from `firmware`, keeping the settings
     /// it stores there.
-    pub(crate) fn reseed(&self, state: &Tree, firmware: &Tree) -> Result<Tree, String> {
+    pub(crate) fn reseed(
+        &self,
+        state: &Tree,
+        firmware: &Tree,
+        at: Address,
+    ) -> Result<Tree, String> {
         let key = json!({
             "state": digest(&json!(*state.files)),
             "firmware": digest(&json!(*firmware.files)),
@@ -435,13 +583,22 @@ impl<'a> Nodes<'a> {
             }
             device.save(&target)
         })?;
-        self.record(
-            "reseeded",
-            &built,
-            String::new(),
-            &[&state.path, &firmware.path],
+        let files = self.stored_tree(&built.join("state"))?;
+        let node = self.record(
+            at,
+            "l6nor",
+            json!("reseed"),
+            BTreeMap::from([
+                ("state".into(), state.input()),
+                ("firmware".into(), firmware.input()),
+            ]),
+            &digest(&json!(*files)),
         );
-        self.stored_tree(built.join("state"))
+        Ok(Tree {
+            path: built.join("state"),
+            files,
+            node,
+        })
     }
 
     /// A card image built from its resolved spec, keyed by the bytes of the
@@ -451,13 +608,16 @@ impl<'a> Nodes<'a> {
         &self,
         card: &sd_image::spec::CardSpec,
         base: &Path,
+        at: Address,
     ) -> Result<Blob, String> {
         let mut copies = Vec::new();
+        let mut inputs = BTreeMap::new();
         let mut key_card = card.clone();
         for file in &mut key_card.file {
             if let sd_image::spec::Content::Copy(path) = &mut file.content {
                 let content_hash = self.copied(&base.join(&*path))?;
                 copies.push(json!([file.path, content_hash]));
+                inputs.insert(file.path.clone(), Input::value(content_hash.clone()));
                 // The source path may point into this run's directory;
                 // the card depends on the file's bytes, not that path.
                 *path = PathBuf::from(format!("sha256:{content_hash}"));
@@ -470,12 +630,12 @@ impl<'a> Nodes<'a> {
             card.build(&out.join("card.img"), base)
                 .map_err(|e| e.to_string())
         })?;
-        self.record("card", &built, short(&digest(&resolved)), &[]);
         let path = built.join("card.img");
         let sha256 = self.stored.get(&path.to_string_lossy(), || {
             crate::hashing::hash_sparse(&path)
         })?;
-        Ok(Blob { path, sha256 })
+        let node = self.record(at, "sd-image", json!(digest(&resolved)), inputs, &sha256);
+        Ok(Blob { path, sha256, node })
     }
 
     /// The hash of a file a card copies: a repository file is pinned; one a
@@ -496,6 +656,7 @@ impl<'a> Nodes<'a> {
         source: &Blob,
         boot: &crate::update::Boot,
         patched: Option<&Patched>,
+        at: Address,
     ) -> Result<Blob, String> {
         let key = json!({
             "fixture": format!("{fixture:?}"),
@@ -510,18 +671,29 @@ impl<'a> Nodes<'a> {
             fs::create_dir_all(out).map_err(|e| e.to_string())?;
             fs::write(out.join("staged-update.bin"), bytes).map_err(|e| e.to_string())
         })?;
-        let mut inputs = vec![source.path.as_path()];
-        inputs.extend(patched.map(|patched| patched.package.path.as_path()));
-        self.record("update", &built, format!("{fixture:?}"), &inputs);
-        self.stored_file(built.join("staged-update.bin"))
+        let mut inputs = BTreeMap::from([
+            ("source".into(), source.input()),
+            ("boot_package".into(), Input::value(boot.package.clone())),
+            ("boot_main".into(), Input::value(boot.main.clone())),
+        ]);
+        if let Some(patched) = patched {
+            inputs.insert("patched".into(), patched.package.input());
+        }
+        let file = built.join("staged-update.bin");
+        let sha256 = self
+            .stored
+            .get(&file.to_string_lossy(), || crate::hashing::hash(&file))?;
+        let node = self.record(at, "l6test", json!(format!("{fixture:?}")), inputs, &sha256);
+        self.stored_file(file, &node)
     }
 }
 
 /// A state spec: its file's hash, the spec with what it extends, and the
 /// resolved form's digest.
 pub(crate) struct StateSpec {
-    pub(crate) path: PathBuf,
     pub(crate) sha256: String,
+    /// The spec file's source node.
+    pub(crate) node: String,
     pub(crate) spec: l6nor::StateSpec,
     pub(crate) resolved: String,
 }
@@ -529,9 +701,10 @@ pub(crate) struct StateSpec {
 impl StateSpec {
     pub(crate) fn load(nodes: &Nodes, path: &Path) -> Result<Self, String> {
         let spec = l6nor::StateSpec::load(path)?;
+        let source = nodes.source(path)?;
         Ok(Self {
-            path: path.to_owned(),
-            sha256: nodes.source(path)?.sha256,
+            sha256: source.sha256,
+            node: source.node,
             resolved: digest(&serde_json::to_value(&spec).map_err(|e| e.to_string())?),
             spec,
         })
@@ -621,28 +794,4 @@ fn stage_website_modules(
         .map(Some);
     }
     Ok(None)
-}
-
-/// How the graph names a row.
-pub(crate) fn row_name(case: &str, model: &str, backend: &str) -> String {
-    format!("{case} ({model}, {backend})")
-}
-
-/// The first 12 hex digits of a hash, for labels.
-fn short(sha256: &str) -> String {
-    sha256.chars().take(12).collect()
-}
-
-/// A selection's names for a label, and `extra` when given.
-fn selection(names: &[String], extra: Option<&str>) -> String {
-    let names = names
-        .iter()
-        .map(String::as_str)
-        .chain(extra)
-        .collect::<Vec<_>>();
-    if names.is_empty() {
-        "nothing".into()
-    } else {
-        names.join(", ")
-    }
 }

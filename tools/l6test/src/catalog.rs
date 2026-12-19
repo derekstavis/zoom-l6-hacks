@@ -852,9 +852,9 @@ mod tests {
         };
         let path =
             std::env::temp_dir().join(format!("l6test-job-selection-{}.json", std::process::id()));
-        fs::write(&path, r#"{"schema":1,"outcome":"FAIL","results":[
-          {"case":"l6.panel.ui-input","model":"l6","backend":"headless","outcome":"FAIL","detail":"","artifacts":"/x"},
-          {"case":"l6.panel.ui-input","model":"l6","backend":"gui","outcome":"FAIL","detail":"","artifacts":"/x"}
+        fs::write(&path, r#"{"schema":3,"outcome":"FAIL","results":[
+          {"test":"test.l6.panel.ui-input.headless","case":"l6.panel.ui-input","model":"l6","backend":"headless","outcome":"FAIL","detail":"","artifacts":"/x","phase":"execute"},
+          {"test":"test.l6.panel.ui-input.gui","case":"l6.panel.ui-input","model":"l6","backend":"gui","outcome":"FAIL","detail":"","artifacts":"/x","phase":"execute"}
         ]}"#).unwrap();
         let rerun = crate::select::Rerun::load(&path, crate::select::RERUN_DEFAULT).unwrap();
         fs::remove_file(path).unwrap();

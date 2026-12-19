@@ -95,10 +95,10 @@ pub fn parse_outcomes(value: &str) -> Result<Vec<Outcome>, String> {
 }
 
 impl Rerun {
-    /// Load `report` (a `report.json` or the run directory holding it).
+    /// Load `report` (a `results.json` or the run directory holding it).
     pub fn load(report: &Path, outcomes: &[Outcome]) -> Result<Self, String> {
         let path = if report.is_dir() {
-            report.join("report.json")
+            report.join(crate::report::RESULTS)
         } else {
             report.to_owned()
         };
@@ -173,15 +173,15 @@ mod tests {
     }
 
     #[test]
-    fn rerun_selects_jobs_by_outcome_from_schema_1_and_2_reports() {
+    fn rerun_selects_jobs_by_outcome() {
         let dir = std::env::temp_dir().join(format!("l6test-rerun-{}", std::process::id()));
         fs::create_dir_all(&dir).unwrap();
         fs::write(
-            dir.join("report.json"),
-            r#"{"schema":1,"outcome":"FAIL","results":[
-              {"case":"a","model":"l6","backend":"headless","outcome":"FAIL","detail":"","artifacts":"/x"},
-              {"case":"b","model":"l6","backend":"headless","outcome":"PASS","detail":"","artifacts":"/x"},
-              {"case":"c","model":"l6max","backend":"gui","outcome":"BLOCKED","detail":"","artifacts":"/x","phase":"preflight"}]}"#,
+            dir.join(crate::report::RESULTS),
+            r#"{"schema":3,"outcome":"FAIL","results":[
+              {"test":"test.l6.a.headless","case":"a","model":"l6","backend":"headless","outcome":"FAIL","detail":"","artifacts":"/x","phase":"execute"},
+              {"test":"test.l6.b.headless","case":"b","model":"l6","backend":"headless","outcome":"PASS","detail":"","artifacts":"/x","phase":"execute"},
+              {"test":"test.l6max.c.gui","case":"c","model":"l6max","backend":"gui","outcome":"BLOCKED","detail":"","artifacts":"/x","phase":"preflight"}]}"#,
         )
         .unwrap();
         let rerun = Rerun::load(&dir, RERUN_DEFAULT).unwrap();

@@ -82,6 +82,7 @@ pub fn resident_free_bytes(
 
 fn case_row(case: &CaseResult) -> Value {
     json!({
+        "test": case.test,
         "case": case.case,
         "model": case.model,
         "backend": case.backend,
@@ -89,8 +90,9 @@ fn case_row(case: &CaseResult) -> Value {
         "phase": case.phase,
         "identity": case.identity,
         "resources": case.resources,
-        "reuse_key": case.reuse_key,
-        "reused_from": case.reused_from,
+        "key": case.key,
+        "inputs": case.inputs,
+        "recorded_in": case.recorded_in,
         "attempts": case.attempts.iter().map(|attempt| json!({
             "outcome": attempt.outcome, "phase": attempt.phase,
             "identity": attempt.identity, "resources": attempt.resources,
@@ -100,7 +102,7 @@ fn case_row(case: &CaseResult) -> Value {
 
 fn encode(outcome: &str, cases: &[CaseResult], assets: Option<&str>) -> Result<Vec<u8>, String> {
     let mut data = json!({
-        "schema": 1,
+        "schema": 2,
         "method": "guarded-heap-low-water",
         "outcome": outcome,
         "cases": cases.iter().map(case_row).collect::<Vec<_>>(),
@@ -245,7 +247,7 @@ mod tests {
                 "{PUBLISHED_REPORT}: {error}. Refresh it with cargo l6test run \
                  --case '*.matrix.prebuilt.*' --model all --backend headless \
                  --resource-accounting web/public/loadable-patches \
-                 --reuse {PUBLISHED_REPORT}"
+                 --records {PUBLISHED_REPORT}"
             );
         }
     }

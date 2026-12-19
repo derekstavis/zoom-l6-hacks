@@ -4,6 +4,10 @@ use core::sync::atomic::{AtomicBool, AtomicU8, AtomicU32, Ordering};
 
 mod values;
 
+// Static firmware only: the hook site is not a dynamic Patch loader site.
+#[cfg(not(sd_dynamic_module))]
+include!("midi.rs");
+
 // Original firmware EQ coefficient tables, not reconstructed curves.
 const EQ_GAIN_DB_TABLE: u32 = 0x800a_5138;
 const EQ_MID_FREQUENCY_HZ_TABLE: u32 = 0x800a_5738;
@@ -606,8 +610,16 @@ pub unsafe fn knob_changed(
     delta: i32,
     value: u32,
 ) {
+    if delta != 0 {
+        unsafe { queue_knob_event(channel, mode) };
+    }
+}
+
+/// Queue a value for the display callback after its mixer parameter changed.
+/// Callers run on the UI task, the one task that sets up the dialog state.
+unsafe fn queue_knob_event(channel: u32, mode: u32) {
     unsafe {
-        if channel >= CHANNEL_COUNT || mode >= MODE_COUNT || delta == 0 {
+        if channel >= CHANNEL_COUNT || mode >= MODE_COUNT {
             return;
         }
         // Only the normal recorder window: leave setup and modal dialogs alone.

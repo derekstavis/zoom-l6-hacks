@@ -59,6 +59,7 @@ pub(crate) fn test_key(
 ) -> String {
     crate::nodes::key(
         "guest",
+        "",
         &json!({"version": KEY_VERSION, "model": model, "backend": backend}),
         inputs,
     )
@@ -268,7 +269,10 @@ fn node_change(
     if now.built_by == "source" {
         return vec![format!("{} changed", now.address)];
     }
-    if now.built_by != before.built_by || now.recipe != before.recipe {
+    if now.built_by != before.built_by || now.tool != before.tool {
+        return vec![format!("{}: {} changed", now.address, now.built_by)];
+    }
+    if now.recipe != before.recipe {
         return vec![format!("{}: recipe changed", now.address)];
     }
     let deeper = changed(&now.inputs, &before.inputs, current, records, depth + 1);
@@ -313,6 +317,25 @@ mod tests {
         assert_ne!(test_key(Model::L6max, Backend::Headless, &more), base);
     }
 
+    /// Committed records name these keys on every platform: a change here
+    /// makes every record stale, and needs a `KEY_VERSION` bump.
+    #[test]
+    fn keys_are_stable() {
+        assert_eq!(
+            test_key(Model::L6max, Backend::Headless, &inputs()),
+            "67c54a295df613ac5c5ccfd954d7eace3f463bd597b37f683eab354e6f50f53d"
+        );
+        assert_eq!(
+            crate::nodes::key(
+                "patch-wasm",
+                "tool",
+                &json!({"patches": ["midi-sync"], "loader": false}),
+                &BTreeMap::from([("package".into(), Input::value("package"))]),
+            ),
+            "15c81f5385362d5a4a7fa90446e5d22489eb8de858ac5ae4f48f9a8862e94219"
+        );
+    }
+
     #[test]
     fn a_key_depends_on_digests_not_on_which_node_produced_them() {
         let mut named = inputs();
@@ -327,9 +350,11 @@ mod tests {
         Node {
             address: address.into(),
             built_by: "l6patch".into(),
+            tool: String::new(),
             recipe,
             inputs,
             digest: String::new(),
+            outputs: BTreeMap::new(),
         }
     }
 

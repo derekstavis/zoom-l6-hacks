@@ -22,11 +22,12 @@ pub(crate) const MANIFESTS: [&str; 2] = [
     "web/public/loadable-patches/manifest.json",
 ];
 
-pub(crate) fn source_fingerprint(root: &Path) -> Result<String, String> {
+pub fn source_fingerprint(root: &Path) -> Result<String, String> {
     let mut files = vec![root.join("rust-toolchain.toml")];
     collect_sources(&root.join("patches"), &mut files)?;
     let mut versions = BTreeSet::new();
-    for package in generator_closure(root)? {
+    let mut closures = closures(root, &["l6patch"])?;
+    for package in closures.remove("l6patch").unwrap_or_default() {
         match package {
             Package::Local(directory) => collect_sources(&directory, &mut files)?,
             Package::Registry(version) => {
@@ -97,13 +98,17 @@ pub(crate) fn check(root: &Path) -> Result<(), String> {
     Ok(())
 }
 
-enum Package {
+/// A package a crate is built from.
+pub enum Package {
+    /// A workspace crate, by its directory.
     Local(PathBuf),
+    /// A registry crate: its name, version and source.
     Registry(String),
 }
 
-/// `l6patch` and its normal and build dependencies, from `cargo metadata`.
-fn generator_closure(root: &Path) -> Result<Vec<Package>, String> {
+/// Each named workspace crate with its normal and build dependencies, from
+/// one `cargo metadata` call.
+pub fn closures(root: &Path, names: &[&str]) -> Result<BTreeMap<String, Vec<Package>>, String> {
     let cargo = std::env::var_os("CARGO").unwrap_or_else(|| "cargo".into());
     let output = Command::new(cargo)
         .args(["metadata", "--format-version", "1", "--offline", "--locked"])
@@ -131,12 +136,24 @@ fn generator_closure(root: &Path) -> Result<Vec<Package>, String> {
         .iter()
         .map(|node| (node["id"].as_str().unwrap_or_default(), node))
         .collect::<BTreeMap<_, _>>();
-    let start = packages
+    names
         .iter()
-        .find(|(_, package)| package["name"] == "l6patch" && package["source"].is_null())
-        .map(|(id, _)| *id)
-        .ok_or("cargo metadata has no l6patch package")?;
+        .map(|name| {
+            let start = packages
+                .iter()
+                .find(|(_, package)| package["name"] == *name && package["source"].is_null())
+                .map(|(id, _)| *id)
+                .ok_or_else(|| format!("cargo metadata has no {name} package"))?;
+            Ok((name.to_string(), closure(&packages, &nodes, start)?))
+        })
+        .collect()
+}
 
+fn closure(
+    packages: &BTreeMap<&str, &Value>,
+    nodes: &BTreeMap<&str, &Value>,
+    start: &str,
+) -> Result<Vec<Package>, String> {
     let mut seen = BTreeSet::from([start]);
     let mut pending = vec![start];
     while let Some(id) = pending.pop() {

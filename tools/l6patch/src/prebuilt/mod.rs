@@ -4,6 +4,8 @@
 //! fingerprint, and a test fails while they are stale.
 pub mod accounting;
 mod fingerprint;
+
+pub use fingerprint::{Package, closures, source_fingerprint};
 mod modules;
 mod package_inputs;
 mod templates;

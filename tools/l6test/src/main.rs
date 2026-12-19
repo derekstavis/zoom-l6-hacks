@@ -24,7 +24,9 @@ mod schema;
 mod screen_gif;
 mod select;
 mod supervise;
+mod tools;
 mod update;
+mod website;
 
 use cache::RunCache;
 use case::{Context, run_case};
@@ -120,6 +122,10 @@ struct Args {
     /// date and does not run. Repeat to add records.
     #[arg(long, value_name = "RUN")]
     records: Vec<PathBuf>,
+    /// Build every artifact instead of predicting it from records, and fail
+    /// if one differs from a record of the same key.
+    #[arg(long)]
+    verify: bool,
     #[arg(long = "resource-accounting", value_name = "DIRECTORY", num_args = 0..=1)]
     accounting: Option<Option<PathBuf>>,
     #[arg(skip)]
@@ -608,7 +614,7 @@ fn execute(args: Args) -> Result<i32, String> {
                 backend,
                 exclusive: backend == Backend::Gui,
                 midi_namespace: format!("p{}-{job}", std::process::id()),
-                dir: output.join(format!("{}-{model}-{backend}", case.id.replace('/', "-"))),
+                dir: output.join(address::Address::test(&case.id, model, backend).directory_name()),
             }
         })
         .collect();
@@ -750,7 +756,8 @@ fn execute(args: Args) -> Result<i32, String> {
         },
     };
     let pins = pins::Pins::default();
-    let nodes = nodes::Nodes::new(&cache, &pins, &output);
+    let tools = tools::Tools::load(root)?;
+    let nodes = nodes::Nodes::new(&cache, &pins, &tools, keys.records.as_ref(), &output);
     let ctx = Context {
         nested_campaign: false,
         root,
@@ -761,6 +768,7 @@ fn execute(args: Args) -> Result<i32, String> {
         fixtures_only: args.fixtures_only,
         plan_only: args.command == "plan",
         update_references: args.update_references,
+        verify: args.verify,
         resource_accounting: args.resource_accounting,
         keys: Some(&keys),
         threads: 1,
@@ -887,7 +895,13 @@ fn execute(args: Args) -> Result<i32, String> {
     if args.command == "plan" {
         let lineage = nodes.lineage();
         write_artifacts(&output, &lineage)?;
-        return write_plan(&output, &results, keys.records.as_ref(), &lineage);
+        return write_plan(
+            &output,
+            &results,
+            keys.records.as_ref(),
+            &lineage,
+            &nodes.mismatches(),
+        );
     }
     // Cases compare executables by file stamp; confirm their content once.
     let changed = pins.changed();
@@ -907,12 +921,22 @@ fn execute(args: Args) -> Result<i32, String> {
             result.detail = format!("{names} changed during the run; result is invalid");
         }
     }
-    let (outcome, code) = report::summarize(&results, args.strict);
+    let (mut outcome, mut code) = report::summarize(&results, args.strict);
+    // A node that differs from a record of its key makes every prediction
+    // from that record suspect.
+    let mismatches = nodes.mismatches();
+    if !mismatches.is_empty() {
+        for mismatch in &mismatches {
+            tracing::error!(%mismatch, "artifact differs from its record");
+        }
+        outcome = Outcome::Fail;
+        code = code.max(1);
+    }
     let cache_stats = cache.stats();
     let report = report::report(
         &outcome.to_string(),
         &results,
-        json!({"cache": cache_stats, "strict": args.strict, "fixtures_only": args.fixtures_only, "run_timings": run_timings}),
+        json!({"cache": cache_stats, "strict": args.strict, "fixtures_only": args.fixtures_only, "run_timings": run_timings, "mismatches": mismatches}),
     );
     fs::write(
         output.join(report::RESULTS),
@@ -965,6 +989,7 @@ fn write_plan(
     results: &[CaseResult],
     records: Option<&records::Records>,
     lineage: &BTreeMap<String, nodes::Node>,
+    mismatches: &[String],
 ) -> Result<i32, String> {
     let mut counts: BTreeMap<&str, usize> = BTreeMap::new();
     let mut causes: BTreeMap<String, Vec<&str>> = BTreeMap::new();
@@ -1015,7 +1040,7 @@ fn write_plan(
         .collect::<Vec<_>>();
     fs::write(
         output.join("plan.json"),
-        serde_json::to_vec_pretty(&json!({"schema": 2, "tests": tests}))
+        serde_json::to_vec_pretty(&json!({"schema": 2, "tests": tests, "mismatches": mismatches}))
             .map_err(|e| e.to_string())?,
     )
     .map_err(|e| e.to_string())?;
@@ -1047,8 +1072,13 @@ fn write_plan(
             count("failed")
         );
     }
+    for mismatch in mismatches {
+        println!("! artifact differs from its record: {mismatch}");
+    }
     println!("Plan written to {}", output.join("plan.json").display());
-    Ok(i32::from(count("failed") + count("blocked") > 0))
+    Ok(i32::from(
+        count("failed") + count("blocked") > 0 || !mismatches.is_empty(),
+    ))
 }
 struct Job<'a> {
     case: &'a Case,

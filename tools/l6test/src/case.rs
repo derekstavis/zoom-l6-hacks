@@ -9,6 +9,7 @@ use crate::{
     fixture::{Execution, Fixture, Inputs, engine_args, expand},
     hashing::{digest, files, hash_sparse},
     identity::CaseIdentity,
+    nodes::Mode,
     report::{CaseError, CaseResult, InPhase, Outcome, Phase, Stage, StageRecorder},
     supervise::{LaunchMode, cancelled, supervise},
 };
@@ -40,6 +41,8 @@ pub(crate) struct Context<'a> {
     pub(crate) plan_only: bool,
     /// Let display checks replace references that differ.
     pub(crate) update_references: bool,
+    /// Build every node, never predicting from records; see `run --verify`.
+    pub(crate) verify: bool,
     pub(crate) resource_accounting: bool,
     /// How tests are keyed and where their results may be recorded.
     /// Campaign members are not keyed.
@@ -353,6 +356,7 @@ struct CampaignRequest {
     config: crate::config::Config,
     patch_artifact_dir: PathBuf,
     cache: crate::cache::SharedCacheConfig,
+    tools: crate::tools::Tools,
     fixtures_only: bool,
     update_references: bool,
     resource_accounting: bool,
@@ -382,6 +386,7 @@ fn run_campaign_member_process(
         config: ctx.config.clone(),
         patch_artifact_dir: ctx.patch_artifact_dir.to_owned(),
         cache: ctx.cache.shared_config(),
+        tools: ctx.nodes.tools().clone(),
         fixtures_only: ctx.fixtures_only,
         update_references: ctx.update_references,
         resource_accounting: ctx.resource_accounting,
@@ -499,7 +504,7 @@ pub(crate) fn campaign_member_entry(path: &Path) -> Result<(), String> {
     case.scenario = Some(frozen);
     let cache = RunCache::from_shared(req.cache);
     let pins = crate::pins::Pins::default();
-    let nodes = crate::nodes::Nodes::new(&cache, &pins, &req.output);
+    let nodes = crate::nodes::Nodes::new(&cache, &pins, &req.tools, None, &req.output);
     let ctx = Context {
         nested_campaign: true,
         root: &req.root,
@@ -510,6 +515,7 @@ pub(crate) fn campaign_member_entry(path: &Path) -> Result<(), String> {
         fixtures_only: req.fixtures_only,
         plan_only: false,
         update_references: req.update_references,
+        verify: false,
         resource_accounting: req.resource_accounting,
         keys: None,
         threads: 1,
@@ -559,11 +565,42 @@ fn attempt(
     let scenario = preflight(ctx, fixture, case, backend)?;
     drop(timer);
     let started = Instant::now();
+    // A test whose nodes are all recorded is keyed without building
+    // anything. Accounting reads the firmware it measures, and a verifying
+    // run builds every node.
+    let records = ctx.keys.and_then(|keys| keys.records.as_ref());
+    let predict = records.is_some()
+        && !ctx.verify
+        && !ctx.fixtures_only
+        && !ctx.update_references
+        && !(ctx.resource_accounting && crate::patch_matrix::is_prebuilt(&case.id));
+    if predict {
+        let timer = stages.start(Stage::Plan);
+        let planned = crate::plan::plan(ctx.nodes, Mode::Predict, fixture, case, scenario.clone());
+        drop(timer);
+        match planned {
+            Ok(Some(planned)) => {
+                if let Some(run) = up_to_date(ctx, &planned, case, backend, result, stages)? {
+                    result.timings.fixture_s = started.elapsed().as_secs_f64();
+                    return Ok(run);
+                }
+                if ctx.plan_only {
+                    result.timings.fixture_s = started.elapsed().as_secs_f64();
+                    return Ok(CaseRun::Planned(Planned::Run(work(&planned))));
+                }
+            }
+            Ok(None) => {}
+            Err(error) => {
+                result.timings.fixture_s = started.elapsed().as_secs_f64();
+                return Err(error);
+            }
+        }
+    }
     let timer = stages.start(Stage::Plan);
-    let planned = crate::plan::plan(ctx.nodes, fixture, case, scenario);
+    let planned = crate::plan::plan(ctx.nodes, Mode::Build, fixture, case, scenario);
     drop(timer);
     let planned = match planned {
-        Ok(planned) => planned,
+        Ok(planned) => planned.expect("a build is never unrecorded"),
         Err(error) => {
             result.timings.fixture_s = started.elapsed().as_secs_f64();
             return Err(error);
@@ -588,42 +625,11 @@ fn attempt(
             ..Default::default()
         });
     }
-    if let Some(keys) = ctx.keys
-        && let Some(scenario) = &planned.scenario
-    {
-        let timer = stages.start(Stage::Identity);
-        let definition = crate::catalog::definition(case, Some(scenario), fixture.model)
-            .failed_in(Phase::Fixture)?;
-        let inputs = planned.inputs(&definition, &keys.patch_assets);
-        let key = crate::records::test_key(fixture.model, backend, &inputs);
-        drop(timer);
-        result.key = Some(key.clone());
-        result.inputs = inputs;
-        // An up-to-date test builds no fixture: its identity is the one
-        // recorded where it ran.
-        if !ctx.fixtures_only
-            && !ctx.update_references
-            && let Some(recorded) = keys.records.as_ref().and_then(|records| records.get(&key))
-            && recorded.satisfies(result, ctx.resource_accounting)
-        {
-            result.timings.fixture_s = started.elapsed().as_secs_f64();
-            result.identity = recorded.identity.clone();
-            if ctx.plan_only {
-                return Ok(CaseRun::Planned(Planned::UpToDate(recorded.origin.clone())));
-            }
-            return Ok(CaseRun::Recorded(recorded.clone()));
-        }
+    if let Some(run) = up_to_date(ctx, &planned, case, backend, result, stages)? {
+        result.timings.fixture_s = started.elapsed().as_secs_f64();
+        return Ok(run);
     }
-    // The patch-parity case tests the composer on the host and boots no guest.
-    let work = if planned
-        .scenario
-        .as_ref()
-        .is_some_and(crate::records::tests_composer)
-    {
-        crate::schedule::Work::Host
-    } else {
-        crate::schedule::Work::Guest
-    };
+    let work = work(&planned);
     if ctx.plan_only {
         result.timings.fixture_s = started.elapsed().as_secs_f64();
         return Ok(CaseRun::Planned(Planned::Run(work)));
@@ -730,6 +736,61 @@ fn preflight(
     Ok(scenario)
 }
 
+/// Key the test and, when a record holds its result, stop: an up-to-date
+/// test builds no fixture, and its identity is the one recorded where it ran.
+fn up_to_date(
+    ctx: &Context,
+    planned: &crate::plan::Planned,
+    case: &Case,
+    backend: Backend,
+    result: &mut CaseResult,
+    stages: &StageRecorder,
+) -> Result<Option<CaseRun>, CaseError> {
+    let (Some(keys), Some(scenario)) = (ctx.keys, &planned.scenario) else {
+        return Ok(None);
+    };
+    let timer = stages.start(Stage::Identity);
+    let model = planned.fixture.model;
+    let definition =
+        crate::catalog::definition(case, Some(scenario), model).failed_in(Phase::Fixture)?;
+    let inputs = planned.inputs(&definition, &keys.patch_assets);
+    let key = crate::records::test_key(model, backend, &inputs);
+    drop(timer);
+    result.key = Some(key.clone());
+    result.inputs = inputs;
+    if ctx.fixtures_only || ctx.update_references {
+        return Ok(None);
+    }
+    let Some(recorded) = keys
+        .records
+        .as_ref()
+        .and_then(|records| records.get(&key))
+        .filter(|recorded| recorded.satisfies(result, ctx.resource_accounting))
+    else {
+        return Ok(None);
+    };
+    result.identity = recorded.identity.clone();
+    Ok(Some(if ctx.plan_only {
+        CaseRun::Planned(Planned::UpToDate(recorded.origin.clone()))
+    } else {
+        CaseRun::Recorded(recorded.clone())
+    }))
+}
+
+/// Where a stale test runs: the patch-parity test checks the composer on
+/// the host and boots no guest.
+fn work(planned: &crate::plan::Planned) -> crate::schedule::Work {
+    if planned
+        .scenario
+        .as_ref()
+        .is_some_and(crate::records::tests_composer)
+    {
+        crate::schedule::Work::Host
+    } else {
+        crate::schedule::Work::Guest
+    }
+}
+
 /// Write the case's fixture into its directory: the planned outputs, its
 /// state and card, and a managed update's staged card.
 fn build_fixture(
@@ -793,6 +854,7 @@ fn build_fixture(
             let unpacked = ctx
                 .nodes
                 .unpack(
+                    Mode::Build,
                     staged,
                     crate::address::Address::artifact(
                         crate::address::Kind::Firmware,
@@ -1295,8 +1357,10 @@ mod tests {
             crate::fixture::case_fixture(&config, l6fw::Model::L6max, &case.id, None).unwrap();
         let cache = crate::cache::RunCache::new(dir.join("cache"));
         let pins = crate::pins::Pins::default();
-        let nodes = crate::nodes::Nodes::new(&cache, &pins, &dir);
+        let tools = crate::tools::Tools::for_tests();
+        let nodes = crate::nodes::Nodes::new(&cache, &pins, &tools, None, &dir);
         let ctx = super::Context {
+            verify: false,
             nested_campaign: false,
             root,
             output: &dir,

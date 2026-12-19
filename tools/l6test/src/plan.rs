@@ -9,11 +9,11 @@ use crate::{
     catalog::Case,
     fixture::Fixture,
     hashing::digest,
-    nodes::{Blob, Built, Input, Nodes, Patched, Tree},
+    nodes::{Blob, Built, Input, Mode, Nodes, Patched, Report, Tree},
     report::{CaseError, InPhase, Phase},
 };
 use l6fw::Model;
-use serde_json::{Value, json};
+use serde_json::json;
 use smoke_core::Scenario;
 use std::{collections::BTreeMap, fs, sync::Arc};
 
@@ -70,12 +70,14 @@ pub(crate) struct Planned {
     /// The package the case boots, as `--firmware-package`.
     pub(crate) package: Blob,
     /// The patch report of a patched or SD boot.
-    pub(crate) report: Option<Value>,
+    pub(crate) report: Option<Report>,
     /// The unpacked boot package.
     pub(crate) unpacked: Tree,
     /// The booted firmware files: the unpacked package and, when patched,
-    /// its `patch.json`.
+    /// its `patch.json`. Empty when predicted.
     pub(crate) firmware: Arc<BTreeMap<String, String>>,
+    /// The booted firmware, as a test input.
+    pub(crate) booted: Input,
     pub(crate) sd: Option<Sd>,
     /// The browser-patched update of `update_patches`.
     pub(crate) update: Option<Patched>,
@@ -107,13 +109,7 @@ impl Planned {
     pub(crate) fn inputs(&self, definition: &str, patch_assets: &str) -> BTreeMap<String, Input> {
         let mut inputs = BTreeMap::from([
             ("definition".to_owned(), Input::value(definition)),
-            (
-                "firmware".to_owned(),
-                Input {
-                    digest: digest(&json!(*self.firmware)),
-                    node: Some(self.unpacked.node.clone()),
-                },
-            ),
+            ("firmware".to_owned(), self.booted.clone()),
         ]);
         if let Some((bundle, digest)) = self.sd.as_ref().and_then(|sd| sd.bundle.as_ref()) {
             inputs.insert(
@@ -147,7 +143,10 @@ impl Planned {
     pub(crate) fn resident_free_bytes(&self) -> Result<u32, String> {
         let patched = !self.fixture.patches.is_empty() || self.fixture.sd_patches.is_some();
         crate::accounting::resident_free_bytes(
-            patched.then_some(self.report.as_ref()).flatten(),
+            patched
+                .then_some(self.report.as_ref())
+                .flatten()
+                .map(|report| &report.value),
             &self.unpacked.path,
             self.fixture.model,
             patched,
@@ -155,9 +154,28 @@ impl Planned {
     }
 }
 
-/// Plan `case`'s fixture: build or find every node it boots from.
+/// Plan `case`'s fixture: build or find every node it boots from. In
+/// [`Mode::Predict`] nothing is built and the checks that read bytes are
+/// left to the run that recorded the nodes; `Ok(None)` means a node is not
+/// recorded.
 pub(crate) fn plan(
     nodes: &Nodes,
+    mode: Mode,
+    fixture: &Fixture,
+    case: &Case,
+    scenario: Option<Scenario>,
+) -> Result<Option<Planned>, CaseError> {
+    match plan_in(nodes, mode, fixture, case, scenario) {
+        Err(error) if mode == Mode::Predict && error.message == crate::nodes::UNRECORDED => {
+            Ok(None)
+        }
+        result => result.map(Some),
+    }
+}
+
+fn plan_in(
+    nodes: &Nodes,
+    mode: Mode,
     fixture: &Fixture,
     case: &Case,
     scenario: Option<Scenario>,
@@ -192,6 +210,7 @@ pub(crate) fn plan(
                 Loader::Browser(
                     nodes
                         .wasm_patch(
+                            mode,
                             &stock,
                             &fixture.patches,
                             true,
@@ -203,7 +222,9 @@ pub(crate) fn plan(
                 Loader::Built(
                     nodes
                         .l6patch(
+                            mode,
                             &stock,
+                            model,
                             l6patch::BuildMode::PatchLoader,
                             &fixture.patches,
                             &[],
@@ -217,6 +238,7 @@ pub(crate) fn plan(
             } else if website {
                 let built = nodes
                     .hosted_modules(
+                        mode,
                         &stock,
                         model,
                         patches,
@@ -224,9 +246,7 @@ pub(crate) fn plan(
                         at(Kind::Modules, format!("hosted.{sd_set}")),
                     )
                     .failed_in(Phase::Fixture)?;
-                let digest = nodes
-                    .bundle_digest(&built.dir.join("PATCHES"))
-                    .failed_in(Phase::Fixture)?;
+                let digest = built.digest.clone();
                 Some((
                     Bundle::Hosted {
                         built,
@@ -241,21 +261,21 @@ pub(crate) fn plan(
                     .collect::<Vec<_>>();
                 let built = nodes
                     .l6patch(
+                        mode,
                         &stock,
+                        model,
                         l6patch::BuildMode::Module,
                         patches,
                         &assignments,
                         at(Kind::Modules, sd_set.clone()),
                     )
                     .failed_in(Phase::Fixture)?;
-                let digest = nodes
-                    .bundle_digest(&built.dir.join("PATCHES"))
-                    .failed_in(Phase::Fixture)?;
+                let digest = built.digest.clone();
                 Some((Bundle::Built(built), digest))
             };
             Some(Sd {
                 stock: nodes
-                    .unpack(&stock, at(Kind::Firmware, "stock".into()))
+                    .unpack(mode, &stock, at(Kind::Firmware, "stock".into()))
                     .failed_in(Phase::Fixture)?,
                 loader,
                 bundle,
@@ -271,14 +291,8 @@ pub(crate) fn plan(
             ),
             Loader::Built(built) => (
                 Boot::Package,
-                nodes
-                    .built_package(built, model)
-                    .failed_in(Phase::Fixture)?,
-                Some(
-                    nodes
-                        .report(&built.dir.join(smoke_core::fixture_layout::PATCH_REPORT))
-                        .failed_in(Phase::Fixture)?,
-                ),
+                nodes.built_package(built, model),
+                Some(nodes.built_report(built).failed_in(Phase::Fixture)?),
             ),
         },
         (None, true) => (Boot::Package, stock.clone(), None),
@@ -295,6 +309,7 @@ pub(crate) fn plan(
         {
             let patched = nodes
                 .wasm_patch(
+                    mode,
                     &stock,
                     &fixture.patches,
                     false,
@@ -310,21 +325,19 @@ pub(crate) fn plan(
         (None, false) => {
             let built = nodes
                 .l6patch(
+                    mode,
                     &stock,
+                    model,
                     l6patch::BuildMode::Firmware,
                     &fixture.patches,
                     &[],
                     at(Kind::Package, firmware_set.clone()),
                 )
                 .failed_in(Phase::Fixture)?;
-            let report = nodes
-                .report(&built.dir.join("patch.json"))
-                .failed_in(Phase::Fixture)?;
+            let report = nodes.built_report(&built).failed_in(Phase::Fixture)?;
             (
                 Boot::Built(built.clone()),
-                nodes
-                    .built_package(&built, model)
-                    .failed_in(Phase::Fixture)?,
+                nodes.built_package(&built, model),
                 Some(report),
             )
         }
@@ -339,26 +352,29 @@ pub(crate) fn plan(
         (None, Boot::Browser(_) | Boot::Built(_)) => firmware_set.clone(),
     };
     let unpacked = nodes
-        .unpack(&package, at(Kind::Firmware, booted))
+        .unpack(mode, &package, at(Kind::Firmware, booted.clone()))
         .failed_in(Phase::Fixture)?;
-    let firmware = match &boot {
-        Boot::Package => unpacked.files.clone(),
-        Boot::Browser(_) | Boot::Built(_) => {
+    let (booted, firmware) = match (&boot, &report) {
+        (Boot::Browser(_) | Boot::Built(_), Some(report)) => {
             // The case writes the report beside the unpacked files.
-            let mut files = (*unpacked.files).clone();
-            let bytes = serde_json::to_vec_pretty(report.as_ref().unwrap()).unwrap();
-            files.insert(
-                "patch.json".into(),
-                format!("{:x}", <sha2::Sha256 as sha2::Digest>::digest(&bytes)),
-            );
-            Arc::new(files)
+            nodes
+                .booted(
+                    mode,
+                    &unpacked,
+                    report,
+                    at(Kind::Firmware, format!("{booted}.booted")),
+                )
+                .failed_in(Phase::Fixture)?
         }
+        _ => (unpacked.input(), unpacked.files.clone()),
     };
-    let main = fs::read(unpacked.path.join("main_firmware.bin")).failed_in(Phase::Fixture)?;
-    if l6fw::model_from_main(&main).failed_in(Phase::Fixture)? != model {
-        return Err(failed(
-            "fixture model differs from selected firmware".into(),
-        ));
+    if mode == Mode::Build {
+        let main = fs::read(unpacked.path.join("main_firmware.bin")).failed_in(Phase::Fixture)?;
+        if l6fw::model_from_main(&main).failed_in(Phase::Fixture)? != model {
+            return Err(failed(
+                "fixture model differs from selected firmware".into(),
+            ));
+        }
     }
     let update_patches = scenario
         .as_ref()
@@ -369,16 +385,18 @@ pub(crate) fn plan(
     } else {
         let patched = nodes
             .wasm_patch(
+                mode,
                 &stock,
                 &update_patches,
                 false,
                 at(Kind::Package, set(&update_patches, &[], &BTreeMap::new())),
             )
             .failed_in(Phase::Fixture)?;
-        if nodes
-            .package_model(&patched.package)
-            .failed_in(Phase::Fixture)?
-            != model
+        if mode == Mode::Build
+            && nodes
+                .package_model(&patched.package)
+                .failed_in(Phase::Fixture)?
+                != model
         {
             return Err(failed(
                 "update package belongs to a different model than the fixture".into(),
@@ -403,9 +421,12 @@ pub(crate) fn plan(
             } else {
                 Model::L6max
             };
-            if firmware.get("main_firmware.bin").map(String::as_str)
-                != Some(expected.stock_main_sha256())
-            {
+            let main = unpacked
+                .outputs
+                .get("main_firmware.bin")
+                .cloned()
+                .unwrap_or_default();
+            if main != expected.stock_main_sha256() {
                 return Err(failed(
                     "managed update needs the model’s hash-pinned stock MAIN".into(),
                 ));
@@ -417,7 +438,7 @@ pub(crate) fn plan(
             };
             let boot = crate::update::Boot {
                 package: package.sha256.clone(),
-                main: firmware["main_firmware.bin"].clone(),
+                main,
             };
             let name = serde_json::to_value(update_fixture)
                 .ok()
@@ -426,6 +447,7 @@ pub(crate) fn plan(
             Some(
                 nodes
                     .staged_update(
+                        mode,
                         update_fixture,
                         &source,
                         &boot,
@@ -438,7 +460,7 @@ pub(crate) fn plan(
     };
     let installed = match &scenario {
         Some(scenario) if crate::records::child_installs_patches(scenario) => {
-            Some(installed(nodes, &stock, model, fixture).failed_in(Phase::Fixture)?)
+            Some(installed(nodes, mode, &stock, model, fixture).failed_in(Phase::Fixture)?)
         }
         _ => None,
     };
@@ -451,6 +473,7 @@ pub(crate) fn plan(
         report,
         unpacked,
         firmware,
+        booted,
         sd,
         update,
         staged_update,
@@ -464,6 +487,7 @@ pub(crate) fn plan(
 /// selection; `--no-auto-setup` gives it no configured patches or effects.
 fn installed(
     nodes: &Nodes,
+    mode: Mode,
     stock: &Blob,
     model: Model,
     fixture: &Fixture,
@@ -490,7 +514,7 @@ fn installed(
         };
         Some(
             nodes
-                .wasm_patch(stock, &selected, loader, at)?
+                .wasm_patch(mode, stock, &selected, loader, at)?
                 .package
                 .sha256,
         )

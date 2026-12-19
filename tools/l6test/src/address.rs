@@ -124,6 +124,29 @@ impl Address {
     }
 }
 
+/// The longest directory name a run gives a test. File systems allow 255
+/// bytes; the rest leaves room for suffixes such as `.building`.
+const DIRECTORY_NAME_MAX: usize = 200;
+
+impl Address {
+    /// A directory name for the node: its address without the kind, or,
+    /// past [`DIRECTORY_NAME_MAX`] bytes, a prefix and a digest of the whole
+    /// address.
+    pub(crate) fn directory_name(&self) -> String {
+        let full = self.to_string();
+        let name = &full[self.kind.name().len() + 1..];
+        if name.len() <= DIRECTORY_NAME_MAX {
+            return name.to_owned();
+        }
+        let digest = crate::hashing::digest(&serde_json::json!(full));
+        let mut end = DIRECTORY_NAME_MAX - 17;
+        while !name.is_char_boundary(end) {
+            end -= 1;
+        }
+        format!("{}-{}", &name[..end], &digest[..16])
+    }
+}
+
 impl fmt::Display for Address {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         f.write_str(self.kind.name())?;
@@ -243,6 +266,19 @@ impl Placement {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn long_directory_names_are_shortened_with_a_digest() {
+        let short = Address::test("l6max.boot.boot", Model::L6max, Backend::Headless);
+        assert_eq!(short.directory_name(), "l6max.boot.boot.headless");
+        let long_case = format!("l6max.matrix.{}", "fw-midi-sync_".repeat(20));
+        let long = Address::test(&long_case, Model::L6max, Backend::Headless);
+        let name = long.directory_name();
+        assert_eq!(name.len(), DIRECTORY_NAME_MAX);
+        let other = Address::test(&format!("{long_case}x"), Model::L6max, Backend::Headless);
+        assert_ne!(other.directory_name(), name);
+        assert_eq!(name, long.directory_name());
+    }
 
     #[test]
     fn addresses_round_trip() {

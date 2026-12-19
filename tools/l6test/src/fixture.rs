@@ -172,7 +172,7 @@ pub(crate) fn materialize(
                 .map_err(|e| e.to_string())?;
                 fs::write(
                     loader.join(layout::PATCH_REPORT),
-                    serde_json::to_vec_pretty(&patched.report).map_err(|e| e.to_string())?,
+                    serde_json::to_vec_pretty(&patched.report.value).map_err(|e| e.to_string())?,
                 )
                 .map_err(|e| e.to_string())?;
             }
@@ -227,7 +227,8 @@ pub(crate) fn materialize(
                 }
                 Boot::Package => unreachable!(),
             };
-            let report_bytes = serde_json::to_vec_pretty(planned.report.as_ref().unwrap()).unwrap();
+            let report_bytes =
+                serde_json::to_vec_pretty(&planned.report.as_ref().unwrap().value).unwrap();
             fs::write(dir.join(layout::FIRMWARE_REPORT), &report_bytes)
                 .map_err(|e| e.to_string())?;
             let output = dir.join("firmware");
@@ -239,7 +240,9 @@ pub(crate) fn materialize(
     let booted = Tree {
         path: firmware.clone(),
         files: planned.firmware.clone(),
-        node: planned.unpacked.node.clone(),
+        digest: planned.booted.digest.clone(),
+        node: planned.booted.node.clone().unwrap_or_default(),
+        outputs: planned.unpacked.outputs.clone(),
     };
     let update_package = planned
         .update
@@ -252,7 +255,7 @@ pub(crate) fn materialize(
         // that sits beside the package.
         fs::write(
             update.with_extension("json"),
-            serde_json::to_vec_pretty(&patched.report).unwrap(),
+            serde_json::to_vec_pretty(&patched.report.value).unwrap(),
         )
         .map_err(|e| e.to_string())?;
     }
@@ -274,6 +277,7 @@ pub(crate) fn materialize(
             let name = spec_name(path, fixture.model);
             let seed = if crate::patch_matrix::is_generated(&fixture.name) {
                 nodes.unpack(
+                    crate::nodes::Mode::Build,
                     &planned.stock,
                     Address::artifact(Kind::Firmware, fixture.model, "stock"),
                 )?
@@ -700,7 +704,8 @@ mod tests {
         };
         let cache = crate::cache::RunCache::new(dir.join("cache"));
         let pins = crate::pins::Pins::default();
-        let nodes = Nodes::new(&cache, &pins, &dir);
+        let tools = crate::tools::Tools::for_tests();
+        let nodes = Nodes::new(&cache, &pins, &tools, None, &dir);
         let case = crate::catalog::Case {
             campaign: vec![],
             expected_failure: vec![],
@@ -715,8 +720,9 @@ mod tests {
             blocked: None,
             wall_timeout_s: 1,
         };
-        let planned = crate::plan::plan(&nodes, &fixture, &case, None)
+        let planned = crate::plan::plan(&nodes, crate::nodes::Mode::Build, &fixture, &case, None)
             .map_err(|error| error.message)
+            .unwrap()
             .unwrap();
         let (Bundle::Built(bundle), _) = planned.sd.as_ref().unwrap().bundle.clone().unwrap()
         else {

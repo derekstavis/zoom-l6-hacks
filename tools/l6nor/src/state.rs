@@ -187,6 +187,12 @@ fn toml_value(path: &str, value: &toml::Value) -> Result<FieldValue, String> {
     .map_err(|e| format!("{path}: {e}"))
 }
 
+/// How long `open_locked` waits for a lock held by someone else. A process
+/// that another thread of this one forks keeps a copy of every open file,
+/// and with it the lock, until it executes its program; an emulator using the
+/// state holds the lock for as long as it runs.
+const LOCK_WAIT: std::time::Duration = std::time::Duration::from_secs(2);
+
 /// Open a device file and hold QEMU's exclusive lock for the returned handle.
 fn open_locked(path: &Path) -> Result<fs::File, String> {
     let file = OpenOptions::new()
@@ -197,11 +203,22 @@ fn open_locked(path: &Path) -> Result<fs::File, String> {
         .mode(0o600)
         .open(path)
         .map_err(|e| format!("cannot open {}: {e}", path.display()))?;
-    if unsafe { libc::flock(file.as_raw_fd(), libc::LOCK_EX | libc::LOCK_NB) } != 0 {
-        return Err(format!(
-            "{} is locked; stop the emulator using this state first",
-            path.display()
-        ));
+    let started = std::time::Instant::now();
+    while unsafe { libc::flock(file.as_raw_fd(), libc::LOCK_EX | libc::LOCK_NB) } != 0 {
+        let error = std::io::Error::last_os_error();
+        if error.kind() == std::io::ErrorKind::Interrupted {
+            continue;
+        }
+        if error.raw_os_error() != Some(libc::EWOULDBLOCK) {
+            return Err(format!("cannot lock {}: {error}", path.display()));
+        }
+        if started.elapsed() >= LOCK_WAIT {
+            return Err(format!(
+                "{} is locked; stop the emulator using this state first",
+                path.display()
+            ));
+        }
+        std::thread::sleep(std::time::Duration::from_millis(10));
     }
     Ok(file)
 }
@@ -335,6 +352,30 @@ pub fn regions() -> [(&'static str, usize, usize); 6] {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_lock_held_briefly_is_waited_for() {
+        let dir = std::env::temp_dir().join(format!("l6nor-lock-test-{}", std::process::id()));
+        fs::create_dir_all(&dir).unwrap();
+        let path = dir.join("main-nor.bin");
+        let held = open_locked(&path).unwrap();
+        let release = std::thread::spawn(move || {
+            std::thread::sleep(std::time::Duration::from_millis(200));
+            drop(held);
+        });
+        write_device_file(&path, b"seeded").unwrap();
+        release.join().unwrap();
+        assert_eq!(
+            read_device_file(&path).unwrap().as_deref(),
+            Some(&b"seeded"[..])
+        );
+
+        let held = open_locked(&path).unwrap();
+        let error = read_device_file(&path).unwrap_err();
+        assert!(error.contains("is locked"), "{error}");
+        drop(held);
+        fs::remove_dir_all(&dir).unwrap();
+    }
 
     #[test]
     fn extends_adds_to_another_spec_of_the_same_model() {

@@ -44,6 +44,19 @@ pub const SINGLE_SUITE: &str = "patches-single";
 /// pairwise and heaviest prebuilt bundles, and every delivery case. See
 /// `docs/development/testing.md#test-strategy`.
 pub const STACK_SUITE: &str = "patches-stack";
+/// Suite `deep` runs: everything in [`STACK_SUITE`] plus a covering subset
+/// in which every [`DEEP_STRENGTH`] factor values some combination holds
+/// appear together, for the combinations and for the prebuilt bundles. See
+/// `docs/development/testing.md#test-strategy`.
+pub const DEEP_SUITE: &str = "patches-deep";
+/// How many factor values [`DEEP_SUITE`] covers together among the
+/// combinations: one more than any failure found so far has needed.
+const DEEP_STRENGTH: usize = 4;
+/// How many factor values [`DEEP_SUITE`] covers together among the prebuilt
+/// bundles. A bundle installs what some combination installs; booting it
+/// adds the bundle's build path, which `l6patch prebuilt --check` also checks
+/// byte for byte without a guest.
+const DEEP_PREBUILT_STRENGTH: usize = 3;
 /// Case and scenario-file prefix.
 /// The level under a model that holds every generated case.
 pub const MATRIX: &str = "matrix";
@@ -1091,7 +1104,7 @@ fn delivery_cases(model: Model, all: &Checks) -> Result<Vec<GeneratedCase>, Stri
                 model: name,
                 scenario: text,
                 campaign: Vec::new(),
-                suites: vec![SUITE, PAIRWISE_SUITE, SINGLE_SUITE, STACK_SUITE],
+                suites: vec![SUITE, PAIRWISE_SUITE, SINGLE_SUITE, STACK_SUITE, DEEP_SUITE],
                 installs: combination.installed()?,
             });
             // Installed by a firmware update built with the browser patcher.
@@ -1212,7 +1225,7 @@ fn delivery_cases(model: Model, all: &Checks) -> Result<Vec<GeneratedCase>, Stri
                 model: name,
                 scenario: text,
                 campaign,
-                suites: vec![SUITE, PAIRWISE_SUITE, SINGLE_SUITE, STACK_SUITE],
+                suites: vec![SUITE, PAIRWISE_SUITE, SINGLE_SUITE, STACK_SUITE, DEEP_SUITE],
                 installs: combination.installed()?,
             });
         }
@@ -1254,7 +1267,7 @@ fn delivery_cases(model: Model, all: &Checks) -> Result<Vec<GeneratedCase>, Stri
                 model: name,
                 scenario: text,
                 campaign: Vec::new(),
-                suites: vec![SUITE, PAIRWISE_SUITE, SINGLE_SUITE, STACK_SUITE],
+                suites: vec![SUITE, PAIRWISE_SUITE, SINGLE_SUITE, STACK_SUITE, DEEP_SUITE],
                 installs: installed.installed()?,
             });
         }
@@ -1397,6 +1410,14 @@ fn singles(combinations: &[Vec<String>]) -> BTreeSet<usize> {
 /// Profile the effective website selection, including separate hosted SD
 /// modules and the effect bundle, not the matrix's composed test module.
 fn prebuilt_cases(model: Model, all: &Checks) -> Result<Vec<GeneratedCase>, String> {
+    prebuilt_cases_with_factors(model, all).map(|(cases, _)| cases)
+}
+
+/// [`prebuilt_cases`], with each case's [`factor_values`].
+fn prebuilt_cases_with_factors(
+    model: Model,
+    all: &Checks,
+) -> Result<(Vec<GeneratedCase>, Vec<Vec<String>>), String> {
     use patch_core::plan::{Delivery, Plan};
 
     let mut assignments = vec![(Vec::<String>::new(), Vec::<String>::new())];
@@ -1555,7 +1576,13 @@ fn prebuilt_cases(model: Model, all: &Checks) -> Result<Vec<GeneratedCase>, Stri
             cases[index].suites.push(STACK_SUITE);
         }
     }
-    Ok(cases)
+    let deep = covering_exact(&factors, DEEP_PREBUILT_STRENGTH);
+    for (index, case) in cases.iter_mut().enumerate() {
+        if deep.contains(&index) || case.suites.contains(&STACK_SUITE) {
+            case.suites.push(DEEP_SUITE);
+        }
+    }
+    Ok((cases, factors))
 }
 
 /// For each effect assignment, the earliest case with the most packages.
@@ -1599,6 +1626,62 @@ fn stack_factor_values(model: Model, combination: &Combination) -> Vec<String> {
         .into(),
     );
     values
+}
+
+/// The factors the deep covering uses: each patch's placement, each slot's
+/// effect, where the effects are installed and whether the case takes the
+/// legacy check path.
+fn deep_factor_values(model: Model, combination: &Combination) -> Vec<String> {
+    let mut values = factor_values(model, combination);
+    let stack = stack_factor_values(model, combination);
+    values.extend_from_slice(&stack[stack.len() - 2..]);
+    values
+}
+
+/// The `strength`-tuples of factor values `values` holds, as the factor
+/// indices followed by the values; a combination with fewer factors holds
+/// one tuple of all of them.
+fn tuples_exact(values: &[String], strength: usize) -> Vec<Vec<(usize, &str)>> {
+    fn choose<'a>(
+        values: &'a [String],
+        start: usize,
+        strength: usize,
+        current: &mut Vec<(usize, &'a str)>,
+        out: &mut Vec<Vec<(usize, &'a str)>>,
+    ) {
+        if current.len() == strength.min(values.len()) {
+            out.push(current.clone());
+            return;
+        }
+        for index in start..values.len() {
+            current.push((index, values[index].as_str()));
+            choose(values, index + 1, strength, current, out);
+            current.pop();
+        }
+    }
+    let mut out = Vec::new();
+    choose(values, 0, strength, &mut Vec::new(), &mut out);
+    out
+}
+
+/// Indices of a subset in which every `strength` factor values some
+/// combination holds appear together, chosen greedily (most new tuples first,
+/// earliest on a tie), so the subset is stable.
+fn covering_exact(combinations: &[Vec<String>], strength: usize) -> BTreeSet<usize> {
+    let mut ids: std::collections::HashMap<Vec<(usize, &str)>, u32> = Default::default();
+    let sets = combinations
+        .iter()
+        .map(|values| {
+            tuples_exact(values, strength)
+                .into_iter()
+                .map(|tuple| {
+                    let next = ids.len() as u32;
+                    *ids.entry(tuple).or_insert(next)
+                })
+                .collect()
+        })
+        .collect::<Vec<Vec<u32>>>();
+    greedy_cover(&sets, ids.len())
 }
 
 /// Indices of a subset in which every 3 factor values some combination holds
@@ -1705,6 +1788,16 @@ pub fn generate() -> Result<Vec<GeneratedCase>, String> {
         }
         for index in stack_combinations(model, &combinations, &generated) {
             generated[index].suites.push(STACK_SUITE);
+        }
+        let deep_values: Vec<Vec<String>> = combinations
+            .iter()
+            .map(|combination| deep_factor_values(model, combination))
+            .collect();
+        let deep = covering_exact(&deep_values, DEEP_STRENGTH);
+        for (index, case) in generated.iter_mut().enumerate() {
+            if deep.contains(&index) || case.suites.contains(&STACK_SUITE) {
+                case.suites.push(DEEP_SUITE);
+            }
         }
         cases.extend(generated);
         cases.extend(delivery_cases(model, &all)?);
@@ -1998,6 +2091,75 @@ wall_timeout_s = 120
                     "{model:?}: no {STACK_SUITE} combination assigns {suffix}"
                 );
             }
+        }
+    }
+
+    /// `deep` runs a covering of the exhaustive matrix, not all of it, so
+    /// every 4 factor values some combination holds (each patch's placement,
+    /// each slot's effect, the effects' placement and the check path) must
+    /// appear together in a deep case, every 3 a prebuilt bundle holds in a
+    /// deep bundle, and deep must keep everything the stack runs.
+    #[test]
+    fn deep_covers_every_four_factor_values_and_the_stack() {
+        let cases = generate().unwrap();
+        for case in &cases {
+            assert!(
+                !case.suites.contains(&STACK_SUITE) || case.suites.contains(&DEEP_SUITE),
+                "{} is in {STACK_SUITE} but not {DEEP_SUITE}",
+                case.id
+            );
+        }
+        let all = Checks::load().unwrap();
+        for model in [Model::L6, Model::L6max] {
+            let combinations = combinations(model).unwrap();
+            let values: Vec<Vec<String>> = combinations
+                .iter()
+                .map(|combination| deep_factor_values(model, combination))
+                .collect();
+            let generated: Vec<_> = combinations
+                .iter()
+                .map(|combination| combination_case(model, combination, &all).unwrap().id)
+                .collect();
+            let deep: BTreeSet<&str> = cases
+                .iter()
+                .filter(|case| case.suites.contains(&DEEP_SUITE))
+                .map(|case| case.id.as_str())
+                .collect();
+            let chosen: Vec<usize> = (0..values.len())
+                .filter(|index| deep.contains(generated[*index].as_str()))
+                .collect();
+            let tuples = |values: &Vec<String>| -> BTreeSet<Vec<(usize, String)>> {
+                tuples_exact(values, DEEP_STRENGTH)
+                    .into_iter()
+                    .map(|tuple| tuple.into_iter().map(|(i, v)| (i, v.to_owned())).collect())
+                    .collect()
+            };
+            let every: BTreeSet<_> = values.iter().flat_map(tuples).collect();
+            let covered: BTreeSet<_> = chosen.iter().flat_map(|i| tuples(&values[*i])).collect();
+            assert_eq!(every.len(), covered.len(), "{model:?}: deep misses a tuple");
+            assert!(
+                values.len() < 100 || chosen.len() * 10 < values.len(),
+                "{model:?}: {} of {}",
+                chosen.len(),
+                values.len()
+            );
+            let (prebuilt, factors) = prebuilt_cases_with_factors(model, &all).unwrap();
+            let chosen: Vec<usize> = (0..prebuilt.len())
+                .filter(|index| deep.contains(prebuilt[*index].id.as_str()))
+                .collect();
+            let tuples = |values: &Vec<String>| -> BTreeSet<Vec<(usize, String)>> {
+                tuples_exact(values, DEEP_PREBUILT_STRENGTH)
+                    .into_iter()
+                    .map(|tuple| tuple.into_iter().map(|(i, v)| (i, v.to_owned())).collect())
+                    .collect()
+            };
+            let every: BTreeSet<_> = factors.iter().flat_map(tuples).collect();
+            let covered: BTreeSet<_> = chosen.iter().flat_map(|i| tuples(&factors[*i])).collect();
+            assert_eq!(
+                every.len(),
+                covered.len(),
+                "{model:?}: deep misses a prebuilt tuple"
+            );
         }
     }
 

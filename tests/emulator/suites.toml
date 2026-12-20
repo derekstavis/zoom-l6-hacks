@@ -28,7 +28,7 @@ description = "Patch loader and SD module cases: loading, hook chains, MIDI sync
 description = "Effect slot replacement cases, from SD modules and from firmware."
 
 [suite.patches]
-description = "Generated: every valid patch and feature combination, experimental patches included, with effect assignments and shipped prebuilt bundles."
+description = "Generated: every valid patch and feature combination, experimental patches included, with effect assignments and shipped prebuilt bundles. Exhaustive and opt-in; no tier requires it."
 
 [suite.patches-pairwise]
 description = "Generated: a subset of patches in which every pair of placements and effect assignments appears, plus every delivery case."
@@ -39,10 +39,13 @@ description = "Generated: each placement and effect assignment once, with only i
 [suite.patches-stack]
 description = "Generated: a 3-way covering of placements (with effects and the legacy check path as factors), each effect assignment on its heaviest combination, one case per reviewed Patches screen, the pairwise and heaviest prebuilt bundles, and every delivery case."
 
+[suite.patches-deep]
+description = "Generated: everything in patches-stack, plus a 4-way covering of placements, effect assignments, effect placement and the legacy check path, for the combinations and for the prebuilt bundles."
+
 [suite.stack]
 description = "The top of a stack: full, the SD matrix and the patches-stack subset."
 includes = ["full", "sd-matrix", "patches-stack"]
 
 [suite.deep]
-description = "Periodic, and when shared patch layers change: full, the SD matrix and every patch combination."
-includes = ["full", "sd-matrix", "patches"]
+description = "When shared patch layers change: full, the SD matrix and the patches-deep covering."
+includes = ["full", "sd-matrix", "patches-deep"]

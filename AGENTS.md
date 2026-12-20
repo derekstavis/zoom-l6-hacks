@@ -49,8 +49,8 @@ For behavior that needs a guest, follow the tiers in
 the smallest case set that covers the change (`--case`, globs, `--rerun`); for a
 change to one patch, its own cases and `--suite patches-pairwise --patch NAME`.
 Run `--suite stack` once at the top of a stack, adding `--patch NAME` when the
-stack changes only that patch. Run `--suite deep` (every patch combination)
-instead when the stack changes a layer every patch shares: `patches/api/`, the
+stack changes only that patch. Run `--suite deep` (a 4-way covering of the
+patch combinations) instead when the stack changes a layer every patch shares: `patches/api/`, the
 Patch loader, the patch tools, the case generator or a shared fragment. Do not
 shrink a suite without an invariant test for what it stops running. Do not
 separately rerun coverage already provided by the same qualification run. Fix

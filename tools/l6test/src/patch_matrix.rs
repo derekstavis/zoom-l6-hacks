@@ -8,7 +8,8 @@
 //! - **Placements:** each patch is absent, installed in firmware, or loaded
 //!   from the SD card, wherever its package allows.
 //! - **Effect assignments:** each stock effect slot keeps its stock effect or
-//!   runs one of the declared replacement effects.
+//!   runs one of the declared replacement effects. A map is installed in the
+//!   SD bundle or in firmware, wherever every effect package allows.
 //! - **Valid:** the firmware set and the SD set each include their own
 //!   dependencies, and no patch is in both. A combination that relies on
 //!   the builder adding a dependency equals another combination that names
@@ -232,7 +233,9 @@ fn placeable(model: Model) -> Vec<(&'static PatchPackage, Vec<Placement>)> {
 fn effect_assignments(model: Model) -> Vec<Vec<(&'static str, String)>> {
     let effects: Vec<String> = patch_catalog()
         .iter()
-        .filter(|package| package.sd_card_models.contains(&model))
+        .filter(|package| {
+            package.sd_card_models.contains(&model) || package.firmware_models.contains(&model)
+        })
         .flat_map(|package| package.effects.iter().map(|effect| effect.id.clone()))
         .collect();
     let mut assignments = vec![Vec::new()];
@@ -275,6 +278,27 @@ fn effect_packages(assignment: &[(&str, String)]) -> BTreeSet<String> {
     packages
 }
 
+/// Where an effect assignment can be installed: wherever the router, the
+/// selected effects and the packages they require all allow.
+fn effect_placements(
+    model: Model,
+    assignment: &[(&str, String)],
+) -> Result<Vec<Placement>, String> {
+    let names = closure(&effect_packages(assignment).into_iter().collect::<Vec<_>>())?;
+    let packages = names
+        .iter()
+        .map(|name| patch_package(name).ok_or(format!("unknown patch {name}")))
+        .collect::<Result<Vec<_>, _>>()?;
+    let mut placements = Vec::new();
+    if packages.iter().all(|p| p.sd_card_models.contains(&model)) {
+        placements.push(Placement::Sd);
+    }
+    if packages.iter().all(|p| p.firmware_models.contains(&model)) {
+        placements.push(Placement::Firmware);
+    }
+    Ok(placements)
+}
+
 fn closure(names: &[String]) -> Result<BTreeSet<String>, String> {
     Ok(resolve_patch_dependencies(names)?.into_iter().collect())
 }
@@ -291,9 +315,28 @@ struct Combination {
     firmware: Vec<String>,
     sd: Vec<String>,
     effects: Vec<(&'static str, String)>,
+    /// Where `effects` are installed; [`Placement::Sd`] without effects.
+    effect_placement: Placement,
 }
 
 impl Combination {
+    /// Effects in the SD bundle, which the Patch loader loads.
+    fn sd_effects(&self) -> bool {
+        !self.effects.is_empty() && self.effect_placement == Placement::Sd
+    }
+    /// Effects in the firmware, composed with knob-dialog into one unit.
+    fn firmware_effects(&self) -> bool {
+        !self.effects.is_empty() && self.effect_placement == Placement::Firmware
+    }
+    /// The effect assignment, with `.fw` after each effect installed in
+    /// firmware: one factor value per slot and placement.
+    fn effect_values(&self) -> Vec<(&'static str, String)> {
+        let suffix = if self.firmware_effects() { ".fw" } else { "" };
+        self.effects
+            .iter()
+            .map(|(slot, effect)| (*slot, format!("{effect}{suffix}")))
+            .collect()
+    }
     // Rate modes use different clock and heap budgets even after promotion.
     // Keep the older screenshot/heap assertions scoped to their original
     // patch combinations, independently of the catalog's release label.
@@ -341,7 +384,7 @@ impl Combination {
             placed,
             self.effects
                 .iter()
-                .map(|(slot, effect)| (*slot, effect.as_str())),
+                .map(|(slot, effect)| (self.effect_placement, *slot, effect.as_str())),
         )
     }
 }
@@ -372,7 +415,7 @@ fn combinations(model: Model) -> Result<Vec<Combination>, String> {
         // SD patches and effects need the Patch loader, whose resident
         // limit leaves room for only some firmware selections.
         let fits_loader =
-            firmware.is_empty() || patch_wasm::native_firmware_fits_loader(model, &firmware)?;
+            firmware.is_empty() || patch_wasm::native_firmware_fits_loader(model, &firmware, &[])?;
         // This SD example imports both built-in APIs rather than shipping them.
         if sd.iter().any(|p| p == "config-example")
             && !["config-loader", "menu-loader"]
@@ -385,28 +428,61 @@ fn combinations(model: Model) -> Result<Vec<Combination>, String> {
             if firmware.is_empty() && sd.is_empty() && effects.is_empty() {
                 continue;
             }
-            if !fits_loader && (!sd.is_empty() || !effects.is_empty()) {
-                continue;
-            }
             let added = effect_packages(&effects);
-            let mut requested = sd.clone();
-            requested.extend(added.iter().cloned());
-            let sd_closure = closure(&requested)?;
-            let named: BTreeSet<String> = sd.iter().cloned().chain(added).collect();
-            if sd_closure != named
-                || sd_closure.iter().any(|name| {
-                    firmware
+            let placements = if effects.is_empty() {
+                vec![Placement::Sd]
+            } else {
+                effect_placements(model, &effects)?
+            };
+            for placement in placements {
+                // The effect packages join the SD set or the firmware set,
+                // which must still name every package it needs and share
+                // none with the other.
+                let (mut fw_requested, mut sd_requested) = (firmware.clone(), sd.clone());
+                match placement {
+                    Placement::Sd => sd_requested.extend(added.iter().cloned()),
+                    Placement::Firmware => fw_requested.extend(added.iter().cloned()),
+                }
+                let fw_closure = closure(&fw_requested)?;
+                let sd_closure = closure(&sd_requested)?;
+                let fw_named: BTreeSet<String> = fw_requested.iter().cloned().collect();
+                let sd_named: BTreeSet<String> = sd_requested.iter().cloned().collect();
+                if fw_closure != fw_named
+                    || sd_closure != sd_named
+                    || sd_closure.iter().any(|name| {
+                        fw_closure
+                            .iter()
+                            .any(|fw| package_name(fw) == package_name(name))
+                    })
+                {
+                    continue;
+                }
+                // The Patch loader runs for SD patches and SD effects, and
+                // what firmware installs, an effect unit included, must fit
+                // beside it.
+                let firmware_effects = placement == Placement::Firmware && !effects.is_empty();
+                let needs_loader = !sd.is_empty() || (!effects.is_empty() && !firmware_effects);
+                let fits = if !needs_loader {
+                    true
+                } else if firmware_effects {
+                    let effects = effects
                         .iter()
-                        .any(|fw| package_name(fw) == package_name(name))
-                })
-            {
-                continue;
+                        .map(|(slot, effect)| ((*slot).to_owned(), effect.clone()))
+                        .collect::<Vec<_>>();
+                    patch_wasm::native_firmware_fits_loader(model, &firmware, &effects)?
+                } else {
+                    fits_loader
+                };
+                if !fits {
+                    continue;
+                }
+                result.push(Combination {
+                    firmware: firmware.clone(),
+                    sd: sd.clone(),
+                    effects: effects.clone(),
+                    effect_placement: placement,
+                });
             }
-            result.push(Combination {
-                firmware: firmware.clone(),
-                sd: sd.clone(),
-                effects,
-            });
         }
     }
     Ok(result)
@@ -453,19 +529,51 @@ fn menu_rows(
     let mut rows = Vec::new();
     // A case with SD modules runs the Patch loader, installed in firmware
     // before every other patch.
-    if !combination.sd.is_empty() || !combination.effects.is_empty() {
+    if !combination.sd.is_empty() || combination.sd_effects() {
         let loader = patch_package("patch-loader").ok_or("unknown patch patch-loader")?;
         rows.push(format!("{} {}", loader.name, loader.version));
     }
     let mut items = stock_system_items.to_vec();
     items.push("Patches".into());
     let mut sd_members = combination.sd.clone();
-    sd_members.extend(effect_packages(&combination.effects));
+    let mut firmware_members = combination.firmware.clone();
+    // A firmware effect unit holds knob-dialog, the router and the effects,
+    // placed where its first member would be; menu-loader lists its records
+    // together, in placement order.
+    let mut effect_unit = BTreeSet::new();
+    if combination.sd_effects() {
+        sd_members.extend(effect_packages(&combination.effects));
+    } else if combination.firmware_effects() {
+        effect_unit = closure(
+            &effect_packages(&combination.effects)
+                .into_iter()
+                .collect::<Vec<_>>(),
+        )?;
+        firmware_members.extend(effect_unit.iter().cloned());
+    }
     let sd_members = in_package_order(&sd_members.into_iter().collect());
-    for (names, suffix) in [(&combination.firmware, ""), (&sd_members, " (SD)")] {
-        for name in in_package_order(&names.iter().cloned().collect()) {
+    let firmware_rows = {
+        let ordered = in_package_order(&firmware_members.into_iter().collect());
+        let mut rows = Vec::new();
+        for name in &ordered {
+            if !effect_unit.contains(package_name(name)) {
+                rows.push(name.clone());
+            } else if !rows
+                .iter()
+                .any(|row| effect_unit.contains(package_name(row)))
+            {
+                rows.extend(in_package_order(&effect_unit));
+            }
+        }
+        rows
+    };
+    for (names, suffix, ordered) in [
+        (&combination.firmware, "", &firmware_rows),
+        (&sd_members, " (SD)", &sd_members),
+    ] {
+        for name in ordered {
             let package =
-                patch_package(package_name(&name)).ok_or(format!("unknown patch {name}"))?;
+                patch_package(package_name(name)).ok_or(format!("unknown patch {name}"))?;
             rows.push(format!("{} {}{suffix}", package.name, package.version));
         }
         for name in in_package_order(&names.iter().cloned().collect()) {
@@ -519,10 +627,8 @@ fn checks_for(
 ) -> Result<(), String> {
     let hookless_example = !combination.sd.is_empty()
         && combination.sd.iter().all(|p| p == "config-example")
-        && combination.effects.is_empty();
-    if (prebuilt || hookless_example)
-        && (!combination.sd.is_empty() || !combination.effects.is_empty())
-    {
+        && !combination.sd_effects();
+    if (prebuilt || hookless_example) && (!combination.sd.is_empty() || combination.sd_effects()) {
         step(text, "action = \"wait\"\nuntil = \"sd-patch-loaded\"");
     } else if !combination.sd.is_empty() {
         include(text, "tests/emulator/fragments/sd-module-loaded.toml");
@@ -898,7 +1004,7 @@ fn combination_case(
     if !combination.firmware.is_empty() {
         let _ = writeln!(text, "patches = {}", quoted_list(&combination.firmware));
     }
-    if !combination.sd.is_empty() || !combination.effects.is_empty() {
+    if !combination.sd.is_empty() || combination.sd_effects() {
         let _ = writeln!(text, "sd_patches = {}", quoted_list(&combination.sd));
     }
     if !combination.effects.is_empty() {
@@ -907,11 +1013,13 @@ fn combination_case(
             .iter()
             .map(|(slot, effect)| format!("{slot} = {effect:?}"))
             .collect();
-        let _ = writeln!(
-            text,
-            "sd_bundle_mode = \"composed-module\"\neffect_replacements = {{ {} }}",
-            slots.join(", ")
-        );
+        if combination.sd_effects() {
+            text.push_str("sd_bundle_mode = \"composed-module\"\n");
+        }
+        let _ = writeln!(text, "effect_replacements = {{ {} }}", slots.join(", "));
+        if combination.firmware_effects() {
+            text.push_str("effect_placement = \"firmware\"\n");
+        }
         text.push_str(
             "\n[[audio_input]]\nchannel = 1\nloop-tone = { hz = 440.0, seconds = 1.0, amplitude = 0.1 }\n",
         );
@@ -955,6 +1063,7 @@ fn delivery_cases(model: Model, all: &Checks) -> Result<Vec<GeneratedCase>, Stri
             firmware: closure.clone(),
             sd: Vec::new(),
             effects: Vec::new(),
+            effect_placement: Placement::Sd,
         };
         if !package.wasm_dependency_only && package.wasm_models.contains(&model) {
             // Installed by the engine on a device running the stock firmware.
@@ -1131,6 +1240,7 @@ fn delivery_cases(model: Model, all: &Checks) -> Result<Vec<GeneratedCase>, Stri
                 firmware: Vec::new(),
                 sd: Vec::new(),
                 effects: Vec::new(),
+                effect_placement: Placement::Sd,
             };
             // The hosted module is not an engine-built SD bundle, so the
             // loader-state check does not apply; the patch checks do.
@@ -1174,10 +1284,10 @@ fn factor_values(model: Model, combination: &Combination) -> Vec<String> {
                 .unwrap_or_else(|| "-".into()),
         );
     }
+    let effects = combination.effect_values();
     for slot in STOCK_EFFECT_SLOTS {
         values.push(
-            combination
-                .effects
+            effects
                 .iter()
                 .find(|(assigned, _)| *assigned == slot)
                 .map_or("-".into(), |(_, effect)| effect.clone()),
@@ -1341,6 +1451,7 @@ fn prebuilt_cases(model: Model, all: &Checks) -> Result<Vec<GeneratedCase>, Stri
                 firmware: firmware.clone(),
                 sd: sd.clone(),
                 effects: effects.clone(),
+                effect_placement: Placement::Sd,
             };
             let id = format!(
                 "{}.{MATRIX}.{PREBUILT}.{}",
@@ -1352,6 +1463,7 @@ fn prebuilt_cases(model: Model, all: &Checks) -> Result<Vec<GeneratedCase>, Stri
                 firmware: in_package_order(&closure(firmware)?),
                 sd: in_package_order(&closure(sd)?),
                 effects: effects.clone(),
+                effect_placement: Placement::Sd,
             };
             for package in &bundled {
                 if !effective.sd.contains(package) {
@@ -1471,6 +1583,8 @@ fn stack_factor_values(model: Model, combination: &Combination) -> Vec<String> {
     values.push(
         if combination.effects.is_empty() {
             "-"
+        } else if combination.firmware_effects() {
+            "effects.fw"
         } else {
             "effects"
         }
@@ -1535,7 +1649,7 @@ fn stack_combinations(
     let mut chosen = covering_triples(&values);
     let weights: Vec<_> = combinations
         .iter()
-        .map(|c| (c.effects.clone(), c.firmware.len() + c.sd.len()))
+        .map(|c| (c.effect_values(), c.firmware.len() + c.sd.len()))
         .collect();
     chosen.extend(
         heaviest_per_assignment(&weights)
@@ -1665,6 +1779,7 @@ wall_timeout_s = 120
             firmware: vec![],
             sd: vec![],
             effects: vec![("spring", "plateau".into())],
+            effect_placement: Placement::Sd,
         };
         assert_eq!(
             effect_slot_plan(&combination),
@@ -1695,6 +1810,7 @@ wall_timeout_s = 120
             firmware: vec!["menu-loader".into(), "dump-rom".into()],
             sd: vec!["knob-dialog".into(), "midi-sync".into()],
             effects: vec![("spring", "plateau".into())],
+            effect_placement: Placement::Sd,
         };
         let plan = menu_plan(&combination, &checks, &menu_checks.stock_system_items).unwrap();
         assert!(plan.rows[0].starts_with("patch-loader "));
@@ -1998,10 +2114,22 @@ wall_timeout_s = 120
         // knob-dialog on SD. menu-loader and dump-rom go in firmware only, and
         // dump-rom needs menu-loader: 3 choices. midi-recorder is absent, in
         // firmware or on SD: 3 more. The empty set is not a case. Two effect
-        // slots each take stock, Plateau or Velvet, and a replacement needs
-        // knob-dialog on SD: 8 replacement assignments per such set.
+        // slots each take stock, Plateau or Velvet: 8 replacement assignments.
+        // An assignment in the SD bundle needs knob-dialog on SD, and one in
+        // firmware needs knob-dialog in firmware, 6 sets each.
         let legacy_checks = l6max.iter().filter(|c| c.uses_legacy_checks()).count();
-        assert_eq!(legacy_checks, (18 + 8 * 6) * 3 * 3 - 1);
+        assert_eq!(legacy_checks, (18 + 8 * 6 + 8 * 6) * 3 * 3 - 1);
+        assert_eq!(
+            l6max
+                .iter()
+                .filter(|c| c.uses_legacy_checks() && c.firmware_effects())
+                .count(),
+            8 * 6 * 3 * 3
+        );
+        assert!(l6max.iter().filter(|c| c.firmware_effects()).all(|c| {
+            c.firmware.iter().any(|p| p == "knob-dialog")
+                && !c.sd.iter().any(|p| p == "knob-dialog")
+        }));
         // On L6, midi-sync and midi-recorder are each absent, in firmware or on
         // SD, and rate-44k1hz absent, fixed or USB host: 27 sets less the
         // empty one.
@@ -2026,10 +2154,16 @@ wall_timeout_s = 120
                 .all(|c| !(c.firmware.contains(&"dump-rom".into())
                     && !c.firmware.contains(&"menu-loader".into())))
         );
+        // The effect packages need knob-dialog beside them.
         assert!(
             l6max
                 .iter()
-                .all(|c| c.effects.is_empty() || c.sd.contains(&"knob-dialog".into()))
+                .all(|c| !c.sd_effects() || c.sd.contains(&"knob-dialog".into()))
+        );
+        assert!(
+            l6max
+                .iter()
+                .all(|c| !c.firmware_effects() || c.firmware.contains(&"knob-dialog".into()))
         );
     }
 
@@ -2408,7 +2542,7 @@ loaded = true
             let has_sd = scenario.sd_bundle_mode.as_deref() != Some("website")
                 && scenario.sd_patches.as_ref().is_some_and(|patches| {
                     !patches.is_empty()
-                        && (!scenario.effect_replacements.is_empty()
+                        && (!scenario.sd_effect_replacements().is_empty()
                             || patches.iter().any(|p| p != "config-example"))
                 });
             let occurrences = case.scenario.matches(&include).count();

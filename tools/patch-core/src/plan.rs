@@ -4,8 +4,9 @@
 use l6fw::Model;
 
 use crate::catalog::{
-    self, PackageKind, PatchPackage, effect_replacement_file_name, effect_replacement_packages,
-    normalized_selection, package_name, resolve_selections, selection_features,
+    self, EFFECT_REPLACEMENT_ROUTER_PACKAGE, PackageKind, PatchPackage,
+    effect_replacement_file_name, effect_replacement_packages, normalized_selection, package_name,
+    resolve_selections, selection_features,
 };
 
 /// How patches reach the device.
@@ -48,8 +49,8 @@ pub struct Plan {
     /// `requested` and everything it requires, in package order with every
     /// dependency before the patches that need it.
     pub patches: Vec<String>,
-    /// `(stock_slot, effect_id)` pairs. Only an SD card module replaces
-    /// effects.
+    /// `(stock_slot, effect_id)` pairs. An SD card module or a firmware
+    /// build replaces effects; the browser patcher does not.
     pub effects: Vec<(String, String)>,
 }
 
@@ -61,8 +62,17 @@ impl Plan {
         effects: &[(String, String)],
     ) -> Result<Plan, String> {
         let catalog = crate::patch_catalog();
-        if !effects.is_empty() && delivery != Delivery::SdCard {
-            return Err("effect replacements are available only in an SD card module".into());
+        if !effects.is_empty() && delivery == Delivery::Browser {
+            return Err("effect replacements are not available in the browser patcher".into());
+        }
+        for name in patches {
+            let selection = normalized_selection(catalog, name)?;
+            let package = catalog::package(catalog, package_name(&selection))?;
+            if !package.effects.is_empty() || package.name == EFFECT_REPLACEMENT_ROUTER_PACKAGE {
+                return Err(format!(
+                    "`{name}` is installed through the effect map; assign its effect to a slot"
+                ));
+            }
         }
         let mut requested = Vec::<String>::new();
         for name in patches
@@ -117,6 +127,27 @@ impl Plan {
             }
         }
         members
+    }
+
+    /// The packages a firmware build compiles into one composed unit: the
+    /// effect router, the selected effects and every package they require,
+    /// in `patches` order. Empty without an effect map, and for an SD card
+    /// module, which composes every patch.
+    pub fn effect_unit(&self) -> Result<Vec<String>, String> {
+        if self.effects.is_empty() || self.delivery == Delivery::SdCard {
+            return Ok(Vec::new());
+        }
+        let catalog = crate::patch_catalog();
+        let members = catalog::resolve_dependencies(
+            catalog,
+            &effect_replacement_packages(&self.effects, catalog)?,
+        )?;
+        Ok(self
+            .patches
+            .iter()
+            .filter(|name| members.iter().any(|member| member == package_name(name)))
+            .cloned()
+            .collect())
     }
 
     /// The versioned name of the SD card module this plan builds.

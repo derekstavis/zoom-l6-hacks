@@ -1,5 +1,5 @@
 {
-  "generator_source_sha256": "21a66d342a6e76f0ff4e2a917b8dcedbae8bdf4b558cba2037edbf85d1c665b8",
+  "generator_source_sha256": "d192a0e24bba7035357093ec6fbc18f8e77119e779b2d57cdb1644ae3b64a573",
   "l6_source_firmware_sha256": "23a81cc8b0a6bcf4497b50c95c6fcaa9fc9b4d4411b2faf08771029e7aada07d",
   "loaders": [
     {
@@ -1034,6 +1034,14 @@
       "config-loader": 1916,
       "din-mixer-control": 156,
       "dump-rom": 3132,
+      "effects room=plateau": 17512,
+      "effects room=plateau spring=plateau": 17568,
+      "effects room=plateau spring=velvet": 22668,
+      "effects room=velvet": 12252,
+      "effects room=velvet spring=plateau": 22668,
+      "effects room=velvet spring=velvet": 12336,
+      "effects spring=plateau": 17512,
+      "effects spring=velvet": 12252,
       "knob-dialog": 2816,
       "looper": 46512,
       "looper+ui-preview": 14524,

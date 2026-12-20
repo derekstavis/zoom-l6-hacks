@@ -525,6 +525,21 @@
       ],
       "type": "string"
     },
+    "EffectPlacement": {
+      "description": "Where a scenario's effect replacements are installed.",
+      "oneOf": [
+        {
+          "const": "sd",
+          "description": "In the composed SD bundle the Patch loader loads; needs `sd_patches`.",
+          "type": "string"
+        },
+        {
+          "const": "firmware",
+          "description": "In the firmware the case boots, with its `patches`.",
+          "type": "string"
+        }
+      ]
+    },
     "EffectSlotBinding": {
       "additionalProperties": false,
       "description": "Expected observations for the reusable patch-matrix effect-slot fragment.",
@@ -21845,12 +21860,23 @@
     "case": {
       "$ref": "#/definitions/Header"
     },
+    "effect_placement": {
+      "anyOf": [
+        {
+          "$ref": "#/definitions/EffectPlacement"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "description": "Where `effect_replacements` are installed: the SD bundle (default) or\nthe firmware."
+    },
     "effect_replacements": {
       "additionalProperties": {
         "type": "string"
       },
       "default": {},
-      "description": "Explicit stock effect slot assignments for the composed SD bundle.",
+      "description": "Explicit stock effect slot assignments, installed where\n`effect_placement` says.",
       "type": "object"
     },
     "factory_fixture": {

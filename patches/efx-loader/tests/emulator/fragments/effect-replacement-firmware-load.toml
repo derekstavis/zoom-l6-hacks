@@ -1,0 +1,8 @@
+# With the effects installed in firmware, the Room slot runs its replacement.
+[[step]]
+action = "include"
+path = "patches/efx-loader/tests/emulator/fragments/effect-replacement-ready.toml"
+
+[[step]]
+action = "include"
+path = "patches/efx-loader/tests/emulator/fragments/effect-replacement-room.toml"

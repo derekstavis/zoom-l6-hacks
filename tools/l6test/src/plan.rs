@@ -190,7 +190,13 @@ fn plan_in(
         .configured_package(configured, model)
         .failed_in(Phase::Fixture)?;
     let at = |kind, subject: String| Address::artifact(kind, model, subject);
-    let firmware_set = set(&fixture.patches, &[], &BTreeMap::new());
+    let none = BTreeMap::new();
+    let firmware_effects = &fixture.firmware_effect_replacements;
+    let firmware_set = set((&fixture.patches, firmware_effects), (&[], &none));
+    let firmware_assignments = firmware_effects
+        .iter()
+        .map(|(slot, effect)| (slot.clone(), effect.clone()))
+        .collect::<Vec<_>>();
     // The SD Patch loader replaces the booted firmware of an SD case.
     let sd = match &fixture.sd_patches {
         None => None,
@@ -205,7 +211,7 @@ fn plan_in(
                 return Err(failed("SD patches need a card spec".into()));
             }
             let website = fixture.sd_bundle_mode.as_deref() == Some("website");
-            let sd_set = set(&[], patches, effects);
+            let sd_set = set((&[], &none), (patches, effects));
             let loader = if website {
                 Loader::Browser(
                     nodes
@@ -227,7 +233,7 @@ fn plan_in(
                             model,
                             l6patch::BuildMode::PatchLoader,
                             &fixture.patches,
-                            &[],
+                            &firmware_assignments,
                             at(Kind::Loader, firmware_set.clone()),
                         )
                         .failed_in(Phase::Fixture)?,
@@ -282,7 +288,8 @@ fn plan_in(
             })
         }
     };
-    let (boot, package, report) = match (&sd, fixture.patches.is_empty()) {
+    let stock_firmware = fixture.patches.is_empty() && firmware_effects.is_empty();
+    let (boot, package, report) = match (&sd, stock_firmware) {
         (Some(sd), _) => match &sd.loader {
             Loader::Browser(patched) => (
                 Boot::Package,
@@ -299,13 +306,14 @@ fn plan_in(
         // The browser patcher builds what it supports, as the website does.
         // Other firmware patches are built with l6patch.
         (None, false)
-            if patch_core::Plan::new(
-                model,
-                patch_core::Delivery::Browser,
-                &fixture.patches,
-                &[],
-            )
-            .is_ok() =>
+            if firmware_effects.is_empty()
+                && patch_core::Plan::new(
+                    model,
+                    patch_core::Delivery::Browser,
+                    &fixture.patches,
+                    &[],
+                )
+                .is_ok() =>
         {
             let patched = nodes
                 .wasm_patch(
@@ -330,7 +338,7 @@ fn plan_in(
                     model,
                     l6patch::BuildMode::Firmware,
                     &fixture.patches,
-                    &[],
+                    &firmware_assignments,
                     at(Kind::Package, firmware_set.clone()),
                 )
                 .failed_in(Phase::Fixture)?;
@@ -389,7 +397,10 @@ fn plan_in(
                 &stock,
                 &update_patches,
                 false,
-                at(Kind::Package, set(&update_patches, &[], &BTreeMap::new())),
+                at(
+                    Kind::Package,
+                    set((&update_patches, &BTreeMap::new()), (&[], &BTreeMap::new())),
+                ),
             )
             .failed_in(Phase::Fixture)?;
         if mode == Mode::Build
@@ -506,7 +517,7 @@ fn installed(
     let package = if selected.is_empty() && !loader {
         None
     } else {
-        let selection = set(&selected, &[], &BTreeMap::new());
+        let selection = set((&selected, &BTreeMap::new()), (&[], &BTreeMap::new()));
         let at = if loader {
             Address::artifact(Kind::Loader, model, format!("hosted.{selection}"))
         } else {
@@ -529,16 +540,24 @@ fn installed(
     })))
 }
 
-/// A selection as an address level: firmware patches, SD patches and
-/// effects; see [`patch_set`].
-fn set(firmware: &[String], sd: &[String], effects: &BTreeMap<String, String>) -> String {
+/// A selection as an address level: patches and effects in firmware, then
+/// on the card; see [`patch_set`].
+fn set(
+    (firmware, firmware_effects): (&[String], &BTreeMap<String, String>),
+    (sd, sd_effects): (&[String], &BTreeMap<String, String>),
+) -> String {
     patch_set(
         firmware
             .iter()
             .map(|name| (Placement::Firmware, name.as_str()))
             .chain(sd.iter().map(|name| (Placement::Sd, name.as_str()))),
-        effects
+        firmware_effects
             .iter()
-            .map(|(slot, effect)| (slot.as_str(), effect.as_str())),
+            .map(|(slot, effect)| (Placement::Firmware, slot.as_str(), effect.as_str()))
+            .chain(
+                sd_effects
+                    .iter()
+                    .map(|(slot, effect)| (Placement::Sd, slot.as_str(), effect.as_str())),
+            ),
     )
 }

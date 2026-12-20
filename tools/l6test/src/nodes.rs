@@ -780,9 +780,13 @@ impl<'a> Nodes<'a> {
             .then(|| {
                 let set = crate::address::patch_set(
                     [],
-                    assignments
-                        .iter()
-                        .map(|(slot, effect)| (slot.as_str(), effect.as_str())),
+                    assignments.iter().map(|(slot, effect)| {
+                        (
+                            crate::address::Placement::Sd,
+                            slot.as_str(),
+                            effect.as_str(),
+                        )
+                    }),
                 );
                 self.l6patch(
                     mode,

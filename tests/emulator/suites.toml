@@ -25,7 +25,7 @@ description = "Every registered device and patch case; pass --app for the packag
 description = "Patch loader and SD module cases: loading, hook chains, MIDI sync, Knob Dialog, menus and effect replacement."
 
 [suite.effect-replacement-matrix]
-description = "Effect slot replacement cases from SD modules."
+description = "Effect slot replacement cases, from SD modules and from firmware."
 
 [suite.patches]
 description = "Generated: every valid patch and feature combination, experimental patches included, with effect assignments and shipped prebuilt bundles."

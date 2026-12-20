@@ -812,6 +812,51 @@ pub fn effect_replacement_packages(
     Ok(packages)
 }
 
+/// Whether a package is built only inside a firmware effect unit: the
+/// effect router and the packages that implement effects. Every other patch
+/// is compiled on its own.
+pub fn builds_in_effect_unit(package: &PatchPackage) -> bool {
+    package.name == EFFECT_REPLACEMENT_ROUTER_PACKAGE || !package.effects.is_empty()
+}
+
+/// Every non-empty effect map firmware can carry on `model`: each stock
+/// slot keeps its effect or takes one an effect package installs in this
+/// model's firmware, in a stable order.
+pub fn firmware_effect_maps(catalog: &[PatchPackage], model: Model) -> Vec<Vec<(String, String)>> {
+    let effects = catalog
+        .iter()
+        .filter(|package| package.firmware_models.contains(&model))
+        .flat_map(|package| package.effects.iter().map(|effect| effect.id.clone()))
+        .collect::<Vec<_>>();
+    let mut maps = vec![Vec::new()];
+    for slot in STOCK_EFFECT_SLOTS {
+        let previous = maps.clone();
+        for effect in &effects {
+            maps.extend(previous.iter().map(|map| {
+                let mut map = map.clone();
+                map.push((slot.to_owned(), effect.clone()));
+                map
+            }));
+        }
+    }
+    maps.retain(|map| !map.is_empty());
+    maps
+}
+
+/// The name a firmware effect unit's payload length is recorded under:
+/// `effects` and each `slot=effect`, in slot order.
+pub fn effect_unit_label(replacements: &[(String, String)]) -> String {
+    let mut assignments = replacements
+        .iter()
+        .map(|(slot, effect)| format!("{slot}={effect}"))
+        .collect::<Vec<_>>();
+    assignments.sort();
+    std::iter::once("effects".to_owned())
+        .chain(assignments)
+        .collect::<Vec<_>>()
+        .join(" ")
+}
+
 /// The versioned file name of a composed effect-replacement map. Every
 /// member, the efx-loader router included, is named with its version, so a
 /// change to any of them gives a new file. Stock slots are written

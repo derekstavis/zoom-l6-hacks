@@ -128,9 +128,14 @@ impl FirmwareBinding {
         let patches = value["patches"]
             .as_array()
             .ok_or("firmware report missing patches")?;
-        let mut knob = patches
-            .iter()
-            .filter(|patch| patch["name"].as_str() == Some("knob-dialog"));
+        // knob-dialog is its own unit, or a member of the composed unit
+        // that carries the effect replacements.
+        let mut knob = patches.iter().filter(|patch| {
+            patch["name"].as_str() == Some("knob-dialog")
+                || patch["members"]
+                    .as_array()
+                    .is_some_and(|members| members.iter().any(|m| m == "knob-dialog"))
+        });
         let patch = knob.next().ok_or("firmware report missing knob-dialog")?;
         if knob.next().is_some() {
             return Err("ambiguous knob firmware report".into());
@@ -453,6 +458,12 @@ mod tests {
         outside["patches"][0]["knob_callback"] = serde_json::json!(payload + 1024);
         assert!(
             FirmwareBinding::from_fixture(&serde_json::to_vec(&outside).unwrap(), &image).is_err()
+        );
+        let mut composed = report.clone();
+        composed["patches"][0]["name"] = serde_json::json!("effect-replacements");
+        composed["patches"][0]["members"] = serde_json::json!(["knob-dialog", "efx-loader"]);
+        assert!(
+            FirmwareBinding::from_fixture(&serde_json::to_vec(&composed).unwrap(), &image).is_ok()
         );
         image[0] ^= 1;
         assert!(

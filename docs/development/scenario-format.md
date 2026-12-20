@@ -48,6 +48,9 @@ own: reports call it by its case id, which comes from its path (see
 | `patches` | no | Firmware patches applied to the model's package. |
 | `installed_patches` | no | Patches the engine installs on a device seeded with the model's stock package, as `--patch` does. |
 | `installed_sd_patches` | no | Patches the engine delivers on the case's card, as `--sd-patch` does: it installs the Patch loader and writes the hosted modules to `PATCHES/`. Requires `card`; cannot combine with `sd_patches`. |
+| `sd_patches` | no | Build the Patch loader with `patches` and one composed SD module of these patches for the case's card; `[]` installs only the loader. Requires `card` when the module has members. |
+| `effect_replacements` | no | L6max stock slot assignments, such as `{ room = "velvet" }`, installed where `effect_placement` says. |
+| `effect_placement` | no, default `sd` | `sd` composes `effect_replacements` into the `sd_patches` module and requires `sd_patches`; `firmware` builds them into the firmware with `patches`. |
 | `update_patches` | no | Patches per model for the case's update package, built from the model's package. |
 | `update_fixture` | no | Build a case-local update card: stock L6 `l6-stock` or `l6-matching` (a supported MAIN with a matching L6 package), browser-built L6 `l6-patched-midi` or `l6-patched-midi-recorder`, synthetic L6max `bad-checksum` or `synthetic-valid`, or browser-built L6max `patched-midi`, `patched-knob`, `patched-knob-midi`, `patched-din`, or `patched-midi-recorder`. Managed update scenarios require an isolated headless lifecycle. |
 | `update_goal` | no | Select the complete valid-update `handoff` or `install` lifecycle. |

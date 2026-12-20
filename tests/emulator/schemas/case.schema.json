@@ -679,6 +679,7 @@
               "lifecycle",
               "panel",
               "patches",
+              "patches-deep",
               "patches-pairwise",
               "patches-single",
               "patches-stack",

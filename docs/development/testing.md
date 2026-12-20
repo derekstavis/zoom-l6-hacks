@@ -232,7 +232,7 @@ suite with a description of what it covers; this page does not repeat them. A
 case naming an undeclared suite fails to load. A suite's `includes` lists other
 suites whose cases it also runs: `stack` runs `full`, `sd-matrix` and
 `patches-stack` for the top of a stack, and `deep` runs `full`, `sd-matrix` and
-every patch combination. `l6test list` shows each case's suites. The generated
+`patches-deep`, a larger covering of the combinations. `l6test list` shows each case's suites. The generated
 `patches` suites are described under [Patch combinations](#patch-combinations);
 which suite to run when is under [Test strategy](#test-strategy).
 
@@ -762,7 +762,8 @@ The effect-slot checks and menu-loader's menu walk depend on the combination,
 so the generator writes those steps itself. A Patches-screen reference is
 named after the rows it shows and, when the list scrolls, its length
 (`…__of-5.png`), so each name maps to one screen. `l6test list` shows the case count,
-which grows with each placeable patch. Adding, removing or changing a
+which grows with each placeable patch. No tier runs the whole suite;
+`deep` runs its [`patches-deep` covering](#what-patches-deep-keeps). Adding, removing or changing a
 generated case changes the reviewed case matrix in
 `tools/l6test/snapshots/cases.json`; see [Case matrix](#case-matrix). Run one case at a time: the heaviest
 takes under two minutes, and the suite takes hours:
@@ -777,9 +778,11 @@ cargo run --offline --locked -p l6test -- run --config config.toml \
 Every emulator case boots a guest, so the cost of a run is its case count.
 The exhaustive `patches` suite grows with the product of every patch's
 placements and every effect assignment: each patch that can be absent, in
-firmware or on the card triples it. Most of those cases repeat an interaction
-another case already checks. Runs are therefore tiered by what a change can
-affect, and invariant tests that need no guest keep the smaller tiers honest.
+firmware or on the card triples it, and it reached 22,892 cases, about 160
+guest-hours. Most of those cases repeat an interaction another case already
+checks. Runs are therefore tiered by what a change can affect, every tier runs
+a covering subset of the combinations, and invariant tests that need no guest
+keep each subset honest.
 
 ### Tiers
 
@@ -787,8 +790,8 @@ affect, and invariant tests that need no guest keep the smaller tiers honest.
 | --- | --- | --- |
 | While iterating, and for each PR in a stack | No-boot checks, then the smallest set of cases that covers the change | minutes |
 | Once at the top of a stack | `--suite stack` | hundreds of cases |
-| Periodically, and when a shared patch layer changes | `--suite deep --verify` | every combination, thousands of cases |
-| Periodically, on the current harness | `--suite deep --verify --force 'test.*'` | every combination |
+| When a shared patch layer changes, and periodically | `--suite deep --verify` | about 900 cases |
+| Periodically, on the current harness | `--suite deep --verify --force 'test.*'` | about 900 cases |
 | When prebuilt assets or their workloads change | every `*.matrix.prebuilt.*` case with `--resource-accounting` | the changed prebuilt bundles |
 
 **No-boot checks first.** `cargo test` (including the `l6test` invariants
@@ -817,8 +820,9 @@ bundle (see [Firmware patch](#firmware-patch)). Add `--patch NAME` when the
 stack changes only one patch's directory. Fix what it finds in the PR that owns
 the cause.
 
-**`--suite deep`** runs `full`, `sd-matrix` and every combination. Run it
-periodically, and at the top of a stack that changes a layer every patch
+**`--suite deep`** runs `full`, `sd-matrix` and the
+[`patches-deep` covering](#what-patches-deep-keeps), about 900 cases,
+about six guest-hours. Run it periodically, and at the top of a stack that changes a layer every patch
 shares: `patches/api/`, the Patch loader, the patch tools, the case generator,
 a fragment other patches include, or the emulator board. Only the tests
 whose inputs changed run; the rest are [up to date](#records) in the
@@ -830,8 +834,10 @@ by an earlier harness, so:
   QEMU build) forces the tests that exercise the changed code with `--force`,
   as part of its smallest covering set.
 - A periodic deep run with `--force 'test.*'` runs every test on the current
-  harness and refreshes the whole baseline. It takes hours: run nothing else
-  while it runs.
+  harness and refreshes the baseline. Run nothing else while it runs.
+
+The exhaustive `patches` suite is opt-in: no tier requires it, and its results
+in the baseline stay valid records for anyone who selects it.
 
 ### What `patches-stack` keeps
 
@@ -852,8 +858,28 @@ The generator selects `patches-stack` from the exhaustive suite:
   a hosted SD module.
 
 It gives up interactions among four or more patches and most effect
-assignments combined with other placements; `deep` keeps them. Nothing found so
-far needed more than three factors.
+assignments combined with other placements; `deep` keeps four-factor
+interactions. Nothing found so far needed more than three factors.
+
+### What `patches-deep` keeps
+
+The generator also selects `patches-deep` from the exhaustive suite:
+
+- **Everything `patches-stack` keeps.**
+- **A 4-way covering of the combinations.** Every four factor values that
+  appear together in some valid combination appear together in a chosen case.
+  The factors are each patch's placement, each stock slot's effect, where the
+  effects are installed (card or firmware) and the check path. This is one
+  factor more than anything found so far has needed, in about 3% of the
+  combinations.
+- **A 3-way covering of the prebuilt bundles,** over the same placement and
+  effect factors. A bundle installs what some combination installs; booting
+  it adds the bundle's build path, which `l6patch prebuilt --check` also
+  checks byte for byte without a guest.
+
+It gives up interactions among five or more factors. The last two complete
+runs of the exhaustive suite, about 160 guest-hours, found no product
+failure, only timing flakes and harness races.
 
 ### Invariants that protect the smaller tiers
 
@@ -861,6 +887,9 @@ These `l6test` unit tests run without firmware:
 
 - **The stack covers every triple and effect assignment.** The selection is
   recomputed and checked against every valid combination.
+- **Deep covers every four factor values and the stack.** Every 4-tuple of a
+  valid combination and every 3-tuple of a prebuilt bundle appears in a
+  `patches-deep` case, and every `patches-stack` case is in it.
 - **The stack shows every reviewed Patches screen**, and every screen a
   generated case compares exists. A screen no case shows is stale.
 - **Patch checks never start in the System menu.** A check that follows

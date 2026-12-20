@@ -2,21 +2,26 @@
 
 `l6test` is the suite driver for repeatable emulator scenarios. It validates
 local configuration, prepares isolated guest state, supervises the requested
-headless or GUI cases, and writes a structured report with case artifacts.
+headless or GUI cases, writes structured results with case artifacts, and
+keeps the committed baseline of results up to date.
 Use [diagnostic tools](l6dbg.md) for observation without pass/fail assertions.
 
 ## Commands
 
 ```sh
 cargo l6test list
-cargo l6test list --case encoder --model l6 --backend both
+cargo l6test list --case panel.encoder --model l6 --backend both
 cargo l6test check --config config.toml
 cargo l6test run --config config.toml --suite quick
-cargo l6test run --config config.toml --case boot --model l6
+cargo l6test run --config config.toml --case boot.boot --model l6
 cargo l6test run --config config.toml --suite quick --backend both
 cargo l6test watch /tmp/l6smk-RUN
-cargo l6test run --case boot --persistent-cache target/l6test-fixtures
-cargo l6test cache clean --persistent-cache target/l6test-fixtures
+cargo l6test plan --config config.toml --suite deep
+cargo l6test plan --suite stack --explain 'test.l6max.matrix.fw-midi-sync.*'
+cargo l6test run --config config.toml --suite deep --verify
+cargo l6test run --case boot.boot --force 'test.*.boot.boot.*'
+cargo l6test run --case boot.boot --cache target/l6test-cache
+cargo l6test cache clean --cache target/l6test-cache
 ```
 
 `cargo l6test` is an alias for `cargo run --offline --locked -p l6test --`.
@@ -27,6 +32,12 @@ cargo l6test cache clean --persistent-cache target/l6test-fixtures
   Unfiltered `list --format json` prints the full [case matrix](../testing.md#case-matrix).
 - `check` validates the job selection and local configuration without starting
   a guest.
+- `plan` takes `run`'s options and shows what `run` would do: which tests
+  are new, stale or up to date, grouped by the change that makes them stale.
+  It builds only the artifacts no record predicts, boots nothing, and writes
+  `plan.json` and `changes.mmd`. `--explain GLOB` shows the inputs of the
+  matching tests against their records; see
+  [planning](../testing.md#planning).
 - `watch RUN` shows live progress for a run in another terminal. It replays and tails
   the run and attempt `progress.jsonl` streams and shows startup phases,
   current steps, and failed step names and errors, including after late attachment.
@@ -37,7 +48,7 @@ cargo l6test cache clean --persistent-cache target/l6test-fixtures
   output is a single plain-text snapshot. Only runs started by a version that writes
   `progress.jsonl` can be watched; a different progress format version is rejected.
 - `run` selects a `--suite NAME`, or `--case` with comma-separated ids or
-  globs (`--case 'patches-l6max_*'`), optionally filtered by
+  globs (`--case 'l6max.matrix.*'`), optionally filtered by
   `--model l6|l6max|all` and `--backend headless|gui|both`. With both
   `--suite` and `--case`, only the suite's cases that match run. `--patch NAME`
   drops the generated patch cases that do not install `NAME` and keeps every
@@ -51,26 +62,39 @@ cargo l6test cache clean --persistent-cache target/l6test-fixtures
 - `--update-references` records the display into any reference image that
   is missing or differs, for review in the diff, instead of failing. See
   [reference images](../testing.md#reference-images).
+- Every run reads the [committed baseline](../testing.md#the-baseline) as
+  records, and `run` writes it back: a test whose key a record holds is up to
+  date, builds no fixture and is reported as PASS with `recorded_in`; see
+  [records](../testing.md#records). `--records RUN` adds an earlier run
+  directory, its `results.json` or a published `accounting.json`; repeat it to
+  add more. `--no-record` leaves the baseline unchanged. `--force GLOB`
+  treats matching test and artifact addresses as stale. `--verify` builds
+  every artifact instead of predicting it and fails if one differs from its
+  record; see [artifacts](../testing.md#artifacts).
+- `--keep-artifacts` keeps every file of passing cases. By default a passing
+  case keeps only its JSON, logs, text and display captures; failed, blocked
+  and flaky cases keep everything.
 - `--fixtures-only` builds each case's fixture and identity without booting;
   `--no-cache` builds fixtures per case instead of once per run.
-- `--persistent-cache DIRECTORY` opts into experimental reuse across runs in
-  the same checkout. `cache clean --persistent-cache DIRECTORY` removes only
-  that checkout's entries and refuses while a run is using them. Keep this
-  cache local and ignored; see [fixture cache](../testing.md#fixture-cache)
-  for its current tool-identity limitations.
+- `--cache DIRECTORY` keeps built artifacts between runs; runs from any
+  checkout may share it. `cache clean --cache DIRECTORY` removes its entries
+  and refuses while a run is using them. Keep it local and ignored; see
+  [artifacts](../testing.md#artifacts).
 - `--output NEW_DIRECTORY` chooses an artifact directory. It must not already
   exist. By default the driver creates a unique directory under `/tmp`.
 - `--no-build` uses existing emulator binaries instead of building them.
   If you invoke an existing driver binary directly after regenerating prebuilt
   files, rebuild it first. The driver embeds browser templates and checks their
   fingerprint against the checkout before running cases.
-- `--jobs N` runs up to N cases at once. The default is a quarter of the host's
-  cores, between 1 and 4. Each case has its own process group, state, card,
+- `--jobs N` boots up to N guests at once, each holding its share of the
+  cores; a host-side case such as patch parity holds a share without a guest
+  slot. Planning artifacts and keying tests run on every core. The default is a
+  quarter of the host's cores, at least 1. Each case has its own process group, state, card,
   MIDI namespace, sockets and artifact directory. GUI cases run alone.
   Shareable cases run first. `--jobs 1` restores strictly sequential execution.
 
 The [results reference](../testing.md#results-and-evidence) describes
-`report.json`, outcomes and phases.
+`results.json`, `artifacts.json`, outcomes and phases.
 
 Copy the [example file](../../../config.example.toml) to
 `config.toml` and set your stock L6 and L6max package paths. Firmware, device
@@ -179,7 +203,7 @@ would lose an event or release a resource prematurely.
 Use `cargo l6test list` to validate catalog composition, then run focused cases
 for the affected models and backends with the normal worker count. Watch the
 run from another terminal with `cargo l6test watch RUN_DIRECTORY`. Review
-`report.json` and the individual `scenario.json` and progress streams: a
+`results.json` and the individual `scenario.json` and progress streams: a
 BLOCKED case did not run, and a retry that passes after failure is FLAKY. An
 `expected_failure.step` identifies the one-based index in the runtime scenario
 after include expansion and any `setup_input` removal, not the displayed count
@@ -216,7 +240,7 @@ and [USB-only case](../../../patches/rate-44k1hz/tests/emulator/cases/rate-44k1h
 ### Resource accounting
 
 ```sh
-cargo l6test run --case card-record --resource-accounting
+cargo l6test run --case storage.card-record --resource-accounting
 ```
 
 The flag writes `accounting.json` in the run directory. It includes case outcome,
@@ -255,7 +279,7 @@ playback and decay. The default `sound-pad-playback` window is six seconds;
 
 ```sh
 cargo run --offline --locked -p l6test -- run \
-  --config config.toml --case l6max-volume-meter-sweep \
+  --config config.toml --case l6max.audio.volume-meter-sweep \
   --backend headless
 ```
 
@@ -289,7 +313,7 @@ It needs L6 1.20 firmware. Run it with:
 
 ```sh
 cargo run --offline --locked -p l6test -- run \
-  --config config.toml --case l6-level-meter-pwm \
+  --config config.toml --case l6.panel.level-meter-pwm \
   --backend headless
 ```
 

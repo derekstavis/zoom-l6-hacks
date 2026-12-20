@@ -31,11 +31,15 @@ use patch_compile::{
     hook_registrations, hook_windows, symbol,
 };
 use patch_core::{
-    Delivery, Plan, catalog::package_name, plan::browser_profiles, verify_firmware_for,
+    Delivery, PackageKind, Plan,
+    catalog::{model_selections, package_name},
+    patch_catalog,
+    plan::browser_profiles,
+    verify_firmware_for,
 };
 use sha2::{Digest, Sha256};
 use std::{
-    collections::HashMap,
+    collections::{BTreeMap, HashMap},
     fs,
     path::{Path, PathBuf},
 };
@@ -543,6 +547,61 @@ struct Unit<'a> {
     workspaces: Vec<patch_core::startup::Workspace>,
 }
 
+/// Ties a unit builder's input and output lifetimes, which a closure
+/// signature cannot name.
+fn unit_builder<'a, F>(build: F) -> F
+where
+    F: Fn(&(&'a str, u32)) -> Result<Unit<'a>, Box<dyn std::error::Error>>,
+{
+    build
+}
+
+/// A patch's sources: its model folder when it has one.
+fn patch_root(patches_dir: &Path, name: &str, model: Model) -> std::io::Result<PathBuf> {
+    let root = patches_dir.join(package_name(name));
+    let model_root = root.join(model.name());
+    if model_root.join("src/payload.rs").is_file() {
+        model_root
+    } else {
+        root
+    }
+    .canonicalize()
+}
+
+/// The payload length of every selection `l6patch` can install in this
+/// model's firmware. A payload's length does not depend on its base, so the
+/// case generator can lay out any firmware selection without firmware.
+fn payload_lengths(
+    model: Model,
+    source: &Path,
+    patches_dir: &Path,
+    output: &Path,
+    base: u32,
+) -> Result<BTreeMap<String, usize>, Box<dyn std::error::Error>> {
+    let selections = patch_catalog()
+        .iter()
+        .filter(|package| {
+            package.kind == PackageKind::Patch && package.firmware_models.contains(&model)
+        })
+        .flat_map(|package| model_selections(package, model))
+        .collect::<Vec<_>>();
+    let lengths = super::parallel_map(&selections, |name| {
+        let root = patch_root(patches_dir, name, model)?;
+        let output = output.join(format!("length-{name}"));
+        fs::create_dir_all(&output)?;
+        let (payload, _) = compile(source, &root, &output, name, base)?;
+        Ok((name.clone(), payload.len()))
+    })?;
+    Ok(lengths.into_iter().collect())
+}
+
+/// One model's templates and the payload length of each firmware selection.
+type ModelTemplates = (
+    Vec<serde_json::Value>,
+    Vec<serde_json::Value>,
+    BTreeMap<String, usize>,
+);
+
 /// Build all combinations the browser offers for one model, both with and
 /// without the SD loader. Only the catalog differs between the models.
 fn model_templates(
@@ -552,7 +611,7 @@ fn model_templates(
     patches_dir: &Path,
     scratch: &Path,
     templates_dir: &Path,
-) -> Result<(Vec<serde_json::Value>, Vec<serde_json::Value>), Box<dyn std::error::Error>> {
+) -> Result<ModelTemplates, Box<dyn std::error::Error>> {
     struct PerPatch {
         root: PathBuf,
         rows: Vec<HookRow>,
@@ -573,38 +632,35 @@ fn model_templates(
         .collect();
     let firmware_base = model.main_base();
     let first_base = model.first_payload(firmware.len());
-    let mut patches = HashMap::new();
-    for name in &supported {
-        let root = patches_dir.join(package_name(name));
-        let model_root = root.join(model.name());
-        let root = if model_root.join("src/payload.rs").is_file() {
-            model_root
-        } else {
-            root
-        };
-        let root = root.canonicalize()?;
+    // Each patch's hook rows and sentinel firmware are independent.
+    let names = supported.iter().copied().collect::<Vec<_>>();
+    let prepared = super::parallel_map(&names, |&name| {
+        let root = patch_root(patches_dir, name, model)?;
+        let output = output.join(format!("hooks-{name}"));
+        fs::create_dir_all(&output)?;
         let rows = compile_hook_rows(source, &root, &output, name, firmware, firmware_base)?;
         let (sentinel, value_to_address) = build_sentinel_firmware(firmware, &rows, firmware_base);
         let sentinel_source = scratch.join(format!("{name}-sentinel"));
         fs::create_dir_all(&sentinel_source)?;
         fs::write(sentinel_source.join("main_firmware.bin"), &sentinel)?;
-        patches.insert(
-            *name,
+        Ok((
+            name,
             PerPatch {
                 root,
                 rows,
                 sentinel_source,
                 value_to_address,
             },
-        );
-    }
+        ))
+    })?;
+    let patches = prepared.into_iter().collect::<HashMap<_, _>>();
 
     // The resident loader's code does not depend on the set of static
     // features. Each loader profile still records its exact static selection.
     let (loader, _, loader_metadata) =
         build_loader_template(model, source, firmware, scratch, first_base)?;
     let loader_base = (first_base + loader.len() as u32 + 15) & !15;
-    let mut units = HashMap::new();
+    let mut units: HashMap<(&str, u32), Unit> = HashMap::new();
     let mut loader_manifest = Vec::new();
     for (mask, profile) in resolved_profiles.iter().enumerate() {
         let selected: Vec<_> = profile.iter().map(String::as_str).collect();
@@ -625,81 +681,110 @@ fn model_templates(
             "base": format!("{first_base:#x}"),
             "metadata_file": metadata_file,
         }));
+    }
 
-        for mut base in [first_base, loader_base] {
-            for &name in &selected {
-                let unit = match units.entry((name, base)) {
-                    std::collections::hash_map::Entry::Occupied(existing) => existing.into_mut(),
-                    std::collections::hash_map::Entry::Vacant(entry) => {
-                        let patch = &patches[name];
-                        let (real, symbols) = compile(source, &patch.root, &output, name, base)?;
-                        let workspaces = patch_compile::startup_workspaces(
-                            &output.join(format!("{name}.payload.elf")),
-                            base,
-                        )?;
-                        let (sentinel, _) = compile_sentinel(
-                            &patch.sentinel_source,
-                            &patch.root,
-                            &output,
-                            name,
-                            base,
-                        )?;
-                        let windows = find_windows(&real, &sentinel, &patch.value_to_address)?;
-                        let mut template = real.clone();
-                        for window in &windows {
-                            template[window.payload_offset..window.payload_offset + window.length]
-                                .fill(0);
-                        }
-                        // Never ship original firmware bytes. Verify the template can
-                        // be reconstructed exactly from the user's verified upload.
-                        let mut reconstructed = template.clone();
-                        for window in &windows {
-                            let start = (window.firmware_address - firmware_base) as usize;
-                            reconstructed
-                                [window.payload_offset..window.payload_offset + window.length]
-                                .copy_from_slice(&firmware[start..start + window.length]);
-                        }
-                        if reconstructed != real {
-                            return Err(format!("{model:?} {name} at {base:#x}: template does not reconstruct payload").into());
-                        }
-                        let hooks = patch
-                            .rows
-                            .iter()
-                            .map(|row| {
-                                Ok((row.address, symbol(&symbols, &row.symbol)?, row.length))
-                            })
-                            .collect::<Result<Vec<_>, Box<dyn std::error::Error>>>()?;
-                        let patch_info_offset = symbol(&symbols, patch_compile::PATCH_INFO_SYMBOL)?
-                            .checked_sub(base)
-                            .ok_or("identity record precedes the payload")?;
-                        let knob_callback_offset = if name == "knob-dialog" {
-                            Some(
-                                symbol(&symbols, "knob_dialog_display_tick")?
-                                    .checked_sub(base)
-                                    .ok_or("knob callback precedes payload")?,
-                            )
-                        } else {
-                            None
-                        };
-                        entry.insert(Unit {
-                            name,
-                            base,
-                            template,
-                            windows,
-                            hooks,
-                            patch_info_offset,
-                            knob_callback_offset,
-                            workspaces,
-                        })
-                    }
-                };
-                base = (base + unit.template.len() as u32 + 15) & !15;
+    // A unit is one patch compiled at one base. Each profile is a chain: a
+    // unit's base follows the unit before it, so chains advance in waves, and
+    // each wave compiles every distinct unit whose base is known, in parallel.
+    let build_unit = unit_builder(|&(name, base)| {
+        let patch = &patches[name];
+        let output = output.join(format!("{name}-{base:08x}"));
+        fs::create_dir_all(&output)?;
+        let (real, symbols) = compile(source, &patch.root, &output, name, base)?;
+        let workspaces =
+            patch_compile::startup_workspaces(&output.join(format!("{name}.payload.elf")), base)?;
+        let (sentinel, _) =
+            compile_sentinel(&patch.sentinel_source, &patch.root, &output, name, base)?;
+        let windows = find_windows(&real, &sentinel, &patch.value_to_address)?;
+        let mut template = real.clone();
+        for window in &windows {
+            template[window.payload_offset..window.payload_offset + window.length].fill(0);
+        }
+        // Never ship original firmware bytes. Verify the template can
+        // be reconstructed exactly from the user's verified upload.
+        let mut reconstructed = template.clone();
+        for window in &windows {
+            let start = (window.firmware_address - firmware_base) as usize;
+            reconstructed[window.payload_offset..window.payload_offset + window.length]
+                .copy_from_slice(&firmware[start..start + window.length]);
+        }
+        if reconstructed != real {
+            return Err(format!(
+                "{model:?} {name} at {base:#x}: template does not reconstruct payload"
+            )
+            .into());
+        }
+        let hooks = patch
+            .rows
+            .iter()
+            .map(|row| Ok((row.address, symbol(&symbols, &row.symbol)?, row.length)))
+            .collect::<Result<Vec<_>, Box<dyn std::error::Error>>>()?;
+        let patch_info_offset = symbol(&symbols, patch_compile::PATCH_INFO_SYMBOL)?
+            .checked_sub(base)
+            .ok_or("identity record precedes the payload")?;
+        let knob_callback_offset = if name == "knob-dialog" {
+            Some(
+                symbol(&symbols, "knob_dialog_display_tick")?
+                    .checked_sub(base)
+                    .ok_or("knob callback precedes payload")?,
+            )
+        } else {
+            None
+        };
+        Ok(Unit {
+            name,
+            base,
+            template,
+            windows,
+            hooks,
+            patch_info_offset,
+            knob_callback_offset,
+            workspaces,
+        })
+    });
+    let mut chains = resolved_profiles
+        .iter()
+        .flat_map(|profile| {
+            [first_base, loader_base].map(|base| (profile.iter().map(String::as_str), base))
+        })
+        .map(|(names, base)| (names.collect::<Vec<_>>(), 0, base))
+        .collect::<Vec<_>>();
+    loop {
+        for (names, next, base) in &mut chains {
+            while let Some(unit) = names.get(*next).and_then(|name| units.get(&(*name, *base))) {
+                *base = (*base + unit.template.len() as u32 + 15) & !15;
+                *next += 1;
             }
+        }
+        let wanted = chains
+            .iter()
+            .filter_map(|(names, next, base)| names.get(*next).map(|name| (*name, *base)))
+            .collect::<std::collections::BTreeSet<_>>()
+            .into_iter()
+            .collect::<Vec<_>>();
+        if wanted.is_empty() {
+            break;
+        }
+        for unit in super::parallel_map(&wanted, build_unit)? {
+            units.insert((unit.name, unit.base), unit);
         }
     }
 
+    let lengths = payload_lengths(model, source, patches_dir, &output, first_base)?;
     let mut units: Vec<_> = units.into_values().collect();
     units.sort_by_key(|unit| (unit.name, unit.base));
+    for unit in &units {
+        if lengths.get(unit.name) != Some(&unit.template.len()) {
+            return Err(format!(
+                "{model:?} {name} at {base:#x} is {len} bytes, not its recorded {recorded:?}",
+                name = unit.name,
+                base = unit.base,
+                len = unit.template.len(),
+                recorded = lengths.get(unit.name),
+            )
+            .into());
+        }
+    }
     let mut unit_manifest = Vec::new();
     for unit in units {
         let stem = match model {
@@ -767,7 +852,7 @@ fn model_templates(
         }));
         println!("{stem}: {} payload bytes", unit.template.len());
     }
-    Ok((unit_manifest, loader_manifest))
+    Ok((unit_manifest, loader_manifest, lengths))
 }
 
 /// Regenerate the browser templates from locally supplied stock firmware.
@@ -786,12 +871,13 @@ pub(crate) fn generate(
     let mut units = Vec::new();
     let mut loaders = Vec::new();
     let mut digests = Vec::new();
+    let mut lengths = BTreeMap::new();
     for (model, source) in [(Model::L6max, l6max_source), (Model::L6, l6_source)] {
         let source = source.canonicalize()?;
         let firmware = fs::read(source.join("main_firmware.bin"))?;
         verify_firmware_for(model, &firmware)?;
         digests.push(format!("{:x}", Sha256::digest(&firmware)));
-        let (model_units, model_loaders) = model_templates(
+        let (model_units, model_loaders, model_lengths) = model_templates(
             model,
             &source,
             &firmware,
@@ -801,6 +887,7 @@ pub(crate) fn generate(
         )?;
         units.extend(model_units);
         loaders.extend(model_loaders);
+        lengths.insert(model.label(), model_lengths);
     }
     fs::write(
         staged.join("manifest.json"),
@@ -810,6 +897,7 @@ pub(crate) fn generate(
             "generator_source_sha256": fingerprint,
             "units": units,
             "loaders": loaders,
+            "payload_lengths": lengths,
         }))?,
     )?;
     // Keep the last set intact if a model fails to compile or verify.

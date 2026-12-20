@@ -1047,7 +1047,7 @@ pub(crate) fn prepare_with_report(
         options.midi_enabled = false;
         options.gdb_socket = Some(gdb_socket_path(&options.logs, "l6sp"));
     }
-    if scenario.name == "factory-protocol" {
+    if scenario.factory_fixture {
         prepare_factory_fixture(options)?;
     }
     let main = selected_main_image(options)?;
@@ -1537,7 +1537,7 @@ mod tests {
             format!(r#"{{"patched_sha256":"{hash}"}}"#),
         )
         .unwrap();
-        let scenario = Scenario::from_text("version=1\nname='verify'\nmodels=['l6']\nbackends=['headless']\n[[step]]\naction='delay'\nguest_ms=1\n").unwrap();
+        let scenario = Scenario::from_text("version=1\nmodels=['l6']\nbackends=['headless']\n[[step]]\naction='delay'\nguest_ms=1\n").unwrap();
         let mut options = Options::parse_args(std::iter::empty::<std::ffi::OsString>()).unwrap();
         options.firmware_dir = firmware.clone();
         options.logs = logs;
@@ -1684,7 +1684,7 @@ mod native_midi_capability_tests {
             ("[[step]]\naction='delay'\nguest_ms=1\n", None),
         ] {
             let scenario = Scenario::from_text(&format!(
-                "version=1\nname='midi'\nmodels=['l6max']\nbackends=['headless']\n{steps}"
+                "version=1\nmodels=['l6max']\nbackends=['headless']\n{steps}"
             ))
             .unwrap();
             assert_eq!(
@@ -1697,7 +1697,7 @@ mod native_midi_capability_tests {
 
     #[test]
     fn native_midi_rejects_direct_usb_endpoint_conflicts() {
-        let mut scenario = Scenario::from_text("version=1\nname='midi'\nmodels=['l6max']\nbackends=['headless']\n[[step]]\naction='host-midi-connect'\n").unwrap();
+        let mut scenario = Scenario::from_text("version=1\nmodels=['l6max']\nbackends=['headless']\n[[step]]\naction='host-midi-connect'\n").unwrap();
         for action in [
             crate::Action::UsbEnumerate,
             crate::Action::UsbStorageBegin,
@@ -1726,7 +1726,7 @@ mod native_midi_capability_tests {
             scenario.step.pop();
         }
         assert!(validate_native_midi_capabilities(&scenario, l6fw::Model::L6max).is_ok());
-        let scoped = Scenario::from_text("version=1\nname='scoped'\nmodels=['l6','l6max']\nbackends=['headless']\n[[step]]\nmodels=['l6']\naction='host-midi-connect'\n[[step]]\nmodels=['l6max']\naction='usb-controller-ready'\n[[step]]\nmodels=['l6max']\naction='usb-enumerate'\n").unwrap();
+        let scoped = Scenario::from_text("version=1\nmodels=['l6','l6max']\nbackends=['headless']\n[[step]]\nmodels=['l6']\naction='host-midi-connect'\n[[step]]\nmodels=['l6max']\naction='usb-controller-ready'\n[[step]]\nmodels=['l6max']\naction='usb-enumerate'\n").unwrap();
         assert!(validate_native_midi_capabilities(&scoped, l6fw::Model::L6).is_ok());
         assert!(validate_native_midi_capabilities(&scoped, l6fw::Model::L6max).is_ok());
         assert_eq!(
@@ -1738,8 +1738,8 @@ mod native_midi_capability_tests {
 
     #[test]
     fn native_and_direct_connections_select_the_right_transport() {
-        let native = Scenario::from_text("version=1\nname='native'\nmodels=['l6max']\nbackends=['headless']\n[[step]]\naction='host-midi-connect'\n").unwrap();
-        let direct = Scenario::from_text("version=1\nname='direct'\nmodels=['l6max']\nbackends=['headless']\n[[step]]\naction='direct-midi-connect'\ncable=1\n").unwrap();
+        let native = Scenario::from_text("version=1\nmodels=['l6max']\nbackends=['headless']\n[[step]]\naction='host-midi-connect'\n").unwrap();
+        let direct = Scenario::from_text("version=1\nmodels=['l6max']\nbackends=['headless']\n[[step]]\naction='direct-midi-connect'\ncable=1\n").unwrap();
         assert!(uses_native_host_midi(&native, l6fw::Model::L6max));
         assert!(!uses_native_host_midi(&direct, l6fw::Model::L6max));
         assert_eq!(

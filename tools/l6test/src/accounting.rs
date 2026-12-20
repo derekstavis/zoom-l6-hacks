@@ -55,20 +55,19 @@ pub struct Resources {
     pub members: BTreeMap<String, Resources>,
 }
 
+/// Free resident patch capacity: from a patched boot's report, or computed
+/// for stock firmware from its unpacked files.
 pub fn resident_free_bytes(
-    dir: &Path,
+    report: Option<&Value>,
     firmware: &Path,
     model: Model,
     patched: bool,
 ) -> Result<u32, String> {
     if patched {
-        let report = dir.join(smoke_core::fixture_layout::FIRMWARE_REPORT);
-        let bytes = fs::read(&report).map_err(|error| format!("{}: {error}", report.display()))?;
-        return serde_json::from_slice::<Value>(&bytes)
-            .map_err(|err| err.to_string())?["resident_free_bytes"]
-            .as_u64()
+        return report
+            .and_then(|report| report["resident_free_bytes"].as_u64())
             .and_then(|bytes| u32::try_from(bytes).ok())
-            .ok_or_else(|| format!("{} has no resident capacity", report.display()));
+            .ok_or_else(|| "the patch report has no resident capacity".into());
     }
     let length = fs::metadata(firmware.join("main_firmware.bin"))
         .map_err(|err| err.to_string())?
@@ -83,6 +82,7 @@ pub fn resident_free_bytes(
 
 fn case_row(case: &CaseResult) -> Value {
     json!({
+        "test": case.test,
         "case": case.case,
         "model": case.model,
         "backend": case.backend,
@@ -90,6 +90,9 @@ fn case_row(case: &CaseResult) -> Value {
         "phase": case.phase,
         "identity": case.identity,
         "resources": case.resources,
+        "key": case.key,
+        "inputs": case.inputs,
+        "recorded_in": case.recorded_in,
         "attempts": case.attempts.iter().map(|attempt| json!({
             "outcome": attempt.outcome, "phase": attempt.phase,
             "identity": attempt.identity, "resources": attempt.resources,
@@ -97,9 +100,14 @@ fn case_row(case: &CaseResult) -> Value {
     })
 }
 
-fn encode(outcome: &str, cases: &[CaseResult], assets: Option<&str>) -> Result<Vec<u8>, String> {
+fn encode(
+    outcome: &str,
+    cases: &[CaseResult],
+    assets: Option<&str>,
+    run: Option<&str>,
+) -> Result<Vec<u8>, String> {
     let mut data = json!({
-        "schema": 1,
+        "schema": l6patch::prebuilt::accounting::SCHEMA,
         "method": "guarded-heap-low-water",
         "outcome": outcome,
         "cases": cases.iter().map(case_row).collect::<Vec<_>>(),
@@ -107,11 +115,14 @@ fn encode(outcome: &str, cases: &[CaseResult], assets: Option<&str>) -> Result<V
     if let Some(assets) = assets {
         data["sources"] = json!({"assets": assets});
     }
+    if let Some(run) = run {
+        data["run"] = json!(run);
+    }
     serde_json::to_vec_pretty(&data).map_err(|e| e.to_string())
 }
 
 pub fn write(directory: &Path, outcome: &str, cases: &[CaseResult]) -> Result<(), String> {
-    write_json(directory, &encode(outcome, cases, None)?)
+    write_json(directory, &encode(outcome, cases, None, None)?)
 }
 
 fn write_json(directory: &Path, data: &[u8]) -> Result<(), String> {
@@ -130,8 +141,9 @@ pub fn write_run(
     outcome: Outcome,
     cases: &[CaseResult],
     assets: Option<&str>,
+    run: Option<&str>,
 ) -> Result<(), String> {
-    let data = encode(&outcome.to_string(), cases, assets)?;
+    let data = encode(&outcome.to_string(), cases, assets, run)?;
     write_json(directory, &data)?;
     if let Some(target) = copy_to {
         if outcome == Outcome::Pass {
@@ -228,10 +240,10 @@ mod tests {
         let expected: Workloads = catalog
             .generated
             .iter()
-            .filter(|case| case.id.ends_with(".prebuilt"))
+            .filter(|case| crate::patch_matrix::is_prebuilt(&case.id))
             .map(|case| {
                 let model = case.model.parse().unwrap();
-                let scenario = &catalog.scenarios[&case.id];
+                let scenario = catalog.scenarios.get(&case.id).unwrap().unwrap();
                 let workload = catalog::resolved_scenario(scenario, model).unwrap();
                 ((case.id.clone(), model), hashing::digest(&workload))
             })
@@ -242,8 +254,9 @@ mod tests {
         if let Err(error) = check_workloads(&expected, &report.cases) {
             panic!(
                 "{PUBLISHED_REPORT}: {error}. Refresh it with cargo l6test run \
-                 --case 'patches-*.prebuilt' --model all --backend headless \
-                 --resource-accounting web/public/loadable-patches"
+                 --case '*.matrix.prebuilt.*' --model all --backend headless \
+                 --resource-accounting web/public/loadable-patches \
+                 --records {PUBLISHED_REPORT}"
             );
         }
     }
@@ -308,14 +321,22 @@ mod tests {
         let file = "accounting.json";
         fs::write(target.join(file), "previous").unwrap();
 
-        write_run(&run, Some(&target), Outcome::Fail, &[], None).unwrap();
+        write_run(&run, Some(&target), Outcome::Fail, &[], None, None).unwrap();
         assert_eq!(fs::read(target.join(file)).unwrap(), b"previous");
         assert_eq!(
             serde_json::from_slice::<Value>(&fs::read(run.join(file)).unwrap()).unwrap()["outcome"],
             "FAIL"
         );
 
-        write_run(&run, Some(&target), Outcome::Pass, &[], Some("measured")).unwrap();
+        write_run(
+            &run,
+            Some(&target),
+            Outcome::Pass,
+            &[],
+            Some("measured"),
+            None,
+        )
+        .unwrap();
         assert_eq!(
             fs::read(target.join(file)).unwrap(),
             fs::read(run.join(file)).unwrap()

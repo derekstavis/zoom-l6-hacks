@@ -1,5 +1,4 @@
 version = 1
-name = "sd-midi-sync"
 gdb = true
 models = ["l6", "l6max"]
 backends = ["headless"]

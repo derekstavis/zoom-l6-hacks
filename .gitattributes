@@ -1,0 +1,3 @@
+# The committed test baseline merges line by line; see
+# docs/development/testing.md#the-baseline.
+tests/emulator/baseline/*.jsonl merge=union eol=lf

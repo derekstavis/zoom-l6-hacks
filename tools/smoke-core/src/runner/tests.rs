@@ -20,8 +20,7 @@ fn sample(guest_ms: u32) -> Observation {
     }
 }
 fn test_runner(steps: &str) -> Runner {
-    let scenario =
-        Scenario::parse(&format!("version=1\nname='unit'\nmodels=['l6']\n{steps}")).unwrap();
+    let scenario = Scenario::parse(&format!("version=1\nmodels=['l6']\n{steps}")).unwrap();
     let stamp = std::time::SystemTime::now()
         .duration_since(std::time::UNIX_EPOCH)
         .unwrap()
@@ -40,7 +39,7 @@ fn test_runner(steps: &str) -> Runner {
 
 #[test]
 fn display_reference_settling_requires_a_continuous_matching_guest_interval() {
-    let text = "version=1\nname='display-settle'\nmodels=['l6max']\n[[step]]\naction='expect-display-image'\nimage='tests/emulator/references/l6max-recorder-home.png'\nsettle_ms=500\n";
+    let text = "version=1\nmodels=['l6max']\n[[step]]\naction='expect-display-image'\nimage='tests/emulator/references/l6max-recorder-home.png'\nsettle_ms=500\n";
     let scenario = Scenario::parse(text).unwrap();
     let mut runner = Runner::new(
         scenario,
@@ -100,7 +99,7 @@ fn display_reference_settling_requires_a_continuous_matching_guest_interval() {
 
 #[test]
 fn direct_midi_cable_is_range_checked() {
-    let source = "version=1\nname='midi'\nmodels=['l6max']\nbackends=['headless']\n[[step]]\naction='direct-midi-connect'\ncable=5\n";
+    let source = "version=1\nmodels=['l6max']\nbackends=['headless']\n[[step]]\naction='direct-midi-connect'\ncable=5\n";
     assert!(matches!(
         Scenario::parse(source).unwrap().step[0].action,
         Action::DirectMidiConnect { cable: 5 }
@@ -109,7 +108,7 @@ fn direct_midi_cable_is_range_checked() {
 }
 #[test]
 fn negative_midi_ring_observation_requires_adjacent_send_and_matching_budget() {
-    let prefix = "version=1\nname='negative-midi'\nmodels=['l6','l6max']\nbackends=['headless']\n[[step]]\naction='checkpoint'\nname='before'\n";
+    let prefix = "version=1\nmodels=['l6','l6max']\nbackends=['headless']\n[[step]]\naction='checkpoint'\nname='before'\n";
     let send = "[[step]]\naction='host-midi-send-cc'\nchannel=0\ncontroller=81\nvalue=100\nguest_timeout_ms=10000\nwall_timeout_s=30\n";
     let observe = "[[step]]\naction='expect-ring-unchanged'\nchannel=1\ncheckpoint='before'\nobserve_wall_ms=3000\nguest_timeout_ms=10000\nwall_timeout_s=30\n";
     assert!(Scenario::parse(&format!("{prefix}{send}{observe}")).is_ok());
@@ -145,7 +144,7 @@ fn negative_midi_ring_observation_requires_adjacent_send_and_matching_budget() {
 
 #[test]
 fn display_after_press_requires_ack_and_new_display() {
-    let scenario = Scenario::parse("version=1\nname='press-screen'\nmodels=['l6max']\n[[step]]\naction='press'\ncontrol='recorder.down'\n[[step]]\naction='expect-display-after-press'\n").unwrap();
+    let scenario = Scenario::parse("version=1\nmodels=['l6max']\n[[step]]\naction='press'\ncontrol='recorder.down'\n[[step]]\naction='expect-display-after-press'\n").unwrap();
     let logs = std::env::temp_dir().join(format!(
         "smoke-press-screen-{}-{}",
         std::process::id(),
@@ -178,12 +177,17 @@ fn display_after_press_requires_ack_and_new_display() {
         Progress::Complete
     ));
     fs::remove_dir_all(logs).unwrap();
-    assert!(Scenario::parse("version=1\nname='invalid'\nmodels=['l6']\n[[step]]\naction='expect-display-after-press'\n").is_err());
+    assert!(
+        Scenario::parse(
+            "version=1\nmodels=['l6']\n[[step]]\naction='expect-display-after-press'\n"
+        )
+        .is_err()
+    );
 }
 
 #[test]
 fn display_after_press_accepts_the_changed_frame_when_ack_arrives() {
-    let scenario = Scenario::parse("version=1\nname='ack-frame'\nmodels=['l6max']\n[[step]]\naction='press'\ncontrol='recorder.down'\n[[step]]\naction='expect-display-after-press'\n").unwrap();
+    let scenario = Scenario::parse("version=1\nmodels=['l6max']\n[[step]]\naction='press'\ncontrol='recorder.down'\n[[step]]\naction='expect-display-after-press'\n").unwrap();
     let logs = std::env::temp_dir().join(format!(
         "smoke-press-ack-frame-{}-{}",
         std::process::id(),
@@ -215,7 +219,7 @@ fn display_after_press_accepts_the_changed_frame_when_ack_arrives() {
 #[test]
 fn display_after_press_keeps_the_press_guest_and_wall_deadlines() {
     for wall in [false, true] {
-        let scenario = Scenario::parse("version=1\nname='deadline'\nmodels=['l6max']\n[[step]]\naction='press'\ncontrol='recorder.down'\nguest_timeout_ms=100\nwall_timeout_s=1\n[[step]]\naction='expect-display-after-press'\nguest_timeout_ms=1000\nwall_timeout_s=10\n").unwrap();
+        let scenario = Scenario::parse("version=1\nmodels=['l6max']\n[[step]]\naction='press'\ncontrol='recorder.down'\nguest_timeout_ms=100\nwall_timeout_s=1\n[[step]]\naction='expect-display-after-press'\nguest_timeout_ms=1000\nwall_timeout_s=10\n").unwrap();
         let logs = std::env::temp_dir().join(format!(
             "smoke-press-deadline-{}-{}",
             std::process::id(),
@@ -261,7 +265,7 @@ fn display_after_press_keeps_the_press_guest_and_wall_deadlines() {
 
 #[test]
 fn display_after_press_does_not_start_a_shorter_new_deadline() {
-    let scenario = Scenario::parse("version=1\nname='long-press-budget'\nmodels=['l6max']\n[[step]]\naction='press'\ncontrol='recorder.down'\nguest_timeout_ms=2000\nwall_timeout_s=10\n[[step]]\naction='expect-display-after-press'\nguest_timeout_ms=100\nwall_timeout_s=1\n").unwrap();
+    let scenario = Scenario::parse("version=1\nmodels=['l6max']\n[[step]]\naction='press'\ncontrol='recorder.down'\nguest_timeout_ms=2000\nwall_timeout_s=10\n[[step]]\naction='expect-display-after-press'\nguest_timeout_ms=100\nwall_timeout_s=1\n").unwrap();
     let logs = std::env::temp_dir().join(format!(
         "smoke-press-long-{}-{}",
         std::process::id(),
@@ -296,7 +300,7 @@ fn display_after_press_does_not_start_a_shorter_new_deadline() {
 
 #[test]
 fn display_after_press_requires_adjacent_press_for_each_model() {
-    let prefix = "version=1\nname='adjacent'\nmodels=['l6max']\n";
+    let prefix = "version=1\nmodels=['l6max']\n";
     assert!(
         Scenario::parse(&format!(
             "{prefix}[[step]]\naction='expect-display-after-press'\n"
@@ -310,7 +314,7 @@ fn display_after_press_requires_adjacent_press_for_each_model() {
 #[test]
 fn display_after_press_rejects_new_input_and_restart_invalidates_baseline() {
     let make_runner = || {
-        let scenario = Scenario::parse("version=1\nname='baseline'\nmodels=['l6max']\n[[step]]\naction='press'\ncontrol='recorder.down'\n[[step]]\naction='expect-display-after-press'\n").unwrap();
+        let scenario = Scenario::parse("version=1\nmodels=['l6max']\n[[step]]\naction='press'\ncontrol='recorder.down'\n[[step]]\naction='expect-display-after-press'\n").unwrap();
         Runner::new(
             scenario,
             Model::L6max,
@@ -489,7 +493,7 @@ fn guest_time_and_wall_deadlines_are_independent() {
 
 #[test]
 fn saved_l6_pad_readiness_is_model_scoped_and_dispatches() {
-    let prefix = "version=1\nname='pad-ready'\nmodels=['l6']\nbackends=['headless']\n[[step]]\naction='wait-l6-sound-pad-file'\n";
+    let prefix = "version=1\nmodels=['l6']\nbackends=['headless']\n[[step]]\naction='wait-l6-sound-pad-file'\n";
     let scenario =
         Scenario::parse(&format!("{prefix}path='SOUND_PAD/PAD1/TONE220.WAV'\n")).unwrap();
     let mut runner = Runner::new(
@@ -518,7 +522,7 @@ fn saved_l6_pad_readiness_is_model_scoped_and_dispatches() {
 
 #[test]
 fn chord_requires_one_condition_and_factory_mode_is_l6max_only() {
-    let prefix = "version=1\nname='chord'\nmodels=['l6max']\nbackends=['headless']\n[[step]]\naction='hold-chord'\ncontrols=['sound-pad-1']\n";
+    let prefix = "version=1\nmodels=['l6max']\nbackends=['headless']\n[[step]]\naction='hold-chord'\ncontrols=['sound-pad-1']\n";
     Scenario::parse(&format!("{prefix}until='factory-mode'\n")).unwrap();
     assert!(Scenario::parse(&format!("{prefix}duration_ms=1000\n")).is_ok());
     assert!(Scenario::parse(prefix).is_err());
@@ -534,7 +538,8 @@ fn chord_requires_one_condition_and_factory_mode_is_l6max_only() {
 
 #[test]
 fn effect_mode_wait_requires_a_target() {
-    let prefix = "version=1\nname='effect-wait'\nmodels=['l6max']\nbackends=['headless']\n[[step]]\naction='wait-effect-mode'\n";
+    let prefix =
+        "version=1\nmodels=['l6max']\nbackends=['headless']\n[[step]]\naction='wait-effect-mode'\n";
     assert!(Scenario::parse(prefix).is_err());
     assert!(Scenario::parse(&format!("{prefix}edit_mode=true\n")).is_ok());
     assert!(Scenario::parse(&format!("{prefix}panel_mode=6\n")).is_ok());
@@ -557,7 +562,7 @@ fn wait_recorded_files_validates_names_and_dispatches() {
         Progress::Device(devices::Operation::WaitRecordedFiles { .. })
     ));
     fs::remove_dir_all(&runner.logs).unwrap();
-    assert!(Scenario::parse("version=1\nname='invalid'\nmodels=['l6']\nbackends=['headless']\n[[step]]\naction='wait-recorded-files'\nfiles=['../outside']\n").is_err());
+    assert!(Scenario::parse("version=1\nmodels=['l6']\nbackends=['headless']\n[[step]]\naction='wait-recorded-files'\nfiles=['../outside']\n").is_err());
 }
 
 #[test]
@@ -574,7 +579,7 @@ fn wait_audio_input_dispatches_transport_condition() {
         })
     ));
     fs::remove_dir_all(&runner.logs).unwrap();
-    assert!(Scenario::parse("version=1\nname='invalid'\nmodels=['l6']\nbackends=['headless']\n[[step]]\naction='wait-audio-input'\nplaying=false\nmin_ms=2\nmax_ms=1\n").is_err());
+    assert!(Scenario::parse("version=1\nmodels=['l6']\nbackends=['headless']\n[[step]]\naction='wait-audio-input'\nplaying=false\nmin_ms=2\nmax_ms=1\n").is_err());
 }
 
 #[test]
@@ -632,7 +637,7 @@ fn activity_observation_uses_its_test_defined_guest_duration() {
         Progress::Complete
     ));
     fs::remove_dir_all(&runner.logs).unwrap();
-    assert!(Scenario::parse("version=1\nname='bad-observation'\nmodels=['l6']\n[[step]]\naction='observe-duration'\nactivity='recording'\nguest_ms=11000\n").is_err());
+    assert!(Scenario::parse("version=1\nmodels=['l6']\n[[step]]\naction='observe-duration'\nactivity='recording'\nguest_ms=11000\n").is_err());
 }
 #[test]
 fn duplicate_reports_and_unrelated_ring_changes_are_failures() {
@@ -911,7 +916,7 @@ fn restored_mixer_values_must_cover_all_visible_channels_and_light_the_mode_lamp
 }
 #[test]
 fn parser_rejects_typos_and_unavailable_model_controls() {
-    let prefix = "version=1\nname='test'\nmodels=['l6']\n";
+    let prefix = "version=1\nmodels=['l6']\n";
     assert!(
         Scenario::parse(&format!(
             "{prefix}[[step]]\naction='press'\ncontrol='recorder.down'\n"
@@ -946,7 +951,7 @@ fn parser_rejects_typos_and_unavailable_model_controls() {
 
 #[test]
 fn usb_sysex_scenario_requires_scoped_complete_messages() {
-    let prefix = "version=1\nname='sysex'\nmodels=['l6max']\nbackends=['headless']\n[[step]]\naction='usb-controller-ready'\n[[step]]\naction='usb-enumerate'\n[[step]]\naction='usb-sysex-begin'\nguest_timeout_ms=1000\n";
+    let prefix = "version=1\nmodels=['l6max']\nbackends=['headless']\n[[step]]\naction='usb-controller-ready'\n[[step]]\naction='usb-enumerate'\n[[step]]\naction='usb-sysex-begin'\nguest_timeout_ms=1000\n";
     let suffix = "[[step]]\naction='usb-sysex-end'\n";
     let good = format!(
         "{prefix}[[step]]\naction='usb-sysex-exchange'\nbytes=[240,1,247]\nexpect_prefix=[240,1]\n{suffix}"
@@ -980,7 +985,7 @@ fn usb_sysex_scenario_requires_scoped_complete_messages() {
 fn editor_pad_assignment_requires_prior_usb_midi_enumeration() {
     let assignment_steps =
         include_str!("../../../../tests/emulator/fragments/editor-pad-assignments.toml");
-    let prefix = "version=1\nname='pads'\nmodels=['l6max']\nbackends=['headless']\n";
+    let prefix = "version=1\nmodels=['l6max']\nbackends=['headless']\n";
     let without_usb = Scenario::parse(&format!("{prefix}{assignment_steps}"));
     assert!(
         without_usb
@@ -1103,7 +1108,7 @@ fn editor_pad_assignment_requires_prior_usb_midi_enumeration() {
 fn sound_pad_playback_supports_editor_or_saved_assignment() {
     let assignment_steps =
         include_str!("../../../../tests/emulator/fragments/editor-pad-assignments.toml");
-    let prefix = "version=1\nname='pad-playback'\nmodels=['l6']\nbackends=['headless']\n";
+    let prefix = "version=1\nmodels=['l6']\nbackends=['headless']\n";
     let suffix = [
         "press",
         "hold",
@@ -1166,7 +1171,7 @@ fn sound_pad_playback_supports_editor_or_saved_assignment() {
 
 #[test]
 fn l6_recorder_playback_is_scoped_to_the_verified_play_gpio() {
-    let prefix = "version=1\nname='recorder-playback'\nmodels=['l6']\nbackends=['headless']\n";
+    let prefix = "version=1\nmodels=['l6']\nbackends=['headless']\n";
     let mut scenario = format!("{prefix}[[step]]\naction='l6-recorder-begin'\ntarget=4\n");
     for action in [
         "press",
@@ -1220,7 +1225,6 @@ fn l6_recorder_playback_is_scoped_to_the_verified_play_gpio() {
 #[test]
 fn l6max_recorder_playback_is_scoped_to_l6max_and_its_gpio() {
     let prefix = "version=1
-name='recorder-playback'
 models=['l6max']
 backends=['headless']
 ";
@@ -1261,15 +1265,14 @@ backends=['headless']
 }
 #[test]
 fn unsupported_schema_and_zero_timeouts_fail_before_boot() {
-    let text =
-        "version=1\nname='test'\nmodels=['l6max']\n[[step]]\naction='wait'\nuntil='boot-ready'\n";
+    let text = "version=1\nmodels=['l6max']\n[[step]]\naction='wait'\nuntil='boot-ready'\n";
     assert!(Scenario::parse(text).is_ok());
     assert!(Scenario::parse(&text.replace("version=1", "version=2")).is_err());
     assert!(Scenario::parse(&format!("{text}wall_timeout_s=0\n")).is_err());
 }
 #[test]
 fn l6_main_gpio_event_scenario_rejects_wrong_model_and_mapping() {
-    let base = include_str!("../../../../tests/emulator/cases/panel/l6-main-gpio-events.toml");
+    let base = include_str!("../../../../tests/emulator/cases/l6/panel/main-gpio-events.toml");
     assert!(Scenario::parse(base).is_ok());
     assert!(Scenario::parse(&base.replace("models = [\"l6\"]", "models = [\"l6max\"]")).is_err());
     assert!(Scenario::parse(&base.replace("event = 25", "event = 26")).is_err());
@@ -1285,7 +1288,7 @@ fn l6_main_gpio_event_scenario_rejects_wrong_model_and_mapping() {
 }
 #[test]
 fn l6_usb_startup_requires_first_step_and_l6_scope() {
-    let base = include_str!("../../../../tests/emulator/cases/usb/l6-usb-startup.toml");
+    let base = include_str!("../../../../tests/emulator/cases/l6/usb/usb-startup.toml");
     assert!(Scenario::parse(base).is_ok());
     assert!(Scenario::parse(&base.replace("models = [\"l6\"]", "models = [\"l6max\"]")).is_err());
     assert!(
@@ -1313,7 +1316,7 @@ fn l6_usb_startup_requires_first_step_and_l6_scope() {
 #[test]
 fn l6_din_sweep_is_scoped_to_l6() {
     let path =
-        l6max_host::paths::repository_root().join("tests/emulator/cases/midi/l6-din-sweep.toml");
+        l6max_host::paths::repository_root().join("tests/emulator/cases/l6/midi/din-sweep.toml");
     let base = fs::read_to_string(path).unwrap();
     assert!(Scenario::parse(&base).is_ok());
     assert!(Scenario::parse(&base.replace("models = [\"l6\"]", "models = [\"l6max\"]")).is_err());
@@ -1384,7 +1387,7 @@ fn includes_are_confined_cycle_checked_and_preserve_model_scope() {
     )
     .unwrap();
     let prefix = format!(
-        "version=1\nname='include'\nmodels=['l6','l6max']\n[[step]]\nmodels=['l6max']\naction='include'\npath='{rel}/fragment.toml'\n"
+        "version=1\nmodels=['l6','l6max']\n[[step]]\nmodels=['l6max']\naction='include'\npath='{rel}/fragment.toml'\n"
     );
     fs::write(dir.join("test.toml"), &prefix).unwrap();
     let loaded = Scenario::load(&dir.join("test.toml")).unwrap();
@@ -1427,7 +1430,7 @@ fn include_deadline_overrides_preserve_scope_and_reject_mixed_deadlines() {
     )
     .unwrap();
     let source = format!(
-        "version=1\nname='include'\nmodels=['l6max']\n[[step]]\nmodels=['l6max']\nsetup_input=true\naction='include'\npath='{rel}/outer.toml'\ninclude_guest_timeout_ms=200\ninclude_wall_timeout_s=9\n"
+        "version=1\nmodels=['l6max']\n[[step]]\nmodels=['l6max']\nsetup_input=true\naction='include'\npath='{rel}/outer.toml'\ninclude_guest_timeout_ms=200\ninclude_wall_timeout_s=9\n"
     );
     let scenario = Scenario::from_text(&source).unwrap();
     assert_eq!(scenario.step.len(), 2);
@@ -1485,7 +1488,7 @@ fn setup_input_propagates_through_includes_and_is_dropped_for_spec_state() {
     )
     .unwrap();
     let text = format!(
-        "version=1\nname='setup'\nmodels=['l6max']\n[[step]]\nsetup_input=true\naction='include'\npath='{rel}/fragment.toml'\n[[step]]\naction='delay'\nguest_ms=4\n"
+        "version=1\nmodels=['l6max']\n[[step]]\nsetup_input=true\naction='include'\npath='{rel}/fragment.toml'\n[[step]]\naction='delay'\nguest_ms=4\n"
     );
     let loaded = Scenario::from_text(&text).unwrap();
     assert_eq!(
@@ -1503,7 +1506,7 @@ fn setup_input_propagates_through_includes_and_is_dropped_for_spec_state() {
 }
 #[test]
 fn unsupported_operations_and_switch_semantics_fail_before_boot() {
-    let prefix = "version=1\nname='invalid'\nmodels=['l6max']\n";
+    let prefix = "version=1\nmodels=['l6max']\n";
     for step in [
         "action='usb-controller-ready'\n[[step]]\naction='usb-enumerate'",
         "action='press'\ncontrol='ch5-pad-switch'",
@@ -1522,7 +1525,7 @@ fn unsupported_operations_and_switch_semantics_fail_before_boot() {
 
 #[test]
 fn signal_pwm_requires_two_complete_ordered_bands_and_bounded_stimuli() {
-    let text = include_str!("../../../../tests/emulator/cases/panel/l6max-channel-signal-pwm.toml");
+    let text = include_str!("../../../../tests/emulator/cases/l6max/panel/channel-signal-pwm.toml");
     assert!(Scenario::parse(text).is_ok());
     assert!(Scenario::parse(&text.replacen("value = 2250000.0", "value = 1600000.0", 1)).is_err());
     assert!(Scenario::parse(&text.replacen("channel = 1", "channel = 0", 1)).is_err());
@@ -1541,7 +1544,7 @@ fn signal_pwm_requires_two_complete_ordered_bands_and_bounded_stimuli() {
 
 #[test]
 fn l6_sweep_requires_complete_unique_targets_and_unchanged_budget() {
-    let text = include_str!("../../../../tests/emulator/cases/panel/l6-input-sweep.toml");
+    let text = include_str!("../../../../tests/emulator/cases/l6/panel/input-sweep.toml");
     assert!(Scenario::parse(text).is_ok());
     let duplicate = text.replacen("target = 8", "target = 7", 1);
     assert!(Scenario::parse(&duplicate).is_err());
@@ -1562,7 +1565,7 @@ fn l6_sweep_requires_complete_unique_targets_and_unchanged_budget() {
 #[test]
 fn typed_input_sweep_allows_only_its_verified_rejections() {
     let now = Instant::now();
-    let case = include_str!("../../../../tests/emulator/cases/panel/l6-input-sweep.toml");
+    let case = include_str!("../../../../tests/emulator/cases/l6/panel/input-sweep.toml");
     let steps = &case[case.find("[[step]]\naction = \"l6-sweep-begin\"").unwrap()..];
     let mut runner = test_runner(&format!("backends=['headless']\n{steps}"));
     runner.step = runner.scenario.step.len() - 1;
@@ -1616,7 +1619,7 @@ fn typed_input_sweep_allows_only_its_verified_rejections() {
 }
 #[test]
 fn wire_edges_wait_for_release_and_reject_duplicate_edges() {
-    let text = "version=1\nname='edges'\nmodels=['l6max']\n[[step]]\naction='press'\ncontrol='scene-a'\n[[step]]\naction='expect-button-report'\ncontrol='scene-a'\n";
+    let text = "version=1\nmodels=['l6max']\n[[step]]\naction='press'\ncontrol='scene-a'\n[[step]]\naction='expect-button-report'\ncontrol='scene-a'\n";
     for duplicate in [false, true] {
         let mut runner = test_runner("[[step]]\naction='delay'\nguest_ms=1\n");
         runner.scenario = Scenario::parse(text).unwrap();
@@ -1712,7 +1715,7 @@ fn unexpected_power_loss_fails_but_explicit_restart_accepts_shutdown() {
 
 #[test]
 fn knob_dialog_requires_adjacent_readiness_with_matching_budget() {
-    let prefix = "version=1\nname='knob'\nmodels=['l6max']\nbackends=['headless']\n";
+    let prefix = "version=1\nmodels=['l6max']\nbackends=['headless']\n";
     let ready =
         "[[step]]\naction='knob-dialog-ready'\nguest_timeout_ms=180000\nwall_timeout_s=600\n";
     let guard =
@@ -1867,7 +1870,7 @@ fn knob_dialog_requires_adjacent_readiness_with_matching_budget() {
 
 #[test]
 fn captured_display_primitives_reject_screenless_l6() {
-    let prefix = "version=1\nname='display'\nmodels=['l6']\nbackends=['headless']\n";
+    let prefix = "version=1\nmodels=['l6']\nbackends=['headless']\n";
     assert!(
         Scenario::parse(&format!(
             "{prefix}[[step]]\naction='capture-display'\nguest_ms=400\nartifact='capture'\n"
@@ -1937,7 +1940,7 @@ fn completion_does_not_publish_pass_before_adapter_cleanup() {
 
 #[test]
 fn midi_probe_requires_complete_model_scoped_transaction_and_matching_deadlines() {
-    let prefix = "version=1\nname='probe'\nmodels=['l6max']\nbackends=['headless']\n";
+    let prefix = "version=1\nmodels=['l6max']\nbackends=['headless']\n";
     let begin = "[[step]]\naction='midi-probe-begin'\nguest_timeout_ms=10000\nwall_timeout_s=120\n";
     let send = "[[step]]\naction='midi-probe-send-cc'\nport='din'\nchannel=0\ncontroller=81\nvalue=40\ncapture_ring_channel=1\nguest_timeout_ms=10000\nwall_timeout_s=120\n";
     let expect = "[[step]]\naction='midi-probe-expect-ring'\nchannel=1\nchanged=false\nguest_ms=500\nwall_ms=3000\nguest_timeout_ms=10000\nwall_timeout_s=120\n";
@@ -1981,7 +1984,7 @@ fn midi_probe_requires_complete_model_scoped_transaction_and_matching_deadlines(
 
 #[test]
 fn midi_sync_requires_ordered_complete_scope_and_matching_deadlines() {
-    let prefix = "version=1\nname='sync'\nmodels=['l6','l6max']\nbackends=['headless']\n";
+    let prefix = "version=1\nmodels=['l6','l6max']\nbackends=['headless']\n";
     let begin = "[[step]]\naction='host-midi-sync-begin'\n";
     let drain = "[[step]]\naction='host-midi-drain'\nquiet_wall_ms=500\n";
     let send = "[[step]]\naction='host-midi-send-cc'\nchannel=0\ncontroller=127\nvalue=127\n";
@@ -2007,7 +2010,7 @@ fn midi_sync_requires_ordered_complete_scope_and_matching_deadlines() {
 
 #[test]
 fn update_lifecycle_requires_isolated_fixture_and_ordered_steps() {
-    let prefix = "version=1\nname='bad-update'\nmodels=['l6max']\nbackends=['headless']\nstate='none'\ncard='none'\nupdate_fixture='bad-checksum'\n";
+    let prefix = "version=1\nmodels=['l6max']\nbackends=['headless']\nstate='none'\ncard='none'\nupdate_fixture='bad-checksum'\n";
     let start = "[[step]]\naction='lifecycle-start'\nprofile='initial'\n";
     let wait = "[[step]]\naction='wait-panel-uptime'\nguest_ms=40000\nguest_timeout_ms=300000\n";
     let state = "[[step]]\naction='expect-update-state'\nmode=1\nflags_mask=9\nflags_value=0\n";
@@ -2050,7 +2053,7 @@ fn synthetic_valid_handoff_requires_all_semantic_checks() {
     let fragment =
         include_str!("../../../../tests/emulator/fragments/l6max-update-valid-handoff.toml");
     let source = format!(
-        "version=1\nname='handoff'\nmodels=['l6max']\nbackends=['headless']\nstate='none'\ncard='none'\nupdate_fixture='synthetic-valid'\nupdate_goal='handoff'\n{fragment}"
+        "version=1\nmodels=['l6max']\nbackends=['headless']\nstate='none'\ncard='none'\nupdate_fixture='synthetic-valid'\nupdate_goal='handoff'\n{fragment}"
     );
     assert!(Scenario::parse(&source).is_ok());
     for missing in [
@@ -2071,7 +2074,7 @@ fn synthetic_valid_handoff_requires_all_semantic_checks() {
 #[test]
 fn stock_checksum_rejection_requires_complete_observation() {
     let source =
-        include_str!("../../../../tests/emulator/cases/boot/l6max-update-stock-bad-checksum.toml");
+        include_str!("../../../../tests/emulator/cases/l6max/boot/update-stock-bad-checksum.toml");
     assert!(Scenario::from_text(source).is_ok());
     for changed in [
         source.replace("guest_ms = 40000", "guest_ms = 1"),
@@ -2089,7 +2092,7 @@ fn stock_checksum_rejection_requires_complete_observation() {
 
 #[test]
 fn l6_patched_update_requires_full_terminal_verification() {
-    let source = include_str!("../../../../tests/emulator/cases/boot/l6-update-patched-midi.toml");
+    let source = include_str!("../../../../tests/emulator/cases/l6/boot/update-patched-midi.toml");
     assert!(Scenario::from_text(source).is_ok());
     for changed in [
         source.replace("profile = \"verify\"", "profile = \"restart\""),
@@ -2115,7 +2118,7 @@ fn l6_patched_update_requires_full_terminal_verification() {
 #[test]
 fn synthetic_install_requires_all_boot_and_storage_checks() {
     let source =
-        include_str!("../../../../tests/emulator/cases/boot/l6max-update-valid-install.toml");
+        include_str!("../../../../tests/emulator/cases/l6max/boot/update-valid-install.toml");
     assert!(Scenario::from_text(source).is_ok());
     let first_installer = source
         .find("[[step]]\naction = \"lifecycle-start\"\nprofile = \"installer\"")
@@ -2142,7 +2145,7 @@ fn synthetic_install_requires_all_boot_and_storage_checks() {
 
 #[test]
 fn persistence_requires_complete_saved_and_restored_settings_scopes() {
-    let source = include_str!("../../../../tests/emulator/cases/boot/persistence.toml");
+    let source = include_str!("../../../../tests/emulator/cases/l6max/boot/persistence.toml");
     assert!(Scenario::from_text(source).is_ok());
     assert!(
         Scenario::from_text(&source.replacen(
@@ -2175,7 +2178,7 @@ fn persistence_requires_complete_saved_and_restored_settings_scopes() {
 
 #[test]
 fn terminal_l6_dispatch_requires_all_ordered_setters_and_shared_budget() {
-    let source = include_str!("../../../../tests/emulator/cases/panel/l6-event-dispatch.toml");
+    let source = include_str!("../../../../tests/emulator/cases/l6/panel/event-dispatch.toml");
     assert!(Scenario::from_text(source).is_ok());
     assert!(Scenario::from_text(&source.replacen("index = 4", "index = 5", 1)).is_err());
     assert!(
@@ -2200,7 +2203,7 @@ fn terminal_l6_dispatch_requires_all_ordered_setters_and_shared_budget() {
 
 #[test]
 fn tap_handler_requires_complete_ordered_scope_and_shared_budget() {
-    let source = include_str!("../../../../tests/emulator/cases/panel/l6max-tap-handler.toml");
+    let source = include_str!("../../../../tests/emulator/cases/l6max/panel/tap-handler.toml");
     assert!(Scenario::from_text(source).is_ok());
     assert!(
         Scenario::from_text(&source.replace(
@@ -2220,7 +2223,7 @@ fn tap_handler_requires_complete_ordered_scope_and_shared_budget() {
 
 #[test]
 fn l6_din_sweep_requires_all_128_ordered_samples_and_shared_budget() {
-    let source = include_str!("../../../../tests/emulator/cases/midi/l6-din-sweep.toml");
+    let source = include_str!("../../../../tests/emulator/cases/l6/midi/din-sweep.toml");
     assert!(Scenario::from_text(source).is_ok());
     let sample = "[[step]]\naction = \"l6-din-sweep-sample\"\ncc = 64\nguest_timeout_ms = 120000\nwall_timeout_s = 600\n\n";
     assert!(source.contains(sample));
@@ -2261,7 +2264,7 @@ fn audio_callbacks_require_complete_model_scoped_sequence_and_shared_budget() {
 #[test]
 fn patched_update_requires_complete_four_boot_verification() {
     let source =
-        include_str!("../../../../tests/emulator/cases/boot/l6max-update-patched-midi.toml");
+        include_str!("../../../../tests/emulator/cases/l6max/boot/update-patched-midi.toml");
     assert!(Scenario::from_text(source).is_ok());
     for missing in [
         "[[step]]\naction = \"end-wall-deadline\"\n\n",
@@ -2302,7 +2305,7 @@ fn patched_update_requires_complete_four_boot_verification() {
 #[test]
 fn patched_knob_update_requires_full_install_and_knob_checks() {
     let source =
-        include_str!("../../../../tests/emulator/cases/boot/l6max-update-patched-knob.toml");
+        include_str!("../../../../tests/emulator/cases/l6max/boot/update-patched-knob.toml");
     assert!(Scenario::from_text(source).is_ok());
     for changed in [
         source.replace(
@@ -2334,7 +2337,7 @@ fn patched_knob_update_requires_full_install_and_knob_checks() {
 #[test]
 fn patched_knob_midi_update_requires_both_ordered_verifications() {
     let source =
-        include_str!("../../../../tests/emulator/cases/boot/l6max-update-patched-knob-midi.toml");
+        include_str!("../../../../tests/emulator/cases/l6max/boot/update-patched-knob-midi.toml");
     assert!(Scenario::from_text(source).is_ok());
     for changed in [
         source.replace(
@@ -2390,7 +2393,7 @@ fn usb_midi_requires_retained_ordered_transaction() {
 
 #[test]
 fn l6_stock_update_requires_both_boots_and_all_comparisons() {
-    let source = include_str!("../../../../tests/emulator/cases/boot/l6-update-stock-install.toml");
+    let source = include_str!("../../../../tests/emulator/cases/l6/boot/update-stock-install.toml");
     assert!(Scenario::from_text(source).is_ok());
     for action in [
         "mark-l6-update-pending",
@@ -2441,7 +2444,7 @@ fn l6_stock_update_requires_both_boots_and_all_comparisons() {
 
 #[test]
 fn paced_turn_preserves_ring_baseline_and_exact_report_count() {
-    let scenario = Scenario::parse("version=1\nname='paced'\nmodels=['l6max']\nbackends=['headless']\n[[step]]\naction='effect-paced-turn'\nchannel=1\nsteps=2\n[[step]]\naction='expect-ring'\nchannel=1\nmask=31\nonly=true\n").unwrap();
+    let scenario = Scenario::parse("version=1\nmodels=['l6max']\nbackends=['headless']\n[[step]]\naction='effect-paced-turn'\nchannel=1\nsteps=2\n[[step]]\naction='expect-ring'\nchannel=1\nmask=31\nonly=true\n").unwrap();
     let mut runner = Runner::new(
         scenario,
         Model::L6max,
@@ -2470,7 +2473,7 @@ fn paced_turn_preserves_ring_baseline_and_exact_report_count() {
 
 #[test]
 fn l6_indicator_campaign_requires_scope_coverage_and_previous_mute_snapshot() {
-    let source = "version=1\nname='l6-indicators'\nmodels=['l6']\nbackends=['headless']\n[[step]]\naction='l6-indicator-begin'\nguest_timeout_ms=7000\nwall_timeout_s=30\n[[step]]\naction='l6-ring-sample'\ncc=83\nvalue=16\nguest_ms=500\nring=1\n[[step]]\naction='l6-ring-coverage'\nmask=510\n[[step]]\naction='l6-indicator-end'\n";
+    let source = "version=1\nmodels=['l6']\nbackends=['headless']\n[[step]]\naction='l6-indicator-begin'\nguest_timeout_ms=7000\nwall_timeout_s=30\n[[step]]\naction='l6-ring-sample'\ncc=83\nvalue=16\nguest_ms=500\nring=1\n[[step]]\naction='l6-ring-coverage'\nmask=510\n[[step]]\naction='l6-indicator-end'\n";
     assert!(Scenario::parse(source).is_ok());
     assert!(Scenario::parse(&source.replace("ring=1", "ring=7")).is_err());
     assert!(
@@ -2478,7 +2481,7 @@ fn l6_indicator_campaign_requires_scope_coverage_and_previous_mute_snapshot() {
             .is_err()
     );
     assert!(Scenario::parse(&source.replace("models=['l6']", "models=['l6max']")).is_err());
-    let mute = "version=1\nname='mute'\nmodels=['l6']\nbackends=['headless']\n[[step]]\naction='l6-indicator-begin'\n[[step]]\naction='l6-mute-sample'\ncc=93\nvalue=0\nguest_ms=500\nexpected=[0,0,0,0,2048,0,0,0]\nreuse_previous=true\n[[step]]\naction='l6-indicator-end'\n";
+    let mute = "version=1\nmodels=['l6']\nbackends=['headless']\n[[step]]\naction='l6-indicator-begin'\n[[step]]\naction='l6-mute-sample'\ncc=93\nvalue=0\nguest_ms=500\nexpected=[0,0,0,0,2048,0,0,0]\nreuse_previous=true\n[[step]]\naction='l6-indicator-end'\n";
     assert!(Scenario::parse(mute).is_err());
 }
 
@@ -2544,7 +2547,7 @@ fn patched_din_update_requires_full_install_and_setup_without_din_probe() {
 
 #[test]
 fn l6max_timing_requires_ordered_scope_and_matching_budgets() {
-    let prefix = "version=1\nname='timing'\nmodels=['l6max']\nbackends=['headless']\n";
+    let prefix = "version=1\nmodels=['l6max']\nbackends=['headless']\n";
     let mut scenario = format!("{prefix}[[step]]\naction='l6max-timing-begin'\n");
     for (action, args) in [
         ("settle", "wall_ms=100\n"),
@@ -2616,7 +2619,7 @@ fn patch_parity_rejects_missing_duplicate_or_mixed_steps() {
 
 #[test]
 fn usb_storage_requires_ordered_scope_and_matching_budgets() {
-    let prefix = "version=1\nname='storage'\nmodels=['l6max']\nbackends=['headless']\n";
+    let prefix = "version=1\nmodels=['l6max']\nbackends=['headless']\n";
     let mut scenario = format!("{prefix}[[step]]\naction='usb-storage-begin'\n");
     for action in [
         "inquiry",
@@ -2697,7 +2700,10 @@ fn power_transaction_requires_each_ordered_observation_and_shared_budget() {
 fn warm_reset_requires_fresh_boot_sweep_before_mixer_ready() {
     for model in [Model::L6, Model::L6max] {
         let name = if model == Model::L6 { "l6" } else { "l6max" };
-        let scenario = Scenario::parse(&format!("version=1\nname='reset'\nmodels=['{name}']\n[[step]]\naction='wait'\nuntil='mixer-ready'\n")).unwrap();
+        let scenario = Scenario::parse(&format!(
+            "version=1\nmodels=['{name}']\n[[step]]\naction='wait'\nuntil='mixer-ready'\n"
+        ))
+        .unwrap();
         let logs = std::env::temp_dir().join(format!(
             "smoke-reset-{}-{}",
             std::process::id(),

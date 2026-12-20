@@ -1,15 +1,23 @@
 //! Case results, run outcome and the files that report them.
 //!
-//! `report.json` schema 2 keeps every schema 1 field of a result (`case`,
-//! `model`, `backend`, `outcome`, `detail`, `artifacts`) and adds the phase a
-//! case stopped in, durations, attempts and input identities.
+//! `results.json` names each result's test by its address and keeps its
+//! case, model and backend, outcome, the phase it stopped in, durations,
+//! attempts, input identities, its key and inputs, and the records a result
+//! already recorded came from. `artifacts.json` lists the nodes the inputs
+//! name. See `docs/development/testing.md#results`.
 use l6fw::Model;
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 use smoke_core::Backend;
 use std::{collections::BTreeMap, fmt, io::Write, path::Path, path::PathBuf};
 
-pub const SCHEMA: u32 = 2;
+pub const SCHEMA: u32 = 3;
+
+/// The file a run writes its results to.
+pub const RESULTS: &str = "results.json";
+
+/// The file a run writes the nodes its tests depend on to.
+pub const ARTIFACTS: &str = "artifacts.json";
 
 #[derive(Clone, Copy, Debug, Deserialize, Eq, Hash, Ord, PartialEq, PartialOrd, Serialize)]
 #[serde(rename_all = "UPPERCASE")]
@@ -134,10 +142,8 @@ pub struct StageTiming {
 #[serde(rename_all = "snake_case")]
 pub enum Stage {
     Preflight,
+    Plan,
     SdPatch,
-    SdStockFirmware,
-    SdLoaderBuild,
-    SdModuleBuild,
     UpdatePackage,
     Firmware,
     State,
@@ -153,16 +159,15 @@ pub enum Stage {
     ExecutionSetup,
     ChildShutdown,
     ExecutableVerification,
+    GuestSlot,
 }
 
 impl fmt::Display for Stage {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         f.write_str(match self {
             Self::Preflight => "Preflight",
-            Self::SdPatch => "SD patch preparation",
-            Self::SdStockFirmware => "  Stock firmware for SD patch",
-            Self::SdLoaderBuild => "  SD loader build",
-            Self::SdModuleBuild => "  SD module build",
+            Self::Plan => "Fixture plan (shared builds)",
+            Self::SdPatch => "SD patch copies",
             Self::UpdatePackage => "Update package preparation",
             Self::Firmware => "Firmware preparation",
             Self::State => "State preparation",
@@ -178,6 +183,7 @@ impl fmt::Display for Stage {
             Self::ExecutionSetup => "Execution setup",
             Self::ChildShutdown => "Runner shutdown",
             Self::ExecutableVerification => "Executable verification",
+            Self::GuestSlot => "Waiting for a guest slot",
         })
     }
 }
@@ -237,6 +243,8 @@ pub struct Attempt {
 
 #[derive(Clone, Debug, Deserialize, Serialize)]
 pub struct CaseResult {
+    /// The test's address: `test.<model>.<case>.<backend>`.
+    pub test: String,
     pub case: String,
     pub model: Model,
     pub backend: Backend,
@@ -258,11 +266,24 @@ pub struct CaseResult {
     pub updated_references: Vec<String>,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub attempts: Vec<Attempt>,
+    /// The digest of the test's model, backend and inputs: a later run whose
+    /// test has the same key finds this result. See [`crate::records`].
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub key: Option<String>,
+    /// What the key digests, by role; `artifacts.json` has the nodes they
+    /// name.
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    pub inputs: BTreeMap<String, crate::nodes::Input>,
+    /// Where this result was recorded, when the test was up to date and did
+    /// not run.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub recorded_in: Option<String>,
 }
 
 impl CaseResult {
     pub fn new(case: &str, model: Model, backend: Backend, artifacts: &Path) -> Self {
         Self {
+            test: crate::address::Address::test(case, model, backend).to_string(),
             case: case.into(),
             model,
             backend,
@@ -276,6 +297,9 @@ impl CaseResult {
             identity: None,
             updated_references: Vec::new(),
             attempts: Vec::new(),
+            key: None,
+            inputs: BTreeMap::new(),
+            recorded_in: None,
         }
     }
     fn attempt(&self) -> Attempt {
@@ -645,8 +669,14 @@ pub fn write_summary(
         .collect::<Vec<_>>()
         .join(", ");
     let total: f64 = results.iter().map(|r| r.duration_s).sum();
+    let recorded = results.iter().filter(|r| r.recorded_in.is_some()).count();
+    let recorded = if recorded == 0 {
+        String::new()
+    } else {
+        format!(" ({recorded} up to date, from records)")
+    };
     text.push_str(&format!(
-        "Run: {outcome}\n\n{counts}; {:.0} s of case time\n\n",
+        "Run: {outcome}\n\n{counts}{recorded}; {:.0} s of case time\n\n",
         total
     ));
     text.push_str(&format!(
@@ -820,6 +850,13 @@ pub fn read_results(path: &Path) -> Result<Vec<CaseResult>, String> {
         &std::fs::read(path).map_err(|e| format!("{}: {e}", path.display()))?,
     )
     .map_err(|e| format!("{}: {e}", path.display()))?;
+    if report["schema"] != SCHEMA {
+        return Err(format!(
+            "{} is schema {}, not {SCHEMA}; convert it first",
+            path.display(),
+            report["schema"]
+        ));
+    }
     let results = report["results"]
         .as_array()
         .ok_or_else(|| format!("{} has no results", path.display()))?;
@@ -827,12 +864,7 @@ pub fn read_results(path: &Path) -> Result<Vec<CaseResult>, String> {
         .iter()
         .enumerate()
         .map(|(index, result)| {
-            let mut result = result.clone();
-            // Schema 1 results have no phase.
-            if result.get("phase").is_none() {
-                result["phase"] = "execute".into();
-            }
-            serde_json::from_value(result)
+            serde_json::from_value(result.clone())
                 .map_err(|e| format!("{} result {index}: {e}", path.display()))
         })
         .collect()

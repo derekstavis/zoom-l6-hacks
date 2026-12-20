@@ -1,0 +1,398 @@
+version = 1
+models = ["l6max"]
+backends = ["headless"]
+patches = ["looper+ui-preview"]
+
+[case]
+suites = []
+wall_timeout_s = 450
+no_sd = true
+
+# Ensure startup notifications have finished before opening the stock menu.
+[[step]]
+action = "wait"
+until = "mixer-ready"
+guest_timeout_ms = 60000
+
+[[step]]
+action = "wait"
+until = "boot-ready"
+guest_timeout_ms = 60000
+
+# The recorder can show its home screen while a startup notification owns input.
+[[step]]
+action = "include"
+path = "tests/emulator/fragments/l6max-recorder-notification-clear.toml"
+
+# Wait for the stock recorder home.
+[[step]]
+action = "expect-display-image"
+image = "tests/smoke/images/l6max-recorder-no-sd.png"
+settle_ms = 750
+guest_timeout_ms = 60000
+wall_timeout_s = 180
+
+# Open the stock menu.
+[[step]]
+action = "press"
+control = "recorder-function-1"
+
+# Find the Looper entry.
+[[step]]
+action = "select-menu-item"
+menu = "main"
+title = "Looper"
+
+# Enter Looper.
+[[step]]
+action = "press"
+control = "recorder-function-4"
+
+# Show the performance screen.
+[[step]]
+action = "expect-display-image"
+image = "patches/looper/tests/emulator/references/empty.png"
+
+# Wrap to D and hold MENU to open its Setup without stepping through settings.
+[[step]]
+action = "press"
+control = "recorder-function-2"
+
+[[step]]
+action = "hold"
+control = "recorder-function-1"
+duration_ms = 1600
+
+[[step]]
+action = "expect-display-image"
+image = "patches/looper/tests/emulator/references/setup-d-hold.png"
+
+# Native Back returns to settings at Setup D, then to the performance screen.
+[[step]]
+action = "press"
+control = "recorder-function-1"
+
+[[step]]
+action = "expect-display-image"
+image = "patches/looper/tests/emulator/references/setup-d-back.png"
+
+[[step]]
+action = "press"
+control = "recorder-function-1"
+
+[[step]]
+action = "press"
+control = "recorder-function-3"
+
+[[step]]
+action = "expect-display-image"
+image = "patches/looper/tests/emulator/references/empty.png"
+
+# Start a simulated first take.
+[[step]]
+action = "press"
+control = "rec-record"
+
+# Show capture without engaging the stock recorder.
+[[step]]
+action = "expect-display-image"
+image = "patches/looper/tests/emulator/references/recording.png"
+
+# Arm B early while A is still recording.
+[[step]]
+action = "press"
+control = "recorder-function-3"
+
+# A stays in RECORD, B is armed, and the clock advances to 00:01.
+[[step]]
+action = "expect-display-image"
+image = "patches/looper/tests/emulator/references/recording-arm-b.png"
+
+# Establish a loop long enough to finish subsequent passes by pressing REC.
+[[step]]
+action = "delay"
+guest_ms = 1600
+
+# Keep the first take and stop.
+[[step]]
+action = "press"
+control = "rec-play-stop"
+
+# A owns the first take and B stays armed.
+[[step]]
+action = "expect-display-image"
+image = "patches/looper/tests/emulator/references/target-b.png"
+
+# Arm A before checking undo and reopening the patch.
+[[step]]
+action = "press"
+control = "recorder-function-2"
+
+[[step]]
+action = "expect-display-image"
+image = "patches/looper/tests/emulator/references/stopped.png"
+
+# Undo the first take.
+[[step]]
+action = "press"
+control = "recorder-function-4"
+
+# Show empty and offer redo.
+[[step]]
+action = "expect-display-image"
+image = "patches/looper/tests/emulator/references/undo.png"
+
+# Redo the first take.
+[[step]]
+action = "press"
+control = "recorder-function-4"
+
+# Open Looper settings.
+[[step]]
+action = "press"
+control = "recorder-function-1"
+
+# Show the Looper menu.
+[[step]]
+action = "expect-display-image"
+image = "patches/looper/tests/emulator/references/menu.png"
+
+# Choose the next recording part.
+[[step]]
+action = "press"
+control = "recorder-function-4"
+
+# Show the record part picker.
+[[step]]
+action = "expect-display-image"
+image = "patches/looper/tests/emulator/references/record-part.png"
+
+# Back out without changing parts.
+[[step]]
+action = "press"
+control = "recorder-function-1"
+
+# Wrap to Exit Looper.
+[[step]]
+action = "press"
+control = "recorder-function-2"
+
+# Open the exit confirmation.
+[[step]]
+action = "press"
+control = "recorder-function-4"
+
+# Default to staying in Looper mode.
+[[step]]
+action = "expect-display-image"
+image = "patches/looper/tests/emulator/references/exit.png"
+
+# Select Stop and Exit.
+[[step]]
+action = "press"
+control = "recorder-function-3"
+
+# Return to the stock recorder.
+[[step]]
+action = "press"
+control = "recorder-function-4"
+
+# Restore the recorder home display.
+[[step]]
+action = "expect-display-image"
+image = "tests/smoke/images/l6max-recorder-no-sd.png"
+settle_ms = 750
+
+# Re-enter the Looper and verify that the native button table is rearmed.
+[[step]]
+action = "press"
+control = "recorder-function-1"
+
+[[step]]
+action = "select-menu-item"
+menu = "main"
+title = "Looper"
+
+[[step]]
+action = "press"
+control = "recorder-function-4"
+
+[[step]]
+action = "expect-display-image"
+image = "patches/looper/tests/emulator/references/stopped.png"
+
+[[step]]
+action = "press"
+control = "recorder-function-1"
+
+[[step]]
+action = "expect-display-image"
+image = "patches/looper/tests/emulator/references/menu.png"
+
+# Holding Scene A in settings cannot alter playback or open stock scene save.
+[[step]]
+action = "hold"
+control = "scene-a"
+duration_ms = 2500
+
+[[step]]
+action = "expect-display-image"
+image = "patches/looper/tests/emulator/references/menu.png"
+settle_ms = 300
+
+[[step]]
+action = "press"
+control = "recorder-function-1"
+
+[[step]]
+action = "expect-display-image"
+image = "patches/looper/tests/emulator/references/stopped.png"
+
+# Record B from stop.
+[[step]]
+action = "press"
+control = "recorder-function-3"
+
+[[step]]
+action = "include"
+path = "patches/looper/tests/emulator/fragments/add-part.toml"
+
+# Start playing with C armed, queue its pass, then prepare D.
+[[step]]
+action = "press"
+control = "recorder-function-3"
+
+[[step]]
+action = "press"
+control = "rec-play-stop"
+
+# The transport shows Play and a reset clock with C still armed.
+[[step]]
+action = "expect-display-image"
+image = "patches/looper/tests/emulator/references/play.png"
+
+[[step]]
+action = "press"
+control = "rec-record"
+
+[[step]]
+action = "press"
+control = "recorder-function-3"
+
+# Mute B while D is armed. Both B's mute and the queued take on C
+# must take effect even though D is selected.
+[[step]]
+action = "press"
+control = "scene-b"
+
+[[step]]
+action = "delay"
+guest_ms = 7000
+
+[[step]]
+action = "press"
+control = "rec-play-stop"
+
+[[step]]
+action = "expect-display-image"
+image = "patches/looper/tests/emulator/references/queued-c-kept.png"
+
+[[step]]
+action = "press"
+control = "scene-b"
+
+# Record a pass on D.
+[[step]]
+action = "include"
+path = "patches/looper/tests/emulator/fragments/add-part.toml"
+
+# All four parts are visible together with D selected.
+[[step]]
+action = "expect-display-image"
+image = "patches/looper/tests/emulator/references/four-parts.png"
+
+# Undo and redo on D preserve the other three passes.
+[[step]]
+action = "press"
+control = "recorder-function-4"
+
+[[step]]
+action = "expect-display-image"
+image = "patches/looper/tests/emulator/references/undo-d.png"
+
+[[step]]
+action = "press"
+control = "recorder-function-4"
+
+[[step]]
+action = "expect-display-image"
+image = "patches/looper/tests/emulator/references/redo-d.png"
+
+# Scene D toggles playback once, including on a long press.
+[[step]]
+action = "hold"
+control = "scene-d"
+duration_ms = 2500
+
+[[step]]
+action = "expect-display-image"
+image = "patches/looper/tests/emulator/references/mute-d.png"
+
+# Starting and discarding an overdub preserves D's mute.
+[[step]]
+action = "press"
+control = "rec-record"
+
+[[step]]
+action = "press"
+control = "rec-play-stop"
+
+[[step]]
+action = "expect-display-image"
+image = "patches/looper/tests/emulator/references/mute-d.png"
+
+# Keeping the overdub also preserves the mute.
+[[step]]
+action = "include"
+path = "patches/looper/tests/emulator/fragments/add-part.toml"
+
+[[step]]
+action = "expect-display-image"
+image = "patches/looper/tests/emulator/references/mute-d.png"
+
+# Reach the native Clear D list by wrapping back past Exit and Clear All.
+[[step]]
+action = "press"
+control = "recorder-function-1"
+
+[[step]]
+action = "press"
+control = "recorder-function-2"
+
+[[step]]
+action = "press"
+control = "recorder-function-2"
+
+[[step]]
+action = "press"
+control = "recorder-function-2"
+
+[[step]]
+action = "press"
+control = "recorder-function-4"
+
+[[step]]
+action = "expect-display-image"
+image = "patches/looper/tests/emulator/references/clear-d-prompt.png"
+
+[[step]]
+action = "press"
+control = "recorder-function-3"
+
+[[step]]
+action = "press"
+control = "recorder-function-4"
+
+[[step]]
+action = "expect-display-image"
+image = "patches/looper/tests/emulator/references/clear-d.png"

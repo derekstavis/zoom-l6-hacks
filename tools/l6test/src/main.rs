@@ -1,5 +1,7 @@
 //! Reproducible suite driver. All guest runners are supervised child processes.
 mod accounting;
+mod address;
+mod baseline;
 mod cache;
 mod case;
 mod catalog;
@@ -9,15 +11,23 @@ mod gui_capture;
 mod gui_probe;
 mod hashing;
 mod identity;
+mod nodes;
 mod patch_matrix;
 mod patch_parity;
+mod pins;
+mod plan;
 mod progress;
+mod records;
 mod report;
+mod retention;
 mod schedule;
 mod schema;
 mod screen_gif;
 mod select;
 mod supervise;
+mod tools;
+mod update;
+mod website;
 
 use cache::RunCache;
 use case::{Context, run_case};
@@ -99,11 +109,37 @@ struct Args {
     fixtures_only: bool,
     #[arg(long)]
     no_cache: bool,
-    #[arg(long)]
-    persistent_cache: Option<PathBuf>,
+    /// Keep built artifacts in DIRECTORY between runs. Runs from any
+    /// checkout may share it.
+    #[arg(long, value_name = "DIRECTORY")]
+    cache: Option<PathBuf>,
     /// Replace changed or missing display references for review.
     #[arg(long)]
     update_references: bool,
+    /// Keep every artifact of passing cases. By default a passing case keeps
+    /// only its results, identities, logs and display captures.
+    #[arg(long)]
+    keep_artifacts: bool,
+    /// Find results in earlier runs: a run directory, its `results.json`, or
+    /// published `accounting.json`. A test whose key a record holds is up to
+    /// date and does not run. Repeat to add records.
+    #[arg(long, value_name = "RUN")]
+    records: Vec<PathBuf>,
+    /// Build every artifact instead of predicting it from records, and fail
+    /// if one differs from a record of the same key.
+    #[arg(long)]
+    verify: bool,
+    /// Treat tests and artifacts whose address matches GLOB as stale. Repeat
+    /// or separate globs with commas.
+    #[arg(long, value_name = "GLOB")]
+    force: Vec<String>,
+    /// Leave the committed baseline unchanged.
+    #[arg(long)]
+    no_record: bool,
+    /// With `plan`, show the inputs of the tests whose address matches GLOB,
+    /// role by role, against their records.
+    #[arg(long, value_name = "GLOB")]
+    explain: Option<String>,
     #[arg(long = "resource-accounting", value_name = "DIRECTORY", num_args = 0..=1)]
     accounting: Option<Option<PathBuf>>,
     #[arg(skip)]
@@ -167,6 +203,9 @@ enum CliCommand {
     Check(Args),
     /// Execute a suite or selection of cases.
     Run(Args),
+    /// Show which tests are new, stale or up to date and why, building only
+    /// the artifacts that decide it; runs nothing.
+    Plan(Args),
     /// Write the scenario schemas.
     Schema,
     /// Follow a run's progress stream.
@@ -196,10 +235,10 @@ enum CliCommand {
 
 #[derive(clap::Subcommand)]
 enum CacheCommand {
-    /// Remove this checkout's persistent fixture entries.
+    /// Remove every entry of a cache kept with `--cache`.
     Clean {
-        #[arg(long)]
-        persistent_cache: PathBuf,
+        #[arg(long, value_name = "DIRECTORY")]
+        cache: PathBuf,
     },
 }
 
@@ -221,9 +260,9 @@ struct ScenarioChild {
     engine: l6max_host::engine::EngineArgs,
 }
 
-/// Leave CPU headroom for each guest and its scenario process.
+/// A quarter of the cores: headroom for each guest and its scenario process.
 fn default_jobs() -> u64 {
-    thread::available_parallelism().map_or(1, |cores| (cores.get() / 4).clamp(1, 4) as u64)
+    thread::available_parallelism().map_or(1, |cores| (cores.get() / 4).max(1) as u64)
 }
 
 #[cfg(test)]
@@ -252,6 +291,38 @@ fn git(root: &Path, args: &[&str]) -> Result<Vec<u8>, String> {
         ));
     }
     Ok(output.stdout)
+}
+
+/// How a run names itself in the records it leaves: its tooling commit,
+/// `+` when the working tree differs from it, and its UTC date. It names no
+/// machine or path.
+fn run_label(root: &Path) -> Result<String, String> {
+    let commit = git(root, &["rev-parse", "--short=8", "HEAD"])?;
+    let dirty = !git(root, &["status", "--porcelain", "--untracked-files=no"])?.is_empty();
+    let days = SystemTime::now()
+        .duration_since(UNIX_EPOCH)
+        .map_err(|e| e.to_string())?
+        .as_secs()
+        / 86_400;
+    let (year, month, day) = civil_date(days as i64);
+    Ok(format!(
+        "{}{} {year:04}-{month:02}-{day:02}",
+        String::from_utf8_lossy(&commit).trim(),
+        if dirty { "+" } else { "" }
+    ))
+}
+
+/// The proleptic Gregorian date `days` after 1970-01-01.
+fn civil_date(days: i64) -> (i64, u32, u32) {
+    let z = days + 719_468;
+    let era = z.div_euclid(146_097);
+    let doe = z.rem_euclid(146_097);
+    let yoe = (doe - doe / 1460 + doe / 36_524 - doe / 146_096) / 365;
+    let doy = doe - (365 * yoe + yoe / 4 - yoe / 100);
+    let mp = (5 * doy + 2) / 153;
+    let day = (doy - (153 * mp + 2) / 5 + 1) as u32;
+    let month = if mp < 10 { mp + 3 } else { mp - 9 } as u32;
+    (yoe + era * 400 + i64::from(month <= 2), month, day)
 }
 
 fn git_provenance(root: &Path) -> Result<Value, String> {
@@ -295,7 +366,7 @@ fn child_scenario(args: ScenarioChild, supervised_din: bool) -> Result<(), Strin
 struct RunJournal(PathBuf, bool);
 impl Drop for RunJournal {
     fn drop(&mut self) {
-        let path = self.0.join("report.json");
+        let path = self.0.join(report::RESULTS);
         let mut report = fs::read(&path)
             .ok()
             .and_then(|bytes| serde_json::from_slice::<Value>(&bytes).ok())
@@ -365,7 +436,7 @@ fn select_jobs(
     };
     let mut jobs = Vec::new();
     for (index, case) in cases {
-        let scenario = catalog.scenarios.get(&case.id);
+        let scenario = catalog.scenarios.get(&case.id)?;
         for model in case
             .models
             .iter()
@@ -497,11 +568,15 @@ fn execute(args: Args) -> Result<i32, String> {
     // written, into the run, so case processes can load them.
     let generated_dir = output.join("generated");
     let started = Instant::now();
-    catalog::write_generated(&mut catalog, &generated_dir)?;
+    catalog::write_generated(
+        &mut catalog,
+        &generated_dir,
+        &selected.iter().map(|(index, _, _)| *index).collect(),
+    )?;
     run_timings.generated_s = started.elapsed().as_secs_f64();
     let blocked_report = |error: &str, timings: &report::RunTimings| {
         fs::write(
-            output.join("report.json"),
+            output.join(report::RESULTS),
             serde_json::to_vec_pretty(
                 &json!({"schema":report::SCHEMA,"outcome":"BLOCKED","error":error,"run_timings":timings}),
             )
@@ -564,7 +639,7 @@ fn execute(args: Args) -> Result<i32, String> {
     let started = Instant::now();
     if args.command == "check" {
         fs::write(
-            output.join("report.json"),
+            output.join(report::RESULTS),
             serde_json::to_vec_pretty(
                 &json!({"schema":report::SCHEMA,"outcome":"PASS","preflight_only":true,"selected_jobs":selected.len()}),
             )
@@ -585,17 +660,19 @@ fn execute(args: Args) -> Result<i32, String> {
                 backend,
                 exclusive: backend == Backend::Gui,
                 midi_namespace: format!("p{}-{job}", std::process::id()),
-                dir: output.join(format!("{}-{model}-{backend}", case.id.replace('/', "-"))),
+                dir: output.join(address::Address::test(&case.id, model, backend).directory_name()),
             }
         })
         .collect();
-    let accounting_assets = if args.accounting_output.is_some()
-        && jobs.iter().any(|job| job.case.id.ends_with(".prebuilt"))
-    {
-        Some(l6patch::prebuilt::accounting::assets(root)?)
-    } else {
-        None
-    };
+    // The prebuilt patch assets key the results of cases whose child
+    // installs patches, and identify what published accounting measured.
+    let patch_assets = l6patch::prebuilt::accounting::assets(root)?;
+    let run_label = run_label(root)?;
+    let accounting_assets = (args.accounting_output.is_some()
+        && jobs
+            .iter()
+            .any(|job| patch_matrix::is_prebuilt(&job.case.id)))
+    .then(|| patch_assets.clone());
     let progress = progress::Journal::new(&output, jobs.len());
     let mut packages = BTreeSet::new();
     let mut needs_patch_macros = false;
@@ -606,7 +683,7 @@ fn execute(args: Args) -> Result<i32, String> {
         {
             continue;
         }
-        if job.backend == Backend::Gui && case.scenario.is_some() {
+        if job.backend == Backend::Gui && case.scenario.is_some() && args.command != "plan" {
             packages.insert("l6max-gui");
         }
         needs_patch_macros |= case
@@ -617,11 +694,10 @@ fn execute(args: Args) -> Result<i32, String> {
                 Scenario::load(&catalog::scenario_file(&member.scenario))
                     .is_ok_and(|scenario| scenario.needs_patch_builder())
             });
-        needs_patch_macros |= case
-            .scenario
-            .as_ref()
-            .and_then(|path| Scenario::load(&catalog::scenario_file(path)).ok())
-            .is_some_and(|scenario| scenario.needs_patch_builder());
+        needs_patch_macros |= catalog
+            .scenarios
+            .get(&case.id)?
+            .is_some_and(Scenario::needs_patch_builder);
     }
     run_timings.selection_s = selection_s + started.elapsed().as_secs_f64();
     // Fixture building uses the l6patch library in this process. Payload
@@ -705,17 +781,30 @@ fn execute(args: Args) -> Result<i32, String> {
         fs::copy(&source, output.join("bin").join(package))
             .map_err(|e| format!("cannot stage release executable {}: {e}", source.display()))?;
     }
-    if args.no_cache && args.persistent_cache.is_some() {
-        return Err("--no-cache and --persistent-cache cannot be combined".into());
+    if args.no_cache && args.cache.is_some() {
+        return Err("--no-cache and --cache cannot be combined".into());
     }
     let cache = if args.no_cache {
         RunCache::disabled(output.join("cache"))
-    } else if let Some(path) = &args.persistent_cache {
-        RunCache::persistent(path, root)?
+    } else if let Some(path) = &args.cache {
+        RunCache::persistent(path)?
     } else {
         RunCache::new(output.join("cache"))
     };
     run_timings.staging_s = started.elapsed().as_secs_f64();
+    let baseline = baseline::Baseline::load(root)?;
+    let mut records = records::Records::load(&args.records)?;
+    records.add_baseline(&baseline);
+    tracing::info!(results = records.len(), "loaded records");
+    let keys = records::Keys {
+        patch_assets: patch_assets.clone(),
+        records: Some(records),
+        force: args.force.join(","),
+    };
+    let pins = pins::Pins::default();
+    let tools = tools::Tools::load(root)?;
+    let nodes = nodes::Nodes::new(&cache, &pins, &tools, keys.records.as_ref(), &output)
+        .with_force(&keys.force);
     let ctx = Context {
         nested_campaign: false,
         root,
@@ -724,10 +813,23 @@ fn execute(args: Args) -> Result<i32, String> {
         cache: &cache,
         patch_artifact_dir: &built_dir,
         fixtures_only: args.fixtures_only,
+        plan_only: args.command == "plan",
         update_references: args.update_references,
+        verify: args.verify,
         resource_accounting: args.resource_accounting,
+        keys: Some(&keys),
+        threads: 1,
+        guests: None,
+        pins: &pins,
+        nodes: &nodes,
+        scenarios: &catalog.scenarios,
     };
-    let run_job = |job: &Job| -> CaseResult {
+    let run_job = |job: &Job, gate: &schedule::Gate| -> CaseResult {
+        let ctx = Context {
+            guests: Some(gate),
+            threads: gate.share(),
+            ..ctx
+        };
         let progress_case = smoke_core::progress::CaseId {
             case: job.case.id.clone(),
             model: job.model,
@@ -736,13 +838,10 @@ fn execute(args: Args) -> Result<i32, String> {
         let case_span = tracing::info_span!("smoke_case",case=%job.case.id,model=%job.model,backend=job.backend.name(),artifacts=%job.dir.display());
         let _entered = case_span.enter();
         tracing::info!(event = "case_started", "case started");
-        let fixture = job
-            .case
-            .scenario
-            .as_ref()
-            .map(|path| Scenario::load(&catalog::scenario_file(path)))
-            .transpose()
-            .and_then(|scenario| case_fixture(&config, job.model, &job.case.id, scenario.as_ref()));
+        let fixture = catalog
+            .scenarios
+            .get(&job.case.id)
+            .and_then(|scenario| case_fixture(&config, job.model, &job.case.id, scenario));
         let result = match fixture {
             Ok(fixture) => report::with_retries(args.retries, |attempt| {
                 let (dir, namespace) = if attempt == 1 {
@@ -784,6 +883,15 @@ fn execute(args: Args) -> Result<i32, String> {
             },
         };
         let mut result = result;
+        if result.outcome == Outcome::Pass
+            && result.phase == report::Phase::Execute
+            && !args.keep_artifacts
+        {
+            match retention::prune(&result.artifacts) {
+                Ok(bytes) => tracing::debug!(bytes, "pruned passing case artifacts"),
+                Err(error) => tracing::warn!(%error, "could not prune passing case artifacts"),
+            }
+        }
         if let Ok(list) = fs::read_to_string(
             result
                 .artifacts
@@ -809,40 +917,116 @@ fn execute(args: Args) -> Result<i32, String> {
     jobs.sort_by_key(|job| job.exclusive);
     progress.run_phase(smoke_core::progress::RunPhase::Executing);
     let started = Instant::now();
+    // Artifacts and keys are host work and run across every core; only
+    // booting a guest is limited to --jobs. --jobs 1 stays sequential.
+    let cores = thread::available_parallelism().map_or(1, |cores| cores.get());
+    let workers = if args.jobs > 1 { cores } else { 1 };
+    // The running snapshot is for people watching a long run. Writing it
+    // after every result would serialize up-to-date tests, which finish in
+    // microseconds, behind a rewrite of every result so far.
+    let snapshot = std::sync::Mutex::new(None::<Instant>);
     let results = schedule(
         &jobs,
+        workers,
         args.jobs,
+        cores,
         |job| job.exclusive,
         run_job,
         |finished| {
+            let mut last = snapshot.lock().unwrap();
+            if last.is_some_and(|last| last.elapsed() < std::time::Duration::from_secs(10)) {
+                return Ok(());
+            }
+            *last = Some(Instant::now());
             let finished: Vec<CaseResult> = finished.iter().map(|r| (*r).clone()).collect();
             fs::write(
-                output.join("report.json"),
-                serde_json::to_vec_pretty(&report::report("RUNNING", &finished, json!({})))
-                    .unwrap(),
+                output.join(report::RESULTS),
+                serde_json::to_vec_pretty(&report::report(
+                    "RUNNING",
+                    &finished,
+                    json!({"run": run_label}),
+                ))
+                .unwrap(),
             )
             .map_err(|e| e.to_string())
         },
     )?;
     run_timings.cases_s = started.elapsed().as_secs_f64();
-    let (outcome, code) = report::summarize(&results, args.strict);
+    if args.command == "plan" {
+        let lineage = nodes.lineage();
+        write_artifacts(&output, &lineage)?;
+        return write_plan(
+            &output,
+            &results,
+            keys.records.as_ref(),
+            &lineage,
+            &nodes.mismatches(),
+            args.explain.as_deref(),
+        );
+    }
+    // Cases compare executables by file stamp; confirm their content once.
+    let changed = pins.changed();
+    let mut results = results;
+    if !changed.is_empty() {
+        let names = changed
+            .iter()
+            .map(|path| path.display().to_string())
+            .collect::<Vec<_>>()
+            .join(", ");
+        tracing::error!(%names, "an executable changed during the run");
+        for result in results
+            .iter_mut()
+            .filter(|result| result.phase == report::Phase::Execute && result.recorded_in.is_none())
+        {
+            result.outcome = Outcome::Blocked;
+            result.detail = format!("{names} changed during the run; result is invalid");
+        }
+    }
+    let (mut outcome, mut code) = report::summarize(&results, args.strict);
+    // A node that differs from a record of its key makes every prediction
+    // from that record suspect.
+    let mismatches = nodes.mismatches();
+    if !mismatches.is_empty() {
+        for mismatch in &mismatches {
+            tracing::error!(%mismatch, "artifact differs from its record");
+        }
+        outcome = Outcome::Fail;
+        code = code.max(1);
+    }
     let cache_stats = cache.stats();
     let report = report::report(
         &outcome.to_string(),
         &results,
-        json!({"cache": cache_stats, "strict": args.strict, "fixtures_only": args.fixtures_only, "run_timings": run_timings}),
+        json!({"run": run_label, "cache": cache_stats, "strict": args.strict, "fixtures_only": args.fixtures_only, "run_timings": run_timings, "mismatches": mismatches}),
     );
     fs::write(
-        output.join("report.json"),
+        output.join(report::RESULTS),
         serde_json::to_vec_pretty(&report).unwrap(),
     )
     .map_err(|e| e.to_string())?;
+    let lineage = nodes.lineage();
+    write_artifacts(&output, &lineage)?;
+    if args.command == "run"
+        && !args.no_record
+        && !args.fixtures_only
+        && !args.update_references
+        && mismatches.is_empty()
+    {
+        let mut baseline = baseline;
+        baseline.update(
+            &results,
+            &catalog::keyed_tests(&catalog, None)?,
+            &lineage,
+            &run_label,
+        );
+        baseline.write(root)?;
+    }
     if args.resource_accounting {
         let assets = accounting_assets.as_deref();
         if outcome == Outcome::Pass && assets.is_some() {
             let current = l6patch::prebuilt::accounting::assets(root);
             if current.as_deref().ok() != assets {
-                accounting::write_run(&output, None, outcome, &results, assets)?;
+                accounting::write_run(&output, None, outcome, &results, assets, Some(&run_label))?;
                 return Err("prebuilt assets changed or became unreadable during the run; external accounting left unchanged".into());
             }
         }
@@ -852,6 +1036,7 @@ fn execute(args: Args) -> Result<i32, String> {
             outcome,
             &results,
             assets,
+            Some(&run_label),
         )?;
     }
     report::write_summary(
@@ -864,6 +1049,130 @@ fn execute(args: Args) -> Result<i32, String> {
     )?;
     progress.complete(outcome);
     Ok(code)
+}
+/// Write `artifacts.json`: the nodes this run's tests depend on, by key.
+fn write_artifacts(output: &Path, lineage: &BTreeMap<String, nodes::Node>) -> Result<(), String> {
+    fs::write(
+        output.join(report::ARTIFACTS),
+        serde_json::to_vec_pretty(&json!({"schema": 1, "nodes": lineage}))
+            .map_err(|e| e.to_string())?,
+    )
+    .map_err(|e| e.to_string())
+}
+
+/// Write `plan.json` and print which tests are new, stale or up to date,
+/// and why the stale ones are.
+fn write_plan(
+    output: &Path,
+    results: &[CaseResult],
+    records: Option<&records::Records>,
+    lineage: &BTreeMap<String, nodes::Node>,
+    mismatches: &[String],
+    explain: Option<&str>,
+) -> Result<i32, String> {
+    let mut counts: BTreeMap<&str, usize> = BTreeMap::new();
+    let mut causes: BTreeMap<String, Vec<&str>> = BTreeMap::new();
+    let tests = results
+        .iter()
+        .map(|result| {
+            let recorded = records.and_then(|records| records.test(&result.test));
+            let (state, cause) = match (result.outcome, result.detail.as_str()) {
+                (Outcome::Pass, detail) if detail.starts_with("plan: up to date") => {
+                    ("up to date", None)
+                }
+                (Outcome::Pass, _) => match recorded {
+                    None => ("new", None),
+                    Some((key, before)) => (
+                        "stale",
+                        Some(if result.backend == Backend::Gui {
+                            "GUI tests always run".to_owned()
+                        } else if result.inputs.is_empty() {
+                            "not keyed".to_owned()
+                        } else if *before != result.inputs {
+                            records::cause(&result.inputs, before, lineage, records.unwrap())
+                        } else if result.key.as_ref() != Some(key) {
+                            "the test key format changed".to_owned()
+                        } else {
+                            "recorded without measurements".to_owned()
+                        }),
+                    ),
+                },
+                (Outcome::Blocked, _) => ("blocked", None),
+                _ => ("failed", None),
+            };
+            *counts.entry(state).or_default() += 1;
+            if let Some(cause) = &cause {
+                causes.entry(cause.clone()).or_default().push(&result.test);
+            }
+            json!({
+                "test": result.test,
+                "case": result.case,
+                "model": result.model,
+                "backend": result.backend,
+                "state": state,
+                "cause": cause,
+                "detail": result.detail,
+                "key": result.key,
+                "inputs": result.inputs,
+            })
+        })
+        .collect::<Vec<_>>();
+    fs::write(
+        output.join("plan.json"),
+        serde_json::to_vec_pretty(&json!({"schema": 2, "tests": tests, "mismatches": mismatches}))
+            .map_err(|e| e.to_string())?,
+    )
+    .map_err(|e| e.to_string())?;
+    for (cause, tests) in &causes {
+        println!("~ {cause} ({} tests)", tests.len());
+        for test in tests.iter().take(5) {
+            println!("    {test}");
+        }
+        if tests.len() > 5 {
+            println!("    … {} more", tests.len() - 5);
+        }
+    }
+    for result in results {
+        if result.outcome != Outcome::Pass {
+            println!("! {}: {}", result.test, result.detail);
+        }
+    }
+    let count = |state| counts.get(state).copied().unwrap_or(0);
+    println!(
+        "Plan: {} new, {} stale, {} up to date.",
+        count("new"),
+        count("stale"),
+        count("up to date")
+    );
+    if count("blocked") + count("failed") > 0 {
+        println!(
+            "{} blocked, {} failed while planning.",
+            count("blocked"),
+            count("failed")
+        );
+    }
+    for mismatch in mismatches {
+        println!("! artifact differs from its record: {mismatch}");
+    }
+    if let Some(pattern) = explain {
+        let empty = records::Records::default();
+        let records = records.unwrap_or(&empty);
+        for result in results
+            .iter()
+            .filter(|result| select::case_matches(pattern, &result.test))
+        {
+            print!("{}", records::explain(result, lineage, records));
+        }
+    }
+    fs::write(
+        output.join("changes.mmd"),
+        records::changes_diagram(&causes),
+    )
+    .map_err(|e| e.to_string())?;
+    println!("Plan written to {}", output.join("plan.json").display());
+    Ok(i32::from(
+        count("failed") + count("blocked") > 0 || !mismatches.is_empty(),
+    ))
 }
 struct Job<'a> {
     case: &'a Case,
@@ -896,14 +1205,14 @@ fn main() {
     let result = match cli.command {
         CliCommand::Schema => schema::write(root).map(|()| 0),
         CliCommand::Cache {
-            command: CacheCommand::Clean { persistent_cache },
-        } => RunCache::clean(&persistent_cache, root).map(|removed| {
+            command: CacheCommand::Clean { cache },
+        } => RunCache::clean(&cache).map(|removed| {
             println!(
                 "{}",
                 if removed {
-                    "Removed this checkout's fixture cache."
+                    "Removed the cached artifacts."
                 } else {
-                    "No fixture cache for this checkout."
+                    "The cache is empty."
                 }
             );
             0
@@ -925,7 +1234,10 @@ fn main() {
             let (_, screen) = sub.subcommand().expect("screen capture arguments");
             screen_gif::run(args, screen).map(|()| 0)
         }
-        CliCommand::Run(args) | CliCommand::Check(args) | CliCommand::List(args) => {
+        CliCommand::Run(args)
+        | CliCommand::Plan(args)
+        | CliCommand::Check(args)
+        | CliCommand::List(args) => {
             unsafe {
                 libc::signal(libc::SIGINT, interrupt as *const () as libc::sighandler_t);
                 libc::signal(libc::SIGTERM, interrupt as *const () as libc::sighandler_t);
@@ -957,5 +1269,15 @@ fn main() {
             tracing::error!(event, %error, "{message}");
             std::process::exit(code);
         }
+    }
+}
+
+#[cfg(test)]
+mod run_label_tests {
+    #[test]
+    fn civil_dates_follow_the_gregorian_calendar() {
+        assert_eq!(super::civil_date(0), (1970, 1, 1));
+        assert_eq!(super::civil_date(11_016), (2000, 2, 29));
+        assert_eq!(super::civil_date(20_805), (2026, 12, 18));
     }
 }

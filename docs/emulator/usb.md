@@ -256,8 +256,8 @@ the emulator is running. L6 uses MAIN LPUART2 and L6max uses LPUART3.
 The L6max MIDI input forwards messages to the USB MIDI I/O port. The optional
 [Mixer MIDI control patch](../../patches/din-mixer-control/README.md) adds
 the mixer-control route on L6max. Stock L6 has separate cases for
-[DIN mixer control](../../tests/emulator/cases/midi/l6-din-sweep.toml) and
-[DIN-to-USB forwarding](../../tests/emulator/cases/midi/l6-din-usb-forwarding.toml).
+[DIN mixer control](../../tests/emulator/cases/l6/midi/din-sweep.toml) and
+[DIN-to-USB forwarding](../../tests/emulator/cases/l6/midi/din-usb-forwarding.toml).
 
 ## Host file access
 
@@ -295,10 +295,10 @@ restarting the guest with the same card image.
 
 ```sh
 cargo test -p l6max-host --lib
-cargo run --offline --locked -p l6test -- run --case storage-empty --model l6 --config config.toml
-cargo run --offline --locked -p l6test -- run --case storage --model l6max --config config.toml
-cargo run --offline --locked -p l6test -- run --case usb --model l6max --config config.toml
-cargo run --offline --locked -p l6test -- run --case usb-storage --model l6max --config config.toml
+cargo run --offline --locked -p l6test -- run --case storage.storage-empty --model l6 --config config.toml
+cargo run --offline --locked -p l6test -- run --case storage.storage --model l6max --config config.toml
+cargo run --offline --locked -p l6test -- run --case usb.usb --model l6max --config config.toml
+cargo run --offline --locked -p l6test -- run --case l6max.usb.usb-storage --model l6max --config config.toml
 ```
 
 The `usb-storage` driver case writes back an unchanged sector and checks the

@@ -8,10 +8,20 @@ use smoke_core::{
     progress::{CaseEvent, CaseProgress, Outcome, step_label, unix_ms},
 };
 use std::{
+    collections::BTreeMap,
     fs,
     path::{Path, PathBuf},
+    sync::{
+        atomic::{AtomicBool, AtomicUsize, Ordering},
+        mpsc,
+    },
+    thread,
     time::Instant,
 };
+
+/// How many comparisons a parity case runs at once. The driver sets it to the
+/// case's share of the machine; a direct run uses every core.
+pub(crate) const THREADS_ENV: &str = "L6TEST_CASE_THREADS";
 
 #[derive(Serialize)]
 struct ProfileEvidence {
@@ -26,8 +36,13 @@ struct Parity {
     firmware: PathBuf,
     root: PathBuf,
     stock: Vec<u8>,
-    profiles: Vec<ProfileEvidence>,
-    loader_profiles: Vec<ProfileEvidence>,
+}
+
+/// What one comparison step records for the parity report.
+enum Found {
+    Firmware(ProfileEvidence),
+    Loader(ProfileEvidence),
+    Nothing,
 }
 
 /// Bind the driver to the generated inputs it actually exercises. A direct
@@ -185,12 +200,26 @@ impl Parity {
             firmware: options.firmware_dir.clone(),
             root,
             stock,
-            profiles: vec![],
-            loader_profiles: vec![],
         })
     }
-    fn firmware(&mut self, patches: &[String]) -> Result<(), String> {
-        let out = self.root.join(format!("native-{}", self.profiles.len()));
+    /// Run one comparison step. Steps are independent, so they run in
+    /// parallel; `index` names the step's own output directory.
+    fn compare(&self, index: usize, action: &Action) -> Result<Found, String> {
+        match action {
+            Action::PatchParityFirmware { patches } => {
+                self.firmware(index, patches).map(Found::Firmware)
+            }
+            Action::PatchParityLoader { patches } => self
+                .loader(patches)
+                .map(|found| found.map_or(Found::Nothing, Found::Loader)),
+            Action::PatchParityUnsupported { patch } => {
+                self.unsupported(patch).map(|()| Found::Nothing)
+            }
+            _ => Err("invalid patch parity step".into()),
+        }
+    }
+    fn firmware(&self, index: usize, patches: &[String]) -> Result<ProfileEvidence, String> {
+        let out = self.root.join(format!("native-{index}"));
         let native = native(&self.firmware, &out, patches, l6patch::BuildMode::Firmware)
             .map_err(|e| format!("native patch build failed for {patches:?}: {e}"))?;
         let selected: Vec<_> = patches.iter().map(String::as_str).collect();
@@ -198,10 +227,11 @@ impl Parity {
             .map_err(|e| format!("WASM patching failed for {patches:?}: {e}"))?;
         compare_bytes(self.model, patches, &browser, &native)?;
         compare_metadata(&out, &report)?;
-        self.profiles.push(evidence(patches, &browser, &report));
-        Ok(())
+        Ok(evidence(patches, &browser, &report))
     }
-    fn loader(&mut self, patches: &[String]) -> Result<(), String> {
+    /// `None` when both builders reject the profile for exceeding the
+    /// loader's resident limit.
+    fn loader(&self, patches: &[String]) -> Result<Option<ProfileEvidence>, String> {
         let key = if patches.is_empty() {
             "stock".to_owned()
         } else {
@@ -219,7 +249,7 @@ impl Parity {
         let native = match native {
             Ok(bytes) => bytes,
             Err(n) if n.contains("exceeds the Patch loader resident limit") => {
-                return validate_resident_limit_rejection(patches, &n, browser);
+                return validate_resident_limit_rejection(patches, &n, browser).map(|()| None);
             }
             Err(error) => {
                 return Err(format!(
@@ -249,9 +279,7 @@ impl Parity {
             ));
         }
         compare_metadata(&out, &report)?;
-        self.loader_profiles
-            .push(evidence(patches, &browser, &report));
-        Ok(())
+        Ok(Some(evidence(patches, &browser, &report)))
     }
     fn unsupported(&self, patch: &str) -> Result<(), String> {
         match patch_wasm::apply_patches(&self.stock, &[patch]) {
@@ -278,14 +306,76 @@ impl Parity {
             )),
         }
     }
-    fn finish(&self, logs: &Path) -> Result<(), String> {
-        let report = json!({"model":self.model.name(),"stock_sha256":digest(&self.stock),"profiles":self.profiles,"patch_loader_profiles":self.loader_profiles});
+    fn finish(
+        &self,
+        logs: &Path,
+        profiles: &[ProfileEvidence],
+        loader_profiles: &[ProfileEvidence],
+    ) -> Result<(), String> {
+        let report = json!({"model":self.model.name(),"stock_sha256":digest(&self.stock),"profiles":profiles,"patch_loader_profiles":loader_profiles});
         fs::write(
             logs.join("wasm-patch.json"),
             serde_json::to_vec_pretty(&report).map_err(|e| e.to_string())?,
         )
         .map_err(|e| e.to_string())
     }
+}
+
+fn is_comparison(action: &Action) -> bool {
+    matches!(
+        action,
+        Action::PatchParityFirmware { .. }
+            | Action::PatchParityLoader { .. }
+            | Action::PatchParityUnsupported { .. }
+    )
+}
+
+/// Run `work` for `0..count` on up to `threads` workers and pass each result
+/// to `record` in order, with its start time. Stops starting new work once
+/// `record` returns false, and records nothing after that.
+fn parallel_in_order<T: Send>(
+    count: usize,
+    threads: usize,
+    work: impl Fn(usize) -> T + Sync,
+    mut record: impl FnMut(usize, u64, T) -> bool,
+) {
+    let next = AtomicUsize::new(0);
+    let stop = AtomicBool::new(false);
+    let (sender, receiver) = mpsc::channel();
+    thread::scope(|scope| {
+        for _ in 0..threads.min(count) {
+            let sender = sender.clone();
+            let (next, stop, work) = (&next, &stop, &work);
+            scope.spawn(move || {
+                while !stop.load(Ordering::Relaxed) {
+                    let item = next.fetch_add(1, Ordering::Relaxed);
+                    if item >= count {
+                        break;
+                    }
+                    let started = unix_ms();
+                    if sender.send((item, started, work(item))).is_err() {
+                        break;
+                    }
+                }
+            });
+        }
+        drop(sender);
+        let mut ready = BTreeMap::new();
+        let mut applied = 0;
+        for (item, started, result) in receiver {
+            if stop.load(Ordering::Relaxed) {
+                continue;
+            }
+            ready.insert(item, (started, result));
+            while let Some((started, result)) = ready.remove(&applied) {
+                if !record(applied, started, result) {
+                    stop.store(true, Ordering::Relaxed);
+                    break;
+                }
+                applied += 1;
+            }
+        }
+    });
 }
 
 pub(crate) fn run(scenario: Scenario, options: Options) -> Result<(), String> {
@@ -302,44 +392,79 @@ pub(crate) fn run(scenario: Scenario, options: Options) -> Result<(), String> {
         total_steps: steps.len(),
     });
     let start = Instant::now();
-    let mut parity = None;
+    let threads = std::env::var(THREADS_ENV)
+        .ok()
+        .and_then(|value| value.parse().ok())
+        .unwrap_or_else(|| thread::available_parallelism().map_or(1, |n| n.get()))
+        .max(1);
+    let mut parity: Option<Parity> = None;
+    let mut profiles = Vec::new();
+    let mut loader_profiles = Vec::new();
     let mut completed = Vec::new();
     let mut failure = None;
-    for (index, step) in steps.iter().enumerate() {
+    let mut index = 0;
+    while index < steps.len() && failure.is_none() {
+        let action = &steps[index].action;
+        if let (Some(parity), true) = (&parity, is_comparison(action)) {
+            // Compare the run of independent steps from here in parallel,
+            // and record them in step order.
+            let end = steps[index..]
+                .iter()
+                .position(|step| !is_comparison(&step.action))
+                .map_or(steps.len(), |offset| index + offset);
+            let first = index;
+            parallel_in_order(
+                end - first,
+                threads,
+                |offset| parity.compare(first + offset, &steps[first + offset].action),
+                |offset, started, result| {
+                    let step = first + offset;
+                    progress.emit(CaseEvent::StepStarted {
+                        index: step + 1,
+                        label: step_label(&steps[step].action),
+                        started_unix_ms: started,
+                    });
+                    match result {
+                        Ok(found) => {
+                            match found {
+                                Found::Firmware(evidence) => profiles.push(evidence),
+                                Found::Loader(evidence) => loader_profiles.push(evidence),
+                                Found::Nothing => {}
+                            }
+                            completed.push(json!({"step":step + 1,"device":true}));
+                            true
+                        }
+                        Err(error) => {
+                            failure = Some((step + 1, error));
+                            false
+                        }
+                    }
+                },
+            );
+            index = end;
+            continue;
+        }
         progress.emit(CaseEvent::StepStarted {
             index: index + 1,
-            label: step_label(&step.action),
+            label: step_label(action),
             started_unix_ms: unix_ms(),
         });
-        let result = match &step.action {
+        let result = match action {
             Action::PatchParityPrepare => Parity::prepare(&options).map(|value| {
                 parity = Some(value);
             }),
-            Action::PatchParityFirmware { patches } => parity
-                .as_mut()
-                .ok_or_else(|| "missing patch parity preparation".to_string())
-                .and_then(|p| p.firmware(patches)),
-            Action::PatchParityLoader { patches } => parity
-                .as_mut()
-                .ok_or_else(|| "missing patch parity preparation".to_string())
-                .and_then(|p| p.loader(patches)),
-            Action::PatchParityUnsupported { patch } => parity
-                .as_ref()
-                .ok_or_else(|| "missing patch parity preparation".to_string())
-                .and_then(|p| p.unsupported(patch)),
             Action::PatchParityFinish => parity
                 .as_ref()
                 .ok_or_else(|| "missing patch parity preparation".to_string())
-                .and_then(|p| p.finish(&options.logs)),
+                .and_then(|p| p.finish(&options.logs, &profiles, &loader_profiles)),
+            _ if is_comparison(action) => Err("missing patch parity preparation".into()),
             _ => Err("invalid patch parity step".into()),
         };
         match result {
             Ok(()) => completed.push(json!({"step":index + 1,"device":true})),
-            Err(error) => {
-                failure = Some((index + 1, error.to_string()));
-                break;
-            }
+            Err(error) => failure = Some((index + 1, error)),
         }
+        index += 1;
     }
     let report = json!({"schema":1,"scenario":scenario.name,"model":model.name(),"outcome":if failure.is_none(){"PASS"}else{"FAIL"},"failed_step":failure.as_ref().map(|f|f.0),"failed_step_label":failure.as_ref().map(|f|step_label(&steps[f.0-1].action)),"error":failure.as_ref().map(|f|&f.1),"wall_seconds":start.elapsed().as_secs_f64(),"completed_steps":completed});
     fs::write(
@@ -396,6 +521,26 @@ mod tests {
                 .unwrap_err()
                 .contains("embeds stale browser templates")
         );
+    }
+
+    #[test]
+    fn parallel_work_is_recorded_in_order_and_stops_at_the_first_failure() {
+        let mut recorded = Vec::new();
+        parallel_in_order(
+            40,
+            8,
+            |item| {
+                // Finish out of order.
+                std::thread::sleep(std::time::Duration::from_millis((40 - item) as u64 % 7));
+                item
+            },
+            |item, _, value| {
+                assert_eq!(item, value);
+                recorded.push(item);
+                item != 25
+            },
+        );
+        assert_eq!(recorded, (0..=25).collect::<Vec<_>>());
     }
 
     #[test]

@@ -51,6 +51,10 @@ as the squash commit subject and body, respectively.
 - Put validation details in PR comments. Use short hashes for relevant
   commits, firmware, and executables. Limit machine details in the PR
   and its comments to the operating system and parallel worker count.
+- Commit the changes `cargo l6test run` makes to `tests/emulator/baseline/`
+  with the PR: they show which tests the change affected. In the validation
+  comment, say how many results were up to date and from which runs
+  (`recorded_in`). See [the baseline](docs/development/testing.md#the-baseline).
 
 For validation and failure reports, include the command, relevant versions
 or short hashes, expected and actual behavior, and a minimal reproduction

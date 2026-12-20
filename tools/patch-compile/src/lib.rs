@@ -6,6 +6,7 @@
 //! Never built for `wasm32-unknown-unknown`: it shells out to `rustc`/`lld`/
 //! `llvm-objcopy`, which don't exist in a browser.
 mod firmware_libc;
+mod relink;
 mod toolchain;
 pub use toolchain::PayloadToolchain;
 
@@ -95,13 +96,34 @@ impl HookWindow {
     }
 }
 
-/// The active toolchain's `bin` directory, which holds `rust-lld` and, with the
-/// `llvm-tools` component (listed in `rust-toolchain.toml`), `llvm-nm` and
-/// `llvm-objcopy`.
+/// `compute(key)`, once per key for the life of the process. For lookups of
+/// toolchain and build artifacts that a running process cannot see change;
+/// a build would otherwise repeat them for every payload it compiles.
+fn memoized<K: Ord + Clone, V: Clone>(
+    cache: &'static std::sync::OnceLock<std::sync::Mutex<std::collections::BTreeMap<K, V>>>,
+    key: K,
+    compute: impl FnOnce(&K) -> Option<V>,
+) -> Option<V> {
+    let mut cache = cache.get_or_init(Default::default).lock().unwrap();
+    if let Some(value) = cache.get(&key) {
+        return Some(value.clone());
+    }
+    let value = compute(&key)?;
+    cache.insert(key, value.clone());
+    Some(value)
+}
+
+/// The active toolchain's `rustc`. Rustup selects the toolchain from the
+/// current directory, so the answer is kept per directory.
 fn rustc_executable() -> Option<PathBuf> {
-    let sysroot = run(Command::new("rustc").args(["--print", "sysroot"])).ok()?;
-    let rustc = PathBuf::from(sysroot.trim()).join("bin/rustc");
-    rustc.is_file().then_some(rustc)
+    static CACHE: std::sync::OnceLock<
+        std::sync::Mutex<std::collections::BTreeMap<PathBuf, PathBuf>>,
+    > = std::sync::OnceLock::new();
+    memoized(&CACHE, std::env::current_dir().ok()?, |_| {
+        let sysroot = run(Command::new("rustc").args(["--print", "sysroot"])).ok()?;
+        let rustc = PathBuf::from(sysroot.trim()).join("bin/rustc");
+        rustc.is_file().then_some(rustc)
+    })
 }
 
 /// Target-library flags for the immediate-abort sysroot. Changing them
@@ -130,6 +152,31 @@ const IMMEDIATE_ABORT_LIBRARY_FLAGS: &[&str] = &[
 /// component and have no crates.io dependencies, so the build needs no
 /// network access.
 fn immediate_abort_sysroot(rustc: &Path) -> Result<PathBuf, Box<dyn std::error::Error>> {
+    // Every compile pass asks for the sysroot; ask the compiler once per
+    // compiler identity rather than starting it each time.
+    static BUILT: std::sync::OnceLock<
+        std::sync::Mutex<std::collections::BTreeMap<(PathBuf, String), PathBuf>>,
+    > = std::sync::OnceLock::new();
+    let identity = toolchain::compiler_identity(rustc)?;
+    let key = (rustc.to_path_buf(), identity);
+    if let Some(root) = BUILT
+        .get_or_init(Default::default)
+        .lock()
+        .unwrap()
+        .get(&key)
+    {
+        return Ok(root.clone());
+    }
+    let root = build_immediate_abort_sysroot(rustc)?;
+    BUILT
+        .get_or_init(Default::default)
+        .lock()
+        .unwrap()
+        .insert(key, root.clone());
+    Ok(root)
+}
+
+fn build_immediate_abort_sysroot(rustc: &Path) -> Result<PathBuf, Box<dyn std::error::Error>> {
     let toolchain = run(Command::new(rustc).args(["--print", "sysroot"]))?;
     let library = Path::new(toolchain.trim()).join("lib/rustlib/src/rust/library");
     if !library.join("core/src/lib.rs").is_file() {
@@ -222,13 +269,21 @@ fn immediate_abort_sysroot(rustc: &Path) -> Result<PathBuf, Box<dyn std::error::
     Ok(root)
 }
 
+/// The active toolchain's `bin` directory, which holds `rust-lld` and, with the
+/// `llvm-tools` component (listed in `rust-toolchain.toml`), `llvm-nm` and
+/// `llvm-objcopy`.
 fn toolchain_bin() -> Option<PathBuf> {
-    let sysroot = run(Command::new("rustc").args(["--print", "sysroot"])).ok()?;
-    fs::read_dir(PathBuf::from(sysroot.trim()).join("lib/rustlib"))
-        .ok()?
-        .flatten()
-        .map(|host| host.path().join("bin"))
-        .find(|bin| bin.join("rust-lld").is_file())
+    static CACHE: std::sync::OnceLock<
+        std::sync::Mutex<std::collections::BTreeMap<PathBuf, PathBuf>>,
+    > = std::sync::OnceLock::new();
+    memoized(&CACHE, std::env::current_dir().ok()?, |_| {
+        let sysroot = run(Command::new("rustc").args(["--print", "sysroot"])).ok()?;
+        fs::read_dir(PathBuf::from(sysroot.trim()).join("lib/rustlib"))
+            .ok()?
+            .flatten()
+            .map(|host| host.path().join("bin"))
+            .find(|bin| bin.join("rust-lld").is_file())
+    })
 }
 
 /// An explicit `variable` override, then a Homebrew LLVM install, then the Rust
@@ -865,7 +920,160 @@ pub static {PATCH_INFO_SYMBOL}: {record_type} = {open}PatchInfo {{\n    magic: s
     Ok(text)
 }
 
+/// A payload compiled earlier in this process: the ELF it wrote and what it
+/// returned. Kept in memory, since the directory it was built in may be
+/// renamed or removed by the caller.
+struct Compiled {
+    elf: Vec<u8>,
+    bytes: Vec<u8>,
+    symbols: String,
+}
+
+/// Compiled payloads, by the digest of their inputs. Each entry is filled
+/// once; concurrent compiles of the same inputs wait for it, and a failed
+/// compile is not kept.
+type CompiledPayloads = std::sync::Mutex<
+    std::collections::BTreeMap<String, std::sync::Arc<std::sync::OnceLock<Option<Compiled>>>>,
+>;
+
+/// The digest of everything a compile reads, except the sources the
+/// generated crate root names by path, which a process treats as fixed:
+/// the stock firmware, the crate root's text and every argument.
+#[allow(clippy::too_many_arguments)]
+fn payload_inputs(
+    source: &Path,
+    root: &Path,
+    name: &str,
+    base: u32,
+    cfg: Option<&str>,
+    flags: [bool; 3],
+    extra_cfgs: &[&str],
+    payload: &Path,
+    identity: &[(String, String)],
+) -> Result<String, Box<dyn std::error::Error>> {
+    let mut hash = Sha256::new();
+    hash.update(Sha256::digest(fs::read(source.join("main_firmware.bin"))?));
+    hash.update(Sha256::digest(fs::read(payload)?));
+    hash.update(
+        format!(
+            "{:?}",
+            (
+                root.canonicalize()?,
+                name,
+                base,
+                cfg,
+                flags,
+                extra_cfgs,
+                identity
+            )
+        )
+        .as_bytes(),
+    );
+    Ok(format!("{:x}", hash.finalize()))
+}
+
+/// Compile a payload, or reuse one this process compiled from the same
+/// inputs: a firmware build places the same patch at the same address in
+/// many packages. A reuse writes the same files into `output`.
+#[allow(clippy::too_many_arguments)]
 fn compile_inner_with_payload(
+    source: &Path,
+    root: &Path,
+    output: &Path,
+    name: &str,
+    base: u32,
+    cfg: Option<&str>,
+    emit_relocations: bool,
+    generate_dynamic_sites: bool,
+    validate_guards: bool,
+    extra_cfgs: &[&str],
+    payload: &Path,
+    identity: &[(String, String)],
+) -> Result<(Vec<u8>, String), Box<dyn std::error::Error>> {
+    static COMPILED: std::sync::OnceLock<CompiledPayloads> = std::sync::OnceLock::new();
+    let key = payload_inputs(
+        source,
+        root,
+        name,
+        base,
+        cfg,
+        [emit_relocations, generate_dynamic_sites, validate_guards],
+        extra_cfgs,
+        payload,
+        identity,
+    )?;
+    let elf = output.join(format!("{name}.payload.elf"));
+    let blob = output.join(format!("{name}.payload.bin"));
+    let entry = COMPILED
+        .get_or_init(Default::default)
+        .lock()
+        .unwrap()
+        .entry(key.clone())
+        .or_default()
+        .clone();
+    let mut first = None;
+    let earlier = entry.get_or_init(|| {
+        let compiled = compile_payload_uncached(
+            source,
+            root,
+            output,
+            name,
+            base,
+            cfg,
+            emit_relocations,
+            generate_dynamic_sites,
+            validate_guards,
+            extra_cfgs,
+            payload,
+            identity,
+        );
+        let kept = compiled.as_ref().ok().and_then(|(bytes, symbols)| {
+            Some(Compiled {
+                elf: fs::read(&elf).ok()?,
+                bytes: bytes.clone(),
+                symbols: symbols.clone(),
+            })
+        });
+        first = Some(compiled);
+        kept
+    });
+    if let Some(compiled) = first {
+        return compiled;
+    }
+    match earlier {
+        Some(earlier) => {
+            fs::write(&elf, &earlier.elf)?;
+            fs::write(&blob, &earlier.bytes)?;
+            Ok((earlier.bytes.clone(), earlier.symbols.clone()))
+        }
+        // The compile that filled the entry failed: compile again and report
+        // this compile's own result.
+        None => {
+            COMPILED
+                .get_or_init(Default::default)
+                .lock()
+                .unwrap()
+                .remove(&key);
+            compile_payload_uncached(
+                source,
+                root,
+                output,
+                name,
+                base,
+                cfg,
+                emit_relocations,
+                generate_dynamic_sites,
+                validate_guards,
+                extra_cfgs,
+                payload,
+                identity,
+            )
+        }
+    }
+}
+
+#[allow(clippy::too_many_arguments)]
+fn compile_payload_uncached(
     source: &Path,
     root: &Path,
     output: &Path,
@@ -1138,7 +1346,7 @@ fn compile_payload_pass(
     if firmware_is_l6 && cfg != Some("sd_l6") {
         command.args(["--cfg", "sd_l6"]);
     }
-    run(&mut command)?;
+    relink::compile(&mut command, elf, base, &[generated, payload])?;
     let symbols = run(
         Command::new(llvm_tool("L6_LLVM_NM", HOMEBREW_NM, "llvm-nm")?)
             .arg("-S")
@@ -1708,6 +1916,23 @@ fn patch_hook_macro_library() -> Result<PathBuf, Box<dyn std::error::Error>> {
     } else {
         executable_dir.to_path_buf()
     };
+    static CACHE: std::sync::OnceLock<
+        std::sync::Mutex<std::collections::BTreeMap<PathBuf, PathBuf>>,
+    > = std::sync::OnceLock::new();
+    memoized(&CACHE, profile_dir.clone(), |profile_dir| {
+        newest_hook_macro_library(profile_dir)
+    })
+    .ok_or_else(|| {
+        format!(
+            "patch-hook-macros artifact not found under {}",
+            profile_dir.display()
+        )
+        .into()
+    })
+}
+
+/// Search a Cargo profile directory for the newest `patch-hook-macros` build.
+fn newest_hook_macro_library(profile_dir: &Path) -> Option<PathBuf> {
     let expected_extension = std::env::consts::DLL_SUFFIX.trim_start_matches('.');
     let mut pending = vec![profile_dir.join("deps"), profile_dir.join("build")];
     let mut candidates = Vec::new();
@@ -1739,13 +1964,7 @@ fn patch_hook_macro_library() -> Result<PathBuf, Box<dyn std::error::Error>> {
             .and_then(|metadata| metadata.modified())
             .ok()
     });
-    candidates.pop().ok_or_else(|| {
-        format!(
-            "patch-hook-macros artifact not found under {}",
-            profile_dir.display()
-        )
-        .into()
-    })
+    candidates.pop()
 }
 
 fn validate_asm_symbol(symbol: &str) -> Result<(), Box<dyn std::error::Error>> {

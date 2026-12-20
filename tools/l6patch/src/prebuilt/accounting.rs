@@ -8,7 +8,7 @@ use std::{
 };
 
 pub(crate) const FILE: &str = "accounting.json";
-pub const SCHEMA: u64 = 1;
+pub const SCHEMA: u64 = 2;
 pub(crate) const MANIFEST_KEY: &str = "accounting_assets_sha256";
 const TEMPLATES: &str = "tools/patch-wasm/templates";
 
@@ -140,7 +140,7 @@ fn validate(data: &Value, digest: &str) -> Result<(), String> {
     if !cases.iter().any(|case| {
         case["case"]
             .as_str()
-            .is_some_and(|id| id.ends_with(".prebuilt"))
+            .is_some_and(|id| id.contains(".matrix.prebuilt."))
             && case["outcome"] == "PASS"
             && case["resources"]["boots"].as_array().is_some_and(|boots| {
                 boots.iter().any(|boot| {
@@ -178,7 +178,7 @@ mod tests {
     fn rejects_stale_failed_and_empty_accounting() {
         let valid = json!({
             "schema": SCHEMA, "sources": {"assets": "current"}, "outcome": "PASS",
-            "cases": [{"case":"patches-l6max.prebuilt","outcome":"PASS","resources":{"boots":[
+            "cases": [{"case":"l6max.matrix.prebuilt.sd-midi-sync","outcome":"PASS","resources":{"boots":[
                 {"heap":{"peak_used_bytes":400}, "main_fixture_bytes":1234}
             ]}}]
         });

@@ -378,7 +378,7 @@ impl Options {
 
     pub fn from_cli(args: EngineArgs) -> Result<Self, String> {
         if args.ui_input_smoke {
-            return Err("the standalone UI smoke was migrated; run `cargo run -p l6test -- run --case panel --model MODEL --backend gui` instead".into());
+            return Err("the standalone UI smoke was migrated; run `cargo run -p l6test -- run --case panel.panel --model MODEL --backend gui` instead".into());
         }
         for name in args.patch.iter().chain(&args.sd_patch) {
             crate::config::check_patch(name)?;

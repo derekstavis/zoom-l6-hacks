@@ -47,13 +47,13 @@ first FAT partition in an MBR.
 
 ```sh
 cargo run --offline --locked -p l6test -- run \
-  --config config.toml --case firmware-update --model all
+  --config config.toml --case boot.firmware-update --model all
 ```
 
 The campaign uses disposable state and media. The L6 member checks a matching
 stock install, the installed firmware, and preserved storage. The L6max members
 check checksum rejection and installation after the application handoff. For
-patched images, use `--case patched-update`.
+patched images, use `--case patching.patched-update`.
 
 Physical bootloader acceptance, recovery, signature policy, and interrupted
 updates remain unverified. The replacement installer models application

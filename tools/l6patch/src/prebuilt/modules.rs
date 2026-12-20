@@ -22,61 +22,84 @@ pub(crate) fn generate(
     fingerprint: &str,
 ) -> Result<(), Box<dyn std::error::Error>> {
     let directory = root.join(DIR);
-    let mut modules = Vec::new();
+    // Every module and effect bundle builds independently into its own
+    // directory; build them in parallel, then install in catalog order.
+    enum Job<'a> {
+        Module(&'a patch_core::PatchPackage, l6fw::Model),
+        Effects(Vec<(String, String)>),
+    }
+    let mut jobs = Vec::new();
     for package in patch_catalog() {
         let models = package
             .website_sd_models
             .iter()
             .chain(&package.emulator_sd_models)
             .collect::<BTreeSet<_>>();
-        for model in models {
+        jobs.extend(models.into_iter().map(|model| Job::Module(package, *model)));
+    }
+    jobs.extend(
+        patch_core::effect_assignments()
+            .into_iter()
+            .map(Job::Effects),
+    );
+    let effect = |assignments: &[(String, String)], slot: &str| {
+        assignments
+            .iter()
+            .find(|(selected, _)| selected == slot)
+            .map_or_else(|| super::STOCK_EFFECT.to_owned(), |(_, id)| id.clone())
+    };
+    let files = super::parallel_map(&jobs, |job| match job {
+        Job::Module(package, model) => {
             let source = if *model == l6fw::Model::L6 {
                 l6_source
             } else {
                 l6max_source
             };
-            let file = build(
+            build(
                 source,
                 &scratch.join(format!("{}-{}", model.label(), package.name)),
                 vec![package.name.clone()],
                 vec![],
-            )?;
-            if file.file_name().unwrap().to_string_lossy() != package.file_name {
-                return Err(format!(
-                    "{} {}: the catalog expects {} but l6patch wrote {}",
-                    package.name,
-                    model.label(),
-                    package.file_name,
-                    file.display()
-                )
-                .into());
-            }
-            let mut entry = install(&file, &directory, model.label())?;
-            entry["id"] = json!(package.name);
-            entry["model"] = json!(model.label());
-            modules.push(entry);
+            )
         }
-    }
-
-    let mut replacements = Vec::new();
-    for assignments in patch_core::effect_assignments() {
-        let effect = |slot: &str| {
-            assignments
-                .iter()
-                .find(|(selected, _)| selected == slot)
-                .map_or_else(|| super::STOCK_EFFECT.to_owned(), |(_, id)| id.clone())
-        };
-        let (room, spring) = (effect("room"), effect("spring"));
-        let file = build(
+        Job::Effects(assignments) => build(
             l6max_source,
-            &scratch.join(format!("L6max-effects-{room}-{spring}")),
+            &scratch.join(format!(
+                "L6max-effects-{}-{}",
+                effect(assignments, "room"),
+                effect(assignments, "spring")
+            )),
             vec![],
-            assignments,
-        )?;
-        let mut entry = install(&file, &directory, l6fw::Model::L6max.label())?;
-        entry["room"] = json!(room);
-        entry["spring"] = json!(spring);
-        replacements.push(entry);
+            assignments.clone(),
+        ),
+    })?;
+    let mut modules = Vec::new();
+    let mut replacements = Vec::new();
+    for (job, file) in jobs.iter().zip(files) {
+        match job {
+            Job::Module(package, model) => {
+                if file.file_name().unwrap().to_string_lossy() != package.file_name {
+                    return Err(format!(
+                        "{} {}: the catalog expects {} but l6patch wrote {}",
+                        package.name,
+                        model.label(),
+                        package.file_name,
+                        file.display()
+                    )
+                    .into());
+                }
+                let mut entry = install(&file, &directory, model.label())?;
+                entry["id"] = json!(package.name);
+                entry["model"] = json!(model.label());
+                modules.push(entry);
+            }
+            Job::Effects(assignments) => {
+                let mut entry = install(&file, &directory, l6fw::Model::L6max.label())?;
+                entry["room"] = json!(effect(assignments, "room"));
+                entry["spring"] = json!(effect(assignments, "spring"));
+                replacements.push(entry);
+            }
+        }
     }
 
     let expected = modules

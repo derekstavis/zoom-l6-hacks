@@ -54,9 +54,9 @@ firmware Power hold or create an update marker.
 ```sh
 # Run from the repository root with config.toml configured.
 cargo run --offline --locked -p l6test -- run --config config.toml \
-  --case power --backend headless --output /tmp/power-headless
+  --case boot.power --backend headless --output /tmp/power-headless
 cargo run --offline --locked -p l6test -- run --config config.toml \
-  --case gui-power --backend gui --output /tmp/power-gui
+  --case boot.gui-power --backend gui --output /tmp/power-gui
 ```
 
 The shared `power` scenario detects the model from the booted firmware. For L6max it checks

@@ -22,8 +22,8 @@ use [filtered `list`](tools/l6test.md#commands). `run` builds selected binaries
 once, including QEMU when needed unless `--no-build` is given. It copies those
 executables into the run so their hashes identify what ran, starts
 each case with fresh state and card, and supervises every process group. Cases read
-their scenarios from the repository in place; only generated scenarios are written,
-into the run's `generated/` directory. Run suites from a worktree that does not change
+their scenarios from the repository in place; only the selected generated
+scenarios are parsed and written, into the run's `generated/` directory. Run suites from a worktree that does not change
 during the run. A supplied output directory must not exist. Paths in the local file
 are relative to that file.
 
@@ -117,23 +117,65 @@ Use the [firmware revision workflow](firmware-revisions.md) for either model.
 | Path | Holds |
 | --- | --- |
 | `tests/emulator/cases/<area>/` | Device behavior cases, by area: `boot`, `panel`, `audio`, `midi`, `usb`, `storage`, `app`, and `patching` for cases that combine patches or exercise patch infrastructure. |
-| `patches/<name>/tests/emulator/cases/` | A patch's own cases; the Patch loader's cases live in `patches/patch-loader/`. |
+| `tests/emulator/cases/<model>/<area>/` | Cases that run on one model only. |
+| `patches/<name>/tests/emulator/cases/`, `…/cases/<model>/` | A patch's own cases; the Patch loader's cases live in `patches/patch-loader/`. |
 | `tests/emulator/fragments/`, `patches/<name>/tests/emulator/fragments/` | Step fragments shared by several cases, next to the cases that include them. |
 | `tests/emulator/references/`, `patches/<name>/tests/emulator/references/` | Reviewed 128×64 display images, next to the cases that compare against them. |
 | `tests/emulator/fixtures/states/`, `tests/emulator/fixtures/cards/` | State and card specs, shared by every case. |
 
-One tree holds both models: a case's scenario names its models, so per-model
-folders would split cases that run on both.
+A case that runs on both models lives once, in its area; a case that runs on
+one model lives in that model's folder directly under `cases/`. `cargo l6test
+list` refuses a case in the wrong place either way.
+
+### Case ids
+
+A case's id is its file's path below `cases/`, with `/` written as `.` and
+without `.toml`; nothing in the file repeats it. A patch's own case starts
+with `patches.<patch>`, and a single-model case starts with its model:
+
+| File | Case id |
+| --- | --- |
+| `tests/emulator/cases/audio/audio-path.toml` | `audio.audio-path` |
+| `tests/emulator/cases/l6max/boot/state-spec.toml` | `l6max.boot.state-spec` |
+| `patches/patch-loader/tests/emulator/cases/sd-midi-absent.toml` | `patches.patch-loader.sd-midi-absent` |
+| `patches/looper/tests/emulator/cases/l6max/looper-ui.toml` | `l6max.patches.looper.looper-ui` |
+| generated | `<model>.matrix.…`; see [Generated patch matrix](#generated-patch-matrix) |
+
+Ids use lowercase letters, digits and `-`, levels separated by `.`. A test,
+one case on one model and backend, is named `test.<model>.<id>.<backend>`,
+where a single-model case's model is not repeated:
+`test.l6max.boot.state-spec.headless`, `test.l6.audio.audio-path.gui`. Two
+cases may not name the same test.
+
+### Addresses
+
+Every test and artifact has an address, `<kind>.<model>.<subject>[.<backend>]`,
+which `plan`, `--force`, `--explain` and `artifacts.json` use:
+
+| Kind | What it names | Example |
+| --- | --- | --- |
+| `source` | a repository file, or the configured firmware of a model (no model level) | `source.firmware/l6max` |
+| `package` | a patched update package | `package.l6max.fw-midi-sync` |
+| `loader` | a package with the SD Patch loader; `hosted.` for the browser patcher's | `loader.l6max.hosted.stock` |
+| `firmware` | an unpacked package; `.booted` adds its patch report | `firmware.l6max.fw-midi-sync.booted` |
+| `modules` | SD modules; `hosted.` for the website's | `modules.l6max.sd-knob-dialog_fx-plateau@room` |
+| `card` | a card image or a staged update | `card.l6max.update.patched-midi` |
+| `flash` | NOR state built from a spec | `flash.l6max.factory` |
+| `test` | one case on one model and backend | `test.l6max.boot.boot.headless` |
+
+Patch sets use the [generated case](#generated-patch-matrix) notation, or
+`stock`. The tool that built an artifact is recorded beside it, not in its
+address. Addresses are labels: two artifacts built from different inputs may
+share one, and `artifacts.json` tells them apart by key. A test's run directory
+is its address without `test.`, shortened past 200 bytes with a digest.
 
 ### Case files
 
-Every TOML file under a `cases/` directory is a case, and its file name is the
-case id. A case file is a scenario (see [the format](scenario-format.md)) with
-a `[case]` table saying how the driver runs it:
+A case file is a scenario (see [the format](scenario-format.md)) with a
+`[case]` table saying how the driver runs it:
 
 ```toml
 version = 1
-name = "audio-path"
 models = ["l6", "l6max"]
 state = "setup-complete"
 card = "empty"
@@ -150,8 +192,8 @@ until = "boot-ready"
 ```
 
 A file with only a `[case]` table either runs another case's scenario
-differently (`scenario`, such as `ui-input-l6-gui` running `ui-input-l6` on the
-GUI backend) or, naming no scenario, drives the packaged application. Both
+differently (`scenario`, such as `l6.panel.ui-input-gui` running
+`l6.panel.ui-input` on the GUI backend) or, naming no scenario, drives the packaged application. Both
 need `models`; a case with its own scenario takes them from the scenario.
 
 | `[case]` field | Default | Purpose |
@@ -168,7 +210,7 @@ need `models`; a case with its own scenario takes them from the scenario.
 | `wall_timeout_s` | `900` | Per-case host wall limit. |
 
 A case without a scenario runs the packaged application and is BLOCKED
-without `--app`. Case ids must be unique across every `cases/` directory.
+without `--app`.
 
 The local configuration, `[case]` tables, and scenario headers reject unknown
 fields. Scenario action blocks are tagged by the required `action` value and
@@ -194,14 +236,21 @@ every patch combination. `l6test list` shows each case's suites. The generated
 `patches` suites are described under [Patch combinations](#patch-combinations);
 which suite to run when is under [Test strategy](#test-strategy).
 
-Select single cases with `--case`, for example `--case boot` for the shared
-sweep/readiness gate only, `--case encoder` or `--case mute`.
+Select single cases with `--case`, for example `--case boot.boot` for the shared
+sweep/readiness gate only, `--case panel.encoder` or `--case panel.mute`.
 
 Validation is tiered; see [Test strategy](#test-strategy). Runtime varies with
 matrix size, host and backend.
 
-Cases run concurrently, up to `--jobs N` at once (by default a quarter of
-the host's cores, between 1 and 4). Scenario waits and the headless boot
+Up to `--jobs N` cases boot a guest at once (by default a quarter of the
+host's cores, at least 1). Planning artifacts and keying tests run on every
+core, a little ahead of the guests, so a run whose tests are mostly
+[up to date](#records) is not limited to N. Every execution holds a share of the cores
+(cores divided by N): a guest holds one of the N slots and its share, and a
+host-side case such as patch parity, which boots no guest, holds only its
+share and uses that many threads. Host work therefore cannot slow the guests
+running beside it. A case waiting to execute shows as such in `l6test watch`
+and in its timings. Scenario waits and the headless boot
 waits count guest time and fail only when the guest stops advancing, so
 concurrency lengthens wall time. Many device operations that run the guest
 under GDB still have fixed wall-clock limits; keep N well below the core count,
@@ -249,10 +298,18 @@ recorder, so the driver skips them and records `execution_spec_state` in `inputs
 
 ## Results and evidence
 
+A passing case keeps only its evidence: JSON results and identities, logs,
+text and display captures. Its card, NOR state, firmware copies and traces are
+removed when it passes, because the guest's writes (recordings in particular)
+would otherwise fill the disk across a large suite. Failed, blocked and flaky
+cases keep everything. Pass `--keep-artifacts` to keep every file.
+
 The printed artifact directory contains:
 
-- `report.json` and, for completed suites, `summary.md`: matrix and outcome.
-  See [Report](#report) below.
+- `results.json` and, for completed suites, `summary.md`: matrix and outcome.
+  See [Results](#results) below.
+- `artifacts.json`: every artifact the run's tests depend on; see
+  [Artifacts](#artifacts).
 - `progress.jsonl`: live suite events and per-attempt progress streams, displayed with
   `cargo l6test watch /path/to/run` from another terminal. Closing the viewer
   does not stop the run; the report remains the authoritative result. The watcher shows
@@ -268,10 +325,10 @@ The printed artifact directory contains:
 - `manifest.json`: source revision, dirty diff/untracked hashes, scenario,
   generated-scenario and board/patch hashes, driver binary and pinned QEMU
   identity.
-- `generated/`: the generated scenarios this run wrote, such as the `patches`
-  suite's.
-- `cache/`: the default run-local fixture cache. An opt-in persistent cache
-  lives separately. See [Fixture cache](#fixture-cache).
+- `generated/`: the selected generated scenarios this run wrote, such as the
+  `patches` suite's.
+- `cache/`: the run's artifact cache, unless `--cache` keeps one elsewhere.
+  See [Artifacts](#artifacts).
 - Per-case `inputs.json` and `invocation.json`: selected fixture content hashes,
   execution options, executable hash, exact arguments and declared environment.
 - `scenario.json`: shared assertions, failed step, last state and bounded events.
@@ -300,26 +357,33 @@ The process supervisor bounds wall time, stops descendant processes on failure,
 interruption or completion, and leaves the system mouse untouched. Scenario
 waits and button timing use guest time, with independent wall-clock ceilings.
 
-### Report
+### Results
 
-`report.json` (schema 2) has the run `outcome`, `counts` per outcome, fixture
-`cache` statistics, `run_timings` for catalog loading, generation, preflight, selection,
-optional build, staging and case execution, and one result per case, model and backend. Each result
-keeps the schema 1 fields (`case`, `model`, `backend`, `outcome`, `detail`,
-`artifacts`) and adds:
+A test is one case on one model and backend, named by its address,
+`test.<model>.<case>.<backend>` (see [Case ids](#case-ids)). `results.json`
+(schema 3) has the run `outcome`, the `run` label (its tooling commit, `+`
+when the working tree differs, and its UTC date), `counts` per outcome,
+artifact `cache` statistics, `run_timings` for catalog loading, generation,
+preflight, selection, optional build, staging and case execution,
+`mismatches` (see [Artifacts](#artifacts)), and one result per test:
 
 | Field | Meaning |
 | --- | --- |
-| `phase` | Where the case stopped: `preflight`, `fixture` or `execute` |
+| `test`, `case`, `model`, `backend` | The test's address, and its case, model and backend |
+| `outcome`, `detail`, `artifacts` | The outcome below, a message, and the test's directory |
+| `phase` | Where the test stopped: `preflight`, `fixture` or `execute` |
 | `duration_s`, `timings` | Wall seconds in total, building fixtures and executing; `timings.stages` breaks out driver operations per attempt |
-
-| `identity` | Hashes of what the case ran on: QEMU, the runner executable, the firmware package and unpacked firmware, the card, the state and audio input |
-| `attempts` | Every attempt, when the case was retried |
+| `identity` | Hashes of what the test ran on: QEMU, the runner executable, the firmware package and unpacked firmware, the card, the state and audio input; for an up-to-date test, those recorded where it ran |
+| `key`, `inputs` | The test's [key](#records) and the inputs it digests, by role |
+| `recorded_in` | For an up-to-date test, the run that produced the result |
+| `attempts` | Every attempt, when the test was retried |
 
 Stage times include cache waits and I/O, and are recorded even when an operation
-fails. SD stock, loader and module timings are included in SD patch preparation;
-binary hashing and audio input preparation are included in invocation; card
-hashing is included in card preparation. These nested durations must not be
+fails. The fixture plan builds or finds the case's shared nodes, including
+waits for another case building the same one; the later stages copy those
+outputs into the case. Binary hashing and audio input preparation are included
+in invocation; card hashing, on a volume without file clones, is included in
+card preparation. These nested durations must not be
 added to their parents. Runner shutdown is included in execution and is
 measured from the scenario's completion event to child exit when available.
 Parallel case durations also overlap.
@@ -345,12 +409,12 @@ directory (`smoke_core::fixture_layout`); a missing one is a fixture FAIL.
 
 ### Selecting and rerunning cases
 
-- `--case` takes comma-separated ids or globs: `--case 'patches-l6max_*'`.
+- `--case` takes comma-separated ids or globs: `--case 'l6max.matrix.*'`.
 - `--shard I/N` runs the I-th of N parts. A case's shard depends only on its
   case, model and backend, so N machines can split a suite and each run
   `--jobs 1`.
 - `--rerun RUN` reruns the results of an earlier run (its directory or
-  `report.json`) that were FAIL, XPASS, BLOCKED or FLAKY. `--only PASS,FAIL`
+  `results.json`) that were FAIL, XPASS, BLOCKED or FLAKY. `--only PASS,FAIL`
   names other outcomes.
 - `--retries N` reruns a case that failed while executing up to N more times.
   Each attempt keeps its artifacts (`<case>.attempt-2/`, ...). A failure followed
@@ -359,6 +423,154 @@ directory (`smoke_core::fixture_layout`); a missing one is a fixture FAIL.
   A failure followed by anything but a pass stays FAIL, so a later attempt
   never hides an earlier failure.
 - A `--case` pattern that matches no case is an error.
+
+### Records
+
+Every test is keyed like an artifact: its key digests its model, backend and
+inputs. A test whose key a record holds is **up to date**: its recorded result
+stands and it does not run. A test is **stale** when its key changed and
+**new** when nothing records it. The inputs name what the guest runs, never the
+sources or tools that produced it, so a change that leaves every binary
+identical runs nothing:
+
+| Input | What is hashed |
+| --- | --- |
+| `definition` | The case's `definition` from the [case matrix](#case-matrix). |
+| `firmware` | Every file of the firmware the guest boots, with the patch report beside it when patched. |
+| `modules` | The SD modules the driver puts on the card. |
+| `update`, `card_update` | For update tests, the update package and the bytes staged on the card. |
+| `installed` | When the case child installs patches itself (`installed_patches`, `installed_sd_patches`): the patched package and SD modules it will install, which the driver composes ahead of time with the same host code. |
+| `patch_assets` | Only for patch parity, which tests the composer itself: the prebuilt assets digest that also checks `accounting.json`. |
+
+The case id is not an input: renaming a case runs nothing. Cards, NOR state
+and audio input are built from specs in the definition and are not hashed
+again. The harness is not an input either: the driver, `smoke-core`, the
+emulator host and the QEMU executable. Each result's `identity` still records
+the driver and QEMU hashes. Validate a harness change by forcing the tests it
+affects to run, `--force 'test.l6max.panel.*'`; `--force` takes
+comma-separated globs over test and artifact addresses and treats matching
+ones as stale.
+
+Records come from the [committed baseline](#the-baseline), which every run
+reads, and from `--records RUN`: an earlier run directory, its
+`results.json`, or a published `accounting.json` (repeat to add more). Only a
+clean, single-attempt PASS that executed is recorded: FLAKY, XFAIL,
+fixture-only and GUI results, campaign members and runs with
+`--update-references` always execute. With `--resource-accounting`, only
+results that carry measurements count, and their measurements are copied. An
+up-to-date test is reported as PASS with `recorded_in` naming the run that
+produced it and the `identity` recorded there, and `summary.md` counts them.
+
+### Artifacts
+
+Every test's fixture is planned as a graph of artifacts: the configured
+packages (`source.firmware/<model>`), browser-patched and `l6patch` packages,
+unpacked firmware, SD modules, the website's hosted modules, NOR states, card
+images and staged update packages. Each is built once per run under the
+artifact cache and shared by every test that needs it. Its key digests the
+tool that built it, its recipe and its inputs' digests, so builds whose inputs
+are byte-identical are shared however those inputs were produced.
+`artifacts.json` lists every artifact the run's tests depend on by key, with
+its address, the tool, recipe, inputs by role, output digest and secondary
+outputs; addresses are labels, and several artifacts may share one.
+
+A tool is identified by the sources it is compiled from, never by a binary:
+the workspace crates it depends on, the registry crates by version, and the
+pinned `rust-toolchain.toml` (see `tools/l6test/src/tools.rs`). An `l6patch`
+build also covers the patch sources it reads: `patches/api`, every package
+manifest, and the packages it compiles (its patches and their dependencies)
+with the files they include. A patch change makes stale only the builds that
+compile it. The same sources give the same keys on macOS and Linux. Because a key determines its output, a recorded artifact
+predicts its digest: a test whose artifacts are all recorded is keyed without
+building anything, and only a stale test builds what its fixture needs. Every
+build is compared with any record of its key; a difference is a mismatch,
+which means a build is not deterministic or reads an input its key does not
+name. Mismatches are listed in `results.json`, fail the run and leave the
+baseline untouched. `--verify` builds every artifact instead of predicting it,
+to check them all.
+
+A test copies the outputs it reads into its directory; stock firmware is
+booted read-only from the shared unpack. When the run directory's volume
+clones files (APFS), copies cost no data; otherwise card images are built per
+test. Repository files an artifact reads are hashed once and pinned: one that
+changes during the run makes the results that executed BLOCKED. By default
+the cache lives only as long as its run; `summary.md` lists hits and builds per
+kind. `--cache DIRECTORY` keeps it between runs. Keys make entries safe to
+keep, and runs from any checkout may share one directory; builds of the same
+key wait for each other. Clean it with:
+
+```sh
+cargo l6test cache clean --cache target/l6test-cache
+```
+
+Cleaning refuses while a run uses the cache. Its contents include firmware and
+generated SD/NOR images: keep them local and ignored.
+
+`--fixtures-only` builds every selected test's fixture and records its
+identity without booting a guest; results are PASS in the `fixture` phase.
+`--no-cache` builds every fixture per test. Comparing the identities of a
+cached and an uncached `--fixtures-only` run shows the cache does not change
+what tests boot.
+
+### The baseline
+
+`tests/emulator/baseline/` holds the current result of every headless test
+the matrix can key (`results.jsonl`) and the artifacts they depend on
+(`artifacts.jsonl`). It is committed so that anyone, on any machine, skips
+the tests a change does not affect. Both files have one JSON value per line,
+sorted, LF-terminated, and name runs by their label, never by a path or
+machine. An entry holds the test's key and inputs, not measurements: a run
+with `--resource-accounting` reads them from the published accounting or
+`--records`.
+
+`run` updates the baseline the way `terraform apply` updates its state:
+
+- a test the run brought up to date, by passing or from a record, replaces
+  its entry;
+- a FAIL, FLAKY, XFAIL or BLOCKED test keeps its old entry;
+- tests that left the matrix are removed, and so are artifacts no entry
+  depends on.
+
+`--no-record` leaves the baseline alone; `plan`, `check`, `--fixtures-only`,
+`--update-references` and runs with mismatches never write it. Commit the
+baseline diff with the change that caused it: it shows which tests the change
+affected. Never edit it by hand.
+
+`.gitattributes` merges both files line by line, so a rebase that touches them
+seldom conflicts. A union merge can leave a test with two entries; running the
+test keeps the one whose key matches. The `l6test` test
+`the_committed_baseline_covers_the_matrix` runs on macOS and Linux CI and fails
+when the files are unsorted or not LF, a keyed test has no entry or two, an
+entry names a test outside the matrix or an artifact that is missing, or an
+artifact is unused. Only tests the `deep` suite runs need an entry. See [Regenerating after a rebase](#regenerating-after-a-rebase).
+
+### Planning
+
+To see what a run would do before running it, use `plan` with the same
+selection:
+
+```sh
+cargo l6test plan --suite stack
+```
+
+It boots nothing and builds only artifacts no record predicts. For each cause
+it prints the stale tests it makes, then a summary:
+
+```text
+~ package.l6max.fw-midi-sync: patch-wasm changed (212 tests)
+    test.l6max.matrix.fw-midi-sync.headless
+    …
+Plan: 0 new, 212 stale, 14571 up to date.
+```
+
+A cause is the deepest change on the way to a test: a source that changed, a
+tool whose identity changed, or a recipe. `plan --explain GLOB` shows the
+inputs of matching tests role by role, down through the artifacts that
+produced them, marked `=` unchanged, `~` changed or `+` new. `plan` writes
+`plan.json` with each test's state, cause, key and inputs, and `changes.mmd`,
+a Mermaid flowchart of each cause and the tests it makes stale; render it
+with any Mermaid viewer, for example
+`npx @mermaid-js/mermaid-cli -i changes.mmd -o changes.pdf`.
 
 ### Reference images
 
@@ -370,39 +582,6 @@ lists every rewritten path in `summary.md`, so the new images show in the
 diff for review before they are committed. When two cases in the run record
 different screens for the same reference, the later one fails rather than
 overwriting it. Rerun without the flag to confirm the recorded images pass.
-
-### Fixture cache
-
-Within a run, each distinct `l6patch` build, browser-patched package, unpacked
-package, state and card image is built once under `cache/` and copied into
-every case that uses it; stock firmware is booted read-only from the shared
-unpack. When the run directory's volume clones files (APFS), copies cost no
-data; otherwise card images are built per case. Keys name every input of a
-build except repository sources, which a run assumes do not change while it
-runs. By default the cache lives only as long as its run. `summary.md` lists
-hits and builds per kind.
-
-For an experimental cache reused across runs in the same checkout, pass
-`--persistent-cache target/l6test-fixtures`. Different checkouts have separate
-partitions, even if they specify the same parent. Runs in the same checkout
-coordinate builds and hold a lease until they exit. Clean this checkout's
-partition with:
-
-```sh
-cargo l6test cache clean --persistent-cache target/l6test-fixtures
-```
-
-Cleaning refuses while a run uses that partition. Cache contents include
-firmware and generated SD/NOR images: keep them local and ignored. The
-prototype verifies native toolchain inputs and reuses a metadata-checked
-identity snapshot, but remains experimental pending full validation. See the
-[experiment](persistent-fixture-cache-experiment.md) and
-[design](persistent-fixture-cache-design.md) for evidence and limitations.
-
-`--fixtures-only` builds every selected case's fixture and records its
-identity without booting a guest; results are PASS in the `fixture` phase. `--no-cache` builds every fixture per case. Comparing the
-identities of a cached and an uncached `--fixtures-only` run shows the cache
-does not change what cases boot.
 
 ## Scenario format and extension
 
@@ -417,8 +596,8 @@ application with `--app`; the catalog gives each test an isolated `L6_APP_DATA`,
 driver checks the QEMU inside it. Run them on macOS with:
 
 ```sh
-cargo run --offline --locked -p l6test -- run --case gui-bundle --model l6max --backend gui --app "/path/to/L6max Emulator.app"
-cargo run --offline --locked -p l6test -- run --case gui-menu --model l6max --backend gui --app "/path/to/L6max Emulator.app"
+cargo run --offline --locked -p l6test -- run --case l6max.app.gui-bundle --model l6max --backend gui --app "/path/to/L6max Emulator.app"
+cargo run --offline --locked -p l6test -- run --case l6max.app.gui-menu --model l6max --backend gui --app "/path/to/L6max Emulator.app"
 ```
 
 `gui-bundle` imports L6 then L6max firmware and checks isolated persisted state;
@@ -433,7 +612,7 @@ in `stderr.log`; QEMU's device trace is a separate artifact.
 
 ```sh
 RUST_LOG=warn,l6test=info,smoke_core=debug cargo run --offline --locked -p l6test -- run --suite quick
-L6_LOG_FORMAT=text cargo run --offline --locked -p l6test -- run --case boot
+L6_LOG_FORMAT=text cargo run --offline --locked -p l6test -- run --case boot.boot
 ```
 
 `L6_LOG_FORMAT=json|text` chooses JSON or compact text. `RUST_LOG` accepts normal
@@ -489,8 +668,9 @@ entire package slot.
 `cargo l6test list --format json` prints every case, model and backend the
 catalog can run, sorted, with suite membership and a `definition` digest of
 what the case runs on that model: the scenario's steps for the model after
-includes, its reference images by content, its state and card specs as data,
-and the behavioral catalog fields. Moving files, rewriting includes or merging
+includes, its reference images and the files its card and audio input copy,
+by content, its state and card specs as data, and the behavioral catalog
+fields. Moving files, rewriting includes or merging
 per-model scenarios into one keeps the digest; changing what runs changes it.
 `tools/l6test/snapshots/cases.json` holds the reviewed copy, and
 `cargo test -p l6test` fails when the catalog no longer matches it. A change
@@ -602,8 +782,9 @@ affect, and invariant tests that need no guest keep the smaller tiers honest.
 | --- | --- | --- |
 | While iterating, and for each PR in a stack | No-boot checks, then the smallest set of cases that covers the change | minutes |
 | Once at the top of a stack | `--suite stack` | hundreds of cases |
-| Periodically, and when a shared patch layer changes | `--suite deep` | every combination, thousands of cases |
-| When prebuilt assets or their workloads change | every `.prebuilt` case with `--resource-accounting` | every prebuilt bundle |
+| Periodically, and when a shared patch layer changes | `--suite deep --verify` | every combination, thousands of cases |
+| Periodically, on the current harness | `--suite deep --verify --force 'test.*'` | every combination |
+| When prebuilt assets or their workloads change | every `*.matrix.prebuilt.*` case with `--resource-accounting` | the changed prebuilt bundles |
 
 **No-boot checks first.** `cargo test` (including the `l6test` invariants
 below), `cargo l6test list`, `cargo l6patch prebuilt --check` and the
@@ -634,8 +815,18 @@ the cause.
 **`--suite deep`** runs `full`, `sd-matrix` and every combination. Run it
 periodically, and at the top of a stack that changes a layer every patch
 shares: `patches/api/`, the Patch loader, the patch tools, the case generator,
-a fragment other patches include, or the emulator board. It also takes hours:
-run nothing else while it runs.
+a fragment other patches include, or the emulator board. Only the tests
+whose inputs changed run; the rest are [up to date](#records) in the
+baseline. Every deep run passes `--verify`, so it also checks that every
+recorded artifact still builds to its digest. Recorded results were produced
+by an earlier harness, so:
+
+- A change to the harness (`l6test`, `smoke-core`, the emulator host or the
+  QEMU build) forces the tests that exercise the changed code with `--force`,
+  as part of its smallest covering set.
+- A periodic deep run with `--force 'test.*'` runs every test on the current
+  harness and refreshes the whole baseline. It takes hours: run nothing else
+  while it runs.
 
 ### What `patches-stack` keeps
 
@@ -692,8 +883,14 @@ that PR's tip. Treat the temporary version as unverified until these checks pass
   two manifests. Review the generated assets together. See [Firmware patch](#firmware-patch)
   for browser and SD validation. If the layer ships capacity measurements, use
   `cargo l6patch prebuilt --skip-accounting` for the local asset rebuild,
-  refresh the report with `--resource-accounting DIRECTORY` on the matching
-  prebuilt scenarios, then run `cargo l6patch prebuilt --check` without the skip.
+  refresh the report with `--resource-accounting DIRECTORY` and
+  `--records DIRECTORY/accounting.json` on the matching prebuilt scenarios, then run `cargo l6patch prebuilt --check` without the skip.
+- **Baseline.** Git merges `tests/emulator/baseline/*.jsonl` line by line. If
+  `the_committed_baseline_covers_the_matrix` reports a test with two entries,
+  run that test (`cargo l6test run --case ID`): when it is up to date this
+  costs no boot, and it keeps the entry whose key matches. A test it reports
+  without an entry is new at this tip; run it. Never resolve the files by
+  hand.
 - **Scenario schemas.** Run `cargo l6test schema` after merging changes to
   scenario actions, symbols, suite names, or other schema inputs.
 - **Case matrix.** Run
@@ -718,6 +915,23 @@ effect assignments and the prebuilt bundles shipped to users. Generated cases
 compose the checks from each patch's test fragments. Hosted SD fixtures use the
 shipped binary. Effect assertions use a symbol report only after verifying byte
 identity with that binary.
+
+Generated case ids name what the case installs. A patch set lists `fw-NAME`
+for a patch built into firmware, `sd-NAME` for one on the card and
+`fx-EFFECT@SLOT` for an effect in a slot, in package order, joined with `_`:
+
+| Case id | What it runs |
+| --- | --- |
+| `<model>.matrix.<patch set>` | a combination, e.g. `l6max.matrix.sd-knob-dialog_fw-midi-sync_fx-plateau@room` |
+| `<model>.matrix.prebuilt.<patch set>` | the same with the website's prebuilt modules |
+| `<model>.matrix.installed.<patch>` | the patch installed by the engine on stock firmware |
+| `<model>.matrix.update.<patch>` | the patch installed through a firmware update |
+| `<model>.matrix.hosted.<patch>` | the website's hosted module on the card |
+
+A combination with SD patches or effects needs the Patch loader. The generator
+leaves out firmware selections that would end past the loader's resident
+limit. It adds up the payload lengths `cargo l6patch prebuilt` records in
+`tools/patch-wasm/templates/manifest.json`, so listing cases needs no firmware.
 
 Prebuilt accounting includes `resident_free_bytes` from the firmware build.
 This is the space from the next aligned payload address to the allowed end
@@ -745,13 +959,17 @@ measurements, or if you changed a card or persistent-state fixture used by the
 prebuilt workloads, regenerate the report from the complete prebuilt selection:
 
 ```sh
-cargo l6test run --case 'patches-*.prebuilt' --model all --backend headless \
-  --resource-accounting web/public/loadable-patches
+cargo l6test run --case '*.matrix.prebuilt.*' --model all --backend headless \
+  --resource-accounting web/public/loadable-patches \
+  --records web/public/loadable-patches/accounting.json
 cargo l6patch prebuilt --check
 cargo test --offline --locked -p l6test published_prebuilt_accounting_matches_matrix
 ```
 
-Review and commit the generated accounting report with the matching changes.
+`--records` keeps the published measurement of every test whose inputs did not
+change and runs the rest; the report it writes is still complete. Rows kept
+this way name the run that measured them in `recorded_in`. Review and commit the
+generated accounting report with the matching changes.
 Never hand-edit its hashes or measurements. Keep raw reports, firmware and
 card images out of Git.
 
@@ -772,8 +990,8 @@ firmware placement and the SD loader's heap allocation. The
 records observed usage and the firmware, fixture, and executable identities for
 each measured workload.
 
-- [`l6-patch-heap`](../../tests/emulator/cases/patching/l6-patch-heap.toml)
-  and [`l6max-patch-heap`](../../tests/emulator/cases/patching/l6max-patch-heap.toml)
+- [`l6-patch-heap`](../../tests/emulator/cases/l6/patching/patch-heap.toml)
+  and [`l6max-patch-heap`](../../tests/emulator/cases/l6max/patching/patch-heap.toml)
   qualify the patch selections and thresholds in those cases. Use
   [`expect-heap`](scenario-format.md#step-operations) to assert a minimum for
   another workload.
@@ -788,7 +1006,8 @@ each measured workload.
 
 The committed browser templates and the SD modules the web page and emulator
 serve are generated, and their manifests record a fingerprint of the sources
-that produced them: everything under `patches/` except `tests/`,
+that produced them: the payload sources under `patches/` outside `tests/`
+(Rust, TOML, linker scripts, assembly, and the files they include),
 `rust-toolchain.toml`, and the crates `l6patch` is built from. A change to any
 of these, including a new `patches/api` declaration, makes them stale, and
 `cargo l6patch prebuilt --check` and `cargo test -p l6patch` fail until they
@@ -815,7 +1034,7 @@ loading matrix:
 
 ```sh
 cargo run --offline --locked -p l6test -- run --config config.toml \
-  --case wasm-patch --model all --backend headless
+  --case patching.wasm-patch --model all --backend headless
 cargo run --offline --locked -p l6test -- run --config config.toml \
   --suite sd-matrix --model all --backend headless
 ```
@@ -836,7 +1055,7 @@ cargo run --offline --locked -p l6test -- run --config config.toml \
 Configure the stock packages listed in
 [model compatibility](../guides/model-compatibility.md). Cases that require
 the maintained revision report BLOCKED if given another revision.
-Read `report.json` and distinguish PASS,
+Read `results.json` and distinguish PASS,
 FAIL and BLOCKED totals. Retry timing-sensitive failures with `--retries` or
 `--rerun`: a failure that passes on retry is FLAKY, and both attempts are kept.
 
@@ -869,7 +1088,7 @@ these cases the diagnostic leaves the guest stopped and reports the cleanup fail
 cleanup is best effort and does not run after process termination or panic; it
 does not roll back firmware activity that ran while the guest was resumed.
 
-Each generated `patches-l6max_update_midi-sync`, `patches-l6max_update_knob-dialog`, and `patches-l6max_update_din-mixer-control` case is an ordered campaign: it first
+Each generated `l6max.matrix.update.midi-sync`, `l6max.matrix.update.knob-dialog`, and `l6max.matrix.update.din-mixer-control` case is an ordered campaign: it first
 checks rejection of the stock package with one checksum byte flipped, then
 installs and verifies the corresponding browser-patched package. The DIN update case verifies installation and first-boot setup; the installed-patch case covers DIN behavior. Each member gets its
 own fixture, card, saved state and artifact directory. The case fails at the

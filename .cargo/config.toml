@@ -3,7 +3,8 @@ rustflags = ["-Zthreads=8"]
 
 [alias]
 # The suite driver: `cargo l6test list`, `cargo l6test run --suite quick`.
-l6test = "run --offline --locked -p l6test --"
+# Release: planning hashes and walks every test's graph.
+l6test = "run --offline --locked --release -p l6test --"
 # The running-emulator control tool.
 l6ctl = "run --offline --locked -p l6ctl --"
 # Disposable diagnostic recipes.

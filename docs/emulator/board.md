@@ -264,8 +264,8 @@ Some scanned panel coordinates remain unlabelled.
 Run the live integration check:
 
 ```sh
-cargo run --offline --locked -p l6test -- run --case l6-input-sweep --model l6 --config config.toml
-cargo run --offline --locked -p l6test -- run --case l6max-input-smoke --model l6max --config config.toml
+cargo run --offline --locked -p l6test -- run --case l6.panel.input-sweep --model l6 --config config.toml
+cargo run --offline --locked -p l6test -- run --case l6max.panel.input-smoke --model l6max --config config.toml
 ```
 
 On L6max it checks published display changes, exact press/release counts,
@@ -288,7 +288,7 @@ cargo run -p qemu-run -- --qemu /path/to/qemu-system-arm --seconds 48 \
 `--main-key NAME:START_MS:END_MS` select raw inputs. Main-key names are model
 specific: L6 accepts `play`, `tap`, and `sound-pad-1` through `sound-pad-4`.
 Hold L6 `play` after startup to exercise its GPIO2.25 runtime event path.
-The [L6 recorder playback case](../../tests/emulator/cases/audio/l6-recorder-playback.toml)
+The [L6 recorder playback case](../../tests/emulator/cases/l6/audio/recorder-playback.toml)
 uses a prepared recording and checks for SAI output. L6max accepts `menu`, `play`, and
 `record`. The short
 `--button` form supports the same main-key names as well as the panel

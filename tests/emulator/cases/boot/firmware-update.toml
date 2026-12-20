@@ -11,9 +11,9 @@ scenario = "tests/emulator/scenarios/l6-update-matching-install.toml"
 [[case.campaign]]
 name = "synthetic-checksum-rejection"
 model = "l6max"
-scenario = "tests/emulator/cases/boot/l6max-update-bad-checksum.toml"
+scenario = "tests/emulator/cases/l6max/boot/update-bad-checksum.toml"
 
 [[case.campaign]]
 name = "synthetic-install"
 model = "l6max"
-scenario = "tests/emulator/cases/boot/l6max-update-valid-install.toml"
+scenario = "tests/emulator/cases/l6max/boot/update-valid-install.toml"

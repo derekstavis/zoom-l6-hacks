@@ -29,6 +29,11 @@ action = "encoder"
 channel = 1
 steps = 32
 
+# Let the fader settle before the take, so its announcements stay out of
+# the take's MIXER file.
+[[step]]
+action = "expect-encoder-reports"
+
 [[step]]
 action = "audio-input-transport"
 command = "play"

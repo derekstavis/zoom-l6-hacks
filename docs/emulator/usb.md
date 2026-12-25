@@ -149,11 +149,18 @@ enumerates it again.
 | Normal | Boot | `08f5` | 507 bytes | 5 |
 | Audio interface mode | [Editor](../firmware/protocols/editor-midi.md#parameter-change) `usbAudioIFMode` (`18`) = 1 | `08f3` | 499 bytes | 5 |
 | SD card reader | Editor `sdCardReaderMode` (`09`) = 1 | `08f2` | 522 bytes | 6 |
+| USB File Transfer | Recorder menu, from normal mode | `08f4` | 530 bytes | 6 |
 
 The recipe enters card reader mode from audio interface mode, so that capture
-carries the two-channel audio formats. The recorder menu's USB File Transfer
-also adds the mass-storage interface; its identity was not captured
-separately.
+carries the two-channel audio formats. USB File Transfer, captured from the
+`l6max.usb.usb-storage` case, keeps the normal configuration and appends
+interface 5. About 1.3 s after the menu action the device restarts.
+
+As a card reader, the device answers INQUIRY as a removable direct-access
+device, vendor `ZOOM`, product `L6max SD R&W`, revision `1.00`. The first TEST
+UNIT READY fails with UNIT ATTENTION (ASC `28`, medium may have changed).
+READ CAPACITY reports the card's last 512-byte sector. SYNCHRONIZE CACHE
+fails with ILLEGAL REQUEST (ASC `20`, invalid command).
 
 | Interface | Function | Endpoints |
 | --- | --- | --- |

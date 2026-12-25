@@ -343,7 +343,7 @@
       "default": 0
     },
     {
-      "name": "unclassified_ebd",
+      "name": "display_brightness",
       "offset": "0xebd",
       "kind": "u8",
       "min": 0,

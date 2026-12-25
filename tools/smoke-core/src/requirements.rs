@@ -538,6 +538,7 @@ pub fn of(action: &Action) -> Requirement {
         | Action::MomentaryUp { .. }
         | Action::ExpectScene { .. }
         | Action::ExpectButtonLed { .. }
+        | Action::ExpectSignalLamp { .. }
         | Action::ExpectEffect { .. }
         | Action::Switch { .. }
         | Action::Encoder { .. }

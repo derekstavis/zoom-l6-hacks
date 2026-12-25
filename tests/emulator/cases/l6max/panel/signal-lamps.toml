@@ -1,0 +1,110 @@
+# Each channel's SIGNAL lamps follow its input: green while it has a signal,
+# red instead at full scale, dark once the input stops.
+version = 1
+models = ["l6max"]
+state = "audio-input"
+backends = ["headless"]
+
+[case]
+suites = ["quick", "full"]
+
+[[audio_input]]
+channel = 1
+loop-tone = { hz = 1000.0, seconds = 30.0, amplitude = 0.01 }
+
+[[audio_input]]
+channel = 5
+loop-tone = { hz = 1000.0, seconds = 30.0, amplitude = 0.1 }
+
+[[audio_input]]
+channel = 6
+loop-tone = { hz = 1000.0, seconds = 30.0, amplitude = 2.0 }
+
+[[audio_input]]
+channel = 7
+loop-tone = { hz = 1000.0, seconds = 30.0, amplitude = 1.0 }
+
+[[step]]
+action = "wait"
+until = "mixer-ready"
+guest_timeout_ms = 60000
+
+[[step]]
+action = "wait"
+until = "boot-ready"
+guest_timeout_ms = 60000
+
+# Channels 1–4 show their input only from about 2 s after startup.
+[[step]]
+action = "delay"
+guest_ms = 2500
+
+[[step]]
+action = "expect-signal-lamp"
+channel = 1
+green = false
+red = false
+
+[[step]]
+action = "expect-signal-lamp"
+channel = 6
+green = false
+red = false
+
+[[step]]
+action = "audio-input-transport"
+command = "play"
+
+[[step]]
+action = "delay"
+guest_ms = 1000
+
+[[step]]
+action = "expect-signal-lamp"
+channel = 1
+green = true
+red = false
+
+[[step]]
+action = "expect-signal-lamp"
+channel = 3
+green = false
+red = false
+
+[[step]]
+action = "expect-signal-lamp"
+channel = 5
+green = true
+red = false
+
+[[step]]
+action = "expect-signal-lamp"
+channel = 6
+green = false
+red = true
+
+[[step]]
+action = "expect-signal-lamp"
+channel = 7
+green = false
+red = true
+
+[[step]]
+action = "audio-input-transport"
+command = "stop"
+
+[[step]]
+action = "delay"
+guest_ms = 1000
+
+[[step]]
+action = "expect-signal-lamp"
+channel = 1
+green = false
+red = false
+
+[[step]]
+action = "expect-signal-lamp"
+channel = 6
+green = false
+red = false

@@ -1241,6 +1241,15 @@ pub enum Action {
     ExpectEffect {
         effect: String,
     },
+    /// Check a channel's SIGNAL lamps; a lamp is lit when its sampled duty
+    /// is above zero. Green steps up with the channel's input level; red
+    /// lights instead at full scale.
+    ExpectSignalLamp {
+        /// One-based channel: 1–6 on L6, 1–8 on L6max.
+        channel: usize,
+        green: Option<bool>,
+        red: Option<bool>,
+    },
     Switch {
         control: String,
         enabled: bool,

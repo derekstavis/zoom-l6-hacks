@@ -69,7 +69,7 @@ EFX RTN and MONITOR channels leave a dry signal unchanged.
 
 MASTER/SUB-MIX press and release reach the L6max sub-out handler, which updates its
 DSP routing value. A sound pad's sub-out level does not change with this switch.
-L6max TAP lights logical LED 33 on effect types 3, 4, and 5, and tapping interrupts it.
+L6max TAP lights logical LED 33 on effect types 3, 4, and 5. On Delay and Echo (types 3 and 4) the lamp flashes once every TIME ms, and a tap sets TIME to the mean of the last four intervals between taps, at most 1,999 ms; a tap more than 3 s after the last starts a new run. On type 5, EFX TYPE's first position, a tap starts a lamp pattern that ends lit, and a tap once it is lit stops it. TAP leaves a notification on screen. The timings are declared beside `TAP_LED` in `patches/api/firmware/l6max/panel.rs`.
 
 Samples range from 0 to 1023 and start at 512. Each gesture step changes the
 sample by 32, clamped at either end. Knob artwork shows the simulated shaft
@@ -91,7 +91,11 @@ row *n*, bit 6 and green at row *n*, bit 7 for channel *n* + 1; L6 uses rows
 input and turns green off. With tone inputs, green sampled about 20 and 40 on
 L6max and 17, 32 and 65 on L6, and red about 42 and 65. The renderer shows
 each lamp at its sampled brightness. On L6, mono channels 1–2
-light at lower input levels than stereo channels 3–6.
+light at lower input levels than stereo channels 3–6. On L6max the lamps
+change on a 128 ms tick, green in five 3 dB steps that start 14 dB lower on
+channels 1–4 than on 5–8, and channels 1–4 stay dark for about 2 s after
+startup; the measured levels and holds are declared beside
+`SIGNAL_TICK_MS` in `patches/api/firmware/l6max/panel.rs`.
 
 The L6max Record lamp is not in the panel matrix: MAIN drives GPIO1 bit 28 low
 while recording. Logical LED 31 is the Play/Stop lamp, lit during playback,

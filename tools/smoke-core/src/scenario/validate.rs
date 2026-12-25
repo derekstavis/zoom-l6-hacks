@@ -3018,6 +3018,23 @@ impl Scenario {
                 {
                     return Err("scene lamp assertions currently support L6 only".into());
                 }
+                Action::ExpectSignalLamp {
+                    channel,
+                    green,
+                    red,
+                } => {
+                    if green.is_none() && red.is_none() {
+                        return Err("SIGNAL lamp assertion needs green or red".into());
+                    }
+                    for model in &value.models {
+                        let channels = if *model == Model::L6 { 6 } else { 8 };
+                        if step.applies_to(*model) && !(1..=channels).contains(channel) {
+                            return Err(format!(
+                                "SIGNAL lamp channel must be between 1 and {channels}"
+                            ));
+                        }
+                    }
+                }
                 Action::ExpectButtonLed { control, .. } => {
                     for model in &value.models {
                         if step.applies_to(*model) {

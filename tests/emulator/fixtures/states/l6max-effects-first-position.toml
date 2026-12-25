@@ -1,0 +1,8 @@
+# L6max setup-complete state with EFX TYPE's first position selected
+# (stored type 5).
+version = 1
+model = "l6max"
+extends = "tests/emulator/fixtures/states/l6max-setup-complete.toml"
+
+[settings.values]
+"mixer.current.efx_type" = 5

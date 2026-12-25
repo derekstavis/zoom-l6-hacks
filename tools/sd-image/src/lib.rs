@@ -210,6 +210,45 @@ pub fn read_file(path: &Path, name: &str, limit: u64) -> io::Result<Vec<u8>> {
     Volume::open(slice)?.read_limited(name, limit)
 }
 
+/// A FAT32 volume's allocation: its cluster size in bytes, its data
+/// clusters and how many of them are free.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Usage {
+    pub cluster_bytes: u64,
+    pub clusters: u64,
+    pub free: u64,
+}
+
+/// The allocation of the FAT32 volume spanning a card image, counted from
+/// its first FAT. `None` for another filesystem.
+pub fn fat32_usage(path: &Path) -> io::Result<Option<Usage>> {
+    let mut image = FileBackend::open_read_only(path).map_err(device_error)?;
+    let mut boot = [0; 512];
+    image.read_at(0, &mut boot).map_err(device_error)?;
+    if boot[82..90] != *b"FAT32   " {
+        return Ok(None);
+    }
+    let half = |at: usize| u64::from(u16::from_le_bytes([boot[at], boot[at + 1]]));
+    let word = |at: usize| u64::from(u32::from_le_bytes(boot[at..at + 4].try_into().unwrap()));
+    let (sector_bytes, cluster_sectors) = (half(11), u64::from(boot[13]));
+    let (reserved, fats, total, fat_sectors) = (half(14), u64::from(boot[16]), word(32), word(36));
+    let data_sectors = total.saturating_sub(reserved + fats * fat_sectors);
+    let clusters = data_sectors / cluster_sectors.max(1);
+    let mut fat = vec![0; ((clusters + 2) * 4) as usize];
+    image
+        .read_at(reserved * sector_bytes, &mut fat)
+        .map_err(device_error)?;
+    let free = fat[8..]
+        .chunks_exact(4)
+        .filter(|entry| u32::from_le_bytes((*entry).try_into().unwrap()) & 0x0fff_ffff == 0)
+        .count() as u64;
+    Ok(Some(Usage {
+        cluster_bytes: sector_bytes * cluster_sectors,
+        clusters,
+        free,
+    }))
+}
+
 /// The bytes of a small blank volume, for tests of the layers below the filesystem.
 pub fn blank_volume_bytes(length: u64, exfat: bool) -> io::Result<Vec<u8>> {
     let mut device = MemoryBackend::new(length);

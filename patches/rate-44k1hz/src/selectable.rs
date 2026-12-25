@@ -21,11 +21,11 @@ const SAVE_IDLE: u8 = 0;
 const SAVE_FOR_LATER: u8 = 1;
 const SAVE_AND_POWER_OFF: u8 = 2;
 
-#[unsafe(link_section = ".data.rate_select")]
+#[cfg_attr(not(l6_hle), unsafe(link_section = ".data.rate_select"))]
 static ACTIVE: AtomicU8 = AtomicU8::new(UNSELECTED);
-#[unsafe(link_section = ".data.rate_select")]
+#[cfg_attr(not(l6_hle), unsafe(link_section = ".data.rate_select"))]
 static SAVE_PENDING: AtomicU8 = AtomicU8::new(SAVE_IDLE);
-#[unsafe(link_section = ".data.rate_dialog")]
+#[cfg_attr(not(l6_hle), unsafe(link_section = ".data.rate_dialog"))]
 static DIALOG: AtomicPtr<Dialog> = AtomicPtr::new(core::ptr::null_mut());
 
 type WindowCallback = unsafe extern "C" fn() -> u32;

@@ -77,7 +77,7 @@ mod platform {
     /// which `midi_recorder_reset` clears. An SD module's `.data` is in its heap
     /// allocation, which is writable and new each boot.
     #[cfg(sd_dynamic_module)]
-    #[unsafe(link_section = ".data.midi_recorder_root")]
+    #[cfg_attr(not(l6_hle), unsafe(link_section = ".data.midi_recorder_root"))]
     static ROOT: AtomicPtr<u8> = AtomicPtr::new(core::ptr::null_mut());
 
     #[cfg(sd_dynamic_module)]

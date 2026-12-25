@@ -75,13 +75,13 @@ macro_rules! static_buffers {
     ($($vis:vis static $name:ident { bytes: $bytes:expr, align: $align:expr $(,)? })+) => {
         $(
             #[used]
-            #[unsafe(link_section = ".patch_workspace_slots")]
+            #[cfg_attr(not(l6_hle), unsafe(link_section = ".patch_workspace_slots"))]
             $vis static $name: $crate::rust::workspace::StaticBuffer<{ $bytes }> =
                 $crate::rust::workspace::StaticBuffer::unassigned();
 
             const _: () = {
                 #[used]
-                #[unsafe(link_section = ".patch_workspaces")]
+                #[cfg_attr(not(l6_hle), unsafe(link_section = ".patch_workspaces"))]
                 static REQUEST: $crate::rust::workspace::StaticBufferRecord =
                     $crate::rust::workspace::StaticBufferRecord::new(&$name, $align, stringify!($name));
             };

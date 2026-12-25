@@ -10,6 +10,7 @@ license.workspace = true
 schemars = ["dep:schemars"]
 
 [dependencies]
+firmware-api.workspace = true
 clap.workspace = true
 schemars = { workspace = true, optional = true }
 serde.workspace = true

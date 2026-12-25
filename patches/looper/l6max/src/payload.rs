@@ -144,7 +144,7 @@ static KEYS: [KeyCallback; 8] = [
     key::<{ RecorderKey::Confirm as u8 }>,
 ];
 
-#[unsafe(link_section = ".data.looper")]
+#[cfg_attr(not(l6_hle), unsafe(link_section = ".data.looper"))]
 static mut WINDOW: Window = Window {
     flags: WINDOW_ACTIVE,
     next: 0,
@@ -270,7 +270,7 @@ struct State {
 
 // The window callbacks and the panel hook run on the stock UI task. The
 // display callback merely queues a UI event and never reads this state.
-#[unsafe(link_section = ".data.looper")]
+#[cfg_attr(not(l6_hle), unsafe(link_section = ".data.looper"))]
 static mut STATE: State = State {
     #[cfg(patch_feature = "sd-playback")]
     project: Some(project::Folder::DEMO),

@@ -25,14 +25,14 @@ counter!(
     DRAINED,
     SWITCH_FRAME
 );
-#[unsafe(link_section = ".data.looper")]
+#[cfg_attr(not(l6_hle), unsafe(link_section = ".data.looper"))]
 static CAPTURE_RING: AtomicPtr<f32> = AtomicPtr::new(ptr::null_mut());
 
 // Both taps run in the same AudioProcess task. The pre-fader tap stages the
 // current input block because the return tap uses the post-AINR mix planes.
-#[unsafe(link_section = ".data.looper")]
+#[cfg_attr(not(l6_hle), unsafe(link_section = ".data.looper"))]
 static mut INPUT_BLOCK: [f32; BLOCK as usize * 2] = [0.0; BLOCK as usize * 2];
-#[unsafe(link_section = ".data.looper")]
+#[cfg_attr(not(l6_hle), unsafe(link_section = ".data.looper"))]
 static mut INPUT_READY: bool = false;
 
 pub(super) fn undo() {

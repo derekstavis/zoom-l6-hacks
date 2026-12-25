@@ -14,7 +14,61 @@ firmware_functions! {
     pub unsafe fn menu_open_submenu() -> u32, at 0x8003_d278;
     /// Default action and refresh hook; returns 0.
     pub unsafe fn menu_action_none() -> u32, at 0x8003_d080;
+    /// System > Display Brightness entry action: opens the choice with the
+    /// live brightness selected.
+    pub unsafe fn menu_display_brightness_open() -> u32, at 0x8003_7a38;
+    /// Display Brightness option action: the option under the cursor
+    /// (Dark, Medium, Bright) becomes the live brightness; the next
+    /// autosave stores it.
+    pub unsafe fn menu_display_brightness_choose() -> u32, at 0x8003_7930;
+    /// Bounce > Quick Bounce action: mixes the project's tracks to the next
+    /// MASTER file faster than real time, then shows Done. Observed in QEMU.
+    pub unsafe fn menu_quick_bounce() -> u32, at 0x8008_7678;
+    /// Bounce > Real Time Bounce action: plays the project through while
+    /// recording the mix to the next MASTER file. Observed in QEMU.
+    pub unsafe fn menu_real_time_bounce() -> u32, at 0x8008_76d8;
+    /// Sound Pad > Sound Assign > Sound Pad N action: opens
+    /// `GUI_SOUND_ASSIGN_WINDOW` for the pad under the cursor. Observed in
+    /// QEMU.
+    pub unsafe fn menu_sound_pad_assign() -> u32, at 0x8003_7c08;
+    /// System > Firmware action: opens `GUI_FIRMWARE_INFO_WINDOW`.
+    /// Observed in QEMU.
+    pub unsafe fn menu_firmware_info() -> u32, at 0x8003_7a98;
+    /// Main menu USB File Transfer action: opens `GUI_USB_TRANSFER_WINDOW`.
+    /// Observed in QEMU.
+    pub unsafe fn menu_usb_file_transfer() -> u32, at 0x8003_7a88;
+    /// USB Audio Interface > Mode entry action: opens the choice with the
+    /// current mode, Stereo Mix or Multi Track, selected. Observed in QEMU.
+    pub unsafe fn menu_usb_audio_mode_open() -> u32, at 0x8003_7b20;
+    /// Mode option action: the option under the cursor becomes the mode,
+    /// and a change restarts the USB device in it
+    /// (`USB_AUDIO_INTERFACE_PRODUCT_ID`). Observed in QEMU.
+    pub unsafe fn menu_usb_audio_mode_choose() -> u32, at 0x8003_7788;
 }
+
+/// The System > Firmware screen: under its banner, the SYSTEM and BOOT
+/// versions ("??.??" for none) and the CHECKSUM, then a Firmware Update
+/// row. The checksum reads as the MAIN image's byte sum, four hex digits,
+/// a dash and its panel image's 32-bit word sum, two; in QEMU, `3A9D-60`
+/// for the stock 1.10 images. Observed in QEMU.
+pub const GUI_FIRMWARE_INFO_WINDOW: u32 = 0x8020_0344;
+/// USB File Transfer: the screen shows `GUI_BACKGROUND_USB_TRANSFER` under
+/// its title with `NOTIFICATION_USB_TRANSFER_OPENED`, and
+/// `USB_TRANSFER_RESTART_MS` later the USB device starts again as a card
+/// reader (`USB_STORAGE_PRODUCT_ID`). Leaving it has not been observed.
+/// Observed in QEMU.
+pub const GUI_USB_TRANSFER_WINDOW: u32 = 0x8020_030c;
+/// From the menu action to `usb_start_initializer`, one QEMU observation.
+pub const USB_TRANSFER_RESTART_MS: u64 = 1_319;
+
+/// The Sound Assign file chooser: titled `GUI_TEXT_SOUND_ASSIGN`, it lists
+/// `SOUND_ASSIGN_NONE`, then the WAVs in the pad's `SOUND_PAD\PADn` folder,
+/// one per row of `GUI_WIDGET_SOUND_ASSIGN_ROWS`, with the menu's title
+/// band, highlight and scroll bar. Down and Up move the highlight; Enter
+/// assigns the row's file (or none) and returns to the menu, which MENU
+/// does without assigning. Observed in QEMU.
+pub const GUI_SOUND_ASSIGN_WINDOW: u32 = 0x8020_0328;
+pub const SOUND_ASSIGN_NONE: &str = "None Assigned";
 
 /// Window shared by the seven native menu contexts.
 pub const GUI_MAIN_MENU_WINDOW: u32 = 0x8020_02f0;
@@ -34,6 +88,27 @@ pub const MENU_NODE_REFRESH: usize = 0x1c;
 pub const MENU_NODE_RESERVED: usize = 0x20;
 pub const MENU_NODE_ACTION: usize = 0x24;
 
+/// Flag of a node whose entries are options: confirming one makes it the
+/// node's selection, which a mark shows.
+pub const MENU_NODE_FLAG_CHOICE: u32 = 0x4;
+
+/// Rows the menu shows at once, and its row pitch in pixels.
+pub const MENU_VISIBLE_ROWS: usize = 3;
+pub const MENU_ROW_PITCH: u16 = 16;
+/// An option row starts right of the current option's mark.
+pub const MENU_OPTION_X: u16 = 16;
+pub const MENU_OPTION_WIDTH: u16 = 103;
+
+/// `menu_controller` commands: draw the active node whole, clear the
+/// menu's backgrounds as its window leaves, go back, move down, move up,
+/// confirm.
+pub const MENU_COMMAND_DRAW: u32 = 0;
+pub const MENU_COMMAND_LEAVE: u32 = 1;
+pub const MENU_COMMAND_BACK: u32 = 2;
+pub const MENU_COMMAND_DOWN: u32 = 3;
+pub const MENU_COMMAND_UP: u32 = 4;
+pub const MENU_COMMAND_CONFIRM: u32 = 5;
+
 /// Active menu controller in L6max MAIN 1.10. Up/Down changes the visible
 /// row in the controller and the scroll offset in its active node, not the
 /// node's saved selection. See the handlers at MAIN offsets 0x397bc/0x397f8.
@@ -44,6 +119,18 @@ pub const MENU_CONTROLLER_VISIBLE_ROW: usize = 0x10;
 pub const MENU_CONTROLLER_STACKS: usize = 0x14;
 pub const MENU_CONTROLLER_CONTEXT_COUNT: usize = 7;
 pub const MENU_CONTROLLER_STACK_LEN: usize = 7;
+
+/// The navigation context BOUNCE opens its menu in, and that menu's root:
+/// Quick Bounce, then Real Time Bounce.
+pub const MENU_CONTEXT_BOUNCE: u32 = 1;
+pub const MENU_NODE_BOUNCE: u32 = 0x8020_24cc;
+
+/// The navigation context first boot shows its Battery Type choice in.
+pub const MENU_CONTEXT_FIRST_BOOT: u32 = 3;
+/// The navigation context the new-card prompt opens SD Card in, and the
+/// option its cursor starts on: Quick Test. Traced in QEMU.
+pub const MENU_CONTEXT_NEW_CARD: u32 = 4;
+pub const MENU_NEW_CARD_SELECTED: u16 = 1;
 
 /// Context 0 nodes that patches can extend.
 pub const MENU_NODE_MAIN: u32 = 0x8020_256c;
@@ -67,7 +154,7 @@ pub const MENU_TEXT_LENGTHS_OFFSET: usize = MENU_TEXT_POINTERS_OFFSET + MENU_TEX
 
 /// Look up a custom text resource registered by menu-loader, or return 0.
 /// Call on the UI task after the loader has populated the menu.
-#[cfg(all(target_arch = "arm", target_os = "none"))]
+#[cfg(any(all(target_arch = "arm", target_os = "none"), l6_hle))]
 pub unsafe fn menu_text_id(ascii: &[u8]) -> u32 {
     use core::ptr::read_volatile as read;
 

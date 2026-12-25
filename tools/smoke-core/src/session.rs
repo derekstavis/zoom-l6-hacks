@@ -388,6 +388,38 @@ fn run_with_context(
         started_unix_ms: crate::progress::unix_ms(),
     });
     devices::prepare(&scenario, &mut options)?;
+    // A QEMU run takes these from its prepared image and card; an HLE
+    // machine builds and loads them itself.
+    // Patches the engine installs on the device run as they would from the
+    // case's own build.
+    let firmware = scenario
+        .patches
+        .iter()
+        .chain(&scenario.installed_patches)
+        .cloned()
+        .collect();
+    // The fixture composes its SD patches into one module, except a
+    // website card, whose modules are the hosted ones, a patch each, like
+    // those the engine installs.
+    let website = scenario.sd_bundle_mode.as_deref() == Some("website");
+    let sd_patches = scenario.sd_patches.clone().unwrap_or_default();
+    let (card, mut hosted) = if website {
+        (Vec::new(), sd_patches)
+    } else {
+        (sd_patches, Vec::new())
+    };
+    hosted.extend(scenario.installed_sd_patches.iter().cloned());
+    options.machine_selection = Some(l6max_host::engine::MachineSelection {
+        firmware,
+        loader: scenario.sd_patches.is_some() || !scenario.installed_sd_patches.is_empty(),
+        card,
+        hosted,
+        effects: scenario.sd_effect_replacements().into_iter().collect(),
+        firmware_effects: scenario
+            .firmware_effect_replacements()
+            .into_iter()
+            .collect(),
+    });
     progress.emit(crate::progress::CaseEvent::PhaseChanged {
         phase: crate::progress::CasePhase::StartingEmulator,
         started_unix_ms: crate::progress::unix_ms(),

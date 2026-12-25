@@ -9,7 +9,9 @@
 //! every file has its full size and offsets match addresses.
 
 use crate::rust::{file::SHORT_WRITE, prelude::*};
+#[cfg(not(l6_hle))]
 use core::arch::asm;
+#[cfg(not(l6_hle))]
 use core::ptr::{read_volatile as read, write_volatile as write};
 
 menu_items! {
@@ -352,6 +354,7 @@ unsafe fn write_file<'a>(
 /// clear, the MPU is not applied at that priority, so a region the boot code
 /// may have protected cannot raise a MemManage fault instead. All interrupts
 /// stay masked for one page, a few microseconds.
+#[cfg(not(l6_hle))]
 unsafe fn probe_copy(source: usize, destination: *mut u32, words: usize) -> bool {
     let status;
     unsafe {
@@ -388,6 +391,17 @@ unsafe fn probe_copy(source: usize, destination: *mut u32, words: usize) -> bool
         asm!("cpsie f", options(nostack, preserves_flags));
     }
     status == 0
+}
+
+/// In the host emulator the bus is the emulator's: it copies what its
+/// address map holds and reports any other range unreadable.
+#[cfg(l6_hle)]
+unsafe fn probe_copy(source: usize, destination: *mut u32, words: usize) -> bool {
+    #[link(wasm_import_module = "l6")]
+    unsafe extern "C" {
+        fn __l6_bus_probe_copy(source: usize, destination: *mut u32, words: usize) -> u32;
+    }
+    unsafe { __l6_bus_probe_copy(source, destination, words) != 0 }
 }
 
 /// Unreadable byte ranges within one region. Adjacent ranges merge; ranges

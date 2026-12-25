@@ -37,7 +37,7 @@ impl Table {
     }
 }
 
-#[unsafe(link_section = ".data.config_root")]
+#[cfg_attr(not(l6_hle), unsafe(link_section = ".data.config_root"))]
 static ROOT: AtomicPtr<State> = AtomicPtr::new(ptr::null_mut());
 
 #[unsafe(no_mangle)]

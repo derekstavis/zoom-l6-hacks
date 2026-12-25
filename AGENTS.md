@@ -104,6 +104,9 @@ tools and tests through `firmware-api` (`l6::name`, `l6max::name`) instead of a
 literal; scenario files name them with `symbol`. `l6dbg` still contains literal
 addresses; move one to a declaration when you touch it.
 
+L6max scenarios also run on the high-level emulator; report its results apart
+from QEMU's and never as qualification. See `docs/development/tools/l6-host-hle.md`.
+
 A source commit or QEMU version string does not identify a QEMU executable.
 The driver pins external QEMU binaries and explicitly marks their source as
 unattested.

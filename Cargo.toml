@@ -11,6 +11,8 @@ license = "GPL-3.0-or-later"
 
 [workspace.lints.rust]
 warnings = "deny"
+# Host-emulator (l6-host-hle) builds of the shared patch API.
+unexpected_cfgs = { level = "warn", check-cfg = ["cfg(l6_hle)"] }
 
 [workspace.dependencies]
 clap = { version = "4.6", features = ["derive"] }

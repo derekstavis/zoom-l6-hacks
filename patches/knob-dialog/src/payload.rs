@@ -9,7 +9,7 @@ const EQ_GAIN_DB_TABLE: u32 = 0x800a_5138;
 const EQ_MID_FREQUENCY_HZ_TABLE: u32 = 0x800a_5738;
 
 #[used]
-#[unsafe(link_section = ".rodata.scene_prototype")]
+#[cfg_attr(not(l6_hle), unsafe(link_section = ".rodata.scene_prototype"))]
 static SCENE_PROTOTYPE_TAG: [u8; 9] = *b"KNOB_WIN1";
 
 #[repr(C)]
@@ -648,7 +648,7 @@ unsafe fn ensure_state() -> *mut State {
         // another component may have installed since boot.
         let callback_slot = gui_display_callback_table.address() as *const u32;
         let callback_slot = callback_slot.add(DISPLAY_CALLBACK_SLOT);
-        let callback = knob_dialog_display_tick as usize as u32 | 1;
+        let callback = crate::code_address!(knob_dialog_display_tick);
         let registered = read(callback_slot);
         if gui_bitmap_table_entry_0.read() != 0
             || (registered != 0 && registered != callback)

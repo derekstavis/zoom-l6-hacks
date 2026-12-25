@@ -254,6 +254,20 @@ fn run_campaign(
 ) -> CaseResult {
     let start = Instant::now();
     let mut result = CaseResult::new(&case.id, fixture.model, backend, dir);
+    // Decide before any member runs: a later member's probe would block
+    // the whole campaign after the earlier ones had spent their time.
+    if l6max_host::engine::is_hle(&ctx.config.qemu)
+        && let Some(member) = case.campaign.iter().find(|member| {
+            member.model == fixture.model
+                && Scenario::load(&crate::catalog::scenario_file(&member.scenario))
+                    .is_ok_and(|scenario| scenario.needs_arm_debugger())
+        })
+    {
+        result.outcome = Outcome::Blocked;
+        result.phase = Phase::Preflight;
+        result.detail = format!("member {}: {HLE_NO_DEBUGGER}", member.name);
+        return result;
+    }
     let mut members = Vec::new();
     let campaign_deadline = start + std::time::Duration::from_secs(case.wall_timeout_s);
     result.outcome = Outcome::Pass;
@@ -688,6 +702,11 @@ fn attempt(
     execute(ctx, &bounded_case, dir, invocation, result, stages)
 }
 
+/// Why a case that stops MAIN in the ARM debugger does not run on the
+/// high-level emulator, which runs no ARM code.
+const HLE_NO_DEBUGGER: &str =
+    "needs the ARM debugger, which the high-level emulator does not offer: it runs no ARM code";
+
 /// Whether the case can run here at all. Problems are BLOCKED.
 fn preflight(
     ctx: &Context,
@@ -717,6 +736,12 @@ fn preflight(
     }
     if case.scenario.is_none() && ctx.config.app.is_none() {
         return blocked("requires a packaged application; pass --app PATH".into());
+    }
+    if let Some(scenario) = &scenario
+        && scenario.needs_arm_debugger()
+        && l6max_host::engine::is_hle(&ctx.config.qemu)
+    {
+        return blocked(HLE_NO_DEBUGGER.into());
     }
     if ctx
         .pins

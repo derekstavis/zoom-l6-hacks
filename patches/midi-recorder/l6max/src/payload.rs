@@ -68,7 +68,7 @@ mod platform {
 
     /// The recorder's state root. `.data` is part of the MAIN image, which
     /// L6max runs from RAM, so every reset restores it to null.
-    #[unsafe(link_section = ".data.midi_recorder_root")]
+    #[cfg_attr(not(l6_hle), unsafe(link_section = ".data.midi_recorder_root"))]
     static ROOT: AtomicPtr<u8> = AtomicPtr::new(core::ptr::null_mut());
 
     pub fn root() -> &'static AtomicPtr<u8> {

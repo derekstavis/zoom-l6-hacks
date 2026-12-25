@@ -1652,6 +1652,22 @@ impl Scenario {
         self.validate()?;
         Ok(self)
     }
+    /// Whether a step stops MAIN in the ARM debugger. These probes check
+    /// machine code and registers inside stock functions, which only a
+    /// backend running the firmware's own code can show.
+    pub fn needs_arm_debugger(&self) -> bool {
+        self.step.iter().any(|step| {
+            matches!(
+                step.action,
+                Action::KnobDialogPreflightBegin
+                    | Action::AudioCallbacksBegin
+                    | Action::L6maxRecorderBegin { .. }
+                    | Action::L6maxTapBegin
+                    | Action::SignalPwmBegin
+            )
+        })
+    }
+
     /// Whether this scenario needs the native patch builder for its setup or
     /// for a native-versus-WASM patch comparison.
     pub fn needs_patch_builder(&self) -> bool {

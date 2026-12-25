@@ -12,8 +12,11 @@ crate::static_buffers! {
     static MEDIA { bytes: BYTES, align: 16 }
 }
 
-pub(super) const OVERDUB_IO_FRAMES: u32 = 512;
-const CAPTURE_BYTES: usize = ((CAPACITY + OVERDUB_IO_FRAMES) * 2) as usize * size_of::<f32>();
+// Keep the ring size fixed in samples so mono gets twice the capture time.
+pub(super) const RING_SAMPLES: u32 = CAPACITY * 2;
+pub(super) const OVERDUB_IO_FRAMES: u32 = 1024;
+const _: () = assert!(RING_SAMPLES.is_power_of_two());
+const CAPTURE_BYTES: usize = (RING_SAMPLES + OVERDUB_IO_FRAMES * 2) as usize * size_of::<f32>();
 const CLIP_BYTES: usize = MIDI_EVENT_LIMIT as usize * size_of::<Event>();
 
 const _: () = assert!(CAPTURE_BYTES <= BYTES);
@@ -25,8 +28,16 @@ pub(super) fn capture() -> *mut u8 {
     MEDIA.as_mut_ptr()
 }
 
+pub(super) fn write_buffer() -> *mut f32 {
+    capture().cast::<f32>().wrapping_add(RING_SAMPLES as usize)
+}
+
 pub(super) fn pcm(offset_samples: usize) -> *mut f32 {
-    MEDIA.as_mut_ptr().wrapping_add(CAPTURE_BYTES).cast::<f32>().wrapping_add(offset_samples)
+    MEDIA
+        .as_mut_ptr()
+        .wrapping_add(CAPTURE_BYTES)
+        .cast::<f32>()
+        .wrapping_add(offset_samples)
 }
 
 /// PCM grows up from capture scratch. Clip slots grow down from the end.
@@ -34,8 +45,7 @@ pub(super) fn pcm(offset_samples: usize) -> *mut f32 {
 pub(super) fn clip_slots(pcm_samples: usize, midi_parts: usize) -> Result<usize, ()> {
     let slots = if midi_parts == 0 { 0 } else { midi_parts + 1 };
     (midi_parts <= PART_COUNT
-        && CAPTURE_BYTES + pcm_samples * size_of::<f32>() + slots * CLIP_BYTES
-            <= BYTES)
+        && CAPTURE_BYTES + pcm_samples * size_of::<f32>() + slots * CLIP_BYTES <= BYTES)
         .then_some(slots)
         .ok_or(())
 }
@@ -59,7 +69,10 @@ impl ClipSlot {
     }
 
     pub(super) fn events(&self) -> *mut Event {
-        MEDIA.as_mut_ptr().wrapping_add(MEDIA.len() - (self.0 + 1) * CLIP_BYTES).cast()
+        MEDIA
+            .as_mut_ptr()
+            .wrapping_add(MEDIA.len() - (self.0 + 1) * CLIP_BYTES)
+            .cast()
     }
 }
 

@@ -28,13 +28,13 @@ impl Format {
         4 * self.channels()
     }
 
-    fn fields(self) -> [u8; 16] {
-        let channels = self.channels() as u8;
-        let stride = self.bytes_per_frame() as u8;
-        let byte_rate = 48_000 * u32::from(stride);
-        let rate = byte_rate.to_le_bytes();
+    fn fields(self) -> [[u8; 4]; 4] {
+        let stride = self.bytes_per_frame();
         [
-            3, 0, channels, 0, 128, 187, 0, 0, rate[0], rate[1], rate[2], rate[3], stride, 0, 32, 0,
+            [3, 0, self.channels() as u8, 0],
+            48_000u32.to_le_bytes(),
+            (48_000 * stride).to_le_bytes(),
+            [stride as u8, 0, 32, 0],
         ]
     }
 }
@@ -68,6 +68,26 @@ pub(super) unsafe fn capture_block(source: u8, destination: *mut f32) {
     }
 }
 
+// Start PCM on a sector boundary. A provisional take stays invalid until
+// the worker replaces the zero sector with the final RIFF header.
+const SECTOR: usize = 512;
+const DATA_HEADER: usize = SECTOR - 8;
+const JUNK_BYTES: u32 = (DATA_HEADER - 44) as u32;
+
+// The storage worker owns the area after the capture ring. It only uses
+// this sector before capture begins and after the final PCM write returns.
+type Header = [[u8; 4]; SECTOR / 4];
+
+fn header_buffer() -> *mut Header {
+    super::workspace::write_buffer().cast()
+}
+
+pub(super) unsafe fn reserve_header(file: &mut File) -> Result<(), ()> {
+    let header = unsafe { &mut *header_buffer() };
+    header.fill([0; 4]);
+    unsafe { file.write_all(header.as_flattened()) }.map_err(|_| ())
+}
+
 pub(super) unsafe fn write_header(
     file: &mut File,
     format: Format,
@@ -75,27 +95,23 @@ pub(super) unsafe fn write_header(
     request: u32,
 ) -> Result<(), ()> {
     let bytes = frames * format.bytes_per_frame();
-    let mut header = *b"RIFF....WAVEfmt ....................data....";
-    for (byte, value) in header[4..8]
-        .iter_mut()
-        .zip((36 + bytes).to_le_bytes().iter())
-    {
-        *byte = *value;
-    }
-    for (byte, value) in header[16..20].iter_mut().zip(16u32.to_le_bytes().iter()) {
-        *byte = *value;
-    }
-    for (byte, value) in header[20..36].iter_mut().zip(format.fields().iter()) {
-        *byte = *value;
-    }
-    for (byte, value) in header[40..44].iter_mut().zip(bytes.to_le_bytes().iter()) {
-        *byte = *value;
-    }
+    let header = unsafe { &mut *header_buffer() };
+    header.fill([0; 4]);
+    header[0] = *b"RIFF";
+    header[1] = (DATA_HEADER as u32 + bytes).to_le_bytes();
+    header[2] = *b"WAVE";
+    header[3] = *b"fmt ";
+    header[4] = 16u32.to_le_bytes();
+    [header[5], header[6], header[7], header[8]] = format.fields();
+    header[9] = *b"JUNK";
+    header[10] = JUNK_BYTES.to_le_bytes();
+    header[DATA_HEADER / 4] = *b"data";
+    header[DATA_HEADER / 4 + 1] = bytes.to_le_bytes();
     unsafe { file.seek_from_start(0) }.map_err(|_| ())?;
     if !can_commit(request) {
         return Err(());
     }
-    unsafe { file.write_all(&header) }.map_err(|_| ())
+    unsafe { file.write_all(header.as_flattened()) }.map_err(|_| ())
 }
 
 pub(super) unsafe fn read(file: &mut File, bytes: &mut [u8]) -> Result<usize, MediaError> {
@@ -156,7 +172,7 @@ pub(super) unsafe fn read_header(file: &mut File) -> Result<Wave, MediaError> {
                 unsafe { read_exact(file, &mut field) }?;
                 format = [Format::Mono, Format::Stereo]
                     .into_iter()
-                    .find(|format| format.fields() == field);
+                    .find(|format| format.fields().as_flattened() == field);
             }
             b"data" => {
                 let format = format.ok_or(())?;

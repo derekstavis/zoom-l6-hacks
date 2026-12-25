@@ -1,0 +1,32 @@
+# Keep the first take with REC and queue the next part during playback.
+[[step]]
+action = "include"
+path = "patches/looper/tests/emulator/fragments/open-looper-with-card.toml"
+
+[[step]]
+action = "audio-input-transport"
+command = "play"
+
+[[step]]
+action = "wait-audio-input"
+playing = true
+min_ms = 250
+max_ms = 999
+
+[[step]]
+action = "press"
+control = "rec-record"
+
+[[step]]
+action = "delay"
+guest_ms = 12000
+guest_timeout_ms = 60000
+wall_timeout_s = 180
+
+[[step]]
+action = "press"
+control = "rec-record"
+
+[[step]]
+action = "delay"
+guest_ms = 2500

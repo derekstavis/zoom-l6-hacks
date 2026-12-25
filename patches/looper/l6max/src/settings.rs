@@ -115,6 +115,7 @@ struct Tree {
     choice_links: [u32; CHANNELS.len()],
     field: usize,
     choice_parent: u32,
+    previous_title: u16,
     previous_context: u8,
     previous_depth: u8,
     previous_stack: [u32; MENU_CONTROLLER_STACK_LEN],
@@ -133,6 +134,7 @@ static mut TREE: Tree = Tree {
     choice_links: [0; CHANNELS.len()],
     field: 0,
     choice_parent: 0,
+    previous_title: 0,
     previous_context: 0,
     previous_depth: 0,
     previous_stack: [0; MENU_CONTROLLER_STACK_LEN],
@@ -147,6 +149,7 @@ pub(super) unsafe fn open(armed_setup: Option<usize>) {
     unsafe {
         let tree = &mut *addr_of_mut!(TREE);
         let controller = MENU_CONTROLLER as *mut u8;
+        tree.previous_title = view::title_resource();
         tree.previous_context = read_volatile(controller.add(MENU_CONTROLLER_CONTEXT));
         tree.previous_depth = read_volatile(controller.add(MENU_CONTROLLER_DEPTHS + CONTEXT));
         for (index, entry) in tree.previous_stack.iter_mut().enumerate() {
@@ -179,6 +182,9 @@ pub(super) unsafe fn open(armed_setup: Option<usize>) {
 pub(super) unsafe fn restore() {
     unsafe {
         let tree = &*addr_of_mut!(TREE);
+        // Direct window switches skip the native Back redraw. Leaving the
+        // submenu title on widget 7 blocks the recorder knob popup.
+        view::restore_title(tree.previous_title);
         let controller = MENU_CONTROLLER as *mut u8;
         for (index, entry) in tree.previous_stack.iter().enumerate() {
             write_volatile(

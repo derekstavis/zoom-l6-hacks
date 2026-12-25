@@ -19,6 +19,10 @@ cargo run --offline --locked -p l6max-host -- \
 
 For the simulated controls use `--patch looper+ui-preview` and `--no-sd`. The preview keeps its simulated takes in RAM for the session. The live build is experimental. Physical SDRAM backing, DMA behavior, storage timing, and power-cut durability still need hardware validation.
 
+## Returning to the recorder
+
+The native menu puts the current submenu title in widget 7. **Stop & Exit** switches directly to the recorder, skipping the redraw that normally restores the main menu title. Looper saves the title resource when it borrows the menu stack and restores both together. This lets [Knobs on display](../../knob-dialog/docs/development.md) verify the stock widget before drawing. The [combined scenario](../tests/emulator/cases/l6max/looper-knobs.toml) checks the popup before and after Looper and the performance screen during a channel turn.
+
 ## Transport, audio, and MIDI
 
 The first captured phrase sets the loop length at 48 kHz. The same frame counter drives the repeat, progress display, scheduled overdubs, mute changes, and MIDI. A queued overdub owns its destination even when the performer arms another part.

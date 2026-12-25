@@ -63,6 +63,14 @@ A part record contains a 32-bit media revision, then six bytes for source, level
 
 The worker closes new media before writing the inactive manifest slot, `LOOP0.L6P` or `LOOP1.L6P`. On reopen it uses the newest valid generation whose files pass format and length checks. A structurally incomplete generation can fall back to the older slot. A filesystem I/O error aborts the load. Removing or inserting a card invalidates the current request and loaded project.
 
+## Diagnosing a failed take
+
+**Save failed** covers several failures. Identify the armed part’s source and when the message appeared. Use a copy of the project folder for inspection. Check both manifests before interpreting a media file. An abandoned revision can remain on the card, and a later attempt can skip its filename.
+
+- **Audio during OVERDUB.** At 48 kHz the 4,096-frame ring holds about 85 ms. The [storage worker](../l6max/src/audio.rs) refills playback first. Each [audio drain](../l6max/src/overdub.rs) handles at most 512 frames, about 10.7 ms of incoming audio. If capture runs out of room, the worker closes the incomplete revision without publishing it. A short WAV with a zeroed 44-byte header is consistent with an interrupted write, including an overrun. It cannot by itself distinguish an overrun from an I/O failure or cancellation. An overdub onto a recorded part also reads the previous take. An empty destination skips that read.
+- **MIDI at save time.** [MIDI capture](../l6max/src/midi.rs) counts channel messages on the selected port and channel. It records an overflow marker on message 1,025 and rejects the pass before creating its MIDI file. If a pass fits by itself but exceeds the limit when merged with an older take, the merge can leave a partial MIDI file. Neither limit check publishes a new manifest. The count is per part across passes, independent of the 60-second first-take limit.
+- **Either source.** File creation, writes, close and manifest publication can also fail. Record the firmware and patch selection, part source, elapsed time, card model and free space, and a directory listing with byte sizes. An early audio failure and a MIDI failure at the end of capture can have different causes.
+
 ## Hardware qualification
 
 Test the candidate built by the catalog on an L6max with stock MAIN 1.10 as the

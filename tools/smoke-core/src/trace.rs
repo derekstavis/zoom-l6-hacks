@@ -136,35 +136,29 @@ impl TraceCursor {
 /// MAIN GPIO controls have no panel UART packet and are rejected here.
 pub(crate) fn button_packets(model: Model, control: &str) -> Result<[String; 2], String> {
     let id = crate::control_target(model, control)?;
-    let (row, col) = if model == Model::L6 {
-        match id {
-            7..=26 => ((id - 7) / 3, (id - 7) % 3 + 1),
-            28 => (7, 1),
-            29 => (7, 2),
-            2 => (1, 0),
-            3 => (2, 0),
-            6 => (3, 0),
-            47 => (4, 0),
-            _ => {
-                return Err(format!("{control} has no recovered L6 panel UART report"));
-            }
-        }
+    let (position, press, release) = if model == Model::L6 {
+        use firmware_api::l6;
+        (
+            l6::panel_key_position(id),
+            l6::PANEL_KEY_PRESS,
+            l6::PANEL_KEY_RELEASE,
+        )
     } else {
-        match id {
-            1 => (5, 5),
-            2 => (4, 5),
-            3 => (7, 5),
-            6 => (6, 5),
-            7..=46 => ((id - 7) / 5, (id - 7) % 5 + 1),
-            47 => (0, 0),
-            _ => {
-                return Err(format!(
-                    "{control} is a MAIN control, without a panel UART report"
-                ));
-            }
-        }
+        use firmware_api::l6max;
+        (
+            l6max::panel_key_position(id),
+            l6max::PANEL_KEY_PRESS,
+            l6max::PANEL_KEY_RELEASE,
+        )
     };
-    Ok([true, false].map(|pressed| format!("l6 panel USART1 TX {:02x}\nl6 panel USART1 TX {col:02x}\nl6 panel USART1 TX {row:02x}\n", if pressed { 0x91 } else { 0x90 })))
+    let (row, col) = position.ok_or_else(|| {
+        if model == Model::L6 {
+            format!("{control} has no recovered L6 panel UART report")
+        } else {
+            format!("{control} is a MAIN control, without a panel UART report")
+        }
+    })?;
+    Ok([press, release].map(|status| format!("l6 panel USART1 TX {status:02x}\nl6 panel USART1 TX {col:02x}\nl6 panel USART1 TX {row:02x}\n")))
 }
 #[cfg(test)]
 mod tests {

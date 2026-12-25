@@ -1322,7 +1322,7 @@ pub struct ParameterReader<'a> {
 impl ParameterReader<'_> {
     pub fn parameter_mode(&self) -> Result<u8, String> {
         self.qmp
-            .read_memory(0, 0x8046_2d2c, 1)
+            .read_memory(0, l6max::panel_parameter_mode, 1)
             .map_err(|error| error.to_string())?
             .first()
             .copied()
@@ -1339,7 +1339,7 @@ impl ParameterReader<'_> {
         }
         let mode = self
             .qmp
-            .read_memory(0, 0x8046_2d2c, 1)
+            .read_memory(0, l6max::panel_parameter_mode, 1)
             .map_err(|error| error.to_string())?;
         Ok(ParameterState {
             revision_guard: "l6max_1_10_gui_and_parameter_getter".into(),

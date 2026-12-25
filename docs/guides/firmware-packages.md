@@ -60,7 +60,7 @@ cargo run -p l6fw -- repack /path/to/modified-components L6max-modified.bin --re
 The tool preserves component layout. Main firmware can grow within its
 existing slot using the supported length records and padding rules; other
 layout/length changes are rejected. See the
-[package implementation](../../tools/l6fw/src/lib.rs) for enforced constraints.
+[package implementation](../../tools/l6fw/src/package.rs) for enforced constraints.
 
 The big-endian word at file offset `0x1fc` is the MAIN payload byte-sum checksum.
 Plain repacking preserves it; `--recompute-checksum` regenerates it after edits.

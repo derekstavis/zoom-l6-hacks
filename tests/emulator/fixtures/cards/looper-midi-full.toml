@@ -1,0 +1,24 @@
+version = 1
+model = "l6max"
+
+# Four 60-second MIDI parts. B through D are muted. Each clip holds
+# 24,576 Program Changes spaced 117 frames apart at 48 kHz.
+[[file]]
+path = "LOOPER/DEMO/A0000001.MID"
+copy = "patches/looper/tests/emulator/fixtures/full-clip.mid"
+
+[[file]]
+path = "LOOPER/DEMO/B0000001.MID"
+copy = "patches/looper/tests/emulator/fixtures/full-clip.mid"
+
+[[file]]
+path = "LOOPER/DEMO/C0000001.MID"
+copy = "patches/looper/tests/emulator/fixtures/full-clip.mid"
+
+[[file]]
+path = "LOOPER/DEMO/D0000001.MID"
+copy = "patches/looper/tests/emulator/fixtures/full-clip.mid"
+
+[[file]]
+path = "LOOPER/DEMO/LOOP1.L6P"
+copy = "patches/looper/tests/emulator/fixtures/full-project.l6p"

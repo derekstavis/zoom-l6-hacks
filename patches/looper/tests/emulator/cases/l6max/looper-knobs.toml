@@ -1,0 +1,108 @@
+version = 1
+models = ["l6max"]
+backends = ["headless"]
+patches = ["looper", "knob-dialog"]
+card = "empty"
+state = "volume-meter-ready"
+
+[case]
+suites = []
+wall_timeout_s = 300
+
+[[step]]
+action = "wait"
+until = "mixer-ready"
+guest_timeout_ms = 60000
+
+[[step]]
+action = "wait"
+until = "boot-ready"
+guest_timeout_ms = 60000
+
+[[step]]
+action = "include"
+path = "tests/emulator/fragments/l6max-recorder-notification-clear.toml"
+
+[[step]]
+action = "include"
+path = "patches/knob-dialog/tests/emulator/fragments/check.toml"
+
+# Open the stock menu.
+[[step]]
+action = "press"
+control = "recorder-function-1"
+
+# Find the Looper entry.
+[[step]]
+action = "select-menu-item"
+menu = "main"
+title = "Looper"
+
+# Enter Looper.
+[[step]]
+action = "press"
+control = "recorder-function-4"
+
+# Show the performance screen.
+[[step]]
+action = "expect-display-image"
+image = "patches/looper/tests/emulator/references/empty.png"
+
+# A channel turn must leave the performance screen visible.
+[[step]]
+action = "encoder"
+channel = 1
+steps = -2
+
+[[step]]
+action = "expect-display-image"
+image = "patches/looper/tests/emulator/references/empty.png"
+settle_ms = 500
+
+# Open Looper settings.
+[[step]]
+action = "press"
+control = "recorder-function-1"
+
+# Allow the native menu to finish switching input handlers.
+[[step]]
+action = "delay"
+guest_ms = 500
+
+# Wrap to Exit Looper.
+[[step]]
+action = "press"
+control = "recorder-function-2"
+
+[[step]]
+action = "delay"
+guest_ms = 250
+
+# Open the exit confirmation.
+[[step]]
+action = "press"
+control = "recorder-function-4"
+
+# Default to staying in Looper mode.
+[[step]]
+action = "expect-display-image"
+image = "patches/looper/tests/emulator/references/exit.png"
+
+# Select Stop and Exit.
+[[step]]
+action = "press"
+control = "recorder-function-3"
+
+# Return to the stock recorder.
+[[step]]
+action = "press"
+control = "recorder-function-4"
+
+[[step]]
+action = "expect-display-image"
+image = "tests/emulator/references/l6max-recorder-home.png"
+settle_ms = 750
+
+[[step]]
+action = "include"
+path = "patches/knob-dialog/tests/emulator/fragments/check.toml"

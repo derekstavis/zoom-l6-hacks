@@ -1,0 +1,21 @@
+# Queue a full pass, then remove live input. Allow a further repeat
+# for the storage worker to switch playback to the committed revision.
+[[step]]
+action = "press"
+control = "rec-record"
+
+[[step]]
+action = "delay"
+guest_ms = 38000
+guest_timeout_ms = 60000
+wall_timeout_s = 180
+
+[[step]]
+action = "audio-input-transport"
+command = "stop"
+
+[[step]]
+action = "delay"
+guest_ms = 18000
+guest_timeout_ms = 30000
+wall_timeout_s = 120

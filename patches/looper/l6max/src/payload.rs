@@ -186,6 +186,8 @@ enum Status {
     #[cfg(patch_feature = "sd-playback")]
     SaveFailed,
     #[cfg(patch_feature = "sd-playback")]
+    MidiFull,
+    #[cfg(patch_feature = "sd-playback")]
     ProjectUnavailable,
     #[cfg(patch_feature = "sd-playback")]
     OpeningProject,

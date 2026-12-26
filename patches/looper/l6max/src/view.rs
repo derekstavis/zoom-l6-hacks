@@ -10,8 +10,11 @@ const HEIGHT: u32 = GUI_DISPLAY_HEIGHT;
 const CHECKERBOARD_BITMAP: usize = 23;
 const PART_HEADER_Y: u32 = 14;
 const PART_HEIGHT: u32 = 49;
-const BLACK: [u16; 1024] = [0xffff; 1024];
-const WHITE: [u16; 1024] = [0xff00; 1024];
+// Reuse the same four pages for both halves of the black background.
+const BLACK: [u16; WIDTH as usize * 4] = [0xffff; WIDTH as usize * 4];
+// Only the black background spans the screen. White bars, headers and
+// badges are at most 12 pixels tall, so two eight-pixel pages suffice.
+const WHITE: [u16; WIDTH as usize * 2] = [0xff00; WIDTH as usize * 2];
 
 const PLAY: [u16; 7] = icon([
     b"#......", b"###....", b"#####..", b"#######", b"#####..", b"###....", b"#......",
@@ -57,6 +60,16 @@ struct Widget {
     font: u16,
     alignment: u8,
     scroll: u8,
+}
+
+pub(super) unsafe fn title_resource() -> u16 {
+    let widgets = gui_widget_table.address() as *const *const Widget;
+    let title = unsafe { read_volatile(widgets.add(WIDGET_ID)) };
+    unsafe { read_volatile(&raw const (*title).resource) }
+}
+
+pub(super) unsafe fn restore_title(resource: u16) {
+    unsafe { gui_set_widget_resource(WIDGET_ID as u32, u32::from(resource)) };
 }
 
 impl Widget {
@@ -172,6 +185,8 @@ impl Display {
             Status::TakeSaved => b"Take saved",
             #[cfg(patch_feature = "sd-playback")]
             Status::SaveFailed => b"Save failed",
+            #[cfg(patch_feature = "sd-playback")]
+            Status::MidiFull => b"MIDI full",
             #[cfg(patch_feature = "sd-playback")]
             Status::ProjectUnavailable => b"Project unavailable",
             #[cfg(patch_feature = "sd-playback")]
@@ -337,7 +352,8 @@ pub(super) unsafe fn draw(state: &State) {
     }
     let display = Display { resource };
     unsafe { clear() };
-    display.rect(0, 0, WIDTH, HEIGHT, false);
+    display.rect(0, 0, WIDTH, HEIGHT / 2, false);
+    display.rect(0, HEIGHT / 2, WIDTH, HEIGHT / 2, false);
     display.looper(state);
     unsafe { gui_publish(0) }
 }

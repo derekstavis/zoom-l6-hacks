@@ -1,0 +1,155 @@
+version = 1
+models = ["l6max"]
+backends = ["headless"]
+patches = ["looper"]
+card = "empty"
+state = "volume-meter-ready"
+
+[case]
+suites = []
+wall_timeout_s = 600
+
+[[step]]
+action = "include"
+path = "patches/looper/tests/emulator/fragments/record-midi-a.toml"
+
+# 550 hits cross the old 1,024-message limit before the overdub.
+[[step]]
+action = "include"
+path = "patches/looper/tests/emulator/fragments/fifty-drum-hits.toml"
+
+[[step]]
+action = "include"
+path = "patches/looper/tests/emulator/fragments/fifty-drum-hits.toml"
+
+[[step]]
+action = "include"
+path = "patches/looper/tests/emulator/fragments/fifty-drum-hits.toml"
+
+[[step]]
+action = "include"
+path = "patches/looper/tests/emulator/fragments/fifty-drum-hits.toml"
+
+[[step]]
+action = "include"
+path = "patches/looper/tests/emulator/fragments/fifty-drum-hits.toml"
+
+[[step]]
+action = "include"
+path = "patches/looper/tests/emulator/fragments/fifty-drum-hits.toml"
+
+[[step]]
+action = "include"
+path = "patches/looper/tests/emulator/fragments/fifty-drum-hits.toml"
+
+[[step]]
+action = "include"
+path = "patches/looper/tests/emulator/fragments/fifty-drum-hits.toml"
+
+[[step]]
+action = "include"
+path = "patches/looper/tests/emulator/fragments/fifty-drum-hits.toml"
+
+[[step]]
+action = "include"
+path = "patches/looper/tests/emulator/fragments/fifty-drum-hits.toml"
+
+[[step]]
+action = "include"
+path = "patches/looper/tests/emulator/fragments/fifty-drum-hits.toml"
+
+[[step]]
+action = "delay"
+guest_ms = 1000
+
+[[step]]
+action = "press"
+control = "rec-play-stop"
+
+[[step]]
+action = "expect-card-entry"
+path = "LOOPER/DEMO/A0000001.MID"
+wall_timeout_s = 20
+
+[[step]]
+action = "delay"
+guest_ms = 500
+
+[[step]]
+action = "checkpoint"
+name = "dense-drum-take-saved"
+
+[[step]]
+action = "press"
+control = "rec-record"
+
+[[step]]
+action = "delay"
+guest_ms = 650
+
+[[step]]
+action = "midi-send"
+port = "din"
+bytes = [144, 47, 99, 128, 47, 0]
+
+[[step]]
+action = "delay"
+guest_ms = 450
+
+[[step]]
+action = "press"
+control = "rec-record"
+
+[[step]]
+action = "expect-card-entry"
+path = "LOOPER/DEMO/A0000002.MID"
+wall_timeout_s = 20
+
+[[step]]
+action = "delay"
+guest_ms = 1000
+
+[[step]]
+action = "press"
+control = "rec-play-stop"
+
+[[step]]
+action = "delay"
+guest_ms = 600
+
+[[step]]
+action = "restart"
+
+[[step]]
+action = "include"
+path = "patches/looper/tests/emulator/fragments/open-looper-with-card.toml"
+
+[[step]]
+action = "checkpoint"
+name = "dense-project-reopened"
+
+[[step]]
+action = "press"
+control = "rec-play-stop"
+
+[[step]]
+action = "delay"
+guest_ms = 2500
+
+[[step]]
+action = "expect-trace-count"
+pattern = "LPUART3 (MIDI jacks) TX 24"
+checkpoint = "dense-project-reopened"
+count = 2
+at_least = true
+
+[[step]]
+action = "expect-trace-count"
+pattern = "LPUART3 (MIDI jacks) TX 2f"
+checkpoint = "dense-project-reopened"
+count = 2
+at_least = true
+
+[[step]]
+action = "checkpoint"
+name = "original-and-overdub-play-after-restart"

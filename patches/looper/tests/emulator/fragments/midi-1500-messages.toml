@@ -1,0 +1,40 @@
+# Ten groups of 150 Program Changes.
+[[step]]
+action = "include"
+path = "patches/looper/tests/emulator/fragments/midi-program-changes.toml"
+
+[[step]]
+action = "include"
+path = "patches/looper/tests/emulator/fragments/midi-program-changes.toml"
+
+[[step]]
+action = "include"
+path = "patches/looper/tests/emulator/fragments/midi-program-changes.toml"
+
+[[step]]
+action = "include"
+path = "patches/looper/tests/emulator/fragments/midi-program-changes.toml"
+
+[[step]]
+action = "include"
+path = "patches/looper/tests/emulator/fragments/midi-program-changes.toml"
+
+[[step]]
+action = "include"
+path = "patches/looper/tests/emulator/fragments/midi-program-changes.toml"
+
+[[step]]
+action = "include"
+path = "patches/looper/tests/emulator/fragments/midi-program-changes.toml"
+
+[[step]]
+action = "include"
+path = "patches/looper/tests/emulator/fragments/midi-program-changes.toml"
+
+[[step]]
+action = "include"
+path = "patches/looper/tests/emulator/fragments/midi-program-changes.toml"
+
+[[step]]
+action = "include"
+path = "patches/looper/tests/emulator/fragments/midi-program-changes.toml"

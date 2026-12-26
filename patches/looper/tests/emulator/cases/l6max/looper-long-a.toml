@@ -1,0 +1,35 @@
+version = 1
+models = ["l6max"]
+backends = ["headless"]
+patches = ["looper", "knob-dialog"]
+card = "empty"
+state = "volume-meter-ready"
+
+[case]
+suites = []
+wall_timeout_s = 600
+environment = { L6_AUDIO_RAW_CAPTURE = "{logs}/sai-output.s32" }
+
+# A 64-frame block contains whole cycles, including across loop boundaries.
+[[audio_input]]
+channel = 1
+loop-tone = { hz = 750.0, seconds = 1.0, amplitude = 0.025 }
+
+[[step]]
+action = "include"
+path = "patches/looper/tests/emulator/fragments/record-long-a.toml"
+
+[[step]]
+action = "include"
+path = "patches/looper/tests/emulator/fragments/overdub-long-loop.toml"
+
+[[step]]
+action = "expect-output-tone"
+hz = 750.0
+left_db = -21.44
+right_db = -21.44
+tolerance_db = 1.5
+
+[[step]]
+action = "checkpoint"
+name = "long-loop-doubles-part-a"

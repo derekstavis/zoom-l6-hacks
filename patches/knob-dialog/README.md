@@ -8,8 +8,10 @@ percentages, and pan as center, left, or right.
 
 ## Use it
 
-Select the setting you want with the blue buttons and turn a channel knob.
-The popup disappears about two seconds after you stop turning.
+On the recorder home screen, select a setting with the blue buttons and turn
+a channel knob. The popup disappears about two seconds after you stop turning.
+Menus and the Looper performance screen keep their own displays. After you
+choose **Stop & Exit** in Looper, turn a knob on the home screen to see its value.
 
 Level and send percentages show where the control is set. They are not
 measurements of the signal level.

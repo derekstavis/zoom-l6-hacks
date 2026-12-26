@@ -1,5 +1,5 @@
 {
-  "accounting_assets_sha256": "63ff5807f4efa698092dbb02fee1ef7fe77874a17f070a38f81152f23ded1ed1",
+  "accounting_assets_sha256": "ebc5b78c6facce64ccec6a3963099f1b8edbbf69e1d6e4dd226f1651e69c3433",
   "effect_replacements": [
     {
       "file": "L6max/efx-loader-1.0.1-knob-dialog-1.0.0-efx-plateau-1.0.1-room-stock-spring-plateau.bin",
@@ -66,7 +66,7 @@
       "spring": "velvet"
     }
   ],
-  "generator_source_sha256": "c24228414bf38ee2b5710cb645c22e2eb908f0d0209f83d72f682370a831c188",
+  "generator_source_sha256": "ee35e483c9399a5ff09a8aa8404c39c80c3ce218165927d6737b3101bf4683ab",
   "l6_source_firmware_sha256": "23a81cc8b0a6bcf4497b50c95c6fcaa9fc9b4d4411b2faf08771029e7aada07d",
   "modules": [
     {

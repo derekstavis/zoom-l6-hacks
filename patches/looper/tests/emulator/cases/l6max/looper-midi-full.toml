@@ -1,0 +1,71 @@
+version = 1
+models = ["l6max"]
+backends = ["headless"]
+patches = ["looper"]
+card = "looper-midi-full"
+state = "volume-meter-ready"
+
+[case]
+suites = []
+wall_timeout_s = 600
+
+[[step]]
+action = "include"
+path = "patches/looper/tests/emulator/fragments/open-looper-with-card.toml"
+
+[[step]]
+action = "press"
+control = "rec-play-stop"
+
+[[step]]
+action = "delay"
+guest_ms = 5000
+
+[[step]]
+action = "expect-trace-count"
+pattern = "LPUART3 (MIDI jacks) TX c0"
+count = 100
+at_least = true
+
+[[step]]
+action = "press"
+control = "rec-play-stop"
+
+[[step]]
+action = "delay"
+guest_ms = 1000
+
+[[step]]
+action = "press"
+control = "rec-record"
+
+[[step]]
+action = "delay"
+guest_ms = 1500
+
+# Synchronize with the playback clock after the SD worker has loaded the clips.
+[[step]]
+action = "expect-display-image"
+image = "patches/looper/tests/emulator/references/full-overdub.png"
+
+# One more note would exceed the per-part limit.
+[[step]]
+action = "midi-send"
+port = "din"
+bytes = [144, 47, 99, 128, 47, 0]
+
+[[step]]
+action = "delay"
+guest_ms = 500
+
+[[step]]
+action = "press"
+control = "rec-record"
+
+[[step]]
+action = "delay"
+guest_ms = 250
+
+[[step]]
+action = "expect-display-image"
+image = "patches/looper/tests/emulator/references/midi-full.png"

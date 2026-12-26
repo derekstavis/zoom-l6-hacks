@@ -1,0 +1,90 @@
+# Give the DIN receiver time to drain each group of five Note On/Off pairs.
+[[step]]
+action = "midi-send"
+port = "din"
+bytes = [144, 36, 99, 128, 36, 0, 144, 36, 99, 128, 36, 0, 144, 36, 99, 128, 36, 0, 144, 36, 99, 128, 36, 0, 144, 36, 99, 128, 36, 0]
+
+[[step]]
+action = "delay"
+guest_ms = 15
+
+[[step]]
+action = "midi-send"
+port = "din"
+bytes = [144, 36, 99, 128, 36, 0, 144, 36, 99, 128, 36, 0, 144, 36, 99, 128, 36, 0, 144, 36, 99, 128, 36, 0, 144, 36, 99, 128, 36, 0]
+
+[[step]]
+action = "delay"
+guest_ms = 15
+
+[[step]]
+action = "midi-send"
+port = "din"
+bytes = [144, 36, 99, 128, 36, 0, 144, 36, 99, 128, 36, 0, 144, 36, 99, 128, 36, 0, 144, 36, 99, 128, 36, 0, 144, 36, 99, 128, 36, 0]
+
+[[step]]
+action = "delay"
+guest_ms = 15
+
+[[step]]
+action = "midi-send"
+port = "din"
+bytes = [144, 36, 99, 128, 36, 0, 144, 36, 99, 128, 36, 0, 144, 36, 99, 128, 36, 0, 144, 36, 99, 128, 36, 0, 144, 36, 99, 128, 36, 0]
+
+[[step]]
+action = "delay"
+guest_ms = 15
+
+[[step]]
+action = "midi-send"
+port = "din"
+bytes = [144, 36, 99, 128, 36, 0, 144, 36, 99, 128, 36, 0, 144, 36, 99, 128, 36, 0, 144, 36, 99, 128, 36, 0, 144, 36, 99, 128, 36, 0]
+
+[[step]]
+action = "delay"
+guest_ms = 15
+
+[[step]]
+action = "midi-send"
+port = "din"
+bytes = [144, 36, 99, 128, 36, 0, 144, 36, 99, 128, 36, 0, 144, 36, 99, 128, 36, 0, 144, 36, 99, 128, 36, 0, 144, 36, 99, 128, 36, 0]
+
+[[step]]
+action = "delay"
+guest_ms = 15
+
+[[step]]
+action = "midi-send"
+port = "din"
+bytes = [144, 36, 99, 128, 36, 0, 144, 36, 99, 128, 36, 0, 144, 36, 99, 128, 36, 0, 144, 36, 99, 128, 36, 0, 144, 36, 99, 128, 36, 0]
+
+[[step]]
+action = "delay"
+guest_ms = 15
+
+[[step]]
+action = "midi-send"
+port = "din"
+bytes = [144, 36, 99, 128, 36, 0, 144, 36, 99, 128, 36, 0, 144, 36, 99, 128, 36, 0, 144, 36, 99, 128, 36, 0, 144, 36, 99, 128, 36, 0]
+
+[[step]]
+action = "delay"
+guest_ms = 15
+
+[[step]]
+action = "midi-send"
+port = "din"
+bytes = [144, 36, 99, 128, 36, 0, 144, 36, 99, 128, 36, 0, 144, 36, 99, 128, 36, 0, 144, 36, 99, 128, 36, 0, 144, 36, 99, 128, 36, 0]
+
+[[step]]
+action = "delay"
+guest_ms = 15
+
+[[step]]
+action = "midi-send"
+port = "din"
+bytes = [144, 36, 99, 128, 36, 0, 144, 36, 99, 128, 36, 0, 144, 36, 99, 128, 36, 0, 144, 36, 99, 128, 36, 0, 144, 36, 99, 128, 36, 0]
+
+[[step]]
+action = "delay"
+guest_ms = 15

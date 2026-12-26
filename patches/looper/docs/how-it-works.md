@@ -19,6 +19,10 @@ cargo run --offline --locked -p l6max-host -- \
 
 For the simulated controls use `--patch looper+ui-preview` and `--no-sd`. The preview keeps its simulated takes in RAM for the session. The live build is experimental. Physical SDRAM backing, DMA behavior, storage timing, and power-cut durability still need hardware validation.
 
+## Returning to the recorder
+
+The native menu puts the current submenu title in widget 7. **Stop & Exit** switches directly to the recorder, skipping the redraw that normally restores the main menu title. Looper saves the title resource when it borrows the menu stack and restores both together. This lets [Knobs on display](../../knob-dialog/docs/development.md) verify the stock widget before drawing. The [combined scenario](../tests/emulator/cases/l6max/looper-knobs.toml) checks the popup before and after Looper and the performance screen during a channel turn.
+
 ## Transport, audio, and MIDI
 
 The first captured phrase sets the loop length at 48 kHz. The same frame counter drives the repeat, progress display, scheduled overdubs, mute changes, and MIDI. A queued overdub owns its destination even when the performer arms another part.
@@ -29,21 +33,21 @@ A MIDI part captures channel messages from one selected input port and channel. 
 
 ## Fixed media workspace
 
-The live payload requests 128 KiB with [`static_buffers!`](../../../docs/development/patch-api.md#boot-reserved-static-buffers). For the current build, the composer places it at `0x83be4000..0x83c04000`, immediately after the recorder capture lanes, and extends the guarded stock zero-fill descriptor.
+The live payload requests 1 MiB with [`static_buffers!`](../../../docs/development/patch-api.md#boot-reserved-static-buffers). For the current build, the composer places it at `0x83be4000..0x83ce4000`, immediately after the recorder capture lanes, and extends the guarded stock zero-fill descriptor.
 
 | Region | Use |
 | --- | --- |
-| First 36 KiB | Shared audio or MIDI capture. A stereo overdub uses a 4,096-frame ring and 512-frame SD write buffer. MIDI capture uses a 1,024-event table. |
-| Playback PCM, up to 64 KiB | Rings have 4,096 frames per audio part for up to four combined sample lanes, and 2,048 frames per part above that. |
-| MIDI slots from the end | Each configured MIDI part has capacity for 1,024 events in 8 KiB. One additional slot holds a replacement until the sender switches clips. |
+| First 264 KiB | Shared audio or MIDI capture. The 256 KiB capture ring holds 65,536 mono or 32,768 stereo frames. Overdubs use another 8 KiB for up to 1,024 stereo frames. MIDI capture uses 192 KiB for 24,576 events. |
+| Playback PCM, up to 256 KiB | Each audio part has 8,192 playback frames, using 32 KiB for mono or 64 KiB for stereo. |
+| MIDI slots from the end | Each MIDI part reserves 144 KiB for 24,576 playback events. Each event stores a 24-bit frame number and three MIDI bytes. One additional slot holds a replacement until the sender switches clips. |
 
-The largest layout reserves 124 KiB. Stop and Exit release access to the media buffers so the next request can reuse their addresses. FreeRTOS provides the storage and MIDI workers and semaphores on demand. The workers remain available until reset.
+Four MIDI parts and a replacement clip use 984 KiB including capture, leaving 40 KiB free. The 24-bit frame number preserves every sample position in a 60-second loop. Stop and Exit release access to the media buffers so the next request can reuse their addresses. FreeRTOS provides the storage and MIDI workers and semaphores on demand. The workers remain available until reset.
 
-With the Patch loader installed, firmware payloads share a separate 64 KiB resident window. The live Looper payload uses about 45 KiB. The builder rejects combinations that exceed the window.
+With the Patch loader installed, firmware payloads share a separate 64 KiB resident window. The live Looper payload uses about 43 KiB. The builder rejects combinations that exceed the window.
 
 ## Projects on microSD
 
-Each project lives in a folder under `LOOPER/`, alongside the stock recorder’s separate `RECORDER/` tree. **Create Empty** creates a folder on the first recording using the mixer clock. Audio parts use 48 kHz IEEE float WAV. MIDI parts use single-track Standard MIDI Files with one tick per audio frame at 120 BPM. Media filenames combine a part letter and a seven-digit hexadecimal revision, as in `A0000001.WAV` or `D0000002.MID`.
+Each project lives in a folder under `LOOPER/`, alongside the stock recorder’s separate `RECORDER/` tree. **Create Empty** creates a folder on the first recording using the mixer clock. Audio parts use 48 kHz IEEE float WAV. The [WAV writer](../l6max/src/wave.rs) reserves a zero sector and fills it on completion. A 460-byte RIFF `JUNK` payload places the first sample at byte 512 so full writes start on sector boundaries. The reader scans chunks and also accepts older 44-byte headers. MIDI parts use single-track Standard MIDI Files with one tick per audio frame at 120 BPM. Media filenames combine a part letter and a seven-digit hexadecimal revision, as in `A0000001.WAV` or `D0000002.MID`.
 
 Each project manifest is 58 bytes. Integers are little-endian.
 
@@ -58,6 +62,14 @@ Each project manifest is 58 bytes. Integers are little-endian.
 A part record contains a 32-bit media revision, then six bytes for source, level, mute, MIDI input route, MIDI output route, and a reserved zero byte. Revision zero marks an empty part. Sources 1–8 select CH1–CH8 and 9 selects MIDI. The level is 0–10 in 10% steps. The mute flag is 0 or 1. In each route byte, bits 0–3 store the zero-based MIDI channel and bit 4 selects USB.
 
 The worker closes new media before writing the inactive manifest slot, `LOOP0.L6P` or `LOOP1.L6P`. On reopen it uses the newest valid generation whose files pass format and length checks. A structurally incomplete generation can fall back to the older slot. A filesystem I/O error aborts the load. Removing or inserting a card invalidates the current request and loaded project.
+
+## Diagnosing a failed take
+
+**Save failed** covers several failures. Identify the armed part’s source and when the message appeared. Use a copy of the project folder for inspection. Check both manifests before interpreting a media file. An abandoned revision can remain on the card, and a later attempt can skip its filename.
+
+- **Audio during OVERDUB.** At 48 kHz the empty capture ring holds about 1.37 s of mono or 683 ms of stereo. The [storage worker](../l6max/src/audio.rs) refills playback first. Each [audio drain](../l6max/src/overdub.rs) handles at most 1,024 frames, about 21.3 ms of incoming audio. Once the worker has mixed these frames into its separate write buffer, the mixer can reuse their ring slots while the write is pending. If capture runs out of room, the worker closes the incomplete revision without publishing it. A short WAV with a zeroed first sector (44-byte header on older builds) is consistent with an interrupted write, including an overrun. It cannot by itself distinguish an overrun from an I/O failure or cancellation. An overdub onto a recorded part also reads the previous take. An empty destination skips that read.
+- **MIDI at save time.** [MIDI capture](../l6max/src/midi.rs) counts channel messages on the selected port and channel. The display shows **MIDI full** if the new take exceeds 24,576 messages or if adding it to the loaded clip would exceed that limit. The worker checks the loaded event count before creating an overdub file and checks again while merging. An overflow leaves the previous manifest active. The count is per part across passes, independent of the 60-second first-take limit.
+- **Either source.** File creation, writes, close and manifest publication can also fail. Record the firmware and patch selection, part source, elapsed time, card model and free space, and a directory listing with byte sizes. An early audio failure and a MIDI failure at the end of capture can have different causes.
 
 ## Hardware qualification
 

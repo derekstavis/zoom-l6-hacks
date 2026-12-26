@@ -19,7 +19,7 @@ supported package as a control when changing shared code.
    new MAIN. Reuse verified byte-identical components. When an observation
    depends on the previous revision, recheck it before carrying it forward.
 3. Update the supported MAIN identity and generated update version in
-   [`l6fw`](../../tools/l6fw/src/lib.rs). Keep the generated version above
+   [`l6fw`](../../tools/l6fw/src/package.rs). Keep the generated version above
    stock. Update the matching
    [bindings](../../patches/api/firmware/),
    [settings catalog](../../tools/l6nor/catalog/), and any affected cases

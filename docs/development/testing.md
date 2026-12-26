@@ -1034,7 +1034,11 @@ or to an effect title compiled into the router still affect the artifact
 identity.
 
 The prebuilt check also validates any published `accounting.json` against the
-asset fingerprint. It does not run emulator tests or require stock firmware.
+asset fingerprint. That fingerprint covers the composed patch files and
+templates, the composer crates `patch-core` and `patch-wasm`, and the `l6fw`
+packaging code the composer runs (`package.rs` and `update.rs`); other `l6fw`
+code does not invalidate the measurements. It does not run emulator tests or
+require stock firmware.
 Repository CI requires the report for the shipped prebuilt matrix.
 
 Review the generated changes under `tools/patch-wasm/templates/` and

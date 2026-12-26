@@ -11,6 +11,9 @@ pub(crate) const FILE: &str = "accounting.json";
 pub const SCHEMA: u64 = 2;
 pub(crate) const MANIFEST_KEY: &str = "accounting_assets_sha256";
 const TEMPLATES: &str = "tools/patch-wasm/templates";
+/// The l6fw sources the composer runs. The rest of l6fw (its CLI, and
+/// tools that read firmware for other uses) cannot change a composed patch.
+const L6FW_PACKAGING: [&str; 2] = ["tools/l6fw/src/package.rs", "tools/l6fw/src/update.rs"];
 
 fn read_json(path: &Path) -> Result<Value, String> {
     let bytes = fs::read(path).map_err(|error| format!("{}: {error}", path.display()))?;
@@ -51,7 +54,6 @@ pub fn assets(root: &Path) -> Result<String, String> {
         (super::modules::DIR, &["bin"][..]),
         ("tools/patch-core/src", &["rs"][..]),
         ("tools/patch-wasm/src", &["rs"][..]),
-        ("tools/l6fw/src", &["rs"][..]),
     ] {
         let directory = root.join(dir);
         visit(&directory, &mut files, &|path| {
@@ -63,6 +65,7 @@ pub fn assets(root: &Path) -> Result<String, String> {
         })
         .map_err(|error| format!("{}: {error}", directory.display()))?;
     }
+    files.extend(L6FW_PACKAGING.iter().map(|path| root.join(path)));
     files.sort();
     for path in files {
         feed(

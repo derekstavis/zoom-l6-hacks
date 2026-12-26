@@ -1,0 +1,47 @@
+# On EFX TYPE's first position TAP's lamp is dark until a tap starts its
+# pattern, which ends with the lamp lit; a tap then stops it, leaving the
+# lamp lit.
+version = 1
+models = ["l6max"]
+state = "effects-first-position"
+backends = ["headless"]
+
+[case]
+suites = ["quick", "full"]
+no_sd = true
+
+[[step]]
+action = "wait"
+until = "mixer-ready"
+guest_timeout_ms = 60000
+
+[[step]]
+action = "expect-button-led"
+control = "tap-button"
+lit = false
+
+[[step]]
+action = "press"
+control = "tap-button"
+
+[[step]]
+action = "delay"
+guest_ms = 4000
+
+[[step]]
+action = "expect-button-led"
+control = "tap-button"
+lit = true
+
+[[step]]
+action = "press"
+control = "tap-button"
+
+[[step]]
+action = "delay"
+guest_ms = 1000
+
+[[step]]
+action = "expect-button-led"
+control = "tap-button"
+lit = true

@@ -1,0 +1,52 @@
+# TAP sets Delay's TIME from the run of taps: one tap alone changes
+# nothing, a tap more than 3 s after the last starts a new run, and TIME is
+# at most 1,999 ms.
+version = 1
+models = ["l6max"]
+state = "effects-delay"
+backends = ["headless"]
+
+[case]
+suites = ["quick", "full"]
+no_sd = true
+
+[[step]]
+action = "wait"
+until = "mixer-ready"
+guest_timeout_ms = 60000
+
+[[step]]
+action = "expect-memory"
+symbol = "mixer_efx_delay_time"
+bytes = [0xf8, 0x01]
+
+[[step]]
+action = "press"
+control = "tap-button"
+
+[[step]]
+action = "delay"
+guest_ms = 3500
+
+[[step]]
+action = "press"
+control = "tap-button"
+
+[[step]]
+action = "expect-memory"
+symbol = "mixer_efx_delay_time"
+bytes = [0xf8, 0x01]
+
+[[step]]
+action = "delay"
+guest_ms = 2500
+
+[[step]]
+action = "press"
+control = "tap-button"
+
+[[step]]
+action = "wait-memory"
+symbol = "mixer_efx_delay_time"
+bytes = [0xcf, 0x07]
+guest_timeout_ms = 5000

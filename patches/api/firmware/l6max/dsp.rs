@@ -62,3 +62,15 @@ firmware_symbols! {
     pub dsp_live_frame_mixer_runtime at 0x2022_76c0;
     pub audio_ring_consumer at 0x8001_49b0;
 }
+
+/// Stored EFX types whose TIME the TAP button sets: Delay and Echo.
+pub const MIXER_EFX_TYPE_DELAY: u32 = 3;
+pub const MIXER_EFX_TYPE_ECHO: u32 = 4;
+/// The stored EFX type of EFX TYPE's first position, which has no parameters
+/// in the Effect Parameter menu; TAP starts and stops a lamp pattern on it.
+pub const MIXER_EFX_TYPE_FIRST_POSITION: u32 = 5;
+/// The index in `mixer_efx_params` of Delay's and Echo's TIME, in ms.
+pub const MIXER_EFX_DELAY_TIME: u32 = 6;
+pub const MIXER_EFX_ECHO_TIME: u32 = 8;
+/// TIME in the factory settings, in ms.
+pub const MIXER_EFX_TIME_DEFAULT_MS: u16 = 504;

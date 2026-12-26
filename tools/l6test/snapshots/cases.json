@@ -207163,6 +207163,16 @@
     "definition": "1b624c01f083b2a7e7f166200999a056d1382b096d71ea9faca95018b30690b1"
   },
   {
+    "case": "l6max.panel.signal-lamps",
+    "model": "l6max",
+    "backend": "headless",
+    "suites": [
+      "quick",
+      "full"
+    ],
+    "definition": "0d96489e0d25f5f7ffd75be90fe61fa8c6bff0f39ef57254b1014b2f3820a90b"
+  },
+  {
     "case": "l6max.panel.switches",
     "model": "l6max",
     "backend": "gui",
@@ -207185,6 +207195,26 @@
       "full"
     ],
     "definition": "94d29c2c417c5e299b0305015a8741b59025ef2e79d35c8d843eec434573bb56"
+  },
+  {
+    "case": "l6max.panel.tap-pattern",
+    "model": "l6max",
+    "backend": "headless",
+    "suites": [
+      "quick",
+      "full"
+    ],
+    "definition": "c555d1a07546c6592d37167ba8fb79ee613efe684976436ba57ff29016488521"
+  },
+  {
+    "case": "l6max.panel.tap-tempo",
+    "model": "l6max",
+    "backend": "headless",
+    "suites": [
+      "quick",
+      "full"
+    ],
+    "definition": "d308787752823c0ef9559be66778dd8a6e2b1da47c1ee33e9f9f329d2b0fca95"
   },
   {
     "case": "l6max.patches.config-example.sd-config-example",

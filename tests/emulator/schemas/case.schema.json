@@ -8141,6 +8141,8 @@
                 "mixer_din_setter_6",
                 "mixer_din_setter_7",
                 "mixer_din_setter_8",
+                "mixer_efx_delay_time",
+                "mixer_efx_params",
                 "mixer_efx_type",
                 "mixer_first_channel_eq_high",
                 "mixer_first_channel_pan",
@@ -8520,6 +8522,8 @@
                 "mixer_din_setter_6",
                 "mixer_din_setter_7",
                 "mixer_din_setter_8",
+                "mixer_efx_delay_time",
+                "mixer_efx_params",
                 "mixer_efx_type",
                 "mixer_first_channel_eq_high",
                 "mixer_first_channel_pan",
@@ -16141,6 +16145,63 @@
         },
         {
           "additionalProperties": false,
+          "description": "Check a channel's SIGNAL lamps; a lamp is lit when its sampled duty\nis above zero. Green steps up with the channel's input level; red\nlights instead at full scale.",
+          "properties": {
+            "action": {
+              "const": "expect-signal-lamp",
+              "type": "string"
+            },
+            "channel": {
+              "description": "One-based channel: 1–6 on L6, 1–8 on L6max.",
+              "format": "uint",
+              "minimum": 0,
+              "type": "integer"
+            },
+            "green": {
+              "type": [
+                "boolean",
+                "null"
+              ]
+            },
+            "guest_timeout_ms": {
+              "default": 10000,
+              "format": "uint32",
+              "minimum": 0,
+              "type": "integer"
+            },
+            "models": {
+              "default": [],
+              "items": {
+                "$ref": "#/definitions/Model"
+              },
+              "type": "array"
+            },
+            "red": {
+              "type": [
+                "boolean",
+                "null"
+              ]
+            },
+            "setup_input": {
+              "default": false,
+              "description": "UI input that only brings the device to the scenario's starting\nstate. Skipped when the case state was built from a state spec.",
+              "type": "boolean"
+            },
+            "wall_timeout_s": {
+              "default": 180,
+              "format": "uint64",
+              "minimum": 0,
+              "type": "integer"
+            }
+          },
+          "required": [
+            "action",
+            "channel"
+          ],
+          "type": "object"
+        },
+        {
+          "additionalProperties": false,
           "properties": {
             "action": {
               "const": "switch",
@@ -21659,6 +21720,7 @@
             "expect-scene",
             "expect-button-led",
             "expect-effect",
+            "expect-signal-lamp",
             "switch",
             "encoder",
             "analog",

@@ -83,3 +83,54 @@ pub const UI_EVENT_SCENE_A: u32 = 0x26;
 pub const UI_EVENT_PLAY_STOP: u32 = 44;
 /// Route-0 MENU button event.
 pub const UI_EVENT_MENU: u32 = 46;
+
+// TAP, as QEMU runs the stock firmware.
+
+/// The TAP button's lamp.
+pub const TAP_LED: usize = 33;
+/// On Delay and Echo the lamp flashes for 39 ms once every TIME ms, the
+/// first time 329 ms after startup's Ready. A changed TIME takes effect after
+/// the flash already due.
+pub const TAP_FLASH_MS: u64 = 39;
+pub const TAP_FIRST_FLASH_AFTER_READY_MS: u64 = 329;
+/// TAP sets TIME to the mean of the last four intervals between taps, at
+/// most 1,999 ms. A tap more than 3 s after the last one starts a new run of
+/// taps: QEMU kept a 2,844 ms interval and dropped a 3,123 ms one.
+pub const TAP_INTERVALS: usize = 4;
+pub const TAP_TIME_MAX_MS: u64 = 1_999;
+pub const TAP_RESET_MS: u64 = 3_000;
+/// On EFX TYPE's first position a tap at rest starts a lamp pattern 10 ms
+/// later: flashes of these periods and lit lengths, so many of each, then
+/// the lamp stays lit. A tap during the pattern is ignored; a tap once the
+/// lamp stays lit stops the pattern and leaves the lamp lit.
+pub const TAP_PATTERN_START_MS: u64 = 10;
+/// (period, lit, count) in ms.
+pub const TAP_PATTERN: [(u64, u64, u64); 4] =
+    [(199, 99, 6), (149, 74, 4), (99, 49, 4), (49, 24, 20)];
+
+// Channel SIGNAL lamps, as QEMU runs the stock firmware with tone inputs.
+
+/// Channel *n*'s red and green SIGNAL lamps, counting from channel 1.
+pub const SIGNAL_RED_LED_FIRST: usize = 44;
+pub const SIGNAL_GREEN_LED_FIRST: usize = 52;
+/// The lamps change only on a 128 ms tick, the first 15 ms after startup's
+/// Ready.
+pub const SIGNAL_TICK_MS: u64 = 128;
+pub const SIGNAL_FIRST_TICK_AFTER_READY_MS: u64 = 15;
+/// Channels 1–4 stay dark until the tick 1,935 ms after Ready, however early
+/// their input starts; channels 5–8 light on the first tick.
+pub const SIGNAL_MONO_START_AFTER_READY_MS: u64 = 1_935;
+/// Green shows one of the five ring brightness steps: the peak input in dBFS
+/// at which each step lights, 3 dB apart. Channels 1–4 light 14 dB lower
+/// than channels 5–8. Each threshold was measured to within 1 dB.
+pub const SIGNAL_MONO_DB: [f32; 5] = [-63.0, -60.0, -57.0, -54.0, -51.0];
+pub const SIGNAL_STEREO_DB: [f32; 5] = [-49.0, -46.0, -43.0, -40.0, -37.0];
+/// Red lights instead of green at full-scale input: a 0 dBFS sine lit it, a
+/// −0.5 dBFS sine did not.
+pub const SIGNAL_CLIP_DB: f32 = -0.1;
+/// How long after the input's last peak each lamp still shows it: green
+/// stayed lit 173 ms after the transport stopped and was dark by 186 ms;
+/// red went dark one tick before green. Counted from the input as the
+/// mixer hears it, about 60 ms after the transport.
+pub const SIGNAL_GREEN_HOLD_MS: u64 = 240;
+pub const SIGNAL_RED_HOLD_MS: u64 = 170;

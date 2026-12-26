@@ -34,6 +34,12 @@ firmware_variables! {
     /// One byte per channel, 0-127.
     pub mixer_channel_levels: u8, at 0x8046_00a4;
     pub mixer_efx_type: u8, at 0x8046_00b2;
+    /// The EFX types' parameters, ten `i16`s: two for each of types 0 to 4
+    /// (Hall, Room, Spring, Delay, Echo), as the settings bank stores them.
+    pub mixer_efx_params: u8, at 0x8046_00b4;
+    /// Delay's TIME in ms, a little-endian `i16`: `mixer_efx_params` entry
+    /// `MIXER_EFX_DELAY_TIME`, named for scenarios that check it.
+    pub mixer_efx_delay_time: u8, at 0x8046_00c0;
     /// Channel 1's EQ high gain; 64 is neutral.
     pub mixer_first_channel_eq_high: u8, at 0x8045_ff86;
 }

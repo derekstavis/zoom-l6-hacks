@@ -2859,6 +2859,17 @@ impl Runner {
                         && (!changed || previous.is_some_and(|previous| current != previous))
                         && (!same || previous.is_some_and(|previous| current == previous))
                 }
+                Action::ExpectSignalLamp {
+                    channel,
+                    green,
+                    red,
+                } => {
+                    let [red_duty, green_duty] =
+                        l6max_host::indicators::signal_levels(obs.data.indicator_levels)
+                            [channel - 1];
+                    green.is_none_or(|lit| (green_duty > 0) == lit)
+                        && red.is_none_or(|lit| (red_duty > 0) == lit)
+                }
                 Action::ExpectEffect { effect } => {
                     if self.model != Model::L6 {
                         return Err("effect assertions currently support L6 only".into());

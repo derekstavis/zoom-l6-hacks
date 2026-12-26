@@ -141,6 +141,7 @@ card-reader mode), stays unmarked.
 | `momentary-down`, `momentary-up` | `control`; `duration_ms` on down | Hold and release an L6 panel button around an observation, checking its press/release reports and acknowledgements under one shared deadline. |
 | `expect-scene` | `scene`, `lit`, optional `checkpoint`, `changed` | Check a scene indicator, optionally against a checkpoint |
 | `expect-button-led` | `control`, optional `lit`, `checkpoint`, `changed` | Check a mapped button lamp's level or change |
+| `expect-signal-lamp` | `channel`, optional `green`, `red` | Check whether a channel's SIGNAL lamps show any sampled duty |
 | `expect-effect` | `effect` | Check the current effect indication |
 | `analog` | `channel`, `steps`, optional `gesture` | Move a one-based analog control by signed steps |
 | `expect-analog` | `channel`, `value` | Check a control's analog value |

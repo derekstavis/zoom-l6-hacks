@@ -422,7 +422,9 @@ reads the request metadata from the ELF and removes it from the flat binary.
 The native and browser builders allocate in patch order and then linked
 slot order within each patch. The composer accounts for alignment gaps
 and extends the model's guarded stock zero-fill descriptor once. L6max
-MAIN 1.10 has a verified 128 KiB arena. The builder rejects configurations
+MAIN 1.10 allows up to 1 MiB beyond the stock startup region. QEMU checks
+cover startup clearing and the upper guard. Exclusive use on hardware,
+including DMA activity, remains unverified. The builder rejects configurations
 that exceed this range, as well as requests on targets without an arena.
 SD modules cannot reserve startup buffers. In `patch.json`, each patch’s
 `workspaces` lists its buffer names, assigned addresses, sizes, and alignments.

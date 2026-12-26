@@ -29996,6 +29996,15 @@
     "definition": "040dbbd8630a9243c6813dace92044bbbe1c9e490b7a1a87a81f465822f55eed"
   },
   {
+    "case": "l6max.matrix.fw-menu-loader_fw-config-loader_fw-dump-rom_fw-knob-dialog_fw-rate-44k1hz+selectable-native_sd-config-example_fw-looper",
+    "model": "l6max",
+    "backend": "headless",
+    "suites": [
+      "patches"
+    ],
+    "definition": "fa50bd0aa33100f310a8b2973e618052a5e0c179cefee9fa9656e48bb17c3206"
+  },
+  {
     "case": "l6max.matrix.fw-menu-loader_fw-config-loader_fw-dump-rom_fw-knob-dialog_fw-rate-44k1hz+selectable-native_sd-config-example_fw-looper+ui-preview",
     "model": "l6max",
     "backend": "headless",
@@ -32652,6 +32661,15 @@
     "definition": "02e7b6e35604ed4b6bd6aaec029a389f83477e3c6fb734f4993e64b6ded54c7d"
   },
   {
+    "case": "l6max.matrix.fw-menu-loader_fw-config-loader_fw-dump-rom_fw-knob-dialog_sd-midi-recorder_fw-rate-44k1hz+selectable-native_fw-looper",
+    "model": "l6max",
+    "backend": "headless",
+    "suites": [
+      "patches"
+    ],
+    "definition": "346aa15eaa936c85a2bd1d6a2bb958adb4a2caf3ddb1a8487d86ae114bc2c310"
+  },
+  {
     "case": "l6max.matrix.fw-menu-loader_fw-config-loader_fw-dump-rom_fw-knob-dialog_sd-midi-recorder_fw-rate-44k1hz+selectable-native_fw-looper+ui-preview",
     "model": "l6max",
     "backend": "headless",
@@ -32812,6 +32830,15 @@
       "patches"
     ],
     "definition": "d279c9818a731791c43c2905b2eaf474d97c4da6a0c628d53ea47507afd5ce13"
+  },
+  {
+    "case": "l6max.matrix.fw-menu-loader_fw-config-loader_fw-dump-rom_fw-knob-dialog_sd-midi-recorder_fw-rate-44k1hz+selectable-native_sd-config-example_fw-looper",
+    "model": "l6max",
+    "backend": "headless",
+    "suites": [
+      "patches"
+    ],
+    "definition": "5e5c32e149499b39fe75dc6696b6057605956ef9f4214236340bac21ad8e7c4a"
   },
   {
     "case": "l6max.matrix.fw-menu-loader_fw-config-loader_fw-dump-rom_fw-knob-dialog_sd-midi-recorder_fw-rate-44k1hz+selectable-native_sd-config-example_fw-looper+ui-preview",
@@ -37908,6 +37935,15 @@
     "definition": "2d718ee24fc4ca344852f1917cdf5c4b0c6949b1d21236e2fbfc53628c7d174c"
   },
   {
+    "case": "l6max.matrix.fw-menu-loader_fw-config-loader_fw-dump-rom_fw-knob-dialog_sd-midi-sync_fw-rate-44k1hz+selectable-native_fw-looper",
+    "model": "l6max",
+    "backend": "headless",
+    "suites": [
+      "patches"
+    ],
+    "definition": "5f0d6b653611f293b54a82dfb01d3fec5b9d17d428890d4ddd1be76e61af78d6"
+  },
+  {
     "case": "l6max.matrix.fw-menu-loader_fw-config-loader_fw-dump-rom_fw-knob-dialog_sd-midi-sync_fw-rate-44k1hz+selectable-native_fw-looper+ui-preview",
     "model": "l6max",
     "backend": "headless",
@@ -38068,6 +38104,15 @@
       "patches"
     ],
     "definition": "19a8335f227b28078512edb7420a37fb464c980f0d44b0731c95f4aeb708bf67"
+  },
+  {
+    "case": "l6max.matrix.fw-menu-loader_fw-config-loader_fw-dump-rom_fw-knob-dialog_sd-midi-sync_fw-rate-44k1hz+selectable-native_sd-config-example_fw-looper",
+    "model": "l6max",
+    "backend": "headless",
+    "suites": [
+      "patches"
+    ],
+    "definition": "9eaec2d5fb8775bbb7f12da9d4576573fa304159e254c85f7e5e1aed875f21a6"
   },
   {
     "case": "l6max.matrix.fw-menu-loader_fw-config-loader_fw-dump-rom_fw-knob-dialog_sd-midi-sync_fw-rate-44k1hz+selectable-native_sd-config-example_fw-looper+ui-preview",
@@ -40573,6 +40618,15 @@
     "definition": "1d651c97d12af77fab2d767c0fb2819b38e19d3ff587a65c7783875829135ea7"
   },
   {
+    "case": "l6max.matrix.fw-menu-loader_fw-config-loader_fw-dump-rom_fw-knob-dialog_sd-midi-sync_sd-midi-recorder_fw-rate-44k1hz+selectable-native_fw-looper",
+    "model": "l6max",
+    "backend": "headless",
+    "suites": [
+      "patches"
+    ],
+    "definition": "972a012e4fa93a949c2c00c47448043d13427f56ac284b2395dd2d5301a6a08a"
+  },
+  {
     "case": "l6max.matrix.fw-menu-loader_fw-config-loader_fw-dump-rom_fw-knob-dialog_sd-midi-sync_sd-midi-recorder_fw-rate-44k1hz+selectable-native_fw-looper+ui-preview",
     "model": "l6max",
     "backend": "headless",
@@ -40734,6 +40788,15 @@
       "patches-stack"
     ],
     "definition": "21676f3337ce6bb52d16de866a7773deaa909556c5ee1b5bbc0fe7e41b7c5f64"
+  },
+  {
+    "case": "l6max.matrix.fw-menu-loader_fw-config-loader_fw-dump-rom_fw-knob-dialog_sd-midi-sync_sd-midi-recorder_fw-rate-44k1hz+selectable-native_sd-config-example_fw-looper",
+    "model": "l6max",
+    "backend": "headless",
+    "suites": [
+      "patches"
+    ],
+    "definition": "ece4c0630431460fe4b26dc86b006611bcd1d3bfd2eb68139a58a8258b662cf7"
   },
   {
     "case": "l6max.matrix.fw-menu-loader_fw-config-loader_fw-dump-rom_fw-knob-dialog_sd-midi-sync_sd-midi-recorder_fw-rate-44k1hz+selectable-native_sd-config-example_fw-looper+ui-preview",
@@ -211264,7 +211327,14 @@
     "model": "l6max",
     "backend": "headless",
     "suites": [],
-    "definition": "240b4c4b6bd9e9eba8314868663380699ca53da05e5d2843a1e2ab862ddcf998"
+    "definition": "b609b8e6eee65b51d1250ab87b314bbd9f8f6533efdf2a4d760a82d4283b5059"
+  },
+  {
+    "case": "l6max.patches.looper.looper-midi-reload",
+    "model": "l6max",
+    "backend": "headless",
+    "suites": [],
+    "definition": "8d76ee0db60191e52f4ba2ef5859cb481f9bc104cfa08baa2f43db325ed02b25"
   },
   {
     "case": "l6max.patches.looper.looper-projects",
@@ -211285,7 +211355,7 @@
     "model": "l6max",
     "backend": "headless",
     "suites": [],
-    "definition": "89b8c18a82f86b4ecb1b574a369e635b8c60f72dcfb4f788709699302d9361a2"
+    "definition": "aabb0de87edefcadf27a96c3b4f6c869ea331ffb4295e3d2d949256d223b2606"
   },
   {
     "case": "l6max.patches.looper.looper-stereo",

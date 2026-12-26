@@ -14,7 +14,7 @@ use super::{
 
 const RATE: u32 = 48_000;
 pub(super) const BLOCK: u32 = 64;
-pub(super) const CAPACITY: u32 = 4096;
+const CAPACITY: u32 = 8192;
 const fn capture_frames(format: Format) -> u32 {
     match format {
         Format::Mono => workspace::RING_SAMPLES,
@@ -1229,14 +1229,10 @@ impl Layout {
         let formats = project
             .parts
             .map(|part| (!part.is_midi()).then(|| part.format()));
-        // Any stereo part needs the smaller playback rings once we
-        // account for all configured parts and the replacement MIDI clip.
-        let capacity = if formats.contains(&Some(Format::Stereo)) {
-            CAPACITY / 2
-        } else {
-            CAPACITY
-        };
-        Self { formats, capacity }
+        Self {
+            formats,
+            capacity: CAPACITY,
+        }
     }
 
     fn mask(self) -> u32 {

@@ -55,7 +55,7 @@ To add MIDI to the first audio loop, stop, press **Down** to arm B, and hold **M
 
 Set **Input Port**, **Input Channel**, **Output Port**, and **Output Channel**. **Jack** is the physical MIDI connection and **USB** is USB MIDI. Both routes default to Jack and channel 1. Return to the performance screen with B armed.
 
-Each MIDI part holds **3,000 messages** across all its passes. That allows 1,500 drum hits if each sends a Note On and a Note Off. Controller changes also use space. MIDI Clock does not count.
+Each MIDI part holds **24,576 messages** across all its passes. That allows 12,288 drum hits if each sends a Note On and a Note Off. Controller changes also use space. MIDI Clock does not count.
 
 **MIDI full** means the new pass would exceed the part’s limit. Looper discards that pass and keeps the previous recording. Use another MIDI part for more hits or record a shorter phrase.
 

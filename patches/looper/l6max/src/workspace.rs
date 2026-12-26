@@ -4,16 +4,16 @@ use core::sync::atomic::{
     Ordering::{AcqRel, Acquire, Release},
 };
 
-use super::{PART_COUNT, audio::CAPACITY, midi::ClipEvent, project::MIDI_EVENT_LIMIT};
+use super::{PART_COUNT, midi::ClipEvent, project::MIDI_EVENT_LIMIT};
 
-const BYTES: usize = 128 * 1024;
+const BYTES: usize = 1024 * 1024;
 
 crate::static_buffers! {
     static MEDIA { bytes: BYTES, align: 16 }
 }
 
 // Keep the ring size fixed in samples so mono gets twice the capture time.
-pub(super) const RING_SAMPLES: u32 = CAPACITY * 2;
+pub(super) const RING_SAMPLES: u32 = 65_536;
 pub(super) const OVERDUB_IO_FRAMES: u32 = 1024;
 const _: () = assert!(RING_SAMPLES.is_power_of_two());
 const CAPTURE_BYTES: usize = (RING_SAMPLES + OVERDUB_IO_FRAMES * 2) as usize * size_of::<f32>();

@@ -20,6 +20,10 @@ action = "press"
 control = "recorder-function-1"
 
 [[step]]
+action = "expect-display-image"
+image = "patches/looper/tests/emulator/references/settings-project.png"
+
+[[step]]
 action = "press"
 control = "recorder-function-2"
 
@@ -30,6 +34,10 @@ control = "recorder-function-2"
 [[step]]
 action = "press"
 control = "recorder-function-4"
+
+[[step]]
+action = "expect-display-image"
+image = "patches/looper/tests/emulator/references/clear-all-prompt.png"
 
 [[step]]
 action = "press"
@@ -50,6 +58,10 @@ control = "recorder-function-1"
 [[step]]
 action = "press"
 control = "recorder-function-1"
+
+[[step]]
+action = "expect-display-image"
+image = "patches/looper/tests/emulator/references/empty.png"
 
 # Loading and buffering happen on the SD worker.
 [[step]]
@@ -78,7 +90,8 @@ image = "patches/looper/tests/emulator/references/stopped.png"
 
 [[step]]
 action = "delay"
-guest_ms = 1200
+# Allow a full second of captured audio after the transport stops.
+guest_ms = 2500
 
 [[step]]
 action = "expect-output-tone"

@@ -207399,7 +207399,7 @@
     "suites": [
       "full"
     ],
-    "definition": "bd3d884c23d3a1efbc04f0d18b9b1f275d63bec88afc38c1f4e7a83a1e84519f"
+    "definition": "4df1fe717417fcf942deb235049d899cf2d377a90b85b4cfbb34fe0c435df28f"
   },
   {
     "case": "l6max.patches.midi-recorder.midi-recorder-quick-bounce",
@@ -207408,7 +207408,7 @@
     "suites": [
       "full"
     ],
-    "definition": "cd0bdc528f5c007b1358725cb11c3b09335dbc960ca1f497de67279ad14af223"
+    "definition": "d166141f1f9303304c0750641bcb3d44b20e132a114830027cf7e9c6445db43e"
   },
   {
     "case": "l6max.patches.midi-sync.direct-midi-sync",

@@ -35,3 +35,24 @@ firmware_variables! {
 pub const PANEL_EVENT_TABLE: u32 = 0x800a_2c74;
 /// Panel event map for column 0, laid out like `PANEL_EVENT_TABLE` rows.
 pub const PANEL_COLUMN0_EVENT_TABLE: u32 = 0x800a_2ef4;
+
+/// The panel MCU reports a key to MAIN on its UART as three bytes: this
+/// status for a press (a switch turned on), `PANEL_KEY_RELEASE` for a
+/// release, then the key's column and row from `panel_key_position`.
+pub const PANEL_KEY_PRESS: u8 = 0x91;
+pub const PANEL_KEY_RELEASE: u8 = 0x90;
+
+/// The (row, column) the panel reports for control `target`, the host
+/// control id. Other controls have no recovered panel report.
+pub const fn panel_key_position(target: u32) -> Option<(u8, u8)> {
+    Some(match target {
+        7..=26 => (((target - 7) / 3) as u8, ((target - 7) % 3 + 1) as u8),
+        28 => (7, 1),
+        29 => (7, 2),
+        2 => (1, 0),
+        3 => (2, 0),
+        6 => (3, 0),
+        47 => (4, 0),
+        _ => return None,
+    })
+}

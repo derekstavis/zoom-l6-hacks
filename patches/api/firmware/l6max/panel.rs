@@ -35,10 +35,32 @@ firmware_symbols! {
 
 firmware_variables! {
     pub panel_key_state: u8, at 0x8088_3554;
+    /// The encoders' parameter mode: 9 is LEVEL.
+    pub panel_parameter_mode: u8, at 0x8046_2d2c;
 }
 
 /// Key-reader table mapping panel targets to keys.
 pub const PANEL_KEY_TABLE: u32 = 0x800c_48c4;
+
+/// The panel MCU reports a key to MAIN on its UART as three bytes: this
+/// status for a press (a switch turned on), `PANEL_KEY_RELEASE` for a
+/// release, then the key's column and row from `panel_key_position`.
+pub const PANEL_KEY_PRESS: u8 = 0x91;
+pub const PANEL_KEY_RELEASE: u8 = 0x90;
+
+/// The (row, column) the panel reports for control `target`, the host
+/// control id. MAIN controls have no panel report.
+pub const fn panel_key_position(target: u32) -> Option<(u8, u8)> {
+    Some(match target {
+        1 => (5, 5),
+        2 => (4, 5),
+        3 => (7, 5),
+        6 => (6, 5),
+        7..=46 => (((target - 7) / 5) as u8, ((target - 7) % 5 + 1) as u8),
+        47 => (0, 0),
+        _ => return None,
+    })
+}
 
 firmware_variables! {
     /// The four sound-pad lamps, LED records 0x1b-0x1e: a value byte and a

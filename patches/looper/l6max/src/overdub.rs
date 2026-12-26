@@ -38,11 +38,13 @@ static mut INPUT_READY: bool = false;
 pub(super) fn undo() {
     if DUB_PHASE.load(Acquire) == IDLE {
         COMMAND.store(0, Relaxed);
+        midi::reset_count();
         DUB_PHASE.store(EDIT, Release);
     }
 }
 
 pub(super) fn queue(index: usize, source: u8) {
+    midi::reset_count();
     PART.store(index as u32, Relaxed);
     INPUT.store(u32::from(source), Relaxed);
     COMMAND.store(0, Relaxed);
@@ -80,7 +82,7 @@ pub(super) fn update(state: &mut State, now: u32) -> (Transport, bool) {
             (Transport::Playing, true)
         }
         ERROR => {
-            state.show_status(Status::SaveFailed, now);
+            state.show_status(midi::failure_status(), now);
             DUB_PHASE.store(IDLE, Release);
             (Transport::Playing, true)
         }
@@ -126,17 +128,19 @@ pub(super) unsafe fn capture_block(position: u32, length: u32) {
     }
     let written = CAPTURED.load(Relaxed);
     let count = (BLOCK - first).min(length - written);
-    if !is_midi && written.wrapping_sub(DRAINED.load(Acquire)) > CAPACITY - count {
-        CAPTURE_OVERRUNS.fetch_add(1, Relaxed);
-        COMMAND.store(OVERRUN, Release);
-        return;
-    }
     if !is_midi {
+        let format = Format::for_source(INPUT.load(Relaxed) as u8);
+        let capacity = capture_frames(format);
+        if written.wrapping_sub(DRAINED.load(Acquire)) > capacity - count {
+            CAPTURE_OVERRUNS.fetch_add(1, Relaxed);
+            COMMAND.store(OVERRUN, Release);
+            return;
+        }
         let ring = CAPTURE_RING.load(Relaxed);
         let block = (&raw const INPUT_BLOCK).cast::<f32>();
-        let channels = Format::for_source(INPUT.load(Relaxed) as u8).channels();
-        let slot = written & MASK;
-        let leading = count.min(CAPACITY - slot);
+        let channels = format.channels();
+        let slot = written & (capacity - 1);
+        let leading = count.min(capacity - slot);
         unsafe {
             ptr::copy_nonoverlapping(
                 block.add((first * channels) as usize),
@@ -194,7 +198,6 @@ struct Capture {
     next: SavedProject,
     index: usize,
     format: Format,
-    scratch: *mut f32,
     read: u32,
 }
 
@@ -375,6 +378,7 @@ impl MidiDub {
         let previous = project.parts[index];
         let mut next = unsafe { project.next_media(folder, index, MIDI_SOURCE, request)? };
         let backing = if previous.revision != 0 {
+            self.capture.check_merge(index)?;
             Some(unsafe {
                 smf::Reader::open(
                     &previous.media(folder, index),
@@ -425,19 +429,13 @@ impl Capture {
             next,
             index,
             format,
-            scratch: ptr::null_mut(),
             read: 0,
         };
         if !can_commit(request) {
             return Err(());
         }
-        unsafe { capture.file.as_mut().unwrap().write_all(&[0; 44]) }.map_err(|_| ())?;
-        // Put the SD write buffer behind the capture ring so filesystem
-        // calls never share the worker stack with a large PCM buffer.
-        let ring = workspace::capture().cast::<f32>();
-        capture.scratch = ring.wrapping_add((CAPACITY * format.channels()) as usize);
-        unsafe { ptr::write_bytes(capture.scratch, 0, (IO_FRAMES * format.channels()) as usize) };
-        CAPTURE_RING.store(ring, Relaxed);
+        unsafe { wave::reserve_header(capture.file.as_mut().unwrap()) }?;
+        CAPTURE_RING.store(workspace::capture().cast(), Relaxed);
         CAPTURED.store(0, Relaxed);
         DRAINED.store(0, Relaxed);
         Ok(capture)
@@ -458,8 +456,9 @@ impl Capture {
             return Ok(true);
         }
         let channels = self.format.channels();
-        let samples =
-            unsafe { core::slice::from_raw_parts_mut(self.scratch, (count * channels) as usize) };
+        let samples = unsafe {
+            core::slice::from_raw_parts_mut(workspace::write_buffer(), (count * channels) as usize)
+        };
         match &mut self.backing {
             Some(backing) => storage_call(|| unsafe { backing.read(self.read, samples) })?,
             None => samples.fill(0.0),
@@ -471,9 +470,12 @@ impl Capture {
             .enumerate()
         {
             let at =
-                ((self.read * channels) as usize + index) & ((CAPACITY * channels) as usize - 1);
+                ((self.read * channels) as usize + index) & (workspace::RING_SAMPLES as usize - 1);
             *sample = (*sample + unsafe { ring.add(at).read() }).clamp(-8.0, 8.0);
         }
+        // Only scratch is needed during the blocking write. Let the mixer
+        // reuse these ring slots now, even if the card stalls.
+        DRAINED.store((self.read + count).min(written), Release);
         let bytes =
             unsafe { core::slice::from_raw_parts(samples.as_ptr().cast(), samples.len() * 4) };
         if !can_commit(request) {
@@ -481,7 +483,6 @@ impl Capture {
         }
         storage_call(|| unsafe { self.file.as_mut().unwrap().write_all(bytes) }).map_err(|_| ())?;
         self.read += count;
-        DRAINED.store(self.read.min(written), Release);
         Ok(self.read == self.next.frames)
     }
 

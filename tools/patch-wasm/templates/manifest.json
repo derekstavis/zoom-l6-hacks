@@ -1,5 +1,5 @@
 {
-  "generator_source_sha256": "c24228414bf38ee2b5710cb645c22e2eb908f0d0209f83d72f682370a831c188",
+  "generator_source_sha256": "ee35e483c9399a5ff09a8aa8404c39c80c3ce218165927d6737b3101bf4683ab",
   "l6_source_firmware_sha256": "23a81cc8b0a6bcf4497b50c95c6fcaa9fc9b4d4411b2faf08771029e7aada07d",
   "loaders": [
     {
@@ -1043,8 +1043,8 @@
       "effects spring=plateau": 17512,
       "effects spring=velvet": 12252,
       "knob-dialog": 2816,
-      "looper": 46512,
-      "looper+ui-preview": 14524,
+      "looper": 44040,
+      "looper+ui-preview": 12000,
       "menu-loader": 1472,
       "midi-recorder": 3376,
       "midi-sync": 692,

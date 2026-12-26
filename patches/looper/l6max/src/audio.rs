@@ -14,8 +14,14 @@ use super::{
 
 const RATE: u32 = 48_000;
 pub(super) const BLOCK: u32 = 64;
-pub(super) const CAPACITY: u32 = 4096;
-const MASK: u32 = CAPACITY - 1;
+const CAPACITY: u32 = 8192;
+const fn capture_frames(format: Format) -> u32 {
+    match format {
+        Format::Mono => workspace::RING_SAMPLES,
+        Format::Stereo => workspace::RING_SAMPLES / 2,
+    }
+}
+
 const LOAD_CHUNK: u32 = 1024;
 pub(super) const SCALE: f32 = 2_147_483_648.0;
 pub(super) const MIN_FRAMES: u32 = RATE / 4;
@@ -396,6 +402,7 @@ pub(super) fn record(state: &mut State, now: u32) {
             state.show_status(Status::LoadingClip, now);
         }
         0 => {
+            midi::reset_count();
             RECORD_GENERATION.store(state.project_generation.unwrap_or(0), Relaxed);
             CAPTURE_PART.store(index as u32, Relaxed);
             SOURCE.store(u32::from(source), Relaxed);
@@ -499,7 +506,7 @@ pub(super) fn update(state: &mut State, now: u32) -> bool {
             if kind == PLAY {
                 Status::ClipUnavailable
             } else {
-                Status::SaveFailed
+                midi::failure_status()
             },
             now,
         );
@@ -678,13 +685,16 @@ unsafe fn looper_input() {
     if request & KIND == RECORD && ACTIVE.load(Acquire) == request && playable() {
         let written = WRITTEN.load(Relaxed);
         if written < MAX_FRAMES {
-            if SOURCE.load(Relaxed) == u32::from(MIDI_SOURCE) {
+            let source = SOURCE.load(Relaxed) as u8;
+            let format = Format::for_source(source);
+            let capacity = capture_frames(format);
+            if source == MIDI_SOURCE {
                 WRITTEN.store(written + BLOCK, Release);
-            } else if written.wrapping_sub(READ.load(Acquire)) <= CAPACITY - BLOCK {
+            } else if written.wrapping_sub(READ.load(Acquire)) <= capacity - BLOCK {
                 let ring = RING.load(Relaxed);
-                let source = SOURCE.load(Relaxed) as u8;
-                let channels = Format::for_source(source).channels();
-                let destination = ring.wrapping_add(((written & MASK) * channels) as usize);
+                let channels = format.channels();
+                let destination =
+                    ring.wrapping_add(((written & (capacity - 1)) * channels) as usize);
                 unsafe { wave::capture_block(source, destination) };
                 WRITTEN.store(written + BLOCK, Release);
             } else {
@@ -1154,7 +1164,7 @@ unsafe fn write_take(
     if !can_commit(request) {
         return Err(());
     }
-    unsafe { file.write_all(&[0; 44]) }.map_err(|_| ())?;
+    unsafe { wave::reserve_header(file) }?;
     let ring = workspace::capture().cast::<f32>();
     RING.store(ring, Relaxed);
     READ.store(0, Relaxed);
@@ -1162,6 +1172,7 @@ unsafe fn write_take(
     OVERRUN.store(0, Relaxed);
     ACTIVE.store(request, Release);
 
+    let capacity = capture_frames(format);
     let mut read = 0;
     loop {
         let pending = REQUEST.load(Acquire);
@@ -1183,8 +1194,8 @@ unsafe fn write_take(
             unsafe { wake.take(2) };
             continue;
         }
-        let slot = read & MASK;
-        let count = available.min(CAPACITY - slot).min(LOAD_CHUNK);
+        let slot = read & (capacity - 1);
+        let count = available.min(capacity - slot).min(LOAD_CHUNK);
         let samples = unsafe {
             core::slice::from_raw_parts(
                 ring.add((slot * format.channels()) as usize).cast::<u8>(),
@@ -1218,13 +1229,10 @@ impl Layout {
         let formats = project
             .parts
             .map(|part| (!part.is_midi()).then(|| part.format()));
-        let width: u32 = formats
-            .iter()
-            .flatten()
-            .map(|format| format.channels())
-            .sum();
-        let capacity = if width <= 4 { CAPACITY } else { CAPACITY / 2 };
-        Self { formats, capacity }
+        Self {
+            formats,
+            capacity: CAPACITY,
+        }
     }
 
     fn mask(self) -> u32 {

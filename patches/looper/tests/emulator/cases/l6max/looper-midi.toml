@@ -11,44 +11,7 @@ wall_timeout_s = 240
 
 [[step]]
 action = "include"
-path = "patches/looper/tests/emulator/fragments/open-looper-with-card.toml"
-
-[[step]]
-action = "hold"
-control = "recorder-function-1"
-duration_ms = 1600
-
-[[step]]
-action = "press"
-control = "recorder-function-4"
-
-[[step]]
-action = "press"
-control = "recorder-function-2"
-
-[[step]]
-action = "press"
-control = "recorder-function-4"
-
-[[step]]
-action = "press"
-control = "recorder-function-1"
-
-[[step]]
-action = "press"
-control = "recorder-function-1"
-
-[[step]]
-action = "press"
-control = "recorder-function-1"
-
-[[step]]
-action = "press"
-control = "rec-record"
-
-[[step]]
-action = "delay"
-guest_ms = 450
+path = "patches/looper/tests/emulator/fragments/record-midi-a.toml"
 
 [[step]]
 action = "midi-send"

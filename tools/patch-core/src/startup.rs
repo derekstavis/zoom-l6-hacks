@@ -80,7 +80,7 @@ impl Arena {
         match model {
             Model::L6max => Ok(Self {
                 start: 0x83be_4000,
-                limit: 0x83c0_4000,
+                limit: 0x83ce_4000,
                 row_address: firmware_api::l6max::startup_high_zi_row,
                 row_sha256: "2c6812a6ca5dad564692196cd1802a95881a8562a7c1761355ec97be8bfe7500",
             }),

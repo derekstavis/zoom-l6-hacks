@@ -43,6 +43,28 @@ device controls, then start the device again with the same state and card.
 For both models, the installer accepts an unpartitioned FAT volume or the
 first FAT partition in an MBR.
 
+### L6max application behavior
+
+Observed on MAIN 1.10 under QEMU:
+
+- At startup the application checks `L6max.BIN` on the card. It rejects
+  an invalid package (`system_mode` 1) and starts up as usual. It offers
+  a valid package of another version in the Firmware Update dialog
+  (mode 6), which shows the installed and offered versions, such as
+  `1.10 -> 1.15`. A valid package of the running version starts up as if
+  it were absent.
+- Execute shows "Please restart.". The update marker reaches MAIN NOR only
+  when holding Power powers the device off; the Power key's hold event
+  and the power-off event follow 1 s into the press.
+- The installer keeps the marker after installing. The next start finds it
+  (mode 4), shows the busy overlay and clears it.
+- Every start programs the panel when its flash does not hold the panel
+  version MAIN NOR carries, a blank panel included.
+- System > Firmware shows the SYSTEM and BOOT versions (`??.??` for none)
+  and a checksum: the MAIN section's byte sum as four hex digits, a dash,
+  and the low byte of the panel image's 32-bit word sum, `3A9D-60` for
+  the stock images.
+
 ## Validation and limits
 
 ```sh

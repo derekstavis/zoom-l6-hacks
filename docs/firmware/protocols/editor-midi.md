@@ -297,6 +297,11 @@ acknowledged with `00 11`.
 While the session state is 2 the firmware also sends `03`, `06`, `07`, and `08`
 unprompted when the corresponding state changes.
 
+In QEMU, pad assignment `31 05` received `00 05`, then `45 06 01` (the pad
+confirmation dialog) and `45 03 pad 00`. Answering `31 12 06 01` received
+`00 12` and `45 06 01` again, and the pad then reported the file through
+`46 02`. This held for a fresh assignment too.
+
 ## Recorder messages
 
 Request `F0 52 00 00 67 01 F7`. The reply is 32 bytes:
@@ -312,8 +317,12 @@ Request `F0 52 00 00 67 01 F7`. The reply is 32 bytes:
 | 11–20 | 64-bit byte count, used space |
 | 21–30 | 64-bit byte count, card capacity |
 
-With no card, the data bytes are zero. The time-field split and the meaning
-of the two counts remain inferred. The editor also accepts a 31-byte form.
+With no card, the data bytes are zero. Each count is ten 7-bit groups, lowest
+first. In QEMU, for a 4 GiB FAT32 card the counts were the in-use and total
+data clusters times the 32 KiB cluster size. The remaining time, 26:36, was
+the free bytes divided by 14 tracks of 4-byte samples at 48 kHz. The
+remaining-hours split is still inferred. The editor also accepts a 31-byte
+form.
 
 The firmware sends the same message unprompted when remaining time changes,
 after a recorder mode change, and after a reset.

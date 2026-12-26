@@ -98,6 +98,10 @@ while recording. Logical LED 31 is the Play/Stop lamp, lit during playback,
 and logical LED 32 drives the Bounce lamp. On L6, Record is row 1, bit 10, Play/Stop is row 7, bit 9, and TAP
 is row 0, bit 13, which blinks while Delay or Echo is selected.
 
+L6max sound-pad lamps are logical LEDs 27–30. Each is lit steady while its pad
+has a file assigned. From a press until the sound ends it blinks, about 256 ms
+lit and 256 ms dark, as traced in QEMU.
+
 L6 sound-pad playback lamps use these sampled output positions:
 
 | Sound pad | Matrix row | Bit | Mask |

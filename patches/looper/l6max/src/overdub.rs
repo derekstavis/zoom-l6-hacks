@@ -38,11 +38,13 @@ static mut INPUT_READY: bool = false;
 pub(super) fn undo() {
     if DUB_PHASE.load(Acquire) == IDLE {
         COMMAND.store(0, Relaxed);
+        midi::reset_count();
         DUB_PHASE.store(EDIT, Release);
     }
 }
 
 pub(super) fn queue(index: usize, source: u8) {
+    midi::reset_count();
     PART.store(index as u32, Relaxed);
     INPUT.store(u32::from(source), Relaxed);
     COMMAND.store(0, Relaxed);
@@ -80,7 +82,7 @@ pub(super) fn update(state: &mut State, now: u32) -> (Transport, bool) {
             (Transport::Playing, true)
         }
         ERROR => {
-            state.show_status(Status::SaveFailed, now);
+            state.show_status(midi::failure_status(), now);
             DUB_PHASE.store(IDLE, Release);
             (Transport::Playing, true)
         }
@@ -376,6 +378,7 @@ impl MidiDub {
         let previous = project.parts[index];
         let mut next = unsafe { project.next_media(folder, index, MIDI_SOURCE, request)? };
         let backing = if previous.revision != 0 {
+            self.capture.check_merge(index)?;
             Some(unsafe {
                 smf::Reader::open(
                     &previous.media(folder, index),

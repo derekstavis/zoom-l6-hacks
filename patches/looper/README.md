@@ -53,7 +53,11 @@ To add MIDI to the first audio loop, stop, press **Down** to arm B, and hold **M
 ![MIDI selected in the Source list for Part B](docs/images/source-midi.png)
 ![Setup B showing the MIDI input settings](docs/images/setup-b.png)
 
-Set **Input Port**, **Input Channel**, **Output Port**, and **Output Channel**. **Jack** is the physical MIDI connection and **USB** is USB MIDI. Both routes default to Jack and channel 1. Return to the performance screen with B armed. Each MIDI part holds up to 1,024 messages across all its passes. A drum hit with a Note On and a Note Off uses two messages, so 512 such hits fill a part even before any controller changes. MIDI Clock does not count. Use a separate MIDI part for more hits or record a shorter phrase.
+Set **Input Port**, **Input Channel**, **Output Port**, and **Output Channel**. **Jack** is the physical MIDI connection and **USB** is USB MIDI. Both routes default to Jack and channel 1. Return to the performance screen with B armed.
+
+Each MIDI part holds **3,000 messages** across all its passes. That allows 1,500 drum hits if each sends a Note On and a Note Off. Controller changes also use space. MIDI Clock does not count.
+
+**MIDI full** means the new pass would exceed the part’s limit. Looper discards that pass and keeps the previous recording. Use another MIDI part for more hits or record a shorter phrase.
 
 ![Input Port offers Jack and USB](docs/images/midi-port.png)
 ![Input Channel set to channel 1](docs/images/midi-channel.png)
@@ -70,7 +74,7 @@ Press **Play/Stop** and wait for **PLAY** if the loop is stopped. Use **Up** or 
 
 You can arm a different part while a pass is queued or recording. The pass stays with the part that shows **QUEUED** or **OVERDUB**. Pressing **REC** with an existing loop stopped starts playback and queues a pass.
 
-If you see **Save failed**, the new pass was not confirmed. A MIDI part over its message limit and an audio overdub that fills its recording buffer both show this message. If it appears just after **OVERDUB** starts on an audio part, note the card model, the input channel, and how long **OVERDUB** stayed on screen. See [diagnosing a failed take](docs/how-it-works.md#diagnosing-a-failed-take).
+If you see **Save failed**, the new pass was not confirmed. If it appears just after **OVERDUB** starts on an audio part, note the card model, the input channel, and how long **OVERDUB** stayed on screen. See [diagnosing a failed take](docs/how-it-works.md#diagnosing-a-failed-take).
 
 ![B is queued for the next repeat while A plays CH1](docs/images/queued.png)
 ![B is recording its first MIDI pass while A plays CH1](docs/images/dub.png)

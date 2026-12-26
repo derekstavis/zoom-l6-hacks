@@ -5,17 +5,17 @@
       "address": "0x80041a58",
       "continuation_handler": "looper_usb_input",
       "continuation_site": "din_midi_queue_send",
-      "continuation_slot_offset": 28740,
+      "continuation_slot_offset": 29292,
       "length": 4,
       "symbol": "looper_usb_input",
-      "target": "0x8010cb24"
+      "target": "0x8010cb28"
     },
     {
       "absolute": true,
       "address": "0x80104de4",
       "continuation_handler": "looper_output",
       "continuation_site": "dsp_live_ainr_veneer",
-      "continuation_slot_offset": 28752,
+      "continuation_slot_offset": 29304,
       "length": 10,
       "symbol": "looper_output",
       "target": "0x8010c618"
@@ -25,7 +25,7 @@
       "address": "0x800fc108",
       "continuation_handler": "looper_input",
       "continuation_site": "dsp_live_frame_mixer",
-      "continuation_slot_offset": 28764,
+      "continuation_slot_offset": 29316,
       "length": 10,
       "symbol": "looper_input",
       "target": "0x8010c558"
@@ -34,7 +34,7 @@
       "address": "0x80036a40",
       "continuation_handler": "looper_panel_event",
       "continuation_site": "panel_handle_main_button_event",
-      "continuation_slot_offset": 28776,
+      "continuation_slot_offset": 29328,
       "length": 4,
       "symbol": "looper_panel_event",
       "target": "0x8010c8d8"
@@ -46,40 +46,40 @@
       "continuation_slot_offset": null,
       "length": 4,
       "symbol": "__l6_offset_veneer_looper_din_input",
-      "target": "0x8010cbfc"
+      "target": "0x8010cc00"
     }
   ],
   "model": "L6max",
   "name": "looper",
-  "patch_info_offset": 1808,
+  "patch_info_offset": 1812,
   "payload_file": "looper-8010c510.bin",
-  "payload_length": 44628,
+  "payload_length": 44304,
   "window_byte_total": 32,
   "windows": [
     {
       "firmware_address": "0x8003e90a",
       "length": 4,
-      "payload_offset": 1788
+      "payload_offset": 1792
     },
     {
       "firmware_address": "0x80041a58",
       "length": 4,
-      "payload_offset": 28640
+      "payload_offset": 29192
     },
     {
       "firmware_address": "0x80104de4",
       "length": 10,
-      "payload_offset": 28664
+      "payload_offset": 29216
     },
     {
       "firmware_address": "0x800fc108",
       "length": 10,
-      "payload_offset": 28688
+      "payload_offset": 29240
     },
     {
       "firmware_address": "0x80036a40",
       "length": 4,
-      "payload_offset": 28720
+      "payload_offset": 29272
     }
   ],
   "workspaces": [
@@ -87,7 +87,7 @@
       "align": 16,
       "bytes": 131072,
       "name": "MEDIA",
-      "slot_offset": 44624
+      "slot_offset": 44300
     }
   ]
 }

@@ -15,7 +15,7 @@
   "name": "looper+ui-preview",
   "patch_info_offset": 560,
   "payload_file": "looper+ui-preview-8010c810.bin",
-  "payload_length": 13012,
+  "payload_length": 12000,
   "window_byte_total": 4,
   "windows": [
     {

@@ -402,6 +402,7 @@ pub(super) fn record(state: &mut State, now: u32) {
             state.show_status(Status::LoadingClip, now);
         }
         0 => {
+            midi::reset_count();
             RECORD_GENERATION.store(state.project_generation.unwrap_or(0), Relaxed);
             CAPTURE_PART.store(index as u32, Relaxed);
             SOURCE.store(u32::from(source), Relaxed);
@@ -505,7 +506,7 @@ pub(super) fn update(state: &mut State, now: u32) -> bool {
             if kind == PLAY {
                 Status::ClipUnavailable
             } else {
-                Status::SaveFailed
+                midi::failure_status()
             },
             now,
         );
@@ -1228,12 +1229,13 @@ impl Layout {
         let formats = project
             .parts
             .map(|part| (!part.is_midi()).then(|| part.format()));
-        let width: u32 = formats
-            .iter()
-            .flatten()
-            .map(|format| format.channels())
-            .sum();
-        let capacity = if width <= 4 { CAPACITY } else { CAPACITY / 2 };
+        // Any stereo part needs the smaller playback rings once we
+        // account for all configured parts and the replacement MIDI clip.
+        let capacity = if formats.contains(&Some(Format::Stereo)) {
+            CAPACITY / 2
+        } else {
+            CAPACITY
+        };
         Self { formats, capacity }
     }
 

@@ -37,13 +37,13 @@ The live payload requests 128 KiB with [`static_buffers!`](../../../docs/develop
 
 | Region | Use |
 | --- | --- |
-| First 40 KiB | Shared audio or MIDI capture. The 32 KiB capture ring holds 8,192 mono or 4,096 stereo frames. Overdubs use another 8 KiB for up to 1,024 stereo frames. MIDI capture uses a 1,024-event table. |
-| Playback PCM, up to 64 KiB | Rings have 4,096 frames per audio part for up to four combined sample lanes, and 2,048 frames per part above that. |
-| MIDI slots from the end | Each configured MIDI part has capacity for 1,024 events in 8 KiB. One additional slot holds a replacement until the sender switches clips. |
+| First 40 KiB | Shared audio or MIDI capture. The 32 KiB capture ring holds 8,192 mono or 4,096 stereo frames. Overdubs use another 8 KiB for up to 1,024 stereo frames. MIDI capture uses 24,000 bytes for 3,000 events. |
+| Playback PCM, up to 64 KiB | Each audio part has 4,096 playback frames when all audio sources are mono. Selecting any stereo source reduces this to 2,048 frames per audio part. |
+| MIDI slots from the end | Each MIDI part reserves 18,000 bytes for 3,000 playback events. Each event stores a 24-bit frame number and three MIDI bytes. One additional slot holds a replacement until the sender switches clips. |
 
-The largest layout uses all 128 KiB with two stereo parts and two MIDI parts. Stop and Exit release access to the media buffers so the next request can reuse their addresses. FreeRTOS provides the storage and MIDI workers and semaphores on demand. The workers remain available until reset.
+Four MIDI parts and a replacement clip use 130,960 bytes including capture, leaving 112 bytes free. The 24-bit frame number preserves every sample position in a 60-second loop. Stop and Exit release access to the media buffers so the next request can reuse their addresses. FreeRTOS provides the storage and MIDI workers and semaphores on demand. The workers remain available until reset.
 
-With the Patch loader installed, firmware payloads share a separate 64 KiB resident window. The live Looper payload uses about 45 KiB. The builder rejects combinations that exceed the window.
+With the Patch loader installed, firmware payloads share a separate 64 KiB resident window. The live Looper payload uses about 43 KiB. The builder rejects combinations that exceed the window.
 
 ## Projects on microSD
 
@@ -68,7 +68,7 @@ The worker closes new media before writing the inactive manifest slot, `LOOP0.L6
 **Save failed** covers several failures. Identify the armed part’s source and when the message appeared. Use a copy of the project folder for inspection. Check both manifests before interpreting a media file. An abandoned revision can remain on the card, and a later attempt can skip its filename.
 
 - **Audio during OVERDUB.** At 48 kHz the empty capture ring holds about 171 ms of mono or 85 ms of stereo. The [storage worker](../l6max/src/audio.rs) refills playback first. Each [audio drain](../l6max/src/overdub.rs) handles at most 1,024 frames, about 21.3 ms of incoming audio. Once the worker has mixed these frames into its separate write buffer, the mixer can reuse their ring slots while the write is pending. If capture runs out of room, the worker closes the incomplete revision without publishing it. A short WAV with a zeroed first sector (44-byte header on older builds) is consistent with an interrupted write, including an overrun. It cannot by itself distinguish an overrun from an I/O failure or cancellation. An overdub onto a recorded part also reads the previous take. An empty destination skips that read.
-- **MIDI at save time.** [MIDI capture](../l6max/src/midi.rs) counts channel messages on the selected port and channel. It records an overflow marker on message 1,025 and rejects the pass before creating its MIDI file. If a pass fits by itself but exceeds the limit when merged with an older take, the merge can leave a partial MIDI file. Neither limit check publishes a new manifest. The count is per part across passes, independent of the 60-second first-take limit.
+- **MIDI at save time.** [MIDI capture](../l6max/src/midi.rs) counts channel messages on the selected port and channel. The display shows **MIDI full** if the new take exceeds 3,000 messages or if adding it to the loaded clip would exceed that limit. The worker checks the loaded event count before creating an overdub file and checks again while merging. An overflow leaves the previous manifest active. The count is per part across passes, independent of the 60-second first-take limit.
 - **Either source.** File creation, writes, close and manifest publication can also fail. Record the firmware and patch selection, part source, elapsed time, card model and free space, and a directory listing with byte sizes. An early audio failure and a MIDI failure at the end of capture can have different causes.
 
 ## Hardware qualification

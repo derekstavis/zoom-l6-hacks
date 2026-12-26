@@ -4,7 +4,7 @@ use core::sync::atomic::{
     Ordering::{AcqRel, Acquire, Release},
 };
 
-use super::{PART_COUNT, audio::CAPACITY, project::MIDI_EVENT_LIMIT, smf::Event};
+use super::{PART_COUNT, audio::CAPACITY, midi::ClipEvent, project::MIDI_EVENT_LIMIT};
 
 const BYTES: usize = 128 * 1024;
 
@@ -17,12 +17,13 @@ pub(super) const RING_SAMPLES: u32 = CAPACITY * 2;
 pub(super) const OVERDUB_IO_FRAMES: u32 = 1024;
 const _: () = assert!(RING_SAMPLES.is_power_of_two());
 const CAPTURE_BYTES: usize = (RING_SAMPLES + OVERDUB_IO_FRAMES * 2) as usize * size_of::<f32>();
-const CLIP_BYTES: usize = MIDI_EVENT_LIMIT as usize * size_of::<Event>();
+const CLIP_BYTES: usize = MIDI_EVENT_LIMIT as usize * size_of::<ClipEvent>();
 
-const _: () = assert!(CAPTURE_BYTES <= BYTES);
-const _: () = assert!(CLIP_BYTES <= CAPTURE_BYTES);
+// All four MIDI parts plus the pending replacement are the largest layout.
+const _: () = assert!(CAPTURE_BYTES + (PART_COUNT + 1) * CLIP_BYTES <= BYTES);
+const _: () = assert!(MIDI_EVENT_LIMIT as usize * size_of::<super::smf::Event>() <= CAPTURE_BYTES);
 const _: () = assert!(CAPTURE_BYTES.is_multiple_of(align_of::<f32>()));
-const _: () = assert!(BYTES.is_multiple_of(align_of::<Event>()));
+const _: () = assert!(BYTES.is_multiple_of(align_of::<ClipEvent>()));
 
 pub(super) fn capture() -> *mut u8 {
     MEDIA.as_mut_ptr()
@@ -68,7 +69,7 @@ impl ClipSlot {
         Ok(Self(index))
     }
 
-    pub(super) fn events(&self) -> *mut Event {
+    pub(super) fn events(&self) -> *mut ClipEvent {
         MEDIA
             .as_mut_ptr()
             .wrapping_add(MEDIA.len() - (self.0 + 1) * CLIP_BYTES)

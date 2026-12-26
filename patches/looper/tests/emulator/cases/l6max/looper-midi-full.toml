@@ -1,0 +1,120 @@
+version = 1
+models = ["l6max"]
+backends = ["headless"]
+patches = ["looper"]
+card = "empty"
+state = "volume-meter-ready"
+
+[case]
+suites = []
+wall_timeout_s = 600
+
+[[step]]
+action = "include"
+path = "patches/looper/tests/emulator/fragments/record-midi-a.toml"
+
+# Fill the part with 3,000 Program Changes, then cross the boundary by one.
+[[step]]
+action = "include"
+path = "patches/looper/tests/emulator/fragments/midi-program-changes.toml"
+
+[[step]]
+action = "include"
+path = "patches/looper/tests/emulator/fragments/midi-program-changes.toml"
+
+[[step]]
+action = "include"
+path = "patches/looper/tests/emulator/fragments/midi-program-changes.toml"
+
+[[step]]
+action = "include"
+path = "patches/looper/tests/emulator/fragments/midi-program-changes.toml"
+
+[[step]]
+action = "include"
+path = "patches/looper/tests/emulator/fragments/midi-program-changes.toml"
+
+[[step]]
+action = "include"
+path = "patches/looper/tests/emulator/fragments/midi-program-changes.toml"
+
+[[step]]
+action = "include"
+path = "patches/looper/tests/emulator/fragments/midi-program-changes.toml"
+
+[[step]]
+action = "include"
+path = "patches/looper/tests/emulator/fragments/midi-program-changes.toml"
+
+[[step]]
+action = "include"
+path = "patches/looper/tests/emulator/fragments/midi-program-changes.toml"
+
+[[step]]
+action = "include"
+path = "patches/looper/tests/emulator/fragments/midi-program-changes.toml"
+
+[[step]]
+action = "include"
+path = "patches/looper/tests/emulator/fragments/midi-program-changes.toml"
+
+[[step]]
+action = "include"
+path = "patches/looper/tests/emulator/fragments/midi-program-changes.toml"
+
+[[step]]
+action = "include"
+path = "patches/looper/tests/emulator/fragments/midi-program-changes.toml"
+
+[[step]]
+action = "include"
+path = "patches/looper/tests/emulator/fragments/midi-program-changes.toml"
+
+[[step]]
+action = "include"
+path = "patches/looper/tests/emulator/fragments/midi-program-changes.toml"
+
+[[step]]
+action = "include"
+path = "patches/looper/tests/emulator/fragments/midi-program-changes.toml"
+
+[[step]]
+action = "include"
+path = "patches/looper/tests/emulator/fragments/midi-program-changes.toml"
+
+[[step]]
+action = "include"
+path = "patches/looper/tests/emulator/fragments/midi-program-changes.toml"
+
+[[step]]
+action = "include"
+path = "patches/looper/tests/emulator/fragments/midi-program-changes.toml"
+
+[[step]]
+action = "include"
+path = "patches/looper/tests/emulator/fragments/midi-program-changes.toml"
+
+[[step]]
+action = "delay"
+guest_ms = 500
+
+[[step]]
+action = "midi-send"
+port = "din"
+bytes = [144, 64, 88]
+
+[[step]]
+action = "delay"
+guest_ms = 500
+
+[[step]]
+action = "press"
+control = "rec-play-stop"
+
+[[step]]
+action = "delay"
+guest_ms = 350
+
+[[step]]
+action = "expect-display-image"
+image = "patches/looper/tests/emulator/references/midi-full.png"

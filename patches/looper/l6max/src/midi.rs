@@ -66,16 +66,43 @@ fn data_bytes(status: u8) -> u8 {
     if matches!(status, 0xc0..=0xdf) { 1 } else { 2 }
 }
 
+// Reset at the start of every recording or edit, including audio, so an
+// earlier overflow cannot mask an unrelated storage failure.
+pub(super) fn reset_count() {
+    EVENTS.store(0, Relaxed);
+}
+
+pub(super) fn failure_status() -> Status {
+    if EVENTS.load(Acquire) > MIDI_EVENT_LIMIT {
+        Status::MidiFull
+    } else {
+        Status::SaveFailed
+    }
+}
+
+// Only the storage worker loads clips and saves overdubs. Keep the length
+// of each loaded revision here so it need not borrow the sender's clips
+// or read the file twice before merging. Empty parts skip this check.
+#[unsafe(link_section = ".data.looper")]
+static LOADED_EVENTS: [AtomicU32; PART_COUNT] = [const { AtomicU32::new(0) }; PART_COUNT];
+
 pub(super) struct Capture;
 
 impl Capture {
     pub unsafe fn new(input: MidiPort) -> Self {
         let port = u32::from(input.channel()) | (u32::from(input.usb()) << 4);
         INPUT_PORT.store(port, Relaxed);
-        EVENTS.store(0, Relaxed);
         unsafe { (&raw mut USB_PARSER).write(Parser::EMPTY) };
         BUFFER.store(workspace::capture().cast(), Relaxed);
         Self
+    }
+
+    pub fn check_merge(&self, index: usize) -> Result<(), ()> {
+        if EVENTS.load(Acquire) + LOADED_EVENTS[index].load(Relaxed) > MIDI_EVENT_LIMIT {
+            EVENTS.store(MIDI_EVENT_LIMIT + 1, Release);
+            return Err(());
+        }
+        Ok(())
     }
 
     pub unsafe fn save(
@@ -116,7 +143,11 @@ impl Capture {
 }
 
 unsafe fn write_backing(writer: &mut Writer, remaining: &mut u32, event: Event) -> Result<(), ()> {
-    *remaining = remaining.checked_sub(1).ok_or(())?;
+    if *remaining == 0 {
+        EVENTS.store(MIDI_EVENT_LIMIT + 1, Release);
+        return Err(());
+    }
+    *remaining -= 1;
     unsafe { writer.write(event) }
 }
 
@@ -190,6 +221,14 @@ pub(super) fn wants_usb() -> bool {
     INPUT_PORT.load(Relaxed) & 16 != 0
 }
 
+// A 60-second clip fits in 24 bits at 48 kHz. Keep the original frame
+// precision and all message bytes without padding each playback event.
+const _: () = assert!(MAX_FRAMES <= 1 << 24);
+pub(super) struct ClipEvent {
+    frame: [u8; 3],
+    bytes: [u8; 3],
+}
+
 struct Clip {
     events: workspace::ClipSlot,
     len: usize,
@@ -197,7 +236,13 @@ struct Clip {
 }
 
 impl Clip {
-    unsafe fn load(path: &[u16], frames: u32, route: MidiPort, slots: usize) -> Result<Self, ()> {
+    unsafe fn load(
+        index: usize,
+        path: &[u16],
+        frames: u32,
+        route: MidiPort,
+        slots: usize,
+    ) -> Result<Self, ()> {
         let mut clip = Self {
             events: workspace::ClipSlot::acquire(slots)?,
             len: 0,
@@ -208,15 +253,28 @@ impl Clip {
             if clip.len == MIDI_EVENT_LIMIT as usize {
                 return Err(());
             }
-            unsafe { clip.events.events().add(clip.len).write(event) };
+            let [a, b, c, _] = event.frame.to_le_bytes();
+            let packed = ClipEvent {
+                frame: [a, b, c],
+                bytes: event.bytes,
+            };
+            unsafe { clip.events.events().add(clip.len).write(packed) };
             clip.len += 1;
         }
         unsafe { file.close()? };
+        LOADED_EVENTS[index].store(clip.len as u32, Relaxed);
         Ok(clip)
     }
 
     fn event(&self, index: usize) -> Option<Event> {
-        (index < self.len).then(|| unsafe { self.events.events().add(index).read() })
+        (index < self.len).then(|| {
+            let packed = unsafe { &*self.events.events().add(index) };
+            let [a, b, c] = packed.frame;
+            Event {
+                frame: u32::from_le_bytes([a, b, c, 0]),
+                bytes: packed.bytes,
+            }
+        })
     }
 }
 
@@ -264,7 +322,7 @@ pub(super) unsafe fn switch(
     }
     let slots = unsafe { (*plan).slots };
     let clip = match path {
-        Some(path) => Some(unsafe { Clip::load(path, frames, route, slots) }?),
+        Some(path) => Some(unsafe { Clip::load(index, path, frames, route, slots) }?),
         None => None,
     };
     unsafe { (&raw mut PLAY_EDIT).write(Some(Edit { index, at, clip })) };
@@ -302,7 +360,8 @@ impl Playback {
         frames: u32,
         route: MidiPort,
     ) -> Result<(), ()> {
-        self.clips.get_mut()[index] = Some(unsafe { Clip::load(path, frames, route, self.slots) }?);
+        self.clips.get_mut()[index] =
+            Some(unsafe { Clip::load(index, path, frames, route, self.slots) }?);
         Ok(())
     }
 

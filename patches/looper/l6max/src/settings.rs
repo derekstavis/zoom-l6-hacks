@@ -122,7 +122,7 @@ struct Tree {
 
 // Owned by the UI task. Nodes and child arrays remain at fixed addresses
 // until the native tree has been removed from the navigation stack.
-#[unsafe(link_section = ".data.looper")]
+#[cfg_attr(not(l6_hle), unsafe(link_section = ".data.looper"))]
 static mut TREE: Tree = Tree {
     root: Node::EMPTY,
     sections: [Node::EMPTY; SECTIONS.len()],

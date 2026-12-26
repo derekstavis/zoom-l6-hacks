@@ -66,6 +66,12 @@ pub unsafe fn midi_send_cc_raw(controller: u32, value: u32) {
 firmware_symbols! {
     /// Entry of `MidiUartRcvMsg`; static insertion hooks name offsets from it.
     pub midi_uart_rcv_msg_task at 0x8003_e6d0;
+    /// In `MidiUartRcvMsg`, where a complete message from the MIDI IN jack
+    /// is in `midi_message_buffer`.
+    pub midi_uart_message_ready at 0x8003_e8ee;
+    /// In `MidiUartRcvMsg`, after the message has passed the factory-mode
+    /// check, which outside factory mode every message passes.
+    pub midi_uart_message_checked at 0x8003_e90a;
     /// USB cable 0 receive task: reads host bytes and queues them for the MIDI
     /// OUT jack through `din_midi_queue_send` at `usb_cable0_to_din_call`.
     pub usb_cable0_receive_task at 0x8005_65c0;
@@ -74,6 +80,7 @@ firmware_symbols! {
 
 firmware_variables! {
     pub midi_message_length: u16, at 0x805e_5d4a;
+    /// A message: its length as a word, then its bytes.
     pub midi_message_buffer: u8, at 0x8089_8938;
     /// The SysEx session state, shared by the editor and factory sessions.
     pub midi_sysex_session_state: u8, at 0x805d_ca98;

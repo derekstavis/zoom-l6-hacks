@@ -66,7 +66,7 @@ struct Picker {
     reverse: bool,
 }
 
-#[unsafe(link_section = ".data.looper")]
+#[cfg_attr(not(l6_hle), unsafe(link_section = ".data.looper"))]
 static mut PICKER: Picker = Picker {
     options: [Node::EMPTY; 3],
     option_links: [0; 3],

@@ -25,6 +25,9 @@ firmware_functions! {
 }
 
 firmware_symbols! {
+    /// Where the encoder handler calls `mixer_apply_channel_parameter` for
+    /// one detent.
+    pub encoder_apply_parameter_call at 0x8003_6c74;
     /// End of `panel_handle_main_button_event`.
     pub panel_handle_main_button_event_end at 0x8003_728c;
     /// Submits the Play event to its queue.
@@ -35,18 +38,126 @@ firmware_symbols! {
 
 firmware_variables! {
     pub panel_key_state: u8, at 0x8088_3554;
-    /// The encoders' parameter mode: 9 is LEVEL.
+    /// The encoders' parameter mode, as an index into
+    /// `MIXER_ENCODER_MODES`: 9 is LEVEL.
     pub panel_parameter_mode: u8, at 0x8046_2d2c;
 }
 
 /// Key-reader table mapping panel targets to keys.
 pub const PANEL_KEY_TABLE: u32 = 0x800c_48c4;
 
+/// Where MAIN marks panel control `target` held in `panel_key_state`, as
+/// (32-bit word, bit), from the panel's key reports. Only the mode keys of
+/// panel column 4 have been observed, in QEMU.
+pub const fn panel_key_held_bit(target: u32) -> Option<(u32, u32)> {
+    Some(match target {
+        15 => (4, 1),
+        20 => (4, 2),
+        25 => (4, 3),
+        30 => (4, 4),
+        _ => return None,
+    })
+}
+
+firmware_variables! {
+    /// The panel's LED records, one per LED in the host's LED table order:
+    /// the brightness code and the mode `l6max_panel_led_value_store` was
+    /// given, a byte each. `sound_pad_lamps` is records 0x1b-0x1e.
+    pub panel_led_records: [u16; 72], at 0x805d_b2e8;
+    /// The four sound-pad lamps, LED records 0x1b-0x1e: a value byte and a
+    /// mode byte each, as SoundPadLed stores them through
+    /// `l6max_panel_led_value_store`.
+    pub sound_pad_lamps: [u16; 4], at 0x805d_b31e;
+}
+
+/// The brightness code of a fully lit LED in mode 0, steady. Codes
+/// `1 << (s - 1)` are taken to be the five brightness steps, as the rings
+/// show them; only 0 and full are modelled.
+pub const PANEL_LED_FULL: u32 = 0x10;
+/// Sound pads 1-4's lamps are LED records `SOUND_PAD_LED_FIRST` onwards.
+/// A pad's lamp is lit steady (mode 0) while a file is assigned, and blinks
+/// (mode 2) from a press until its sound ends. Traced in QEMU.
+pub const SOUND_PAD_LED_FIRST: usize = 0x1b;
+/// Mode 2 shows lit, then dark, for this long each, as the panel's lamp
+/// levels show in QEMU; its phase was not measured.
+pub const PANEL_LED_BLINK_HALF_MS: u64 = 256;
+
+firmware_functions! {
+    /// Drive the active-low Record lamp via the stock GPIO writer.
+    pub unsafe fn l6max_record_lamp_set(on: u32) at 0x8002_1eb8;
+    /// Set the Play/Stop lamp. States 0 and 1 select off and steady on.
+    pub unsafe fn l6max_play_lamp_set(state: u32) at 0x8000_c680;
+}
+
+/// Route-1 event of a long Power press, word 1 0. Stock shutdown saves the
+/// settings, shows `NOTIFICATION_GOODBYE` `SHUTDOWN_GOODBYE_MS` later and
+/// powers off when it goes. Measured in MAIN 1.10 under QEMU.
+pub const UI_ROUTE_SYSTEM: u32 = 1;
+/// Route-0 event of the Power key: word 1 is 0 on press, 2 once held for
+/// `UI_POWER_HOLD_MS`, when the route-1 power-off event follows, and 1 on
+/// release. Measured in MAIN 1.10 under QEMU.
+pub const UI_EVENT_POWER: u32 = 0;
+/// Route-0 event posted as a card is inserted while the device runs.
+/// Observed in QEMU.
+pub const UI_EVENT_CARD_INSERTED: u32 = 0x45;
+pub const UI_POWER_HOLD_MS: u64 = 1_000;
+pub const UI_EVENT_POWER_OFF: u32 = 4;
+pub const SHUTDOWN_GOODBYE_MS: u64 = 800;
+
+/// Route-0 events of the analog front end's controls: the INPUT 1 and 2
+/// Hi-Z buttons, the INPUT 1 and 3 48V buttons, four consecutive events for
+/// the channel 5-8 PAD switches, four for the channel 5-8 mode buttons and
+/// one for the master SUB MIX switch. A PAD switch turned on posts word 1
+/// as 1 and turned off as 0; the SUB MIX switch posts 0 on and 1 off. Each
+/// button toggles its lamp in `FRONT_END_LEDS`; the stock handler draws
+/// nothing for any of them. Observed in QEMU.
+pub const UI_EVENT_INPUT1_HI_Z: u32 = 0x09;
+pub const UI_EVENT_INPUT2_HI_Z: u32 = 0x0a;
+pub const UI_EVENT_INPUT1_48V: u32 = 0x0b;
+pub const UI_EVENT_INPUT3_48V: u32 = 0x0c;
+pub const UI_EVENT_CH5_PAD: u32 = 0x0d;
+pub const UI_EVENT_CH5_MODE: u32 = 0x11;
+pub const UI_EVENT_MASTER_SUBMIX: u32 = 0x2a;
+/// First of four consecutive route-0 events for the sound pads. Word 1 is 0
+/// on press, 2 once the pad has been held 800 ms and 1 on release.
+/// Observed in QEMU.
+pub const UI_EVENT_SOUND_PAD_1: u32 = 0x1f;
+/// Route-0 event of the MAIN board's TAP button: on a press the stock
+/// handler calls `l6max_tap_press_handler`; the release does nothing more.
+/// Observed in QEMU.
+pub const UI_EVENT_TAP: u32 = 0x23;
+/// Route-0 COMPRESSOR button event. Each press toggles `COMPRESSOR_LED`;
+/// the stock handler draws nothing. Observed in QEMU.
+pub const UI_EVENT_COMPRESSOR: u32 = 0x25;
+
+/// First of four consecutive route-0 events for the physical Scene buttons.
+pub const UI_EVENT_SCENE_A: u32 = 0x26;
+
+/// Route-0 events of the recorder buttons: 42 plus the button's slot in a
+/// window's key table (`RecorderKey`). Word 1 is 0 on press and 1 on
+/// release. Observed in QEMU for every button but Bounce.
+pub const UI_EVENT_RECORD: u32 = 43;
+/// Route-0 Play/Stop button event.
+pub const UI_EVENT_PLAY_STOP: u32 = 44;
+pub const UI_EVENT_BOUNCE: u32 = 45;
+/// Route-0 MENU button event: recorder function key 1. Keys 2 to 4 follow.
+pub const UI_EVENT_MENU: u32 = 46;
+pub const UI_EVENT_UP: u32 = 47;
+pub const UI_EVENT_DOWN: u32 = 48;
+pub const UI_EVENT_CONFIRM: u32 = 49;
+
 /// The panel MCU reports a key to MAIN on its UART as three bytes: this
 /// status for a press (a switch turned on), `PANEL_KEY_RELEASE` for a
 /// release, then the key's column and row from `panel_key_position`.
 pub const PANEL_KEY_PRESS: u8 = 0x91;
 pub const PANEL_KEY_RELEASE: u8 = 0x90;
+/// Status byte of the panel's encoder report: the encoder's index and then
+/// its direction follow, `PANEL_ENCODER_POSITIVE` for a positive host step
+/// and `PANEL_ENCODER_NEGATIVE` for a negative one. One report per detent.
+/// Observed in QEMU.
+pub const PANEL_ENCODER_REPORT: u8 = 0xa1;
+pub const PANEL_ENCODER_POSITIVE: u8 = 0x00;
+pub const PANEL_ENCODER_NEGATIVE: u8 = 0x01;
 
 /// The (row, column) the panel reports for control `target`, the host
 /// control id. MAIN controls have no panel report.
@@ -62,27 +173,44 @@ pub const fn panel_key_position(target: u32) -> Option<(u8, u8)> {
     })
 }
 
-firmware_variables! {
-    /// The four sound-pad lamps, LED records 0x1b-0x1e: a value byte and a
-    /// mode byte each, as SoundPadLed stores them through
-    /// `l6max_panel_led_value_store`.
-    pub sound_pad_lamps: [u16; 4], at 0x805d_b31e;
-}
+// Startup, as QEMU runs the stock firmware and panel.
 
-firmware_functions! {
-    /// Drive the active-low Record lamp via the stock GPIO writer.
-    pub unsafe fn l6max_record_lamp_set(on: u32) at 0x8002_1eb8;
-    /// Set the Play/Stop lamp. States 0 and 1 select off and steady on.
-    pub unsafe fn l6max_play_lamp_set(state: u32) at 0x8000_c680;
-}
+/// When startup asks the panel for the time, and when the answer starts:
+/// QEMU logs the request at 386 ms and the response 8 ms later.
+pub const STARTUP_RTC_REQUEST_MS: u64 = 386;
+pub const STARTUP_RTC_RESPONSE_MS: u64 = 394;
 
-/// First of four consecutive route-0 events for the physical Scene buttons.
-pub const UI_EVENT_SCENE_A: u32 = 0x26;
+/// A start that programs the panel asks for the time later, and the panel
+/// answers only once it has written its flash: QEMU logs the request at
+/// 496 ms on a first boot and 287 ms on an installed update's, and the
+/// response 1,783 ms after the request on both. The panel's startup
+/// sequence (chaser, every ring lit, dark, the mixer) runs late by as much
+/// as the response.
+pub const PANEL_PROGRAMMING_RTC_REQUEST_MS: u64 = 496;
+pub const INSTALLED_PROGRAMMING_RTC_REQUEST_MS: u64 = 287;
+pub const PANEL_PROGRAMMING_RTC_DELAY_MS: u64 = 1_783;
 
-/// Route-0 Play/Stop button event. Word 1 is zero on press.
-pub const UI_EVENT_PLAY_STOP: u32 = 44;
-/// Route-0 MENU button event.
-pub const UI_EVENT_MENU: u32 = 46;
+/// Once started, MAIN asks the panel for the time every 512 ms, and the
+/// panel answers 2 ms later: QEMU logs the first of these requests 3,086 to
+/// 3,124 ms after the startup response, on a first boot and a restart alike.
+/// An installed update's start asks only once; factory mode polls too.
+pub const RTC_POLL_START_MS: u64 = 3_105;
+pub const RTC_POLL_MS: u64 = 512;
+pub const RTC_POLL_RESPONSE_MS: u64 = 2;
+
+/// An installed update's start shows the busy overlay from 86 ms, with no
+/// startup screen before it.
+pub const INSTALLED_BUSY_MS: u64 = 86;
+
+/// The startup sequence: a chaser from 400 ms, every ring lit at 2.75 s,
+/// dark at 3.4 s, the mixer back at 3.9 s and the mode lamp at 4.5 s.
+pub const STARTUP_CHASE_START_MS: u64 = 400;
+pub const STARTUP_CHASE_STEP_MS: u64 = 100;
+pub const STARTUP_CHASE_SEGMENTS_PER_STEP: usize = 3;
+pub const STARTUP_ALL_LIT_MS: u64 = 2_750;
+pub const STARTUP_DARK_MS: u64 = 3_400;
+pub const STARTUP_READY_MS: u64 = 3_875;
+pub const STARTUP_MODE_LAMP_MS: u64 = 4_475;
 
 // TAP, as QEMU runs the stock firmware.
 

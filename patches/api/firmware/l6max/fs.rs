@@ -11,6 +11,7 @@ pub const FS_MODE_READ_WRITE: u32 = 0x180;
 pub const FS_SEEK_SET: u32 = 2;
 /// FAT directory attribute passed to the stock project directory search.
 pub const FS_ATTR_DIRECTORY: u32 = 0x10;
+/// A search found nothing more, or `fs_open` found no such file.
 pub const FS_FIND_NOT_FOUND: i32 = -0x28a6;
 
 firmware_functions! {

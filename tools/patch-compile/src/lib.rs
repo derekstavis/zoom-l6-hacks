@@ -6,6 +6,7 @@
 //! Never built for `wasm32-unknown-unknown`: it shells out to `rustc`/`lld`/
 //! `llvm-objcopy`, which don't exist in a browser.
 mod firmware_libc;
+pub mod hle;
 mod relink;
 mod toolchain;
 pub use toolchain::PayloadToolchain;
@@ -964,7 +965,7 @@ fn identity_source(
         ("PatchInfo", "", "")
     };
     text.push_str(&format!(
-        "#[used]\n#[allow(non_upper_case_globals)]\n#[unsafe(no_mangle)]\n#[unsafe(link_section = \".rodata.l6_patch_info\")]\n\
+        "#[used]\n#[allow(non_upper_case_globals)]\n#[unsafe(no_mangle)]\n#[cfg_attr(not(l6_hle), unsafe(link_section = \".rodata.l6_patch_info\"))]\n\
 pub static {PATCH_INFO_SYMBOL}: {record_type} = {open}PatchInfo {{\n    magic: super::PATCH_INFO_MAGIC,\n    layout: super::PATCH_INFO_LAYOUT,\n    patch_count: {},\n    patches: __L6_PATCH_RECORDS.as_ptr(),\n    menu_group_count: {},\n    menu_groups: {},\n    next: 0,\n}}{close};\n",
         identity.len(),
         groups.len(),

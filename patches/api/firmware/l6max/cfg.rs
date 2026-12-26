@@ -11,13 +11,24 @@ firmware_functions! {
     pub unsafe fn cfg_write_bank(payload: *const u8) at 0x8003_6070;
     /// Sets the setup-required flag. Factory reset sets it to one before saving.
     pub unsafe fn cfg_set_setup_required(required: u8) at 0x8000_ba90;
-    /// UI task handler for the periodic settings autosave event.
+    /// UI task handler for the periodic settings autosave event. It saves
+    /// only when a live setting changed since the last save.
     pub unsafe fn cfg_autosave() at 0x8000_c2c8;
 }
 
 firmware_variables! {
     /// Stock active slot (1 = A, 2 = B, 0 = none) and generation marker.
     pub mut cfg_active_bank: [u32; 2], at 0x8020_a640;
-    /// Live display brightness preference (0 Dark, 1 Medium, 2 Bright).
+    /// Live display brightness preference (0 Dark, 1 Medium, 2 Bright),
+    /// saved as the settings field `display_brightness`.
     pub cfg_display_brightness: u8, at 0x8046_0281;
 }
+
+/// Offset into `cfg_bank_load` where patches hook its read of the active
+/// bank's payload: `nor_read(r0 offset, r1 buffer, r2 length)`, with the
+/// result in r0. A nonzero result has the caller load defaults.
+pub const CFG_BANK_LOAD_PAYLOAD_READ: u32 = 0x104;
+
+/// The UI task posts the autosave event this often, from the end of
+/// startup. Measured in MAIN 1.10 under QEMU.
+pub const CFG_AUTOSAVE_PERIOD_MS: u64 = 10_000;

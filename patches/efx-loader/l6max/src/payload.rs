@@ -17,7 +17,7 @@ const ACTIVE_CALLBACK: *mut u32 = 0x202a_6f20 as *mut u32;
 const BLOCK_SIZE: usize = 64;
 
 fn callback_address() -> u32 {
-    dual_effect_callback as *const () as usize as u32 | 1
+    crate::code_address!(dual_effect_callback as *const ())
 }
 
 const _: () = assert!(

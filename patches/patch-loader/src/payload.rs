@@ -1,7 +1,9 @@
 //! Experimental Patch loader for L6 1.20 and L6max 1.10.
 use crate::hook_catalog;
 use crate::rust::prelude::*;
-use core::{arch::asm, ptr, slice};
+#[cfg(not(l6_hle))]
+use core::arch::asm;
+use core::{ptr, slice};
 #[allow(dead_code, unused_attributes)]
 #[path = "../../../tools/patch-abi/src/lib.rs"]
 mod core_loader;
@@ -86,6 +88,54 @@ const fn midi_hook_offset() -> usize {
     0x2e868
 }
 
+// Interrupt masking and barriers. The host emulator runs one thread with no
+// interrupts, so its twins only keep the shape of the code.
+#[cfg(not(l6_hle))]
+#[inline(always)]
+unsafe fn barrier_and_mask() -> u32 {
+    let primask: u32;
+    unsafe {
+        asm!("dmb", "mrs {0}, PRIMASK", "cpsid i", out(reg) primask, options(nostack, preserves_flags));
+    }
+    primask
+}
+#[cfg(not(l6_hle))]
+#[inline(always)]
+unsafe fn barrier_and_restore(primask: u32) {
+    unsafe { asm!("dmb", "msr PRIMASK, {0}", in(reg) primask, options(nostack, preserves_flags)) };
+}
+#[cfg(not(l6_hle))]
+#[inline(always)]
+unsafe fn mask_interrupts() -> u32 {
+    let primask: u32;
+    unsafe { asm!("mrs {0}, PRIMASK", "cpsid i", out(reg) primask, options(nostack, preserves_flags)) };
+    primask
+}
+#[cfg(not(l6_hle))]
+#[inline(always)]
+unsafe fn restore_interrupts(primask: u32) {
+    unsafe { asm!("msr PRIMASK, {0}", in(reg) primask, options(nostack, preserves_flags)) };
+}
+#[cfg(not(l6_hle))]
+#[inline(always)]
+unsafe fn data_barrier() {
+    unsafe { asm!("dmb", options(nostack, preserves_flags)) };
+}
+#[cfg(l6_hle)]
+unsafe fn barrier_and_mask() -> u32 {
+    0
+}
+#[cfg(l6_hle)]
+unsafe fn barrier_and_restore(_: u32) {}
+#[cfg(l6_hle)]
+unsafe fn mask_interrupts() -> u32 {
+    0
+}
+#[cfg(l6_hle)]
+unsafe fn restore_interrupts(_: u32) {}
+#[cfg(l6_hle)]
+unsafe fn data_barrier() {}
+
 /// Allocate the registry from the FreeRTOS heap on the first card mount and
 /// publish it. Mount callers can race here, so the address is published only if
 /// no other caller published one first; the loser frees its allocation.
@@ -113,13 +163,12 @@ unsafe fn ensure_registry() -> bool {
             (&raw const crate::rust::__identity::__l6_patch_info) as u32,
         );
         ptr::write_volatile(base as *mut u32, core_loader::registry::MAGIC);
-        let primask: u32;
-        asm!("dmb", "mrs {0}, PRIMASK", "cpsid i", out(reg) primask, options(nostack, preserves_flags));
+        let primask = barrier_and_mask();
         let published = ptr::read_volatile(REGISTRY_POINTER as *const u32) == REGISTRY_STOCK;
         if published {
             ptr::write_volatile(REGISTRY_POINTER as *mut u32, base as u32);
         }
-        asm!("dmb", "msr PRIMASK, {0}", in(reg) primask, options(nostack, preserves_flags));
+        barrier_and_restore(primask);
         if !published {
             vPortFree(fresh);
         }
@@ -132,7 +181,7 @@ unsafe fn ensure_registry() -> bool {
 /// retain the old pointer across a warm reset, so forget the registry before
 /// any dispatch stub or ordinary feature hook can run.
 #[unsafe(no_mangle)]
-#[unsafe(link_section = ".text.sd_reset_registry")]
+#[cfg_attr(not(l6_hle), unsafe(link_section = ".text.sd_reset_registry"))]
 pub unsafe extern "C" fn sd_reset_registry() {
     unsafe {
         ptr::write_volatile(REGISTRY_POINTER as *mut u32, REGISTRY_STOCK);
@@ -335,6 +384,7 @@ impl core_loader::dynamic::Reader for FirmwareReader {
     }
 }
 
+#[cfg(not(l6_hle))]
 unsafe fn clean_cache(start: usize, len: usize) {
     let mut line = start & !31;
     let end = (start + len + 31) & !31;
@@ -344,6 +394,7 @@ unsafe fn clean_cache(start: usize, len: usize) {
     }
 }
 
+#[cfg(not(l6_hle))]
 unsafe fn synchronize_instructions() {
     unsafe {
         asm!("dsb sy", options(nostack, preserves_flags));
@@ -351,6 +402,12 @@ unsafe fn synchronize_instructions() {
         asm!("dsb sy", "isb sy", options(nostack, preserves_flags));
     }
 }
+
+// The host emulator has no caches and runs no loaded ARM code.
+#[cfg(l6_hle)]
+unsafe fn clean_cache(_: usize, _: usize) {}
+#[cfg(l6_hle)]
+unsafe fn synchronize_instructions() {}
 
 unsafe fn clear_payload(base: usize, len: usize) {
     unsafe {
@@ -506,8 +563,7 @@ unsafe fn publish(module: Staged) -> bool {
     unsafe {
         clean_cache(block as usize, links_len + memory_len);
         synchronize_instructions();
-        let primask: u32;
-        asm!("mrs {0}, PRIMASK", "cpsid i", out(reg) primask, options(nostack, preserves_flags));
+        let primask = mask_interrupts();
         // Verify every site record this module joins before changing any.
         // `claim()` excludes competing loader transactions; this catches
         // corrupt or stale registry state without exposing a partially
@@ -516,7 +572,7 @@ unsafe fn publish(module: Staged) -> bool {
             let link = ptr::read(links.add(index));
             let chain = ptr::read_volatile(site_record(link.site as usize));
             if !chain.is_consistent(|address| ptr::read_volatile(address as *const u32)) {
-                asm!("msr PRIMASK, {0}", in(reg) primask, options(nostack, preserves_flags));
+                restore_interrupts(primask);
                 discard(block, loaded_base, memory_len);
                 return false;
             }
@@ -555,11 +611,11 @@ unsafe fn publish(module: Staged) -> bool {
             ) as *mut u32;
             ptr::write_volatile(entry, loaded_base as u32);
             ptr::write_volatile(entry.add(1), memory_len as u32);
-            asm!("dmb", options(nostack, preserves_flags));
+            data_barrier();
             ptr::write_volatile(count_word, count + 1);
         }
         ptr::write_volatile(debug_word() as *mut u32, 0x327);
-        asm!("msr PRIMASK, {0}", in(reg) primask, options(nostack, preserves_flags));
+        restore_interrupts(primask);
     }
     true
 }
@@ -623,10 +679,7 @@ unsafe fn load_patch_files() -> bool {
 /// Serialize attempts from different mount callers. The final word belongs to
 /// the loader, not the module payload; the installed image initializes it to ff.
 unsafe fn claim() -> bool {
-    let primask: u32;
-    unsafe {
-        asm!("mrs {0}, PRIMASK", "cpsid i", out(reg) primask, options(nostack, preserves_flags));
-    }
+    let primask = unsafe { mask_interrupts() };
     let flag = claim_word() as *mut u32;
     let state = unsafe { ptr::read_volatile(flag) };
     let free = state == 0 || state == u32::MAX;
@@ -638,9 +691,7 @@ unsafe fn claim() -> bool {
             ptr::write_volatile(flag, 2);
         }
     }
-    unsafe {
-        asm!("msr PRIMASK, {0}", in(reg) primask, options(nostack, preserves_flags));
-    }
+    unsafe { restore_interrupts(primask) };
     free
 }
 unsafe fn finish(success: bool) {

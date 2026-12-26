@@ -11,13 +11,13 @@ use super::project::{MIDI_EVENT_LIMIT, MidiPort};
 use super::smf::{Event, Reader, Writer};
 use super::*;
 
-#[unsafe(link_section = ".data.looper")]
+#[cfg_attr(not(l6_hle), unsafe(link_section = ".data.looper"))]
 static BUFFER: AtomicPtr<Event> = AtomicPtr::new(ptr::null_mut());
-#[unsafe(link_section = ".data.looper")]
+#[cfg_attr(not(l6_hle), unsafe(link_section = ".data.looper"))]
 static EVENTS: AtomicU32 = AtomicU32::new(0);
-#[unsafe(link_section = ".data.looper")]
+#[cfg_attr(not(l6_hle), unsafe(link_section = ".data.looper"))]
 static INPUT_PORT: AtomicU32 = AtomicU32::new(0);
-#[unsafe(link_section = ".data.looper")]
+#[cfg_attr(not(l6_hle), unsafe(link_section = ".data.looper"))]
 static OUTPUT_TASK: AtomicPtr<u8> = AtomicPtr::new(ptr::null_mut());
 
 #[derive(Clone, Copy)]
@@ -59,7 +59,7 @@ impl Parser {
 
 // The USB receive task has exclusive access while a USB pass is active.
 // The worker resets it before starting the next capture.
-#[unsafe(link_section = ".data.looper")]
+#[cfg_attr(not(l6_hle), unsafe(link_section = ".data.looper"))]
 static mut USB_PARSER: Parser = Parser::EMPTY;
 
 fn data_bytes(status: u8) -> u8 {
@@ -231,13 +231,13 @@ pub(super) struct Playback {
     slots: usize,
 }
 
-#[unsafe(link_section = ".data.looper")]
+#[cfg_attr(not(l6_hle), unsafe(link_section = ".data.looper"))]
 static PLAYBACK: AtomicPtr<Playback> = AtomicPtr::new(ptr::null_mut());
-#[unsafe(link_section = ".data.looper")]
+#[cfg_attr(not(l6_hle), unsafe(link_section = ".data.looper"))]
 static SENDER_ACTIVE: AtomicU32 = AtomicU32::new(0);
-#[unsafe(link_section = ".data.looper")]
+#[cfg_attr(not(l6_hle), unsafe(link_section = ".data.looper"))]
 static NEXT_WAKE: AtomicU32 = AtomicU32::new(0);
-#[unsafe(link_section = ".data.looper")]
+#[cfg_attr(not(l6_hle), unsafe(link_section = ".data.looper"))]
 static mut MIDI_WAKE: Option<Semaphore> = None;
 
 struct Edit {
@@ -246,9 +246,9 @@ struct Edit {
     clip: Option<Clip>,
 }
 
-#[unsafe(link_section = ".data.looper")]
+#[cfg_attr(not(l6_hle), unsafe(link_section = ".data.looper"))]
 static EDIT_READY: AtomicU32 = AtomicU32::new(0);
-#[unsafe(link_section = ".data.looper")]
+#[cfg_attr(not(l6_hle), unsafe(link_section = ".data.looper"))]
 static mut PLAY_EDIT: Option<Edit> = None;
 
 pub(super) unsafe fn switch(

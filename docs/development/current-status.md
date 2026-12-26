@@ -51,5 +51,7 @@ and panel state without running setup interactions, and a card spec builds the c
 SD card with its pad assignments. Scenario steps marked `setup_input` are skipped when
 a state spec supplies that setup. See the
 [testing workflow](testing.md) for configuration, permissions, suites, and reports.
+L6max cases can also run on the [high-level emulator](tools/l6-host-hle.md),
+which models the firmware instead of running it.
 The driver records the binary hash; an externally supplied binary's build
 source is not attested by that hash.

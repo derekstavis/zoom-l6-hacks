@@ -79,6 +79,24 @@ pub struct Options {
     /// Leave all guest CPUs paused after QMP setup so a diagnostic can attach
     /// GDB breakpoints before firmware execution begins.
     pub start_paused: bool,
+    /// The patches an HLE machine builds and loads, which a QEMU run takes
+    /// from its prepared image and card instead. Without it, the HLE uses the
+    /// selected patches.
+    pub machine_selection: Option<MachineSelection>,
+}
+
+/// Patches for an HLE machine: firmware patches, whether the firmware holds
+/// the Patch loader, the members and effect assignments of the card's
+/// composed module, the card's hosted modules, one patch each, and the
+/// effect assignments the firmware carries.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct MachineSelection {
+    pub firmware: Vec<String>,
+    pub loader: bool,
+    pub card: Vec<String>,
+    pub effects: BTreeMap<String, String>,
+    pub hosted: Vec<String>,
+    pub firmware_effects: BTreeMap<String, String>,
 }
 
 const ACCELERATOR: &str = "tcg,thread=single";
@@ -426,6 +444,7 @@ impl Options {
             gdb_socket: args.gdb_socket,
             control_socket: args.control_socket,
             start_paused: args.start_paused,
+            machine_selection: None,
         };
         options.apply_config(args.config, workspace)?;
         Ok(options)
@@ -639,6 +658,7 @@ impl Engine {
             }
             engine.installer_outcome = Some(outcome);
         }
+        let stock_firmware = firmware.clone();
         let firmware = crate::firmware_patches::prepare(options, &firmware, model, sd.as_deref())?
             .canonicalize()
             .map_err(|e| e.to_string())?;
@@ -693,233 +713,411 @@ impl Engine {
                     .ok_or("--audio-device must contain a nonempty id= field")
             })
             .transpose()?;
-        let machine_type = "l6max-main";
-        let machine = audio_id.map_or_else(
-            || machine_type.to_owned(),
-            |id| format!("{machine_type},audiodev={id}"),
-        );
-        let mut command = Command::new(&qemu);
-        command
-            .arg("-M")
-            .arg(&machine)
-            .args(["-accel", ACCELERATOR]);
-        if let Some(plugin) = env::var_os("L6_QEMU_PLUGIN") {
-            command.arg("-plugin").arg(plugin);
-        }
-        if model == l6fw::Model::L6 {
-            // L6's full-rate audio fits 4 ns per instruction, and it cannot
-            // hold real time during playback at 2 ns on one host thread.
-            command.args(["-icount", "shift=2,align=on,sleep=on"]);
-        } else {
-            command.args(["-icount", MAIN_ICOUNT]);
-        }
-        command
-            .arg("-kernel")
-            .arg(firmware.join("main_firmware.bin"))
-            .args([
-                "-S",
-                "-no-shutdown",
-                "-display",
-                "none",
-                "-monitor",
-                "none",
-                "-serial",
-                "chardev:panel-link",
-                "-chardev",
-            ])
-            .arg(format!("socket,id=management,fd={}", qmp_guest.as_raw_fd()))
-            .args([
-                "-object",
-                "monitor-qmp,id=management-monitor,chardev=management",
-                "-d",
-                "guest_errors,unimp",
-                "-D",
-            ])
-            .arg(logs.join("engine.trace"))
-            .current_dir(&logs)
-            .env("L6_PANEL_FIRMWARE", firmware.join("secondary_firmware.bin"))
-            .env_remove("L6_MODEL")
-            .env("L6_DISPLAY_FD", display_fd.to_string())
-            .env_remove("L6_EXTERNAL_RAM_FD")
-            .env_remove("L6_BUTTON_CONTROL_FILE")
-            .env_remove("L6_EXTERNAL_RAM_FILE")
-            .env_remove("L6_PANEL_KEYS")
-            .env_remove("L6_MAIN_KEYS")
-            .stdin(Stdio::null())
-            .stdout(Stdio::null())
-            .stderr(Stdio::from(
-                File::create(logs.join("engine.stderr")).map_err(|e| e.to_string())?,
-            ));
-        command
-            .args(["-chardev"])
-            .arg(format!(
-                "socket,id=panel-link,fd={},server=off",
-                link_main.as_raw_fd()
-            ))
-            .env("L6_INPUT_FD", main_input_guest.as_raw_fd().to_string())
-            .env("L6_PANEL_CONTROL_FD", control_main.as_raw_fd().to_string());
-        command.env("L6_AUDIO_INPUT_DIR", options.audio_input_directory());
-        if let Some(spec) = &options.audio_device {
-            command.args(["-audiodev", spec]);
-        }
-        if let Some(socket) = &options.gdb_socket {
+        if is_hle(&qemu) {
+            let mut selection = options.machine_selection.clone().unwrap_or_else(|| {
+                let card = options.selected_sd_patches(model);
+                let effects = options.selected_effect_replacements(model);
+                MachineSelection {
+                    firmware: options.selected_patches(model),
+                    loader: !card.is_empty() || !effects.is_empty(),
+                    card,
+                    effects,
+                    hosted: Vec::new(),
+                    firmware_effects: BTreeMap::new(),
+                }
+            });
+            // A patched image built elsewhere, such as an installed
+            // update's, names its patches beside it.
+            if selection.firmware.is_empty() && selection.firmware_effects.is_empty() {
+                (selection.firmware, selection.firmware_effects) = built_patches(&firmware);
+            }
+            let (panel_qmp_parent, panel_qmp_guest) =
+                UnixStream::pair().map_err(|e| e.to_string())?;
+            let mut command = Command::new(&qemu);
             command
-                .arg("-gdb")
-                .arg(format!("unix:{},server=on,wait=off", socket.display()));
-        }
-        // The SD slot is always inherited, like the real card-edge connector
-        // is always present; whether a card is in it is a runtime QMP
-        // eject/insert (`Engine::eject_sd`/`insert_sd`), not a boot-time
-        // choice, unless `sd` already names one to start with.
-        command.arg("-drive").arg(match &sd {
-            Some(sd) => format!("if=sd,format=raw,id=l6-sd,file={}", sd.display()),
-            None => "if=sd,id=l6-sd".to_owned(),
-        });
-        command.env_remove("L6_USB_FD");
-        command.env_remove("L6_MAIN_MIDI_UART_FD");
-        command.env_remove("L6_STATE_DIR");
-        if let Some(directory) = &options.state_dir {
-            fs::create_dir_all(directory).map_err(|e| e.to_string())?;
-            command.env(
-                "L6_STATE_DIR",
-                directory.canonicalize().map_err(|e| e.to_string())?,
+                .arg("machine")
+                .arg("--main-input-fd")
+                .arg(main_input_guest.as_raw_fd().to_string())
+                .arg("--panel-input-fd")
+                .arg(panel_input_guest.as_raw_fd().to_string())
+                .arg("--qmp-fd")
+                .arg(qmp_guest.as_raw_fd().to_string())
+                .arg("--qmp-fd")
+                .arg(panel_qmp_guest.as_raw_fd().to_string())
+                .arg("--display-fd")
+                .arg(display_fd.to_string())
+                .arg("--usb-fd")
+                .arg(usb_guest.as_raw_fd().to_string())
+                .arg("--din-fd")
+                .arg(din_midi_guest.as_raw_fd().to_string())
+                .arg("--firmware")
+                .arg(firmware.join("main_firmware.bin"))
+                .current_dir(&logs)
+                .stdin(Stdio::null())
+                .stdout(Stdio::null())
+                .stderr(Stdio::from(
+                    File::create(logs.join("engine.stderr")).map_err(|e| e.to_string())?,
+                ));
+            if let Some(sd) = &sd {
+                command.arg("--sd").arg(sd);
+            }
+            command.env("L6_AUDIO_INPUT_DIR", options.audio_input_directory());
+            // QEMU writes its log to the SD trace file while that is on.
+            let trace = if options.trace_sd {
+                "sdhci.trace"
+            } else {
+                "engine.trace"
+            };
+            command.arg("--trace").arg(logs.join(trace));
+            // The card build's report, which the test fixture writes beside
+            // the logs: where each module's exports sit in its ARM image.
+            if let Some(directory) = &options.state_dir {
+                command.arg("--state-dir").arg(directory);
+            }
+            // The firmware build's report: the patched image's continuations.
+            // A restarted session logs elsewhere; its reports stay with the
+            // fixture, beside the firmware report it was given.
+            let fixture = options
+                .fixture_firmware_report
+                .as_deref()
+                .and_then(std::path::Path::parent);
+            let report = |name: &str| {
+                std::iter::once(logs.as_path())
+                    .chain(fixture)
+                    .chain(std::iter::once(firmware.as_path()))
+                    .map(|directory| directory.join(name))
+                    .find(|path| path.is_file())
+            };
+            let firmware_report = report("patch-report.json");
+            let reported = firmware_report.is_some();
+            if let Some(path) = firmware_report {
+                command.arg("--firmware-report").arg(path);
+            }
+            if let Some(path) = report("sd-patches-build/patch.json") {
+                command.arg("--card-report").arg(path);
+            }
+            let build = logs.join("hle-build");
+            let mut builder = Command::new(&qemu);
+            builder.arg("build").arg("--build-dir").arg(&build);
+            if selection.loader {
+                builder.arg("--loader");
+            }
+            for patch in &selection.firmware {
+                builder.arg("--patch").arg(patch);
+            }
+            for patch in &selection.card {
+                builder.arg("--card-patch").arg(patch);
+            }
+            for (slot, effect) in &selection.effects {
+                builder.arg("--effect").arg(format!("{slot}={effect}"));
+            }
+            for patch in &selection.hosted {
+                builder.arg("--hosted-patch").arg(patch);
+            }
+            for (slot, effect) in &selection.firmware_effects {
+                builder
+                    .arg("--firmware-effect")
+                    .arg(format!("{slot}={effect}"));
+            }
+            // The engine patched the image itself and kept no build report:
+            // the HLE builds the same image natively for its report.
+            if !reported && stock_firmware.canonicalize().ok().as_ref() != Some(&firmware) {
+                builder.arg("--stock-firmware").arg(&stock_firmware);
+            }
+            let built = builder
+                .current_dir(&logs)
+                .stdin(Stdio::null())
+                .output()
+                .map_err(|e| format!("build patches for the HLE machine: {e}"))?;
+            fs::write(logs.join("hle-build.log"), &built.stderr).map_err(|e| e.to_string())?;
+            if !built.status.success() {
+                return Err(format!(
+                    "build patches for the HLE machine: {}",
+                    String::from_utf8_lossy(&built.stderr).trim()
+                ));
+            }
+            command.arg("--build-dir").arg(&build);
+            let mut fds = vec![
+                main_input_guest.as_raw_fd(),
+                panel_input_guest.as_raw_fd(),
+                qmp_guest.as_raw_fd(),
+                panel_qmp_guest.as_raw_fd(),
+                display_fd,
+                usb_guest.as_raw_fd(),
+                din_midi_guest.as_raw_fd(),
+            ];
+            if let Some((_, guest)) = &resource_socket {
+                fds.push(guest.as_raw_fd());
+                command.arg("--qmp-fd").arg(guest.as_raw_fd().to_string());
+            }
+            engine.usb = Some(Arc::new(
+                crate::usb::UsbHost::new(usb_host).map_err(|e| e.to_string())?,
+            ));
+            // Only the selected IPC and display descriptors survive exec.
+            unsafe {
+                command.pre_exec(move || {
+                    for &fd in &fds {
+                        let flags = libc::fcntl(fd, libc::F_GETFD);
+                        if flags < 0
+                            || libc::fcntl(fd, libc::F_SETFD, flags & !libc::FD_CLOEXEC) < 0
+                        {
+                            return Err(io::Error::last_os_error());
+                        }
+                    }
+                    Ok(())
+                });
+            }
+            engine.children.push(
+                command
+                    .spawn()
+                    .map_err(|e| format!("start HLE machine: {e}"))?,
             );
-        }
-        command.env("L6_USB_FD", usb_guest.as_raw_fd().to_string());
-        command.env(
-            "L6_MAIN_MIDI_UART_FD",
-            din_midi_guest.as_raw_fd().to_string(),
-        );
-        if options.trace_sd {
-            let trace_file = logs.join("sdhci.trace");
-            let trace_options = format!("enable=sdhci_*,file={}", trace_file.display());
-            command.args(["-trace", trace_options.as_str()]);
-        }
-        if let Some((_, guest)) = &resource_socket {
-            fds.push(guest.as_raw_fd());
+            drop((link_main, link_panel, control_main, control_panel));
+            let handshake = |parent| {
+                QmpClient::connect(parent).map_err(|e| {
+                    let detail = fs::read_to_string(logs.join("engine.stderr")).unwrap_or_default();
+                    format!("HLE QMP handshake: {e}; HLE: {detail}")
+                })
+            };
+            engine.management.push(handshake(qmp_parent)?);
+            if let Some((parent, guest)) = resource_socket {
+                drop(guest);
+                engine.resource_monitor = Some(handshake(parent)?);
+            }
+            engine.management.push(handshake(panel_qmp_parent)?);
+        } else {
+            let machine_type = "l6max-main";
+            let machine = audio_id.map_or_else(
+                || machine_type.to_owned(),
+                |id| format!("{machine_type},audiodev={id}"),
+            );
+            let mut command = Command::new(&qemu);
+            command
+                .arg("-M")
+                .arg(&machine)
+                .args(["-accel", ACCELERATOR]);
+            if let Some(plugin) = env::var_os("L6_QEMU_PLUGIN") {
+                command.arg("-plugin").arg(plugin);
+            }
+            if model == l6fw::Model::L6 {
+                // L6's full-rate audio fits 4 ns per instruction, and it cannot
+                // hold real time during playback at 2 ns on one host thread.
+                command.args(["-icount", "shift=2,align=on,sleep=on"]);
+            } else {
+                command.args(["-icount", MAIN_ICOUNT]);
+            }
+            command
+                .arg("-kernel")
+                .arg(firmware.join("main_firmware.bin"))
+                .args([
+                    "-S",
+                    "-no-shutdown",
+                    "-display",
+                    "none",
+                    "-monitor",
+                    "none",
+                    "-serial",
+                    "chardev:panel-link",
+                    "-chardev",
+                ])
+                .arg(format!("socket,id=management,fd={}", qmp_guest.as_raw_fd()))
+                .args([
+                    "-object",
+                    "monitor-qmp,id=management-monitor,chardev=management",
+                    "-d",
+                    "guest_errors,unimp",
+                    "-D",
+                ])
+                .arg(logs.join("engine.trace"))
+                .current_dir(&logs)
+                .env("L6_PANEL_FIRMWARE", firmware.join("secondary_firmware.bin"))
+                .env_remove("L6_MODEL")
+                .env("L6_DISPLAY_FD", display_fd.to_string())
+                .env_remove("L6_EXTERNAL_RAM_FD")
+                .env_remove("L6_BUTTON_CONTROL_FILE")
+                .env_remove("L6_EXTERNAL_RAM_FILE")
+                .env_remove("L6_PANEL_KEYS")
+                .env_remove("L6_MAIN_KEYS")
+                .stdin(Stdio::null())
+                .stdout(Stdio::null())
+                .stderr(Stdio::from(
+                    File::create(logs.join("engine.stderr")).map_err(|e| e.to_string())?,
+                ));
             command
                 .args(["-chardev"])
                 .arg(format!(
-                    "socket,id=resource-monitor,fd={}",
-                    guest.as_raw_fd()
+                    "socket,id=panel-link,fd={},server=off",
+                    link_main.as_raw_fd()
                 ))
+                .env("L6_INPUT_FD", main_input_guest.as_raw_fd().to_string())
+                .env("L6_PANEL_CONTROL_FD", control_main.as_raw_fd().to_string());
+            command.env("L6_AUDIO_INPUT_DIR", options.audio_input_directory());
+            if let Some(spec) = &options.audio_device {
+                command.args(["-audiodev", spec]);
+            }
+            if let Some(socket) = &options.gdb_socket {
+                command
+                    .arg("-gdb")
+                    .arg(format!("unix:{},server=on,wait=off", socket.display()));
+            }
+            // The SD slot is always inherited, like the real card-edge connector
+            // is always present; whether a card is in it is a runtime QMP
+            // eject/insert (`Engine::eject_sd`/`insert_sd`), not a boot-time
+            // choice, unless `sd` already names one to start with.
+            command.arg("-drive").arg(match &sd {
+                Some(sd) => format!("if=sd,format=raw,id=l6-sd,file={}", sd.display()),
+                None => "if=sd,id=l6-sd".to_owned(),
+            });
+            command.env_remove("L6_USB_FD");
+            command.env_remove("L6_MAIN_MIDI_UART_FD");
+            command.env_remove("L6_STATE_DIR");
+            if let Some(directory) = &options.state_dir {
+                fs::create_dir_all(directory).map_err(|e| e.to_string())?;
+                command.env(
+                    "L6_STATE_DIR",
+                    directory.canonicalize().map_err(|e| e.to_string())?,
+                );
+            }
+            command.env("L6_USB_FD", usb_guest.as_raw_fd().to_string());
+            command.env(
+                "L6_MAIN_MIDI_UART_FD",
+                din_midi_guest.as_raw_fd().to_string(),
+            );
+            if options.trace_sd {
+                let trace_file = logs.join("sdhci.trace");
+                let trace_options = format!("enable=sdhci_*,file={}", trace_file.display());
+                command.args(["-trace", trace_options.as_str()]);
+            }
+            if let Some((_, guest)) = &resource_socket {
+                fds.push(guest.as_raw_fd());
+                command
+                    .args(["-chardev"])
+                    .arg(format!(
+                        "socket,id=resource-monitor,fd={}",
+                        guest.as_raw_fd()
+                    ))
+                    .args([
+                        "-object",
+                        "monitor-qmp,id=resource-qmp,chardev=resource-monitor",
+                    ]);
+            }
+            engine.usb = Some(Arc::new(
+                crate::usb::UsbHost::new(usb_host).map_err(|e| e.to_string())?,
+            ));
+            // Only the selected IPC and display descriptors survive exec.
+            unsafe {
+                command.pre_exec(move || {
+                    for &fd in &fds {
+                        let flags = libc::fcntl(fd, libc::F_GETFD);
+                        if flags < 0
+                            || libc::fcntl(fd, libc::F_SETFD, flags & !libc::FD_CLOEXEC) < 0
+                        {
+                            return Err(io::Error::last_os_error());
+                        }
+                    }
+                    Ok(())
+                });
+            }
+            engine.children.push(
+                command
+                    .spawn()
+                    .map_err(|e| format!("start QEMU engine:{e}"))?,
+            );
+            engine
+                .management
+                .push(QmpClient::connect(qmp_parent).map_err(|e| {
+                    let detail = fs::read_to_string(logs.join("engine.stderr")).unwrap_or_default();
+                    format!("QMP handshake:{e}; QEMU: {detail}")
+                })?);
+            if let Some((parent, guest)) = resource_socket {
+                drop(guest);
+                match QmpClient::connect(parent) {
+                    Ok(monitor) => engine.resource_monitor = Some(monitor),
+                    Err(error) => tracing::warn!(%error, "resource monitor handshake failed"),
+                }
+            }
+            let (qmp_parent, qmp_guest) = UnixStream::pair().map_err(|e| e.to_string())?;
+            let fds = [
+                panel_input_guest.as_raw_fd(),
+                qmp_guest.as_raw_fd(),
+                link_panel.as_raw_fd(),
+                control_panel.as_raw_fd(),
+            ];
+            let mut panel = Command::new(&qemu);
+            panel
+                .args(["-M", "l6max-panel", "-accel", ACCELERATOR])
+                // The firmware times its LED PWM pulses in software, so ring
+                // brightness scales with this cost; 64 ns per instruction
+                // reaches the rings' measured full scale on both models.
+                .args(["-icount", "shift=6,sleep=off", "-kernel"])
+                .arg(firmware.join("secondary_firmware.bin"))
+                .args(["-S", "-no-shutdown", "-display", "none", "-monitor", "none"])
+                .args(["-serial", "chardev:panel-link", "-chardev"])
+                .arg(format!(
+                    "socket,id=panel-link,fd={},server=off",
+                    link_panel.as_raw_fd()
+                ))
+                .arg("-chardev")
+                .arg(format!("socket,id=management,fd={}", qmp_guest.as_raw_fd()))
                 .args([
                     "-object",
-                    "monitor-qmp,id=resource-qmp,chardev=resource-monitor",
-                ]);
-        }
-        engine.usb = Some(Arc::new(
-            crate::usb::UsbHost::new(usb_host).map_err(|e| e.to_string())?,
-        ));
-        // Only the selected IPC and display descriptors survive exec.
-        unsafe {
-            command.pre_exec(move || {
-                for &fd in &fds {
-                    let flags = libc::fcntl(fd, libc::F_GETFD);
-                    if flags < 0 || libc::fcntl(fd, libc::F_SETFD, flags & !libc::FD_CLOEXEC) < 0 {
-                        return Err(io::Error::last_os_error());
-                    }
-                }
-                Ok(())
-            });
-        }
-        engine.children.push(
-            command
-                .spawn()
-                .map_err(|e| format!("start QEMU engine:{e}"))?,
-        );
-        engine
-            .management
-            .push(QmpClient::connect(qmp_parent).map_err(|e| {
-                let detail = fs::read_to_string(logs.join("engine.stderr")).unwrap_or_default();
-                format!("QMP handshake:{e}; QEMU: {detail}")
-            })?);
-        if let Some((parent, guest)) = resource_socket {
-            drop(guest);
-            match QmpClient::connect(parent) {
-                Ok(monitor) => engine.resource_monitor = Some(monitor),
-                Err(error) => tracing::warn!(%error, "resource monitor handshake failed"),
+                    "monitor-qmp,id=management-monitor,chardev=management",
+                    "-d",
+                    "guest_errors,unimp",
+                    "-D",
+                ])
+                .arg(logs.join("engine-panel.trace"))
+                .current_dir(&logs)
+                .env_clear()
+                .env(
+                    "L6_MODEL",
+                    if model == l6fw::Model::L6 {
+                        "l6"
+                    } else {
+                        "l6max"
+                    },
+                )
+                .env("L6_PANEL_REALTIME", "1")
+                .env("L6_INPUT_FD", panel_input_guest.as_raw_fd().to_string())
+                .env("L6_PANEL_CONTROL_FD", control_panel.as_raw_fd().to_string())
+                .stdin(Stdio::null())
+                .stdout(Stdio::null())
+                .stderr(Stdio::from(
+                    File::create(logs.join("engine-panel.stderr")).map_err(|e| e.to_string())?,
+                ));
+            if let Some(directory) = &options.state_dir {
+                panel.env(
+                    "L6_STATE_DIR",
+                    directory.canonicalize().map_err(|e| e.to_string())?,
+                );
             }
-        }
-        let (qmp_parent, qmp_guest) = UnixStream::pair().map_err(|e| e.to_string())?;
-        let fds = [
-            panel_input_guest.as_raw_fd(),
-            qmp_guest.as_raw_fd(),
-            link_panel.as_raw_fd(),
-            control_panel.as_raw_fd(),
-        ];
-        let mut panel = Command::new(&qemu);
-        panel
-            .args(["-M", "l6max-panel", "-accel", ACCELERATOR])
-            // The firmware times its LED PWM pulses in software, so ring
-            // brightness scales with this cost; 64 ns per instruction
-            // reaches the rings' measured full scale on both models.
-            .args(["-icount", "shift=6,sleep=off", "-kernel"])
-            .arg(firmware.join("secondary_firmware.bin"))
-            .args(["-S", "-no-shutdown", "-display", "none", "-monitor", "none"])
-            .args(["-serial", "chardev:panel-link", "-chardev"])
-            .arg(format!(
-                "socket,id=panel-link,fd={},server=off",
-                link_panel.as_raw_fd()
-            ))
-            .arg("-chardev")
-            .arg(format!("socket,id=management,fd={}", qmp_guest.as_raw_fd()))
-            .args([
-                "-object",
-                "monitor-qmp,id=management-monitor,chardev=management",
-                "-d",
-                "guest_errors,unimp",
-                "-D",
-            ])
-            .arg(logs.join("engine-panel.trace"))
-            .current_dir(&logs)
-            .env_clear()
-            .env(
-                "L6_MODEL",
-                if model == l6fw::Model::L6 {
-                    "l6"
-                } else {
-                    "l6max"
-                },
-            )
-            .env("L6_PANEL_REALTIME", "1")
-            .env("L6_INPUT_FD", panel_input_guest.as_raw_fd().to_string())
-            .env("L6_PANEL_CONTROL_FD", control_panel.as_raw_fd().to_string())
-            .stdin(Stdio::null())
-            .stdout(Stdio::null())
-            .stderr(Stdio::from(
-                File::create(logs.join("engine-panel.stderr")).map_err(|e| e.to_string())?,
-            ));
-        if let Some(directory) = &options.state_dir {
-            panel.env(
-                "L6_STATE_DIR",
-                directory.canonicalize().map_err(|e| e.to_string())?,
-            );
-        }
-        // Only the selected IPC descriptors survive exec.
-        unsafe {
-            panel.pre_exec(move || {
-                for &fd in &fds {
-                    let flags = libc::fcntl(fd, libc::F_GETFD);
-                    if flags < 0 || libc::fcntl(fd, libc::F_SETFD, flags & !libc::FD_CLOEXEC) < 0 {
-                        return Err(io::Error::last_os_error());
+            // Only the selected IPC descriptors survive exec.
+            unsafe {
+                panel.pre_exec(move || {
+                    for &fd in &fds {
+                        let flags = libc::fcntl(fd, libc::F_GETFD);
+                        if flags < 0
+                            || libc::fcntl(fd, libc::F_SETFD, flags & !libc::FD_CLOEXEC) < 0
+                        {
+                            return Err(io::Error::last_os_error());
+                        }
                     }
-                }
-                Ok(())
-            });
+                    Ok(())
+                });
+            }
+            engine.children.push(
+                panel
+                    .spawn()
+                    .map_err(|e| format!("start panel QEMU engine:{e}"))?,
+            );
+            engine
+                .management
+                .push(QmpClient::connect(qmp_parent).map_err(|e| {
+                    let detail =
+                        fs::read_to_string(logs.join("engine-panel.stderr")).unwrap_or_default();
+                    format!("panel QMP handshake:{e}; QEMU: {detail}")
+                })?);
         }
-        engine.children.push(
-            panel
-                .spawn()
-                .map_err(|e| format!("start panel QEMU engine:{e}"))?,
-        );
-        engine
-            .management
-            .push(QmpClient::connect(qmp_parent).map_err(|e| {
-                let detail =
-                    fs::read_to_string(logs.join("engine-panel.stderr")).unwrap_or_default();
-                format!("panel QMP handshake:{e}; QEMU: {detail}")
-            })?);
         if !engine.connected() {
             return Err("a firmware process exited during startup".into());
         }
@@ -1243,4 +1441,61 @@ impl Drop for Engine {
             let _ = child.wait();
         }
     }
+}
+
+/// Whether `machine` is the high-level emulator rather than QEMU. It serves
+/// the same interfaces, so the engine only changes how it starts it.
+/// The firmware patches a patched image's build lists in `patch.json`
+/// beside it, or none.
+/// The firmware patches and effect assignments a patched image's build
+/// report names. The image's effect unit lists the effect router and effect
+/// packages among its members: its effect map installs those, so they are
+/// effect assignments here, not patches.
+fn built_patches(firmware: &std::path::Path) -> (Vec<String>, BTreeMap<String, String>) {
+    let mut patches = Vec::new();
+    let mut effects = BTreeMap::new();
+    let Ok(text) = fs::read(firmware.join("patch.json")) else {
+        return (patches, effects);
+    };
+    let Ok(report) = serde_json::from_slice::<serde_json::Value>(&text) else {
+        return (patches, effects);
+    };
+    let installed_by_effect_map = |name: &str| {
+        name == patch_core::EFFECT_REPLACEMENT_ROUTER_PACKAGE
+            || patch_core::patch_catalog()
+                .iter()
+                .any(|package| package.name == name && !package.effects.is_empty())
+    };
+    for patch in report["patches"].as_array().into_iter().flatten() {
+        let Some(name) = patch["name"].as_str() else {
+            continue;
+        };
+        let Some(assigned) = patch["effect_replacements"].as_object() else {
+            patches.push(name.to_owned());
+            continue;
+        };
+        effects.extend(
+            assigned
+                .iter()
+                .filter_map(|(slot, effect)| Some((slot.clone(), effect.as_str()?.to_owned()))),
+        );
+        patches.extend(
+            patch["members"]
+                .as_array()
+                .into_iter()
+                .flatten()
+                .filter_map(|member| member.as_str())
+                .filter(|member| !installed_by_effect_map(member))
+                .map(str::to_owned),
+        );
+    }
+    (patches, effects)
+}
+
+/// Whether `machine` is the high-level emulator rather than QEMU.
+pub fn is_hle(machine: &std::path::Path) -> bool {
+    machine
+        .file_name()
+        .and_then(|name| name.to_str())
+        .is_some_and(|name| name.starts_with("l6-host-hle"))
 }

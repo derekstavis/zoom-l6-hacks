@@ -1,13 +1,15 @@
 # `l6patch`
 
 `l6patch` is the patch tool. It builds patched firmware and SD modules from an
-unpacked stock update package (`l6fw unpack`), lists the patch catalog, and
-regenerates the prebuilt files. It never edits its input.
+unpacked stock update package (`l6fw unpack`), builds patches for the host
+emulator without one, lists the patch catalog, and regenerates the prebuilt
+files. It never edits its input.
 
 ```sh
 cargo l6patch firmware STOCK_DIR OUTPUT_DIR [--patch NAME]... [--effect SLOT=ID]... [--version DIGITS]
 cargo l6patch firmware STOCK_DIR OUTPUT_DIR --loader [--patch NAME]... [--effect SLOT=ID]...
 cargo l6patch module STOCK_DIR OUTPUT_DIR [--patch NAME]... [--effect SLOT=ID]...
+cargo l6patch hle OUTPUT_DIR [--loader | --module] [--patch NAME]... [--effect SLOT=ID]... [--slot N]
 cargo l6patch catalog [--model l6|l6max] [--format text|json]
 cargo l6patch new NAME [--model l6|l6max|both] [--delivery firmware|module|both] [--effect] [--requires PACKAGE]...
 cargo l6patch prebuilt [--config PATH | --l6max DIR --l6 DIR] [--check]
@@ -95,6 +97,23 @@ builder. On L6, placement starts at the stock MAIN end rounded up to a 16-byte
 boundary and consumes erased package padding. See the [L6max layout](../../emulator/storage.md#l6max-110-main-growth)
 for its fixed starting address. `l6fw::replace_main` writes the longer MAIN
 into the package.
+
+## Host emulator builds
+
+`hle` compiles the same patch sources for the host emulator,
+[`l6-host-hle`](l6-host-hle.md), as `wasm32` modules under `OUTPUT_DIR/hle/`.
+It needs no firmware. It plans a selection as the device commands do:
+- without a flag, the firmware units of `firmware`;
+- with `--loader`, the Patch loader first, then the firmware units of
+  `firmware --loader`;
+- with `--module`, the one SD module of `module`.
+
+`hle/manifest.json` lists the units in placement order, the order in which
+the image links their identity records, or the module with its `PATCHES/`
+file name. The units use consecutive module slots from `--slot` (default 0).
+SD modules on one card need distinct slots, away from the firmware units'.
+Each module's identity record matches its device build's, menu groups
+included.
 
 ## Catalog
 

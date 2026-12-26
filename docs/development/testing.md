@@ -69,7 +69,7 @@ Options choose what a run tests, without editing files:
 | Option | Purpose |
 | --- | --- |
 | `--config FILE` | Use another configuration instead of `config.toml` in the working directory. |
-| `--qemu BINARY` | Test another QEMU. Without it, the driver uses the repository's, building it unless `--no-build` is given. The report records the hash of the binary used, and a run fails if it changes. |
+| `--qemu BINARY` | Test another QEMU. Without it, the driver uses the repository's, building it unless `--no-build` is given. The report records the hash of the binary used, and a run fails if it changes. An `l6-host-hle` binary runs L6max cases on the [high-level emulator](tools/l6-host-hle.md#running-scenarios). |
 | `--app PATH` | The macOS `.app` or Linux AppDir for the packaged application cases. Without it, those cases are BLOCKED. |
 
 Card spec details:
@@ -399,7 +399,7 @@ Outcomes:
 | PASS | Ran and passed |
 | FAIL | Its fixture failed to build, the image our patch tools built is not the one they reported or a step needs the stock image the patches replaced, or it ran and failed |
 | XFAIL, XPASS | Failed as expected; passed despite an expected failure |
-| BLOCKED | Did not run, or its result is not valid: missing configuration or `--app`, unsupported backend, the configured package is for another model or not the supported stock image, the run was interrupted, or QEMU or the executable changed during the case |
+| BLOCKED | Did not run, or its result is not valid: missing configuration or `--app`, unsupported backend (including a case that needs the ARM debugger on the [high-level emulator](tools/l6-host-hle.md#limits)), the configured package is for another model or not the supported stock image, the run was interrupted, or QEMU or the executable changed during the case |
 | FLAKY | Failed, then passed on a retry. Never counted as a pass |
 
 A broken patch build, or a patched image that differs from its build report,

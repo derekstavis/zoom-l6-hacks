@@ -40,7 +40,7 @@ pub(super) fn clip_slots(pcm_samples: usize, midi_parts: usize) -> Result<usize,
         .ok_or(())
 }
 
-#[unsafe(link_section = ".data.looper")]
+#[cfg_attr(not(l6_hle), unsafe(link_section = ".data.looper"))]
 static CLIP_IN_USE: AtomicU32 = AtomicU32::new(0);
 
 pub(super) struct ClipSlot(usize);

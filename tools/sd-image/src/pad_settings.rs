@@ -59,6 +59,78 @@ pub fn validate(pads: &[SoundPad]) -> Result<(), String> {
     Ok(())
 }
 
+/// Where each field of the pad settings file starts: the pads' UTF-16 paths
+/// in `PATH_BYTES` each, their play modes and their levels.
+const PATHS: usize = 0x60;
+const PATH_BYTES: usize = 0x20a;
+const MODES: usize = 0x88c;
+const LEVELS: usize = 0x890;
+/// A new settings file's length.
+const LEN: usize = 0x1094;
+
+/// The model's pad settings file on the card.
+pub fn settings_path(model: l6fw::Model) -> &'static str {
+    match model {
+        l6fw::Model::L6 => "SOUND_PAD/L6PADSETTING.ZST",
+        l6fw::Model::L6max => "SOUND_PAD/L6MAXPADSETTING.ZST",
+    }
+}
+
+/// One pad's saved assignment, as the settings file holds it.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Slot {
+    /// The WAV's path on the card, `/`-separated, if assigned.
+    pub file: Option<String>,
+    /// 0 one-shot, 1 loop, 2 hold.
+    pub mode: u8,
+    pub level: u8,
+}
+
+/// Each pad's assignment in a settings file.
+pub fn slots(data: &[u8]) -> Result<[Slot; 4], String> {
+    if data.len() < LEVELS + 4 {
+        return Err("pad settings file is truncated".into());
+    }
+    Ok(std::array::from_fn(|index| {
+        let start = PATHS + index * PATH_BYTES;
+        let units: Vec<u16> = data[start..start + PATH_BYTES]
+            .chunks_exact(2)
+            .map(|pair| u16::from_le_bytes([pair[0], pair[1]]))
+            .take_while(|unit| *unit != 0)
+            .collect();
+        let path = String::from_utf16_lossy(&units);
+        Slot {
+            file: path
+                .strip_prefix("A:\\")
+                .map(|relative| relative.replace('\\', "/")),
+            mode: data[MODES + index],
+            level: data[LEVELS + index],
+        }
+    }))
+}
+
+/// Point pad `index` (0-3) at `file`, a `/`-separated path on the card.
+pub fn set_file(data: &mut [u8], index: usize, file: &str) {
+    let start = PATHS + index * PATH_BYTES;
+    data[start..start + PATH_BYTES].fill(0);
+    let path = format!("A:\\{}", file.replace('/', "\\"));
+    for (i, c) in path.encode_utf16().take(PATH_BYTES / 2 - 1).enumerate() {
+        data[start + i * 2..start + i * 2 + 2].copy_from_slice(&c.to_le_bytes());
+    }
+}
+
+/// Leave pad `index` (0-3) unassigned.
+pub fn clear_file(data: &mut [u8], index: usize) {
+    let start = PATHS + index * PATH_BYTES;
+    data[start..start + PATH_BYTES].fill(0);
+}
+
+/// The settings fields from the first path on, as the firmware holds them
+/// in memory: paths, then modes and levels.
+pub fn fields(data: &[u8]) -> &[u8] {
+    &data[PATHS..(LEVELS + 4).min(data.len())]
+}
+
 /// Assign pads on a card image.
 pub fn apply(card: &Path, model: l6fw::Model, pads: &[SoundPad]) -> Result<(), String> {
     let mut volume = crate::open(card).map_err(|e| e.to_string())?;
@@ -73,11 +145,12 @@ pub fn apply_to<D: BlockDevice>(
     pads: &[SoundPad],
 ) -> Result<(), String> {
     validate(pads)?;
-    let (model_name, settings_name) = match model {
-        l6fw::Model::L6 => ("L6", "L6PADSETTING.ZST"),
-        l6fw::Model::L6max => ("L6MAX", "L6MAXPADSETTING.ZST"),
+    let model_name = match model {
+        l6fw::Model::L6 => "L6",
+        l6fw::Model::L6max => "L6MAX",
     };
-    let settings_path = format!("SOUND_PAD/{settings_name}");
+    let settings_path = settings_path(model);
+    let settings_name = settings_path.trim_start_matches("SOUND_PAD/");
     {
         for pad in pads {
             let path = pad.file.replace('\\', "/");
@@ -88,10 +161,10 @@ pub fn apply_to<D: BlockDevice>(
         if !volume.exists("SOUND_PAD") {
             return Err("SOUND_PAD directory: not found".into());
         }
-        let mut data = match volume.read(&settings_path) {
+        let mut data = match volume.read(settings_path) {
             Ok(bytes) => bytes,
             Err(e) if e.kind() == std::io::ErrorKind::NotFound => {
-                let mut bytes = vec![0u8; 0x1094];
+                let mut bytes = vec![0u8; LEN];
                 let header = format!("ZOOM {model_name:<7}PAD SETTING VER0001");
                 for (i, c) in header
                     .chars()
@@ -103,8 +176,8 @@ pub fn apply_to<D: BlockDevice>(
                     bytes[2 * i..2 * i + 2].copy_from_slice(&c.to_le_bytes());
                 }
                 bytes[0x888..0x88c].fill(1);
-                bytes[0x88c..0x890].fill(1);
-                bytes[0x890..0x894].fill(49);
+                bytes[MODES..MODES + 4].fill(1);
+                bytes[LEVELS..LEVELS + 4].fill(49);
                 bytes
             }
             Err(e) => return Err(format!("{settings_name}: {e}")),
@@ -113,28 +186,23 @@ pub fn apply_to<D: BlockDevice>(
             .encode_utf16()
             .flat_map(u16::to_le_bytes)
             .collect::<Vec<_>>();
-        if data.len() < 0x894 || !data.starts_with(&expected) {
+        if data.len() < LEVELS + 4 || !data.starts_with(&expected) {
             return Err(format!(
                 "{settings_name} is not a valid {model_name} pad settings file"
             ));
         }
         for pad in pads {
             let index = usize::from(pad.pad - 1);
-            let start = 0x60 + index * 0x20a;
-            data[start..start + 520].fill(0);
-            let path = format!("A:\\{}", pad.file.replace('/', "\\"));
-            for (i, c) in path.encode_utf16().enumerate() {
-                data[start + i * 2..start + i * 2 + 2].copy_from_slice(&c.to_le_bytes());
-            }
-            data[0x88c + index] = match pad.mode {
+            set_file(&mut data, index, &pad.file);
+            data[MODES + index] = match pad.mode {
                 PlayMode::OneShot => 0,
                 PlayMode::Loop => 1,
                 PlayMode::Hold => 2,
             };
-            data[0x890 + index] = pad.level;
+            data[LEVELS + index] = pad.level;
         }
         volume
-            .write(&settings_path, &data)
+            .write(settings_path, &data)
             .map_err(|e| e.to_string())?;
     }
     Ok(())
@@ -215,6 +283,10 @@ mod tests {
             assert_eq!(decode(0x60 + 3 * 0x20a), r"A:\SOUND_PAD\PAD4\FOUR.WAV");
             assert_eq!([data[0x88c], data[0x88f]], [0, 1]);
             assert_eq!([data[0x890], data[0x893]], [59, 25]);
+            let slots = slots(&data).unwrap();
+            assert_eq!(slots[0].file.as_deref(), Some("SOUND_PAD/PAD1/ONE.WAV"));
+            assert_eq!((slots[3].mode, slots[3].level), (1, 25));
+            assert_eq!(slots[1].file, None);
         }
         std::fs::remove_file(path).unwrap();
     }

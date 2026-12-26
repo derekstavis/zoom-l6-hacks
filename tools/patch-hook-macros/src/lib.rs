@@ -168,9 +168,9 @@ fn call_hook(args: TokenStream, input: TokenStream, phase: &str) -> TokenStream 
 
     function.sig.abi = Some(syn::parse_quote!(extern "C"));
     function.attrs.push(syn::parse_quote!(#[unsafe(no_mangle)]));
-    function
-        .attrs
-        .push(syn::parse_quote!(#[unsafe(link_section = ".text.patch_hook")]));
+    function.attrs.push(
+        syn::parse_quote!(#[cfg_attr(not(l6_hle), unsafe(link_section = ".text.patch_hook"))]),
+    );
 
     let caller_return = address_literal.clone();
     let continuation_name = format!("original_{function_name}_{handler}");
@@ -188,12 +188,13 @@ fn call_hook(args: TokenStream, input: TokenStream, phase: &str) -> TokenStream 
 
         #[used]
         #[unsafe(no_mangle)]
-        #[unsafe(link_section = ".patch_hooks")]
+        #[cfg_attr(not(l6_hle), unsafe(link_section = ".patch_hooks"))]
         static #metadata: u32 = #address_literal;
 
-        #[cfg(sd_dynamic_module)]
+        // The host emulator fires call hooks at their call site itself.
+        #[cfg(all(sd_dynamic_module, not(l6_hle)))]
         #[unsafe(no_mangle)]
-        #[unsafe(link_section = ".text.patch_hook_dynamic")]
+        #[cfg_attr(not(l6_hle), unsafe(link_section = ".text.patch_hook_dynamic"))]
         unsafe extern "C" fn #dynamic_handler(
             #(#names: #types),*
         ) -> #wrapper_output {
@@ -226,7 +227,7 @@ fn call_hook(args: TokenStream, input: TokenStream, phase: &str) -> TokenStream 
             __l6_result
         }
 
-        #[cfg(sd_dynamic_module)]
+        #[cfg(all(sd_dynamic_module, not(l6_hle)))]
         #[used]
         static #keep_dynamic_handler: unsafe extern "C" fn(
             #(#types),*
@@ -325,7 +326,7 @@ pub fn function_entry_hook(args: TokenStream, input: TokenStream) -> TokenStream
 
         #[used]
         #[unsafe(no_mangle)]
-        #[unsafe(link_section = ".patch_hooks")]
+        #[cfg_attr(not(l6_hle), unsafe(link_section = ".patch_hooks"))]
         static #metadata: u32 = 1;
     }
     .into()
@@ -406,7 +407,7 @@ pub fn function_offset_hook(args: TokenStream, input: TokenStream) -> TokenStrea
 
         #[used]
         #[unsafe(no_mangle)]
-        #[unsafe(link_section = ".patch_hooks")]
+        #[cfg_attr(not(l6_hle), unsafe(link_section = ".patch_hooks"))]
         static #metadata: u32 = 2;
     }
     .into()

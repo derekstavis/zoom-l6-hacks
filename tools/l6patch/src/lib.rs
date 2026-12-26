@@ -196,6 +196,162 @@ pub struct BuildRequest {
     pub mode: BuildMode,
 }
 
+/// Each patch's source root for `model`: its model directory when it has
+/// one, else the package root.
+fn patch_roots(model: l6fw::Model, patches: &[String]) -> std::io::Result<Vec<PathBuf>> {
+    patches
+        .iter()
+        .map(|name| {
+            let patch_root = Path::new(env!("CARGO_MANIFEST_DIR"))
+                .join("../../patches")
+                .join(patch_core::catalog::package_name(name));
+            let model_root = patch_root.join(model.name());
+            let patch_root = if model_root.join("src/payload.rs").is_file() {
+                model_root
+            } else {
+                patch_root
+            };
+            if !patch_root.join("src/payload.rs").is_file() {
+                let model_name = model.label();
+                return Err(std::io::Error::new(
+                    std::io::ErrorKind::NotFound,
+                    format!("patch `{name}` has no {model_name} implementation"),
+                ));
+            }
+            patch_root.canonicalize()
+        })
+        .collect()
+}
+
+/// Static units in placement order. Each patch is its own unit, except the
+/// effect router, the selected effects and the packages they require, which
+/// share one composed unit placed where its first member would be.
+fn unit_members(
+    plan: &patch_core::Plan,
+    patches: &[String],
+    roots: &[PathBuf],
+) -> Result<Vec<(String, Vec<(String, PathBuf)>)>, Box<dyn std::error::Error>> {
+    let effect_unit = plan.effect_unit()?;
+    let mut unit_members = Vec::<(String, Vec<(String, PathBuf)>)>::new();
+    for (name, root) in patches.iter().zip(roots) {
+        if !effect_unit.contains(name) {
+            unit_members.push((name.clone(), vec![(name.clone(), root.clone())]));
+        } else if let Some((_, members)) = unit_members
+            .iter_mut()
+            .find(|(unit, _)| unit == EFFECT_UNIT_NAME)
+        {
+            members.push((name.clone(), root.clone()));
+        } else {
+            unit_members.push((
+                EFFECT_UNIT_NAME.to_owned(),
+                vec![(name.clone(), root.clone())],
+            ));
+        }
+    }
+    Ok(unit_members)
+}
+
+/// Request for a host-emulator build: the wasm units a firmware or module
+/// build would place, with no firmware needed.
+pub struct HleRequest {
+    pub model: l6fw::Model,
+    pub output: PathBuf,
+    pub patches: Vec<String>,
+    pub effect_replacements: Vec<(String, String)>,
+    pub mode: BuildMode,
+    /// The module slot of the first unit; later units take the next slots.
+    pub first_slot: u32,
+}
+
+/// Build `request`'s units for l6-host-hle into `<output>/hle/` and write
+/// `hle/manifest.json`, which lists firmware units in placement order or the
+/// SD module and the card file it stands in for.
+pub fn build_hle(request: HleRequest) -> Result<(), Box<dyn std::error::Error>> {
+    use patch_compile::hle::{Unit as HleUnit, compile_unit};
+    let model = request.model;
+    let plan = plan(
+        model,
+        request.mode,
+        &request.patches,
+        &request.effect_replacements,
+    )?;
+    let patches = plan.patches.clone();
+    let roots = patch_roots(model, &patches)?;
+    fs::create_dir_all(&request.output)?;
+    let output = request.output.canonicalize()?;
+    let manifest = if request.mode == BuildMode::Module {
+        let root_refs = patches
+            .iter()
+            .zip(&roots)
+            .map(|(name, root)| (name.as_str(), root.as_path()))
+            .collect::<Vec<_>>();
+        let link_name = "composed-patches";
+        let unit = HleUnit::Module {
+            roots: &root_refs,
+            effect_replacements: &request.effect_replacements,
+        };
+        compile_unit(model, unit, &output, link_name, request.first_slot)?;
+        serde_json::json!({
+            "model": model.name(),
+            "modules": [{
+                "file": format!("PATCHES/{}", plan.file_name()?),
+                "members": patches,
+                "wasm": format!("{link_name}.wasm"),
+            }],
+        })
+    } else {
+        let mut units = Vec::new();
+        let mut slot = request.first_slot;
+        if request.mode == BuildMode::PatchLoader {
+            let root = Path::new(env!("CARGO_MANIFEST_DIR"))
+                .join("../../patches/patch-loader")
+                .canonicalize()?;
+            compile_unit(
+                model,
+                HleUnit::Single { root: &root },
+                &output,
+                "patch-loader",
+                slot,
+            )?;
+            slot += 1;
+            units.push(serde_json::json!({
+                "name": "patch-loader",
+                "members": ["patch-loader"],
+                "wasm": "patch-loader.wasm",
+            }));
+        }
+        for (name, members) in unit_members(&plan, &patches, &roots)? {
+            let member_roots = members
+                .iter()
+                .map(|(member, root)| (member.as_str(), root.as_path()))
+                .collect::<Vec<_>>();
+            let unit = if name == EFFECT_UNIT_NAME {
+                HleUnit::Composed {
+                    roots: &member_roots,
+                    effect_replacements: &request.effect_replacements,
+                }
+            } else {
+                HleUnit::Single {
+                    root: &members[0].1,
+                }
+            };
+            compile_unit(model, unit, &output, &name, slot)?;
+            slot += 1;
+            units.push(serde_json::json!({
+                "name": name,
+                "members": members.iter().map(|(member, _)| member).collect::<Vec<_>>(),
+                "wasm": format!("{name}.wasm"),
+            }));
+        }
+        serde_json::json!({ "model": model.name(), "units": units })
+    };
+    fs::write(
+        output.join("hle/manifest.json"),
+        serde_json::to_string_pretty(&manifest)? + "\n",
+    )?;
+    Ok(())
+}
+
 /// Run the command-line interface using process arguments.
 #[derive(clap::Parser)]
 #[command(about = "Build, inspect and scaffold LiveTrak patches")]
@@ -224,6 +380,8 @@ enum CliCommand {
         #[arg(long, value_name = "SLOT=ID", value_parser = effect_assignment)]
         effect: Vec<(String, String)>,
     },
+    /// Build patches for the host emulator (l6-host-hle). Needs no firmware.
+    Hle(HleArgs),
     /// List catalog entries.
     Catalog {
         #[arg(long)]
@@ -243,6 +401,26 @@ struct BuildArgs {
     output_dir: PathBuf,
     #[arg(long, value_name = "NAME")]
     patch: Vec<String>,
+}
+
+#[derive(clap::Args)]
+struct HleArgs {
+    output_dir: PathBuf,
+    #[arg(long, default_value = "l6max")]
+    model: l6fw::Model,
+    #[arg(long, value_name = "NAME")]
+    patch: Vec<String>,
+    /// Firmware units behind the Patch loader, as `firmware --loader` builds.
+    #[arg(long, conflicts_with = "module")]
+    loader: bool,
+    /// One SD module, as `module` builds.
+    #[arg(long)]
+    module: bool,
+    #[arg(long, value_name = "SLOT=ID", value_parser = effect_assignment)]
+    effect: Vec<(String, String)>,
+    /// The first module slot the units use.
+    #[arg(long, default_value_t = 0)]
+    slot: u32,
 }
 
 #[derive(clap::Args)]
@@ -297,6 +475,20 @@ pub fn run_cli() -> Result<(), Box<dyn std::error::Error>> {
             effect_replacements: effect,
             version: None,
             mode: BuildMode::Module,
+        }),
+        CliCommand::Hle(args) => build_hle(HleRequest {
+            model: args.model,
+            output: args.output_dir,
+            patches: args.patch,
+            effect_replacements: args.effect,
+            mode: if args.module {
+                BuildMode::Module
+            } else if args.loader {
+                BuildMode::PatchLoader
+            } else {
+                BuildMode::Firmware
+            },
+            first_slot: args.slot,
         }),
         CliCommand::Catalog { model, format } => catalog(model, format == "json"),
         CliCommand::New(args) => scaffold::run(args),
@@ -446,28 +638,7 @@ pub fn build(options: BuildRequest) -> Result<(), Box<dyn std::error::Error>> {
     verify_firmware_for(model, &firmware)?;
     let digest = format!("{:x}", Sha256::digest(&firmware));
     // Validate every hook region before compiling or modifying the output image.
-    let roots = patches
-        .iter()
-        .map(|name| {
-            let patch_root = Path::new(env!("CARGO_MANIFEST_DIR"))
-                .join("../../patches")
-                .join(patch_core::catalog::package_name(name));
-            let model_root = patch_root.join(model.name());
-            let patch_root = if model_root.join("src/payload.rs").is_file() {
-                model_root
-            } else {
-                patch_root
-            };
-            if !patch_root.join("src/payload.rs").is_file() {
-                let model_name = model.label();
-                return Err(std::io::Error::new(
-                    std::io::ErrorKind::NotFound,
-                    format!("patch `{name}` has no {model_name} implementation"),
-                ));
-            }
-            patch_root.canonicalize()
-        })
-        .collect::<Result<Vec<_>, _>>()?;
+    let roots = patch_roots(model, &patches)?;
     if options.mode == BuildMode::Module {
         fs::create_dir_all(&options.output)?;
         let output = options.output.canonicalize()?;
@@ -696,23 +867,7 @@ pub fn build(options: BuildRequest) -> Result<(), Box<dyn std::error::Error>> {
     // Each patch is its own unit, except the effect router, the selected
     // effects and the packages they require, which share one composed unit
     // placed where its first member would be.
-    let effect_unit = plan.effect_unit()?;
-    let mut unit_members = Vec::<(String, Vec<(String, PathBuf)>)>::new();
-    for (name, root) in patches.iter().zip(&roots) {
-        if !effect_unit.contains(name) {
-            unit_members.push((name.clone(), vec![(name.clone(), root.clone())]));
-        } else if let Some((_, members)) = unit_members
-            .iter_mut()
-            .find(|(unit, _)| unit == EFFECT_UNIT_NAME)
-        {
-            members.push((name.clone(), root.clone()));
-        } else {
-            unit_members.push((
-                EFFECT_UNIT_NAME.to_owned(),
-                vec![(name.clone(), root.clone())],
-            ));
-        }
-    }
+    let unit_members = unit_members(&plan, &patches, &roots)?;
     let mut units = Vec::new();
     let mut compiled = Vec::new();
     let mut base = end;

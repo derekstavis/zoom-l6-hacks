@@ -40,6 +40,10 @@ firmware_variables! {
     /// Delay's TIME in ms, a little-endian `i16`: `mixer_efx_params` entry
     /// `MIXER_EFX_DELAY_TIME`, named for scenarios that check it.
     pub mixer_efx_delay_time: u8, at 0x8046_00c0;
+    /// 0 off, 1 on.
+    pub mixer_compressor: u8, at 0x8046_00b0;
+    /// The first of the mixer's settings strips; see `MIXER_STRIP_LEN`.
+    pub mixer_strips: u8, at 0x8045_ff84;
     /// Channel 1's EQ high gain; 64 is neutral.
     pub mixer_first_channel_eq_high: u8, at 0x8045_ff86;
 }

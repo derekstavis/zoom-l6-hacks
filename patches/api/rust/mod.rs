@@ -173,7 +173,7 @@ macro_rules! menu_items {
     ($($parent:ident => $title:literal => $kind:ident $(($action:path))? $(, requires $requires:expr)?;)+) => {
         #[used]
         #[unsafe(export_name = concat!("__l6_menu_items_", module_path!()))]
-        #[unsafe(link_section = ".rodata.l6_menu_items")]
+        #[cfg_attr(not(l6_hle), unsafe(link_section = ".rodata.l6_menu_items"))]
         static __L6_MENU_ITEMS: [$crate::rust::MenuItem; $crate::menu_items!(@count $($title)+)] = [
             $(
                 $crate::rust::MenuItem::new(
@@ -370,11 +370,26 @@ macro_rules! firmware_functions {
             }
 
             #[allow(non_snake_case)]
+            #[cfg(not(l6_hle))]
             $(#[$meta])*
             $vis unsafe fn $name($($arg: $arg_ty),*) $(-> $result)? {
                 let function: unsafe extern "C" fn($($arg_ty),*) $(-> $result)? =
                     unsafe { core::mem::transmute(($address) | 1usize) };
                 unsafe { function($($arg),*) }
+            }
+
+            // In the host emulator every firmware function is an import of
+            // the same name, served by the emulator's model of it.
+            #[allow(non_snake_case)]
+            #[cfg(l6_hle)]
+            $(#[$meta])*
+            $vis unsafe fn $name($($arg: $arg_ty),*) $(-> $result)? {
+                #[link(wasm_import_module = "l6")]
+                unsafe extern "C" {
+                    #[link_name = stringify!($name)]
+                    fn __l6_firmware_function($($arg: $arg_ty),*) $(-> $result)?;
+                }
+                unsafe { __l6_firmware_function($($arg),*) }
             }
         )+
     };
@@ -414,7 +429,7 @@ macro_rules! define_function_hooks {
 
         #[used]
         #[unsafe(no_mangle)]
-        #[unsafe(link_section = ".patch_hooks")]
+        #[cfg_attr(not(l6_hle), unsafe(link_section = ".patch_hooks"))]
         pub static __L6_FUNCTION_HOOK_SITE_METADATA: [
             $crate::rust::FunctionHookSiteMetadata;
             $crate::define_function_hooks!(@count $($function),+)
@@ -483,15 +498,45 @@ macro_rules! firmware_symbols {
     };
 }
 
+/// The code address stock firmware calls for payload function `f`: the
+/// Thumb address on the device. In the host emulator it is the function's
+/// index in the shared table, shifted left with bit 0 set, so it is odd
+/// like a Thumb address, in a range of its own from `0x1000_0000`: no
+/// table index, guest data or stock code address can take its value. Use
+/// it wherever stock code stores and calls a function as a `u32`.
+#[macro_export]
+macro_rules! code_address {
+    ($function:expr) => {{
+        #[cfg(not(l6_hle))]
+        let address = $function as usize as u32 | 1;
+        #[cfg(l6_hle)]
+        let address = 0x1000_0000 | ($function as usize as u32) << 1 | 1;
+        address
+    }};
+}
+
 /// Call a generated continuation other than the current hook's own
 /// continuation. Most entry hooks should use `hook_continue`; this escape hatch
 /// is for cross-hook calls such as dismissing one notification while another
 /// hook is running. The caller must provide the real continuation ABI.
+#[cfg(not(l6_hle))]
 #[macro_export]
 macro_rules! call_original {
     ($symbol:ident $(, $argument:expr)* $(,)?) => {{
         let address: usize = $crate::rust::__continuations::address(stringify!($symbol));
         let continuation: $symbol::Abi = unsafe { core::mem::transmute(address | 1usize) };
         unsafe { continuation($($argument),*) }
+    }};
+}
+
+/// In the host emulator a continuation is the stock function itself, which
+/// the emulator models like any other firmware function: its next call runs
+/// past the function's entry hooks.
+#[cfg(l6_hle)]
+#[macro_export]
+macro_rules! call_original {
+    ($symbol:ident $(, $argument:expr)* $(,)?) => {{
+        $crate::rust::__continuations::original_next(stringify!($symbol));
+        unsafe { $symbol($($argument),*) }
     }};
 }

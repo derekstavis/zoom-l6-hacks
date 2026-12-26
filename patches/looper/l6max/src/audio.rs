@@ -161,28 +161,28 @@ pub(super) enum ProjectReply {
 
 // UI publishes the arguments before REQUEST. The worker publishes its reply
 // before releasing BUSY. A cancelled request keeps its slot until that release.
-#[unsafe(link_section = ".data.looper")]
+#[cfg_attr(not(l6_hle), unsafe(link_section = ".data.looper"))]
 static BUSY: AtomicBool = AtomicBool::new(false);
-#[unsafe(link_section = ".data.looper")]
+#[cfg_attr(not(l6_hle), unsafe(link_section = ".data.looper"))]
 static mut PROJECT_COMMAND: ProjectCommand = ProjectCommand::New;
-#[unsafe(link_section = ".data.looper")]
+#[cfg_attr(not(l6_hle), unsafe(link_section = ".data.looper"))]
 static mut PROJECT_REPLY: ProjectReply = ProjectReply::Unavailable;
-#[unsafe(link_section = ".data.looper")]
+#[cfg_attr(not(l6_hle), unsafe(link_section = ".data.looper"))]
 static mut SAVED_FOLDER: Folder = Folder::DEMO;
-#[unsafe(link_section = ".data.looper")]
+#[cfg_attr(not(l6_hle), unsafe(link_section = ".data.looper"))]
 static mut CREATED_PROJECT: SavedProject = SavedProject::EMPTY;
 
 // The worker publishes the durable edit before scheduling the audible switch.
 // The UI can consume it after playback stops even if the boundary never ran.
-#[unsafe(link_section = ".data.looper")]
+#[cfg_attr(not(l6_hle), unsafe(link_section = ".data.looper"))]
 static mut COMMITTED_EDIT: Option<(SavedProject, History, bool)> = None;
 
 // The UI publishes the first take's settings with its RECORD request.
-#[unsafe(link_section = ".data.looper")]
+#[cfg_attr(not(l6_hle), unsafe(link_section = ".data.looper"))]
 static mut RECORD_CONTROLS: Controls = Controls::DEFAULT;
-#[unsafe(link_section = ".data.looper")]
+#[cfg_attr(not(l6_hle), unsafe(link_section = ".data.looper"))]
 static mut PLAY_CONTROLS: Controls = Controls::DEFAULT;
-#[unsafe(link_section = ".data.looper")]
+#[cfg_attr(not(l6_hle), unsafe(link_section = ".data.looper"))]
 static LEVELS: [AtomicU32; PART_COUNT] = [const { AtomicU32::new(10) }; PART_COUNT];
 
 pub(super) fn project_command(command: ProjectCommand) -> bool {
@@ -226,7 +226,7 @@ pub(super) fn project_reply() -> Option<&'static ProjectReply> {
 
 macro_rules! counter {
     ($($name:ident),+) => {$(
-        #[unsafe(link_section = ".data.looper")]
+        #[cfg_attr(not(l6_hle), unsafe(link_section = ".data.looper"))]
         static $name: AtomicU32 = AtomicU32::new(0);
     )+};
 }
@@ -263,10 +263,10 @@ counter!(
 #[path = "overdub.rs"]
 mod overdub;
 
-#[unsafe(link_section = ".data.looper")]
+#[cfg_attr(not(l6_hle), unsafe(link_section = ".data.looper"))]
 static RING: AtomicPtr<f32> = AtomicPtr::new(ptr::null_mut());
 
-#[unsafe(link_section = ".data.looper")]
+#[cfg_attr(not(l6_hle), unsafe(link_section = ".data.looper"))]
 static PLAY_RINGS: [AtomicPtr<f32>; PART_COUNT] =
     [const { AtomicPtr::new(ptr::null_mut()) }; PART_COUNT];
 
@@ -279,7 +279,7 @@ pub(super) fn storage_call<T>(operation: impl FnOnce() -> T) -> T {
 
 // Only the UI task creates the worker. Its semaphore is never deleted while
 // the worker can use it. A failed spawn gives ownership back to the UI.
-#[unsafe(link_section = ".data.looper")]
+#[cfg_attr(not(l6_hle), unsafe(link_section = ".data.looper"))]
 static mut WAKE: Option<Semaphore> = None;
 
 fn playable() -> bool {
@@ -1240,7 +1240,7 @@ impl Layout {
     }
 }
 
-#[unsafe(link_section = ".data.looper")]
+#[cfg_attr(not(l6_hle), unsafe(link_section = ".data.looper"))]
 static mut PLAY_LAYOUT: Layout = Layout {
     formats: [None; PART_COUNT],
     capacity: CAPACITY,

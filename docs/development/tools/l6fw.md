@@ -28,5 +28,6 @@ see [`l6patch`](l6patch.md) and the patch-specific guides.
 
 `gui-assets` writes the five fonts and 96 bitmaps of an unpacked L6max MAIN
 image (`main_firmware.bin`) as JSON. It runs the image's startup copy to read
-the pointer tables in `.data`. The output is firmware content: keep it out
-of Git.
+the pointer tables in `.data`. The [host emulator](l6-host-hle.md) uses the
+same extraction to rasterize the display. The
+output is firmware content: keep it out of Git.

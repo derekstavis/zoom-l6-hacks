@@ -325,6 +325,9 @@ pub(crate) fn materialize(
     if fixture.gdb {
         args.extend(["--gdb-socket".into(), gdb_socket_path(dir).into_os_string()]);
     }
+    if let Some(speed) = config.hle_speed {
+        args.extend(["--hle-speed".into(), speed.to_string().into()]);
+    }
     drop(timer);
     let fixture = &Fixture {
         card_spec: if case_no_sd {
@@ -625,6 +628,9 @@ pub(crate) fn engine_args(options: &Options) -> Vec<String> {
     if options.start_paused {
         result.push("--start-paused".into());
     }
+    if let Some(speed) = options.hle_speed {
+        result.extend(["--hle-speed".into(), speed.to_string()]);
+    }
     result
 }
 /// Build persistent state by running a semantic headless scenario on an isolated device.
@@ -818,6 +824,7 @@ mod tests {
             qemu: PathBuf::new(),
             qemu_sha256: String::new(),
             app: None,
+            hle_speed: None,
         };
         let catalog = crate::catalog::load(&l6max_host::paths::repository_root()).unwrap();
         let scenario = catalog
@@ -859,6 +866,7 @@ mod tests {
                     qemu: PathBuf::new(),
                     qemu_sha256: String::new(),
                     app: None,
+                    hle_speed: None,
                 };
                 let fixture = case_fixture(&config, *model, id, Some(scenario)).unwrap();
                 if let Some(spec_path) = &fixture.card_spec {

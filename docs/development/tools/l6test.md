@@ -89,7 +89,8 @@ cargo l6test cache clean --cache target/l6test-cache
 - `--jobs N` boots up to N guests at once, each holding its share of the
   cores; a host-side case such as patch parity holds a share without a guest
   slot. Planning artifacts and keying tests run on every core. The default is a
-  quarter of the host's cores, at least 1. Each case has its own process group, state, card,
+  quarter of the host's cores, at least 1, or every core on the
+  [HLE](l6-host-hle.md#running-scenarios). Each case has its own process group, state, card,
   MIDI namespace, sockets and artifact directory. GUI cases run alone.
   Shareable cases run first. `--jobs 1` restores strictly sequential execution.
 

@@ -1,0 +1,17 @@
+[package]
+name = "l6-arm-exec"
+description = "Runs ARM Cortex-M7 code in Unicorn for l6-host-hle, in its own process"
+version.workspace = true
+edition.workspace = true
+publish.workspace = true
+# This program links the Unicorn engine, which is GPL-2.0-only, so it is
+# GPL-2.0-or-later and links no GPL-3.0 crate of this repository.
+license = "GPL-2.0-or-later"
+
+[dependencies]
+arm-exec-protocol = { path = "../arm-exec-protocol" }
+libc.workspace = true
+unicorn-engine = { version = "=2.1.5", default-features = false, features = ["arch_arm"] }
+
+[lints]
+workspace = true

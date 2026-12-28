@@ -84,8 +84,14 @@ struct Args {
     job_count: u64,
     #[arg(skip)]
     jobs: usize,
+    #[arg(skip)]
+    jobs_given: bool,
     #[arg(long)]
     qemu: Option<PathBuf>,
+    /// Run the HLE's guest clock this many times faster than real time, at
+    /// most. Needs `--qemu` to name the HLE.
+    #[arg(long, value_name = "SPEED", value_parser = l6max_host::engine::parse_hle_speed)]
+    hle_speed: Option<f64>,
     #[arg(long)]
     app: Option<PathBuf>,
     #[arg(long, default_value = "text", value_parser = ["text", "json"])]
@@ -158,6 +164,7 @@ impl Args {
         self.model_given = given("model");
         self.json = self.format == "json";
         self.jobs = usize::try_from(self.job_count).map_err(|_| "job count is too large")?;
+        self.jobs_given = given("job_count");
         self.only = self
             .only_values
             .as_deref()
@@ -586,17 +593,21 @@ fn execute(args: Args) -> Result<i32, String> {
     };
     let preflight = || -> Result<(Config, Value), String> {
         let browser_template_source_sha256 = patch_parity::verify_embedded_templates(root)?;
-        let config = load_config(
+        let mut config = load_config(
             &args.config,
             root,
             args.build,
             args.qemu.as_deref(),
             args.app.as_deref(),
         )?;
+        if args.hle_speed.is_some() && !l6max_host::engine::is_hle(&config.qemu) {
+            return Err("--hle-speed needs --qemu to name the HLE: QEMU runs in real time".into());
+        }
+        config.hle_speed = args.hle_speed;
         let _shared = l6max_host::shared_memory::SharedRam::new(2048).map_err(|e| {
             format!("shared memory unavailable: {e}; rerun with the required sandbox permissions")
         })?;
-        let mut manifest = json!({"schema":report::SCHEMA,"qemu":config.qemu,"qemu_sha256":config.qemu_sha256,"qemu_provenance":"explicitly pinned external binary; build source not attested","scenario_files":catalog::spec_dirs(root)?.iter().map(|dir|Ok((dir.strip_prefix(root).unwrap().display().to_string(),files(dir)?))).collect::<Result<BTreeMap<_,_>,String>>()?,"generated_scenarios":files(&generated_dir)?,"board_sources":files(&root.join("emulator/qemu/hw/arm"))?,"qemu_patches":files(&root.join("emulator/qemu/patches"))?,"logging":{"format":env::var("L6_LOG_FORMAT").unwrap_or_else(|_|"json".into()),"filter":env::var("RUST_LOG").unwrap_or_else(|_|l6max_host::logging::DEFAULT_FILTER.into())},"driver_sha256":hash(&env::current_exe().map_err(|e|e.to_string())?)?,"suite":args.suite,"case":args.case,"backend":args.backend,"model":args.model,"shard":args.shard.map(|s|format!("{}/{}",s.index,s.count)),"rerun":args.rerun,"retries":args.retries});
+        let mut manifest = json!({"schema":report::SCHEMA,"qemu":config.qemu,"qemu_sha256":config.qemu_sha256,"qemu_provenance":"explicitly pinned external binary; build source not attested","scenario_files":catalog::spec_dirs(root)?.iter().map(|dir|Ok((dir.strip_prefix(root).unwrap().display().to_string(),files(dir)?))).collect::<Result<BTreeMap<_,_>,String>>()?,"generated_scenarios":files(&generated_dir)?,"board_sources":files(&root.join("emulator/qemu/hw/arm"))?,"qemu_patches":files(&root.join("emulator/qemu/patches"))?,"logging":{"format":env::var("L6_LOG_FORMAT").unwrap_or_else(|_|"json".into()),"filter":env::var("RUST_LOG").unwrap_or_else(|_|l6max_host::logging::DEFAULT_FILTER.into())},"driver_sha256":hash(&env::current_exe().map_err(|e|e.to_string())?)?,"suite":args.suite,"case":args.case,"backend":args.backend,"model":args.model,"shard":args.shard.map(|s|format!("{}/{}",s.index,s.count)),"rerun":args.rerun,"retries":args.retries,"hle_speed":args.hle_speed});
         match git_provenance(root) {
             Ok(mut provenance) => manifest
                 .as_object_mut()
@@ -920,7 +931,14 @@ fn execute(args: Args) -> Result<i32, String> {
     // Artifacts and keys are host work and run across every core; only
     // booting a guest is limited to --jobs. --jobs 1 stays sequential.
     let cores = thread::available_parallelism().map_or(1, |cores| cores.get());
-    let workers = if args.jobs > 1 { cores } else { 1 };
+    // An HLE machine needs a fraction of a core, so unless --jobs says
+    // otherwise an HLE run boots a guest per core.
+    let guest_jobs = if !args.jobs_given && l6max_host::engine::is_hle(&config.qemu) {
+        cores
+    } else {
+        args.jobs
+    };
+    let workers = if guest_jobs > 1 { cores } else { 1 };
     // The running snapshot is for people watching a long run. Writing it
     // after every result would serialize up-to-date tests, which finish in
     // microseconds, behind a rewrite of every result so far.
@@ -928,7 +946,7 @@ fn execute(args: Args) -> Result<i32, String> {
     let results = schedule(
         &jobs,
         workers,
-        args.jobs,
+        guest_jobs,
         cores,
         |job| job.exclusive,
         run_job,

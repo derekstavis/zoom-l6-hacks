@@ -14,6 +14,8 @@ pub(crate) struct Config {
     pub(crate) qemu: PathBuf,
     pub(crate) qemu_sha256: String,
     pub(crate) app: Option<App>,
+    /// `--hle-speed`, for an HLE machine.
+    pub(crate) hle_speed: Option<f64>,
 }
 /// A packaged application, for the cases that test one.
 #[derive(Clone, serde::Serialize, serde::Deserialize)]
@@ -96,6 +98,7 @@ pub(crate) fn load_config(
         qemu_sha256: hash(&qemu)?,
         qemu,
         app: app.map(resolve_app).transpose()?,
+        hle_speed: None,
     })
 }
 

@@ -1,0 +1,12 @@
+[package]
+name = "arm-exec-protocol"
+description = "Messages between l6-host-hle and its ARM execution worker, l6-arm-exec"
+version.workspace = true
+edition.workspace = true
+publish.workspace = true
+# GPL-2.0-or-later so that both l6-arm-exec, which links the GPL-2.0-only
+# Unicorn engine, and the GPL-3.0-or-later host emulator can link it.
+license = "GPL-2.0-or-later"
+
+[lints]
+workspace = true

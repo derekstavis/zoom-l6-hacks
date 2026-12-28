@@ -20,6 +20,8 @@ behavior. Reuse an existing patch, hook site, or fixture before adding one.
 - Translate the observation to a focused [l6test case](../../../docs/development/tools/l6test.md)
   with a typed assertion, prepared state, and reviewed OLED reference when
   relevant. Check `results.json` before reporting a result, and commit the baseline diff the run leaves.
+  Iterate on the [high-level emulator](../../../docs/development/tools/l6-host-hle.md#when-to-use-the-hle)
+  when the cases run there, and qualify on QEMU.
 - Read the [patch API](../../../docs/development/patch-api.md) before choosing a
   hook. Put verified model-and-revision firmware facts in the shared firmware
   API, typed per its [firmware declarations](../../../docs/development/patch-api.md#firmware-declarations)

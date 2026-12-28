@@ -25,6 +25,8 @@ on:
       - .github/workflows/web.yml
   pull_request:
     paths:
+      - web/public/loadable-patches/accounting.json
+      - web/public/loadable-patches/manifest.json
       - web/src/lib/capacity-data.ts
       - web/tests/capacity-data.test.mjs
       - web/package.json

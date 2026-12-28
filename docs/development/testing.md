@@ -998,7 +998,10 @@ See [MAIN growth](../emulator/storage.md#l6max-110-main-growth) for static
 firmware placement and the SD loader's heap allocation. The
 [published accounting report](../../web/public/loadable-patches/accounting.json)
 records observed usage and the firmware, fixture, and executable identities for
-each measured workload.
+each measured workload. The [website capacity tests](../../web/tests/capacity-data.test.mjs)
+read that report and the [manifest](../../web/public/loadable-patches/manifest.json)
+to check that the patcher recognizes every published measurement and both
+stock RAM baselines.
 
 - [`l6-patch-heap`](../../tests/emulator/cases/l6/patching/patch-heap.toml)
   and [`l6max-patch-heap`](../../tests/emulator/cases/l6max/patching/patch-heap.toml)

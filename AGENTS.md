@@ -73,6 +73,11 @@ local accounting checks in [Generated patch matrix](docs/development/testing.md#
 Refresh stale measurements by rerunning the prebuilt cases with `--records` of the
 published report, not by editing the report.
 
+When changing the accounting schema, prebuilt case IDs or manifest fields,
+update the [website reader](web/src/lib/capacity-data.ts) and its
+[capacity tests](web/tests/capacity-data.test.mjs) in the same PR. Run
+`npm --prefix web run test:capacity` against the published report and manifest.
+
 Read `results.json`, not the exit code alone: BLOCKED cases did not run, and
 FLAKY is a timing flake to report, never a pass. Use short hashes from
 `manifest.json` and each result's `identity` in validation comments, and say

@@ -30,12 +30,12 @@ const count = (value: unknown): number | undefined =>
 
 function row(value: unknown): Measurement | undefined {
   const entry = record(value)
-  if (entry?.outcome !== 'PASS' || entry.phase !== 'execute' || entry.backend !== 'headless' ||
-      typeof entry.case !== 'string' || !entry.case.endsWith('.prebuilt')) return
+  if (entry?.outcome !== 'PASS' || entry.phase !== 'execute' || entry.backend !== 'headless') return
   const model = entry.model === 'l6max' ? 'L6max' : entry.model === 'l6' ? 'L6' : undefined
+  if (!model || typeof entry.case !== 'string' || !entry.case.startsWith(`${entry.model}.matrix.prebuilt.`)) return
   const resources = record(entry.resources)
   const selection = record(resources?.selection)
-  if (!model || !selection || selection.update_lifecycle || strings(selection.update_firmware)?.length) return
+  if (!selection || selection.update_lifecycle || strings(selection.update_firmware)?.length) return
   const firmware = strings(selection.firmware)
   const sd = selection.sd_bundle === null ? [] : strings(selection.sd_bundle)
   const effects = record(selection.effects)
@@ -70,7 +70,7 @@ function row(value: unknown): Measurement | undefined {
 export function readAccounting(input: unknown, published: unknown): MeasurementTable | null {
   const data = record(input)
   const manifest = record(published)
-  if (data?.schema !== 1 || data.outcome !== 'PASS' || !Array.isArray(data.cases) ||
+  if (data?.schema !== 2 || data.outcome !== 'PASS' || !Array.isArray(data.cases) ||
       typeof manifest?.accounting_assets_sha256 !== 'string' ||
       typeof manifest.generator_source_sha256 !== 'string' ||
       record(data.sources)?.assets !== manifest.accounting_assets_sha256) return null

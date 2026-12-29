@@ -62,7 +62,7 @@ pub struct Loader {
     pub identity: u32,
     /// Exclusive end of the resident patch area.
     pub resident_limit: u32,
-    /// End of the reserved region the image grows to.
+    /// Minimum padded image end. Resident code may extend beyond it.
     pub reserve_end: u32,
 }
 
@@ -224,7 +224,7 @@ pub fn compose(
             image.slot_end,
         )?;
         if let Some(loader) = loader
-            && applied.next_base > loader.resident_limit
+            && applied.base + applied.payload_len as u32 > loader.resident_limit
         {
             return Err(format!(
                 "{} exceeds the Patch loader resident limit",
@@ -263,7 +263,9 @@ pub fn compose(
         if grown > image.padding.len() || image.padding[..grown].iter().any(|&b| b != 0xff) {
             return Err("the Patch loader reserve overlaps non-erased package data".into());
         }
-        image.firmware.resize(reserve, 0xff);
+        if image.firmware.len() < reserve {
+            image.firmware.resize(reserve, 0xff);
+        }
     }
     let limit = loader.map_or(image.slot_end, |loader| {
         loader.resident_limit.min(image.slot_end)
@@ -445,6 +447,48 @@ mod tests {
         assert_eq!(build(0xe0).unwrap(), 0x10);
         assert_eq!(build(0xd0).unwrap(), 0);
         assert!(build(0xc0).unwrap_err().contains("resident limit"));
+    }
+
+    #[test]
+    fn l6max_loader_keeps_code_past_the_padding_and_stops_at_the_slot() {
+        let model = l6fw::Model::L6max;
+        let (resident_limit, reserve_end) = model.sd_loader_limits();
+        let base = model.first_payload(0);
+        let loader = Loader {
+            base,
+            payload: vec![0; 32],
+            hooks: vec![],
+            identity: base + 8,
+            resident_limit,
+            reserve_end,
+        };
+        let build = |end, padding: &[u8]| {
+            let original_length = (base - BASE) as usize;
+            let mut firmware = vec![0; original_length];
+            let mut patch = unit("resident", base + 32, vec![]);
+            patch.payload.resize((end - patch.base) as usize, 0x5a);
+            let image = Image {
+                model,
+                firmware: &mut firmware,
+                original_length,
+                padding,
+                firmware_base: BASE,
+                slot_end: model.slot_end(),
+            };
+            let result = compose(image, Some(&loader), vec![patch])?;
+            Ok::<_, String>((firmware, result.resident_free_bytes))
+        };
+        let mut padding = vec![0xff; (model.slot_end() - base) as usize];
+        let (small, free) = build(base + 64, &padding).unwrap();
+        assert_eq!(small.len(), (reserve_end - BASE) as usize);
+        assert_eq!(free, model.slot_end() - (base + 64));
+        let (full, free) = build(model.slot_end(), &padding).unwrap();
+        assert_eq!(full.len(), (model.slot_end() - BASE) as usize);
+        assert_eq!(full.last(), Some(&0x5a));
+        assert_eq!(free, 0);
+        assert!(build(model.slot_end() + 1, &padding).is_err());
+        padding[(reserve_end - base) as usize] = 0;
+        assert!(build(reserve_end + 1, &padding).is_err());
     }
 
     #[test]

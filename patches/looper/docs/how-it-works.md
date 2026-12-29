@@ -43,7 +43,7 @@ The live payload requests 1 MiB with [`static_buffers!`](../../../docs/developme
 
 Four MIDI parts and a replacement clip use 984 KiB including capture, leaving 40 KiB free. The 24-bit frame number preserves every sample position in a 60-second loop. Stop and Exit release access to the media buffers so the next request can reuse their addresses. FreeRTOS provides the storage and MIDI workers and semaphores on demand. The workers remain available until reset.
 
-With the Patch loader installed, firmware payloads share a separate 64 KiB resident window. The live Looper payload uses about 43 KiB. The builder rejects combinations that exceed the window.
+The live Looper payload uses about 43 KiB of [resident patch space](../../../docs/emulator/storage.md#l6max-110-main-growth). The Patch loader and other firmware patches share that space. SD modules use the FreeRTOS heap.
 
 ## Projects on microSD
 

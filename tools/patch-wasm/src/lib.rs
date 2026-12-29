@@ -349,7 +349,7 @@ pub fn native_firmware_fits_loader(
             })?;
         end = ((end + 15) & !15) + length as u32;
     }
-    Ok(end <= loader.resident_limit)
+    Ok(end <= loader.resident_limit.min(model.resident_limit()))
 }
 
 fn firmware_payload_layout(
@@ -360,7 +360,7 @@ fn firmware_payload_layout(
     let plan = Plan::new(model, Delivery::Browser, selected, &[])?;
     let mut end = stock_payload_base(model)?;
     let mut size = 0;
-    let mut limit = model.slot_end();
+    let mut limit = model.resident_limit();
     if with_loader {
         let selected: Vec<_> = plan.patches.iter().map(String::as_str).collect();
         let loader = find_loader(model, end, &selected)?;
@@ -625,7 +625,7 @@ pub fn stock_resident_free_bytes(model: Model, main_length: u32, padding: &[u8])
     compose::resident_free_bytes(
         model.main_base() + main_length,
         padding,
-        model.slot_end(),
+        model.resident_limit(),
         model.first_payload(main_length as usize),
     )
 }

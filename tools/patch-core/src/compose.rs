@@ -116,6 +116,7 @@ pub fn compose(
     // A patch hooking one of the loader's sites continues into the loader.
     let mut targets = BTreeMap::new();
     let mut loader_ranges = Vec::new();
+    let resident_end = image.slot_end.min(image.model.resident_limit());
     let stock_end = image.firmware_base + image.original_length as u32;
     let mut next_base = (stock_end + 15) & !15;
     if let Some(loader) = loader {
@@ -157,7 +158,7 @@ pub fn compose(
             &edits,
             image.padding,
             image.firmware_base,
-            loader.resident_limit,
+            loader.resident_limit.min(resident_end),
         )
         .map_err(|error| format!("Patch loader: {error}"))?;
         next_base = applied.next_base;
@@ -221,7 +222,7 @@ pub fn compose(
             &edits,
             image.padding,
             image.firmware_base,
-            image.slot_end,
+            resident_end,
         )?;
         if let Some(loader) = loader
             && applied.base + applied.payload_len as u32 > loader.resident_limit
@@ -253,6 +254,9 @@ pub fn compose(
         )?;
     }
     if let Some(loader) = loader {
+        if loader.reserve_end > resident_end {
+            return Err("the loader reserve exceeds the resident area".into());
+        }
         let reserve = loader
             .reserve_end
             .checked_sub(image.firmware_base)
@@ -267,8 +271,8 @@ pub fn compose(
             image.firmware.resize(reserve, 0xff);
         }
     }
-    let limit = loader.map_or(image.slot_end, |loader| {
-        loader.resident_limit.min(image.slot_end)
+    let limit = loader.map_or(resident_end, |loader| {
+        loader.resident_limit.min(resident_end)
     });
     Ok(Composition {
         placed,
@@ -447,6 +451,47 @@ mod tests {
         assert_eq!(build(0xe0).unwrap(), 0x10);
         assert_eq!(build(0xd0).unwrap(), 0);
         assert!(build(0xc0).unwrap_err().contains("resident limit"));
+    }
+
+    #[test]
+    fn l6_resident_payloads_stop_before_the_registry_with_or_without_loader() {
+        let model = l6fw::Model::L6;
+        let (resident_limit, reserve_end) = model.sd_loader_limits();
+        let original_length = 750_316;
+        let base = model.first_payload(original_length);
+        let loader = Loader {
+            base,
+            payload: vec![0; 32],
+            hooks: vec![],
+            identity: base + 8,
+            resident_limit,
+            reserve_end,
+        };
+        let padding = vec![0xff; (model.slot_end() - model.main_base()) as usize - original_length];
+        for loader in [None, Some(&loader)] {
+            let start = base + if loader.is_some() { 32 } else { 0 };
+            let build = |length| {
+                let mut firmware = vec![0; original_length];
+                let image = Image {
+                    model,
+                    firmware: &mut firmware,
+                    original_length,
+                    padding: &padding,
+                    firmware_base: model.main_base(),
+                    slot_end: model.slot_end(),
+                };
+                let mut patch = unit("resident", start, vec![]);
+                patch.payload.resize(length, 0x5a);
+                let result = compose(image, loader, vec![patch])?;
+                Ok::<_, String>((firmware, result.resident_free_bytes))
+            };
+            let available = 163_088 - (start - base) as usize;
+            assert_eq!(build(32).unwrap().1 as usize, available - 32);
+            let (full, free) = build(available).unwrap();
+            assert_eq!(free, 0);
+            assert_eq!(full.last(), Some(&0x5a));
+            assert!(build(available + 1).is_err());
+        }
     }
 
     #[test]

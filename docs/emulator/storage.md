@@ -76,6 +76,26 @@ application executes at `0x80000000`; its installed NOR region starts at
 | `0x1fe000–0x1fefff` | Unclassified | No verified assignment |
 | `0x1ff000–0x1fffff` | Firmware-update marker sector | Eight-byte `FW UPDT\0` read/write/erase routines |
 
+### L6 1.20 MAIN growth
+
+The L6 MAIN image loads at `0x80001000` and ends at `0x800b82ec`. The first
+16-byte aligned payload starts at `0x800b82f0`. The startup scatter table
+at `0x800a7fc0..0x800a8040` leaves the gap up to `.data` at `0x800e2400`
+untouched. The [Patch loader registry root](../../tools/patch-abi/src/lib.rs)
+occupies `0x800e0000` and the MIDI recorder's firmware state pointer follows
+at `0x800e0004`.
+
+The builder ends resident payloads before the registry root in both build
+modes. This leaves 163,088 bytes before loader code, other patches and
+alignment. The loader allocates SD modules on the heap. It still pads small
+images to `0x800c8000` for compatibility. A larger payload may use erased
+padding up to the resident limit.
+
+The package MAIN slot spans `0x284ff8` bytes and the emulator's 2 MiB MAIN
+NOR model accepts up to `0x1a2ff8` bytes of MAIN. Both extend past the
+runtime state above. QEMU loads a fixed NOR range for L6. The physical L6
+bootloader's copy and update limits remain unverified.
+
 ### L6max 1.10 MAIN growth
 
 The supported L6max 1.10 package has a fixed MAIN slot of `0x1a2ff8`
@@ -87,18 +107,7 @@ bytes remain between that address and the slot end. Alignment, the loader
 itself and other patches reduce the space available for a particular payload.
 The builder also requires consumed package padding to be erased.
 These are bounds for the supported package layout, not a guarantee that a
-maximum-sized image is safe at runtime or accepted by the physical updater. The
-L6 package has a different layout and load address; do not apply this bound
-to its package. The L6 builder's package-layout limit is `0x284ff8` bytes,
-but the current emulator's 2 MiB MAIN NOR model accepts at most `0x1a2ff8`
-bytes of MAIN. A larger package can therefore pass the builder's slot check
-but be rejected by the emulator. L6 1.20 startup initializes `.data` at
-`0x800e2400`, and the SD loader uses a root word at `0x800e0000`.
-The stock image ends at `0x800b82ec`, before the reserved SD patch window
-that starts at `0x800c0000`. The package slot extends past these RAM regions.
-Neither the package bound nor the emulator's smaller bound establishes safe
-physical L6 growth; the installed layout and runtime space need separate
-investigation.
+maximum-sized image is safe at runtime or accepted by the physical updater.
 
 ```text
 L6max 1.10 MAIN address space (not to scale; ranges are half-open)

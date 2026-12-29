@@ -6,7 +6,7 @@
   "payload_file": "patch-loader-L6max-107-80108000.bin",
   "payload_length": 9312,
   "reserve_end": "0x80118000",
-  "resident_limit": "0x80118000",
+  "resident_limit": "0x801a2ff8",
   "sites": [
     {
       "address": "0x8000fe08",

@@ -326,8 +326,8 @@ pub fn native_firmware_fits_loader(
         .find(|(label, _, _)| *label == model.label())
         .ok_or_else(|| format!("missing firmware templates for {}", model.label()))?;
     let loader = parse_loader(payload, metadata)?;
-    let align = |base: u32, length: usize| (base + length as u32 + 15) & !15;
-    let mut base = align(loader.base, loader.template.len());
+    // Align each start. The last payload may end at the unaligned slot boundary.
+    let mut end = loader.base + loader.template.len() as u32;
     for name in &plan.patches {
         let name = if unit.contains(name) {
             if std::mem::replace(&mut placed_unit, true) {
@@ -347,9 +347,9 @@ pub fn native_firmware_fits_loader(
                     model.label()
                 )
             })?;
-        base = align(base, length);
+        end = ((end + 15) & !15) + length as u32;
     }
-    Ok(base <= loader.resident_limit)
+    Ok(end <= loader.resident_limit)
 }
 
 fn firmware_payload_layout(
@@ -358,22 +358,23 @@ fn firmware_payload_layout(
     with_loader: bool,
 ) -> Result<(usize, bool), String> {
     let plan = Plan::new(model, Delivery::Browser, selected, &[])?;
-    let mut base = stock_payload_base(model)?;
+    let mut end = stock_payload_base(model)?;
     let mut size = 0;
     let mut limit = model.slot_end();
     if with_loader {
         let selected: Vec<_> = plan.patches.iter().map(String::as_str).collect();
-        let loader = find_loader(model, base, &selected)?;
+        let loader = find_loader(model, end, &selected)?;
         size += loader.template.len();
-        base = (base + loader.template.len() as u32 + 15) & !15;
+        end += loader.template.len() as u32;
         limit = limit.min(loader.resident_limit);
     }
     for name in &plan.patches {
+        let base = (end + 15) & !15;
         let unit = find_unit(name, model, base)?;
         size += unit.template.len();
-        base = (base + unit.template.len() as u32 + 15) & !15;
+        end = base + unit.template.len() as u32;
     }
-    Ok((size, base <= limit))
+    Ok((size, end <= limit))
 }
 
 #[wasm_bindgen(js_name = featureSelection)]

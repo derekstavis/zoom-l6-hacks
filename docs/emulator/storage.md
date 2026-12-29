@@ -83,9 +83,9 @@ The supported L6max 1.10 package has a fixed MAIN slot of `0x1a2ff8`
 MAIN image is `0x107fe8` (1,081,320) bytes, leaving `0x9b010` (634,896)
 bytes of package padding. The patch builder starts static payloads at
 `0x80108000`, 24 bytes after the stock image; at most `0x9aff8` (634,872)
-bytes remain between that address and the slot end. Alignment, other patches,
-and any reserved loader space reduce the space available for a particular
-payload. The builder also requires consumed package padding to be erased.
+bytes remain between that address and the slot end. Alignment, the loader
+itself and other patches reduce the space available for a particular payload.
+The builder also requires consumed package padding to be erased.
 These are bounds for the supported package layout, not a guarantee that a
 maximum-sized image is safe at runtime or accepted by the physical updater. The
 L6 package has a different layout and load address; do not apply this bound
@@ -105,7 +105,7 @@ L6max 1.10 MAIN address space (not to scale; ranges are half-open)
 0x80000000  stock MAIN in SDRAM, copied from NOR 0x050000
 0x80107fe8  stock MAIN ends
 0x80108000  static patch payloads start
-0x80118000  loader's resident limit and padded MAIN end; physical captured patched image ends
+0x80118000  minimum padded MAIN end with loader; captured patched image ends
 0x801a2ff8  package MAIN slot ends; safe use not established
 0x80200000  firmware data and BSS region
 0x808a4148  first FreeRTOS heap block, including task stacks
@@ -113,8 +113,12 @@ L6max 1.10 MAIN address space (not to scale; ranges are half-open)
 ```
 
 The package's static payload area is separate from the FreeRTOS heap. SD
-modules are heap allocations. With the loader present, L6max static payloads
-may occupy the padded MAIN image up to its observed end at `0x80118000`.
+modules are heap allocations. L6max builds with and without the Patch loader
+use the same package slot limit. With the loader, the builder pads smaller
+images to `0x80118000` and preserves larger payloads through their actual end.
+The remaining resident space starts at the next aligned payload address.
+It includes reusable padding and ends at the first non-erased byte or the
+slot boundary, whichever comes first.
 The arena addresses and an observed patched heap walk come from L6max 1.10;
 free bytes and task stack locations vary with workload and allocation order.
 Neither a successful 64 MiB SDRAM dump nor these addresses establish physical

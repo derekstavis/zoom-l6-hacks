@@ -937,7 +937,9 @@ with `_`:
 
 A combination with SD patches or SD effects needs the Patch loader. The
 generator leaves out firmware selections that would end past the loader's
-resident limit. It adds up the payload lengths `cargo l6patch prebuilt` records
+resident limit. On [L6max](../emulator/storage.md#l6max-110-main-growth)
+the limit is the same with or without the loader. The generator adds up
+the payload lengths `cargo l6patch prebuilt` records
 in `tools/patch-wasm/templates/manifest.json`, so listing cases needs no
 firmware. Effects in firmware are one composed unit with the effect router and
 the packages they require, so each firmware effect map records one length,

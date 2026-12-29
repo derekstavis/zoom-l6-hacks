@@ -132,13 +132,13 @@ impl Model {
         }
     }
 
-    /// The exclusive resident patch limit and padded MAIN end with the loader.
+    /// The exclusive resident patch limit and minimum padded MAIN end with the loader.
     pub fn sd_loader_limits(self) -> (u32, u32) {
         match self {
             Model::L6 => (0x800c_0000, 0x800c_8000),
-            // SD modules use the heap. Resident patches may fill the existing
-            // padded image through its observed end.
-            Model::L6max => (0x8011_8000, 0x8011_8000),
+            // SD modules use the heap. Preserve the existing padding for
+            // smaller builds, but share the firmware-only slot limit.
+            Model::L6max => (self.slot_end(), 0x8011_8000),
         }
     }
 }
@@ -684,7 +684,11 @@ mod tests {
             );
             let (resident_limit, reserve_end) = model.sd_loader_limits();
             assert!(model.first_payload(0) < resident_limit);
-            assert!(resident_limit <= reserve_end && reserve_end <= model.slot_end());
+            assert!(reserve_end <= model.slot_end());
+            match model {
+                Model::L6 => assert!(resident_limit < reserve_end),
+                Model::L6max => assert_eq!(resident_limit, model.slot_end()),
+            }
         }
     }
 

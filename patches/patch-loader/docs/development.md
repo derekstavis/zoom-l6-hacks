@@ -11,9 +11,10 @@ card's `PATCHES/` directory. A loaded patch stays in RAM until reboot, including
 across card removal. Firmware-installed patches continue to work alongside SD
 modules.
 
-On [L6max 1.10](../../../docs/emulator/storage.md#l6max-110-main-growth),
-the loader shares the same MAIN slot as other resident patches. The loader
-uses the heap for SD modules. L6 retains its separate resident limit.
+The loader shares resident space with firmware patches and uses the heap
+for SD modules. Installing it leaves the model's resident limit unchanged.
+See the [L6 1.20](../../../docs/emulator/storage.md#l6-120-main-growth) and
+[L6max 1.10](../../../docs/emulator/storage.md#l6max-110-main-growth) layouts.
 
 The checks protect against unsupported or accidentally damaged patch files;
 they do not make third-party patch code trustworthy or defend against a

@@ -11,6 +11,7 @@ schemars = ["dep:schemars"]
 
 [dependencies]
 clap.workspace = true
+patch-abi = { path = "../patch-abi", default-features = false }
 schemars = { workspace = true, optional = true }
 serde.workspace = true
 serde_json.workspace = true

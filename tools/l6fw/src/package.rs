@@ -132,14 +132,23 @@ impl Model {
         }
     }
 
-    /// The exclusive resident patch limit and minimum padded MAIN end with the loader.
-    pub fn sd_loader_limits(self) -> (u32, u32) {
+    /// Exclusive resident end for both firmware-only and SD loader builds.
+    /// L6's package extends into runtime state. Keep the registry root and
+    /// the neighboring MIDI recorder root clear even without the loader.
+    pub fn resident_limit(self) -> u32 {
         match self {
-            Model::L6 => (0x800c_0000, 0x800c_8000),
-            // SD modules use the heap. Preserve the existing padding for
-            // smaller builds, but share the firmware-only slot limit.
-            Model::L6max => (self.slot_end(), 0x8011_8000),
+            Model::L6 => patch_abi::registry::L6_POINTER,
+            Model::L6max => self.slot_end(),
         }
+    }
+
+    /// Preserve the minimum padded MAIN length of existing loader builds.
+    pub fn sd_loader_limits(self) -> (u32, u32) {
+        let reserve_end = match self {
+            Model::L6 => 0x800c_8000,
+            Model::L6max => 0x8011_8000,
+        };
+        (self.resident_limit(), reserve_end)
     }
 }
 
@@ -684,9 +693,10 @@ mod tests {
             );
             let (resident_limit, reserve_end) = model.sd_loader_limits();
             assert!(model.first_payload(0) < resident_limit);
-            assert!(reserve_end <= model.slot_end());
+            assert!(reserve_end <= resident_limit);
+            assert_eq!(resident_limit, model.resident_limit());
             match model {
-                Model::L6 => assert!(resident_limit < reserve_end),
+                Model::L6 => assert!(resident_limit < model.slot_end()),
                 Model::L6max => assert_eq!(resident_limit, model.slot_end()),
             }
         }

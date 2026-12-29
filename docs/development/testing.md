@@ -936,9 +936,10 @@ with `_`:
 | `<model>.matrix.hosted.<patch>` | the website's hosted module on the card |
 
 A combination with SD patches or SD effects needs the Patch loader. The
-generator leaves out firmware selections that would end past the loader's
-resident limit. On [L6max](../emulator/storage.md#l6max-110-main-growth)
-the limit is the same with or without the loader. The generator adds up
+generator leaves out firmware selections that would exceed the model's
+resident limit once the loader is included. Both [L6](../emulator/storage.md#l6-120-main-growth)
+and [L6max](../emulator/storage.md#l6max-110-main-growth) use the same limit
+with or without the loader. The generator adds up
 the payload lengths `cargo l6patch prebuilt` records
 in `tools/patch-wasm/templates/manifest.json`, so listing cases needs no
 firmware. Effects in firmware are one composed unit with the effect router and

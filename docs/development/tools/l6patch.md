@@ -91,7 +91,7 @@ both hand the results to `patch_core::compose`. It chains hooks that share a
 site in patch order, ending in the Patch loader's handler when there is one;
 places each payload; links the identity ring; and grows the image to the
 loader's reserve when present. Static payloads take `PAYLOAD_BASE` from the
-builder. On L6, placement starts at the stock MAIN end rounded up to a 16-byte
+builder. On [L6](../../emulator/storage.md#l6-120-main-growth), placement starts at the stock MAIN end rounded up to a 16-byte
 boundary and consumes erased package padding. See the [L6max layout](../../emulator/storage.md#l6max-110-main-growth)
 for its fixed starting address. `l6fw::replace_main` writes the longer MAIN
 into the package.
@@ -123,7 +123,7 @@ The templates manifest also records `payload_lengths`: the native payload
 length of every selection each model can install in firmware. A payload's
 length does not depend on its base, and `prebuilt` fails if any template
 disagrees. The case generator uses these lengths to leave out combinations
-that exceed the Patch loader's resident limit.
+that exceed the model's resident limit after including the Patch loader.
 
 See the [prebuilt artifact workflow](../testing.md#generated-firmware-and-sd-artifacts)
 for source fingerprints and validation.

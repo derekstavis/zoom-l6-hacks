@@ -10,6 +10,7 @@ license.workspace = true
 schemars = ["dep:schemars"]
 
 [dependencies]
+firmware-api.workspace = true
 clap.workspace = true
 patch-abi = { path = "../patch-abi", default-features = false }
 schemars = { workspace = true, optional = true }

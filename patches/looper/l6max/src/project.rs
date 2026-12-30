@@ -3,7 +3,7 @@ use super::audio::{MAX_FRAMES, MIN_FRAMES, can_commit, same_media, storage_call}
 use super::smf;
 use super::wave::{self, Format, Wave, read_exact};
 use super::{
-    FS_ATTR_DIRECTORY, FS_FIND_NOT_FOUND, File, MIDI_SOURCE, PART_COUNT, Part, Take,
+    FS_FIND_NOT_FOUND, FsAttributes, File, MIDI_SOURCE, PART_COUNT, Part, Take,
     fs_create_directory, fs_directory_defaults, fs_find_close, fs_find_first, fs_find_next,
     fs_ready, sys_read_clock,
 };
@@ -217,7 +217,7 @@ pub(super) unsafe fn ensure_directory(folder: Folder, request: u32) -> Result<()
 unsafe fn ensure_one_directory(path: *const u16, request: u32) -> Result<(), ()> {
     let mut search = [0u32; SEARCH_WORDS];
     let search = search.as_mut_ptr().cast();
-    let result = unsafe { fs_find_first(path, FS_ATTR_DIRECTORY, search) };
+    let result = unsafe { fs_find_first(path, FsAttributes::DIRECTORY, search) };
     unsafe { fs_find_close(search) };
     let status = if result == FS_FIND_NOT_FOUND {
         if !can_commit(request) {
@@ -234,7 +234,7 @@ unsafe fn scan(mut visit: impl FnMut(Folder) -> Result<(), ()>) -> Result<(), ()
     let pattern = build_path(b"*", b"");
     let mut search = [0u32; SEARCH_WORDS];
     let pointer = search.as_mut_ptr().cast();
-    let mut status = unsafe { fs_find_first(pattern.as_ptr(), FS_ATTR_DIRECTORY, pointer) };
+    let mut status = unsafe { fs_find_first(pattern.as_ptr(), FsAttributes::DIRECTORY, pointer) };
     let result = (|| {
         for _ in 0..MAX_ENTRIES {
             if status == FS_FIND_NOT_FOUND {

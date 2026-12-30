@@ -331,11 +331,13 @@ impl Scope {
         )
     }
     pub(super) fn assert_mapping(&mut self, session: &Session, wall: u64) -> Result<Value, String> {
+        const ENTRY: u32 = core::mem::size_of::<l6::PanelEventEntry>() as u32;
+        const COLUMN: u32 = ENTRY * l6::PANEL_EVENT_ROWS as u32;
         self.check(session)?;
         let entry = if self.column == 0 {
-            l6::PANEL_COLUMN0_EVENT_TABLE + u32::from(self.row) * 0x14
+            l6::panel_column0_event_table + u32::from(self.row) * ENTRY
         } else {
-            l6::PANEL_EVENT_TABLE + u32::from(self.column) * 0xa0 + u32::from(self.row) * 0x14
+            l6::panel_event_table + u32::from(self.column) * COLUMN + u32::from(self.row) * ENTRY
         };
         let bytes = session
             .control()

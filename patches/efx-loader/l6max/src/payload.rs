@@ -11,13 +11,14 @@ use core::sync::atomic::{AtomicU32, Ordering};
 const EFFECT_STATE_OFFSET: usize = 0x100;
 const EFFECT_STATE: usize = dsp_effect_workspace.address() + EFFECT_STATE_OFFSET;
 const CALLBACK_CLOSED: u32 = 1 << 31;
-const ROOM_CALLBACK: u32 = 0x2028_0ab9;
-const SPRING_CALLBACK: u32 = 0x2028_2221;
-const ACTIVE_CALLBACK: *mut u32 = 0x202a_6f20 as *mut u32;
 const BLOCK_SIZE: usize = 64;
 
+fn callback() -> Callback<EffectCallback> {
+    Callback::new(dual_effect_callback)
+}
+
 fn callback_address() -> u32 {
-    dual_effect_callback as *const () as usize as u32 | 1
+    callback().address()
 }
 
 const _: () = assert!(
@@ -99,7 +100,6 @@ static PREVIOUS_PARAMETER_MODE: AtomicU32 = AtomicU32::new(u32::MAX);
 
 const EVENT_PENDING: u32 = 1;
 const EVENT_TAP_TEMPO: u32 = 1 << 31;
-const RECORDER_WINDOW: u32 = 0x8020_0408;
 const EFX_PARAMETER_MODE: u32 = 6;
 const PARAMETER_RING_PATTERN: u32 = 0;
 
@@ -253,19 +253,19 @@ fn callback_leave() {
     DUAL_EFFECT_CALLBACK_GATE.fetch_sub(1, Ordering::Release);
 }
 
-unsafe fn clear_callback_output(descriptor: *mut u8) {
+unsafe fn clear_callback_output(descriptor: *mut EffectDescriptor) {
     if descriptor.is_null() {
         return;
     }
-    let buffer = unsafe { core::ptr::read_volatile(descriptor.add(4).cast::<u32>()) } as *mut f32;
-    let control_link = unsafe { core::ptr::read_volatile(descriptor.add(28).cast::<u32>()) };
-    let control_target = if control_link == 0 {
+    let buffer = unsafe { core::ptr::read_volatile(&raw const (*descriptor).buffer) }.get_mut();
+    let control_link = unsafe { core::ptr::read_volatile(&raw const (*descriptor).control_link) };
+    let control_target = if control_link.is_null() {
         core::ptr::null_mut()
     } else {
-        unsafe { core::ptr::read_volatile(control_link as *const u32) as *mut u32 }
+        unsafe { core::ptr::read_volatile(control_link.get()) }.get_mut()
     };
     let control_source =
-        unsafe { core::ptr::read_volatile(descriptor.add(32).cast::<u32>()) as *const u32 };
+        unsafe { core::ptr::read_volatile(&raw const (*descriptor).control_source) }.get();
     if !buffer.is_null() {
         for frame in 0..BLOCK_SIZE {
             unsafe {
@@ -296,34 +296,36 @@ pub unsafe fn effect_replacements_workspace_clear() {
     DUAL_EFFECT_ACTIVE_EFFECT.store(0, Ordering::Relaxed);
     DUAL_EFFECT_ACTIVE_EFFECT_LEN.store(0, Ordering::Relaxed);
     let continuation = hook_continue();
-    finish_effect_selection(unsafe { mixer_get_efx_type(0) });
+    finish_effect_selection(unsafe { mixer_get_efx_type(0).0 });
     continuation
 }
 
 #[function_entry_hook(mixer_set_efx_type)]
-pub unsafe fn effect_replacements_set_effect_type(bus: u32, effect_type: u32) {
+pub unsafe fn effect_replacements_set_effect_type(bus: u32, requested: EfxType) {
+    let effect_type = requested.0;
     DUAL_EFFECT_TYPE_SET_HITS.fetch_add(1, Ordering::Relaxed);
     if effect_type < 32 {
         DUAL_EFFECT_TYPE_SET_SEEN.fetch_or(1 << effect_type, Ordering::Relaxed);
     }
     if bus != 0 {
-        return hook_continue(bus, effect_type);
+        return hook_continue(bus, requested);
     }
     close_and_drain();
     if effect_type != DUAL_EFFECT_PROCESSOR_TYPE.load(Ordering::Acquire) {
         unsafe { deactivate_editor_for_effect_change() };
     }
-    let continuation = hook_continue(bus, effect_type);
-    finish_effect_selection(unsafe { mixer_get_efx_type(0) });
+    let continuation = hook_continue(bus, requested);
+    finish_effect_selection(unsafe { mixer_get_efx_type(0).0 });
     continuation
 }
 
 #[function_entry_hook(mixer_apply_effect_type)]
-pub unsafe fn effect_replacements_select_callback(effect_type: u32, force_refresh: u32) -> u32 {
+pub unsafe fn effect_replacements_select_callback(requested: EfxType, force_refresh: u32) -> u32 {
+    let effect_type = requested.0;
     if effect_type != DUAL_EFFECT_PROCESSOR_TYPE.load(Ordering::Acquire) {
         unsafe { deactivate_editor_for_effect_change() };
     }
-    let continuation = hook_continue(effect_type, force_refresh);
+    let continuation = hook_continue(requested, force_refresh);
     finish_effect_selection(effect_type);
     continuation
 }
@@ -336,9 +338,9 @@ pub unsafe fn effect_replacements_encoder_event(
     delta: i32,
     value: u32,
 ) {
-    let slot = unsafe { mixer_get_efx_type(0) };
+    let slot = unsafe { mixer_get_efx_type(0).0 };
     let count = parameter_count(slot);
-    if unsafe { current_window.read() } != RECORDER_WINDOW
+    if unsafe { current_window.read() } != gui_recorder_window.as_ptr()
         || DUAL_EFFECT_PARAMETER_EDIT_MODE.load(Ordering::Acquire) == 0
         || DUAL_EFFECT_PROCESSOR_TYPE.load(Ordering::Acquire) != slot
         || mode != 6
@@ -379,10 +381,10 @@ pub unsafe fn effect_replacements_encoder_event(
 
 #[function_entry_hook(l6max_tap_press_handler)]
 pub unsafe fn effect_replacements_tap_event() {
-    if unsafe { current_window.read() } != RECORDER_WINDOW {
+    if unsafe { current_window.read() } != gui_recorder_window.as_ptr() {
         return hook_continue();
     }
-    let slot = unsafe { mixer_get_efx_type(0) };
+    let slot = unsafe { mixer_get_efx_type(0).0 };
     match effect_replacement_config::tap_action(slot) {
         1 if replacement_for(slot).is_some()
             && DUAL_EFFECT_PROCESSOR_TYPE.load(Ordering::Acquire) == slot =>
@@ -426,7 +428,7 @@ pub unsafe fn effect_replacements_panel_mode(mode: u32, event: u32) {
         && DUAL_EFFECT_PARAMETER_EDIT_MODE.swap(0, Ordering::AcqRel) != 0
     {
         PREVIOUS_PARAMETER_MODE.store(u32::MAX, Ordering::Release);
-        unsafe { set_parameter_edit_mode(unsafe { mixer_get_efx_type(0) }, false) };
+        unsafe { set_parameter_edit_mode(unsafe { mixer_get_efx_type(0).0 }, false) };
     }
     let continuation = hook_continue(mode, event);
     if mode < 10 {
@@ -442,7 +444,7 @@ pub unsafe fn effect_replacements_ring_refresh(ring: u32, pattern: u32, value: u
         STOCK_RING_VALUES[ring as usize].store(value, Ordering::Relaxed);
         STOCK_RING_VALID.fetch_or(1 << ring, Ordering::Release);
     }
-    if ring < parameter_count(unsafe { mixer_get_efx_type(0) }) as u32
+    if ring < parameter_count(unsafe { mixer_get_efx_type(0).0 }) as u32
         && DUAL_EFFECT_PARAMETER_EDIT_MODE.load(Ordering::Acquire) != 0
     {
         let position = ring_pattern_row(PARAMETER_RING_POSITIONS[ring as usize].load(Ordering::Acquire));
@@ -457,37 +459,37 @@ pub unsafe fn effect_replacements_ring_refresh(ring: u32, pattern: u32, value: u
 pub unsafe fn effect_replacements_stream_entry() {
     DSP_STREAM_ENTRY_HITS.fetch_add(1, Ordering::Relaxed);
     let continuation = hook_continue();
-    let slot = unsafe { mixer_get_efx_type(0) };
+    let slot = unsafe { mixer_get_efx_type(0).0 };
     if replacement_for(slot).is_some() {
-        let stock = unsafe { core::ptr::read_volatile(ACTIVE_CALLBACK) };
+        let stock = dsp_active_effect_callback.read().address();
         if stock != callback_address() {
             DUAL_EFFECT_CALLBACK_ORIGINAL.store(stock, Ordering::Release);
         }
         if DUAL_EFFECT_SELECTION_PENDING.load(Ordering::Acquire) == 0
             && DUAL_EFFECT_PROCESSOR_TYPE.load(Ordering::Acquire) == slot
         {
-            unsafe { core::ptr::write_volatile(ACTIVE_CALLBACK, callback_address()) };
+            dsp_active_effect_callback.write(callback());
         }
     }
     continuation
 }
 
 #[unsafe(no_mangle)]
-pub unsafe extern "C" fn dual_effect_callback(context: *mut u8, descriptor: *mut u8) {
+pub unsafe extern "C" fn dual_effect_callback(context: *mut u8, descriptor: *mut EffectDescriptor) {
     DUAL_EFFECT_CALLBACK_HITS.fetch_add(1, Ordering::Relaxed);
     DUAL_EFFECT_CALLBACK_CONTEXT.store(context as u32, Ordering::Relaxed);
     DUAL_EFFECT_CALLBACK_DESCRIPTOR.store(descriptor as u32, Ordering::Relaxed);
     let original = DUAL_EFFECT_CALLBACK_ORIGINAL.load(Ordering::Acquire);
-    let slot = if original == ROOM_CALLBACK {
+    let slot = if original == dsp_room_effect_callback_runtime::pointer() as usize as u32 {
         ROOM_CALLBACK_HITS.fetch_add(1, Ordering::Relaxed);
         ROOM_CALLBACK_ADMITTED.fetch_add(1, Ordering::Relaxed);
         1
-    } else if original == SPRING_CALLBACK {
+    } else if original == dsp_spring_effect_callback_runtime::pointer() as usize as u32 {
         SPRING_CALLBACK_HITS.fetch_add(1, Ordering::Relaxed);
         SPRING_CALLBACK_ADMITTED.fetch_add(1, Ordering::Relaxed);
         2
     } else {
-        unsafe { mixer_get_efx_type(0) }
+        unsafe { mixer_get_efx_type(0).0 }
     };
     if replacement_for(slot).is_none() || !callback_enter() {
         unsafe { clear_callback_output(descriptor) };
@@ -500,19 +502,19 @@ pub unsafe extern "C" fn dual_effect_callback(context: *mut u8, descriptor: *mut
     }
 }
 
-unsafe fn process_effect_block(slot: u32, descriptor: *mut u8) -> bool {
+unsafe fn process_effect_block(slot: u32, descriptor: *mut EffectDescriptor) -> bool {
     if descriptor.is_null() {
         return false;
     }
-    let buffer = unsafe { core::ptr::read_volatile(descriptor.add(4).cast::<u32>()) } as *mut f32;
-    let control_link = unsafe { core::ptr::read_volatile(descriptor.add(28).cast::<u32>()) };
-    let control_target = if control_link == 0 {
+    let buffer = unsafe { core::ptr::read_volatile(&raw const (*descriptor).buffer) }.get_mut();
+    let control_link = unsafe { core::ptr::read_volatile(&raw const (*descriptor).control_link) };
+    let control_target = if control_link.is_null() {
         core::ptr::null_mut()
     } else {
-        unsafe { core::ptr::read_volatile(control_link as *const u32) as *mut u32 }
+        unsafe { core::ptr::read_volatile(control_link.get()) }.get_mut()
     };
     let control_source =
-        unsafe { core::ptr::read_volatile(descriptor.add(32).cast::<u32>()) as *const u32 };
+        unsafe { core::ptr::read_volatile(&raw const (*descriptor).control_source) }.get();
     if buffer.is_null() || control_target.is_null() || control_source.is_null() {
         return false;
     }

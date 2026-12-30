@@ -28,39 +28,29 @@ static SAVE_PENDING: AtomicU8 = AtomicU8::new(SAVE_IDLE);
 #[unsafe(link_section = ".data.rate_dialog")]
 static DIALOG: AtomicPtr<Dialog> = AtomicPtr::new(core::ptr::null_mut());
 
-type WindowCallback = unsafe extern "C" fn() -> u32;
-type InputCallback = unsafe extern "C" fn(u32, u32, u32) -> u32;
-
-// The first 28 bytes are the MAIN 1.10 window record. The remaining fields
-// belong only to this patch and are accessed on the UI task.
+// A window record, extended with fields that belong only to this patch
+// and are accessed on the UI task.
 #[repr(C)]
 struct Dialog {
-    flags: u32,
-    child: u32,
-    previous: u32,
-    enter: WindowCallback,
-    leave: WindowCallback,
-    event: InputCallback,
-    buttons: &'static [InputCallback; 8],
-    labels: [u32; 3],
+    window: Window,
+    labels: [TextId; 3],
     choice: u32,
     rate: SampleRate,
 }
 
-const _: () = assert!(core::mem::offset_of!(Dialog, labels) == 28);
 const YES: u32 = 0;
 const NO: u32 = 1;
 const WINDOW_LIVE: u32 = 0x106;
 
-static BUTTONS: [InputCallback; 8] = [
-    ignore_input,
-    ignore_input,
-    ignore_input,
-    ignore_input,
-    back,
-    toggle,
-    toggle,
-    accept,
+static BUTTONS: [Callback<WindowInput>; 8] = [
+    Callback::new(ignore_input),
+    Callback::new(ignore_input),
+    Callback::new(ignore_input),
+    Callback::new(ignore_input),
+    Callback::new(back),
+    Callback::new(toggle),
+    Callback::new(toggle),
+    Callback::new(accept),
 ];
 
 fn service() -> Option<Config> {
@@ -100,30 +90,30 @@ unsafe extern "C" fn ignore_input(_: u32, _: u32, _: u32) -> u32 {
 unsafe fn draw(dialog: *const Dialog) {
     unsafe {
         // Erase the old row polarity before redrawing the text and highlight.
-        gui_confirmation_draw(17, 0, 0);
-        gui_confirmation_draw(1, 0, (*dialog).choice);
-        gui_confirmation_draw(0, 0, 0);
+        gui_confirmation_draw(ConfirmationCommand::CLEAR, 0, 0);
+        gui_confirmation_draw(ConfirmationCommand::DRAW, 0, (*dialog).choice);
+        gui_confirmation_draw(ConfirmationCommand::PUBLISH, 0, 0);
     }
 }
 
 unsafe extern "C" fn enter() -> u32 {
     unsafe {
         let dialog = DIALOG.load(Ordering::Relaxed);
-        (*dialog).flags = WINDOW_LIVE;
+        (*dialog).window.flags = WINDOW_LIVE;
         draw(dialog);
     }
     0
 }
 
 unsafe extern "C" fn leave() -> u32 {
-    unsafe { gui_confirmation_draw(17, 0, 0) };
+    unsafe { gui_confirmation_draw(ConfirmationCommand::CLEAR, 0, 0) };
     0
 }
 
 unsafe fn close_dialog(dialog: *const Dialog) {
     unsafe {
-        if current_window.read() == dialog as u32 {
-            gui_push_window((*dialog).previous);
+        if current_window.read() == dialog.cast() {
+            gui_push_window((*dialog).window.previous.get());
         }
     }
 }
@@ -169,7 +159,7 @@ unsafe extern "C" fn accept(state: u32, _: u32, _: u32) -> u32 {
                 if mode == SAVE_FOR_LATER {
                     close_dialog(dialog);
                 } else {
-                    gui_busy_overlay_show(0);
+                    gui_busy_overlay_show(BusyOverlay::Hourglass);
                 }
                 return 0;
             }
@@ -189,18 +179,18 @@ unsafe fn finish_save(mode: u8, saved: bool) {
         SAVE_PENDING.store(SAVE_IDLE, Ordering::Relaxed);
         if saved
             && mode == SAVE_AND_POWER_OFF
-            && current_window.read() == dialog as u32
-            && !matches!(rec_mode.read(), 1 | 2)
+            && current_window.read() == dialog.cast_const().cast()
+            && !matches!(rec_mode.read(), RecMode::RECORDING | RecMode::PLAYING)
         {
             // The same UI event posted by a long press of the Power button.
             // It goes through stock shutdown, not through update or reset.
-            if panel_ui_event_queue_send(1, 0, 4, 0, 0) == 0 {
+            if panel_ui_event_queue_send(UiRoute::SYSTEM, 0, UiEventId::POWER_OFF, 0, 0) == 0 {
                 return;
             }
         }
         close_dialog(dialog);
         if !saved || mode == SAVE_AND_POWER_OFF {
-            gui_notification_show(NOTICE_ERROR);
+            gui_notification_show(NotificationId(NOTICE_ERROR));
         }
     }
 }
@@ -214,23 +204,25 @@ fn open_dialog(rate: SampleRate) -> u32 {
         if dialog.is_null() {
             let labels =
                 [b"Restart to apply?".as_slice(), b"Yes", b"No"].map(|text| menu_text_id(text));
-            if labels.contains(&0) {
-                gui_notification_show(NOTICE_ERROR);
+            if labels.contains(&TextId(0)) {
+                gui_notification_show(NotificationId(NOTICE_ERROR));
                 return 0;
             }
             dialog = pvPortMalloc(core::mem::size_of::<Dialog>()).cast();
             if dialog.is_null() {
-                gui_notification_show(NOTICE_ERROR);
+                gui_notification_show(NotificationId(NOTICE_ERROR));
                 return 0;
             }
             dialog.write(Dialog {
-                flags: 0,
-                child: 0,
-                previous: 0,
-                enter,
-                leave,
-                event: ignore_input,
-                buttons: &BUTTONS,
+                window: Window {
+                    flags: 0,
+                    child: Ptr::NULL,
+                    previous: Ptr::NULL,
+                    enter: Callback::new(enter),
+                    leave: Callback::new(leave),
+                    input: Callback::new(ignore_input),
+                    buttons: Ptr::new(&BUTTONS),
+                },
                 labels,
                 choice: NO,
                 rate,
@@ -239,8 +231,8 @@ fn open_dialog(rate: SampleRate) -> u32 {
         }
         (*dialog).choice = NO;
         (*dialog).rate = rate;
-        if gui_push_window(dialog as u32) != 0 {
-            gui_notification_show(NOTICE_ERROR);
+        if gui_push_window(dialog.cast_const().cast()) != 0 {
+            gui_notification_show(NotificationId(NOTICE_ERROR));
         }
     }
     0
@@ -259,13 +251,13 @@ unsafe extern "C" fn select_48k() -> u32 {
 // stock instruction and use the original title and handlers.
 #[function_offset_hook(
     gui_confirmation_draw,
-    at = 0x118,
+    at = gui_confirmation_title_load,
     displaced_len = 4,
     guard_sha256 = "51c2d8697b8e6808c52df8214792e110a41e669fbec2289dc6f60280bb86890d"
 )]
 unsafe fn draw_restart_title(frame: &mut OffsetHookFrame) {
     if let Some(dialog) = unsafe { foreground_dialog() } {
-        frame.r1 = unsafe { (*dialog).labels[0] };
+        frame.r1 = unsafe { (*dialog).labels[0].0 };
         return hook_done();
     }
     hook_continue()
@@ -275,15 +267,15 @@ unsafe fn draw_restart_title(frame: &mut OffsetHookFrame) {
 // for its Execute and Cancel widgets after the renderer sets their polarity.
 #[function_offset_hook(
     gui_confirmation_draw,
-    at = 0x176,
+    at = gui_confirmation_choices_set,
     displaced_len = 4,
     guard_sha256 = "7ce2740b9fb5d563f86edaef3daf7a2f178a4e8bb4b64ee6a851eed86ff55e29"
 )]
 unsafe fn draw_restart_choices() {
     unsafe {
         if let Some(dialog) = foreground_dialog() {
-            gui_set_widget_resource(8, (*dialog).labels[1]);
-            gui_set_widget_resource(9, (*dialog).labels[2]);
+            gui_set_widget_resource(WidgetId::MENU_ROWS[0], (*dialog).labels[1]);
+            gui_set_widget_resource(WidgetId::MENU_ROWS[1], (*dialog).labels[2]);
         }
     }
     hook_continue()
@@ -291,7 +283,7 @@ unsafe fn draw_restart_choices() {
 
 unsafe fn foreground_dialog() -> Option<*const Dialog> {
     let dialog = DIALOG.load(Ordering::Relaxed);
-    (!dialog.is_null() && unsafe { current_window.read() } == dialog as u32)
+    (!dialog.is_null() && unsafe { current_window.read() } == dialog.cast_const().cast())
         .then_some(dialog.cast_const())
 }
 

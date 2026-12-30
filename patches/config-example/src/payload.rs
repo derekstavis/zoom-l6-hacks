@@ -22,13 +22,13 @@ unsafe extern "C" fn set_preference() -> u32 {
         })
         .is_err()
     {
-        unsafe { gui_notification_show(0x14) };
+        unsafe { gui_notification_show(NotificationId(0x14)) };
     }
     0
 }
 
 unsafe extern "C" fn read_preference() -> u32 {
     let enabled = unsafe { Config::connect() }.and_then(|config| ENABLED.read(&config));
-    unsafe { gui_notification_show(if enabled == Ok(true) { 0x0f } else { 0x14 }) };
+    unsafe { gui_notification_show(NotificationId(if enabled == Ok(true) { 0x0f } else { 0x14 })) };
     0
 }

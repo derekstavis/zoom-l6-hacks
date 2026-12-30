@@ -8,14 +8,14 @@
       "continuation_slot_offset": 36,
       "length": 6,
       "symbol": "menu_window_enter_hook",
-      "target": "0x8010835c"
+      "target": "0x80108360"
     }
   ],
   "model": "L6max",
   "name": "menu-loader",
-  "patch_info_offset": 1448,
+  "patch_info_offset": 1452,
   "payload_file": "menu-loader-80108000.bin",
-  "payload_length": 1472,
+  "payload_length": 1476,
   "window_byte_total": 6,
   "windows": [
     {

@@ -177,7 +177,7 @@ unsafe fn record(bytes: [u8; 3], port: u32, frame: u32) {
 // USB endpoint would also record any Looper output sent over USB cable 0.
 #[function_offset_hook(
     midi_uart_rcv_msg_task,
-    at = 0x23a,
+    at = midi_uart_message_checked,
     displaced_len = 4,
     guard_sha256 = "14901baee44e3a77e8541c7e201fe6429b21cc0608a27735667bc58a3717d4b6"
 )]
@@ -203,8 +203,8 @@ unsafe fn looper_din_input() {
 // Route 0 is the host on USB cable 0, plus the Looper's own MIDI OUT task.
 // The latter has a distinct task handle, even if it is preempted here.
 #[function_entry_hook(din_midi_queue_send)]
-unsafe fn looper_usb_input(data: *const u8, length: u32, route: u32) {
-    if route == 0 && unsafe { pxCurrentTCB.read() } != OUTPUT_TASK.load(Relaxed) {
+unsafe fn looper_usb_input(data: *const u8, length: u32, route: DinMidiRoute) {
+    if route == DinMidiRoute::HOST && unsafe { pxCurrentTCB.read() } != OUTPUT_TASK.load(Relaxed) {
         if let Some(frame) = audio::midi_capture_frame(true) {
             let parser = unsafe { &mut *(&raw mut USB_PARSER) };
             for index in 0..length as usize {
@@ -638,8 +638,8 @@ impl Notes {
 
 unsafe fn send(route: MidiPort, message: &[u8]) {
     if route.usb() {
-        unsafe { usb_midi_queue_send(message.as_ptr(), message.len() as u32, 0) };
+        unsafe { usb_midi_queue_send(message.as_ptr(), message.len() as u32, UsbMidiCable::PORT) };
     } else {
-        unsafe { din_midi_queue_send(message.as_ptr(), message.len() as u32, 0) };
+        unsafe { din_midi_queue_send(message.as_ptr(), message.len() as u32, DinMidiRoute::HOST) };
     }
 }

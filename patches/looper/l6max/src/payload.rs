@@ -114,45 +114,30 @@ const WINDOW_ACTIVE: u32 = 0x106;
 // The recorder owns this slot while its window is active and releases it
 // when opening the menu. Notification and busy animation slots stay stock.
 const UPDATE_SLOT: u32 = 3;
-#[cfg(patch_feature = "sd-playback")]
-const UI_EVENT_SD_CARD: u32 = 0x45;
-const UI_REFRESH: u32 = 0x4c4f_4f50;
+const UI_REFRESH: UiEventId = UiEventId(0x4c4f_4f50);
 const MENU_HOLD_MS: u32 = 600;
 const STATUS_MS: u32 = 1000;
 
-#[repr(C)]
-struct Window {
-    flags: u32,
-    next: u32,
-    previous: u32,
-    enter: extern "C" fn() -> u32,
-    leave: extern "C" fn() -> u32,
-    update: KeyCallback,
-    keys: &'static [KeyCallback; 8],
-}
-
-type KeyCallback = extern "C" fn(u32, u32, u32) -> u32;
-
-static KEYS: [KeyCallback; 8] = [
-    ignore_key,
-    key::<{ RecorderKey::Record as u8 }>,
-    key::<{ RecorderKey::PlayStop as u8 }>,
-    key::<{ RecorderKey::Bounce as u8 }>,
-    menu_key,
-    key::<{ RecorderKey::Up as u8 }>,
-    key::<{ RecorderKey::Down as u8 }>,
-    key::<{ RecorderKey::Confirm as u8 }>,
+static KEYS: [Callback<WindowInput>; 8] = [
+    Callback::new(ignore_key),
+    Callback::new(key::<{ RecorderKey::Record as u8 }>),
+    Callback::new(key::<{ RecorderKey::PlayStop as u8 }>),
+    Callback::new(key::<{ RecorderKey::Bounce as u8 }>),
+    Callback::new(menu_key),
+    Callback::new(key::<{ RecorderKey::Up as u8 }>),
+    Callback::new(key::<{ RecorderKey::Down as u8 }>),
+    Callback::new(key::<{ RecorderKey::Confirm as u8 }>),
 ];
 
 #[unsafe(link_section = ".data.looper")]
 static mut WINDOW: Window = Window {
     flags: WINDOW_ACTIVE,
-    next: 0,
-    previous: 0,
-    enter: enter_window,
-    leave: leave_window,
-    update: ignore_key,
-    keys: &KEYS,
+    child: Ptr::NULL,
+    previous: Ptr::NULL,
+    enter: Callback::new(enter_window),
+    leave: Callback::new(leave_window),
+    input: Callback::new(ignore_key),
+    buttons: Ptr::new(&KEYS),
 };
 
 #[derive(Clone, Copy, PartialEq, Eq)]
@@ -499,8 +484,8 @@ impl State {
     }
 }
 
-fn window() -> u32 {
-    addr_of_mut!(WINDOW) as u32
+fn window() -> *const Window {
+    addr_of_mut!(WINDOW).cast_const()
 }
 
 extern "C" fn ignore_key(_: u32, _: u32, _: u32) -> u32 {
@@ -604,9 +589,9 @@ extern "C" fn enter_window() -> u32 {
         if (*addr_of_mut!(STATE)).in_settings {
             settings::restore();
             #[cfg(patch_feature = "sd-playback")]
-            gui_periodic_callback_register(UPDATE_SLOT, refresh as *const () as u32, 100);
+            gui_periodic_callback_register(UPDATE_SLOT, refresh, 100);
         } else {
-            gui_periodic_callback_register(UPDATE_SLOT, refresh as *const () as u32, 100);
+            gui_periodic_callback_register(UPDATE_SLOT, refresh, 100);
         }
         let state = &mut *addr_of_mut!(STATE);
         state.status = Status::None;
@@ -643,20 +628,20 @@ unsafe fn stop_session() {
 extern "C" fn refresh() {
     unsafe {
         // Keep the compositor and the view state on the UI task.
-        panel_ui_event_queue_send(0, 1, UI_REFRESH, 0, 0);
+        panel_ui_event_queue_send(UiRoute::MAIN, 1, UI_REFRESH, 0, 0);
     }
 }
 
 #[unsafe(no_mangle)]
 unsafe extern "C" fn looper_open() -> u32 {
     unsafe {
-        if rec_mode.read() != 0
+        if rec_mode.read() != RecMode::STOPPED
             || rec_command_running.read() != 0
             || recording_pad.read() >= 0
             || sd_card_reader_mode.read() != 0
         {
             // Use the stock recorder-busy notification.
-            gui_notification_show(13);
+            gui_notification_show(NotificationId(13));
         } else {
             gui_push_window(window());
         }
@@ -697,18 +682,18 @@ unsafe fn scene_shortcut(index: usize, edge: u32, performance: bool, settings_op
 }
 
 #[function_entry_hook(panel_handle_main_button_event)]
-unsafe extern "C" fn looper_panel_event(event: *const u32, context: *mut u32) {
+unsafe extern "C" fn looper_panel_event(event: *const UiEvent, context: *mut u32) {
     unsafe {
         // Recorder controls normally go through the native key table.
         // Scene keys, the timer event and settings-root shortcuts reach here.
-        if *event == 0 {
-            let key = *event.add(2);
+        if (*event).route == UiRoute::MAIN {
+            let key = (*event).event;
             let is_settings = (*addr_of_mut!(STATE)).in_settings;
             let current = current_window.read();
             let performance = current == window();
-            let settings_open = is_settings && current == GUI_MAIN_MENU_WINDOW;
+            let settings_open = is_settings && current == gui_main_menu_window.as_ptr();
             #[cfg(patch_feature = "sd-playback")]
-            if key == UI_EVENT_SD_CARD {
+            if key == UiEventId::CARD_INSERTED {
                 audio::media_changed();
                 let state = &mut *addr_of_mut!(STATE);
                 state.stop();
@@ -723,10 +708,11 @@ unsafe extern "C" fn looper_panel_event(event: *const u32, context: *mut u32) {
                     paint(state);
                 }
             }
-            if (UI_EVENT_SCENE_A..UI_EVENT_SCENE_A + PART_COUNT as u32).contains(&key)
+            let scene = key.0.wrapping_sub(UiEventId::SCENE_A.0);
+            if scene < PART_COUNT as u32
                 && scene_shortcut(
-                    (key - UI_EVENT_SCENE_A) as usize,
-                    *event.add(1),
+                    scene as usize,
+                    (*event).state,
                     performance,
                     settings_open,
                 )
@@ -754,7 +740,7 @@ unsafe extern "C" fn looper_panel_event(event: *const u32, context: *mut u32) {
                     } else if changed {
                         paint(state);
                     }
-                } else if is_settings && current == GUI_MAIN_MENU_WINDOW {
+                } else if is_settings && current == gui_main_menu_window.as_ptr() {
                     let now = xTickCount.read();
                     state.tick(now);
                     #[cfg(patch_feature = "sd-playback")]
@@ -771,9 +757,9 @@ unsafe extern "C" fn looper_panel_event(event: *const u32, context: *mut u32) {
             if settings_open && audio::project_busy() && project_menu::owns_key(key) {
                 return hook_done();
             }
-            if settings_open && key == UI_EVENT_MENU {
-                let depth = (MENU_CONTROLLER as *const u8).add(MENU_CONTROLLER_DEPTHS);
-                if *event.add(1) == 0
+            if settings_open && key == UiEventId::MENU {
+                let depth = &raw const (*menu_controller_state.as_ptr()).depths[0];
+                if (*event).state == 0
                     && read_volatile(depth) == 0
                     && notification_active.read() == 0
                     && notification_busy.read() == 0
@@ -784,8 +770,8 @@ unsafe extern "C" fn looper_panel_event(event: *const u32, context: *mut u32) {
                     return hook_done();
                 }
             }
-            if settings_open && key == UI_EVENT_PLAY_STOP {
-                if *event.add(1) == 0 {
+            if settings_open && key == UiEventId::PLAY_STOP {
+                if (*event).state == 0 {
                     let state = &mut *addr_of_mut!(STATE);
                     #[cfg(patch_feature = "sd-playback")]
                     audio::stop_and_save(state);

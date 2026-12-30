@@ -289,7 +289,7 @@ pub(super) fn storage_call<T>(operation: impl FnOnce() -> T) -> T {
 static mut WAKE: Option<Semaphore> = None;
 
 fn playable() -> bool {
-    unsafe { sd_card_reader_mode.read() == 0 && rec_mode.read() == 0 }
+    unsafe { sd_card_reader_mode.read() == 0 && rec_mode.read() == RecMode::STOPPED }
 }
 
 pub(super) fn play_stop(state: &mut State, now: u32) {

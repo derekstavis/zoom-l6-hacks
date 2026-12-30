@@ -14,7 +14,7 @@ pub fn derive_config_value(input: TokenStream) -> TokenStream {
 
 struct CallHookArgs {
     function: Ident,
-    at: LitInt,
+    at: syn::Path,
 }
 
 struct SiteId(Ident);
@@ -31,7 +31,7 @@ impl Parse for SiteId {
 
 struct OffsetHookArgs {
     function: Ident,
-    at: LitInt,
+    at: syn::Path,
     displaced_len: LitInt,
     guard_sha256: syn::LitStr,
 }
@@ -42,7 +42,7 @@ impl Parse for OffsetHookArgs {
         input.parse::<Token![,]>()?;
         let key: Ident = input.parse()?;
         if key != "at" {
-            return Err(syn::Error::new_spanned(key, "expected `at = OFFSET`"));
+            return Err(syn::Error::new_spanned(key, "expected `at = SYMBOL`"));
         }
         input.parse::<Token![=]>()?;
         let at = input.parse()?;
@@ -81,12 +81,12 @@ impl Parse for CallHookArgs {
         input.parse::<Token![,]>()?;
         let key: Ident = input.parse()?;
         if key != "at" {
-            return Err(syn::Error::new_spanned(key, "expected `at = ADDRESS`"));
+            return Err(syn::Error::new_spanned(key, "expected `at = SYMBOL`"));
         }
         input.parse::<Token![=]>()?;
         let at = input.parse()?;
         if !input.is_empty() {
-            return Err(input.error("unexpected tokens after call-site address"));
+            return Err(input.error("unexpected tokens after call-site symbol"));
         }
         Ok(Self { function, at })
     }
@@ -153,17 +153,14 @@ fn call_hook(args: TokenStream, input: TokenStream, phase: &str) -> TokenStream 
     }
 
     let function_name = args.function;
-    let address = match args.at.base10_parse::<u32>() {
-        Ok(address) => address,
-        Err(error) => return error.to_compile_error().into(),
-    };
-    let address_literal = LitInt::new(&format!("{address:#010x}"), args.at.span());
+    let at = args.at;
     let handler_type_check = format_ident!("__l6_patch_typecheck_{handler}");
     let dynamic_handler = format_ident!("__l6_dynamic_call_{phase}_{handler}");
     let keep_dynamic_handler = format_ident!("__L6_KEEP_DYNAMIC_CALL_{handler}");
     let argument_count = types.len();
-    let metadata = format_ident!(
-        "__l6_patch_hook_{phase}__{function_name}__{address:08x}__{argument_count}__{handler}"
+    let metadata = registration(
+        &format!("__l6_patch_hook_{phase}__{function_name}__{argument_count}__{handler}"),
+        quote!(#at::ADDRESS),
     );
 
     function.sig.abi = Some(syn::parse_quote!(extern "C"));
@@ -172,7 +169,6 @@ fn call_hook(args: TokenStream, input: TokenStream, phase: &str) -> TokenStream 
         .attrs
         .push(syn::parse_quote!(#[unsafe(link_section = ".text.patch_hook")]));
 
-    let caller_return = address_literal.clone();
     let continuation_name = format!("original_{function_name}_{handler}");
     let wrapper_output = quote!(
         <#function_name::Abi as crate::rust::FirmwareFunctionOutput>::Output
@@ -186,10 +182,7 @@ fn call_hook(args: TokenStream, input: TokenStream, phase: &str) -> TokenStream 
             unsafe { let _ = #function_name(#(#names),*); }
         }
 
-        #[used]
-        #[unsafe(no_mangle)]
-        #[unsafe(link_section = ".patch_hooks")]
-        static #metadata: u32 = #address_literal;
+        #metadata
 
         #[cfg(sd_dynamic_module)]
         #[unsafe(no_mangle)]
@@ -206,7 +199,7 @@ fn call_hook(args: TokenStream, input: TokenStream, phase: &str) -> TokenStream 
                 );
             }
 
-            let __l6_callsite_return = (#caller_return as usize + 4) | 1;
+            let __l6_callsite_return = (#at::ADDRESS + 4) | 1;
             if #phase == "pre" && __l6_caller_return == __l6_callsite_return {
                 unsafe { #handler(#(#names),*) };
             }
@@ -347,10 +340,7 @@ pub fn function_offset_hook(args: TokenStream, input: TokenStream) -> TokenStrea
         .to_compile_error()
         .into();
     }
-    let offset = match args.at.base10_parse::<u32>() {
-        Ok(offset) => offset,
-        Err(error) => return error.to_compile_error().into(),
-    };
+    let at = args.at;
     let displaced_len = match args.displaced_len.base10_parse::<u16>() {
         Ok(length) if length >= 4 && length & 1 == 0 => length,
         _ => {
@@ -376,18 +366,23 @@ pub fn function_offset_hook(args: TokenStream, input: TokenStream) -> TokenStrea
         .to_compile_error()
         .into();
     }
-    let offset_literal = LitInt::new(&format!("{offset:#x}"), args.at.span());
     let site = args.function;
     let registers = !function.sig.inputs.is_empty();
     let kind = if registers { "offset_frame" } else { "offset" };
-    let metadata = format_ident!(
-        "__l6_patch_hook_{kind}__{site}__{offset:x}__{displaced_len}__{}__{helper}",
-        args.guard_sha256.value()
+    let metadata = registration(
+        &format!(
+            "__l6_patch_hook_{kind}__{site}__{displaced_len}__{}__{helper}",
+            args.guard_sha256.value()
+        ),
+        quote!(#at::ADDRESS - #site::ADDRESS),
     );
     let body = function.block;
     function.sig.output = syn::parse_quote!(-> u32);
     function.block = Box::new(syn::parse_quote!({
-        const _: usize = #site::ADDRESS + #offset_literal;
+        const _: () = assert!(
+            #at::ADDRESS >= #site::ADDRESS && #at::ADDRESS & 1 == 0,
+            "an offset hook's symbol must be an instruction in its function",
+        );
         let hook_continue = || crate::rust::OffsetHookAction::Continue;
         let hook_done = || crate::rust::OffsetHookAction::Done;
         let action: crate::rust::OffsetHookAction = (|| #body)();
@@ -404,12 +399,19 @@ pub fn function_offset_hook(args: TokenStream, input: TokenStream) -> TokenStrea
         #function
         #signature_check
 
-        #[used]
-        #[unsafe(no_mangle)]
-        #[unsafe(link_section = ".patch_hooks")]
-        static #metadata: u32 = 2;
+        #metadata
     }
     .into()
+}
+
+/// A hook registration: an absolute symbol whose name describes the hook and
+/// whose value is `value`, a constant address or offset. The builder reads
+/// both from `llvm-nm`, so the value can come from a firmware declaration.
+fn registration(name: &str, value: proc_macro2::TokenStream) -> proc_macro2::TokenStream {
+    let directives = format!(".globl {name}\n.set {name}, {{value}}");
+    quote! {
+        core::arch::global_asm!(#directives, value = const #value);
+    }
 }
 
 fn validate_hook_function(function: &ItemFn) -> syn::Result<()> {

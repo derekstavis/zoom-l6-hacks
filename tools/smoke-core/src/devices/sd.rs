@@ -314,17 +314,17 @@ fn persistent_loader_hooks(
     let sites: &[u32] = match model {
         l6fw::Model::L6 => &[
             // Call dispatch patches fs_mount itself, and sd_reset_hook replaces
-            // the scheduler call at offset 0x24 of the startup function.
+            // the startup function's scheduler call.
             l6::fs_mount,
-            l6::sys_l6_initialize_and_start_scheduler + 0x24,
+            l6::sys_l6_start_scheduler_call,
         ],
         l6fw::Model::L6max => &[
             l6max::sys_main_startup_initialize,
-            0x8000_e9fa,
-            0x8000_ea24,
-            0x8001_0118,
-            0x8002_bc7e,
-            0x8000_ebac,
+            l6max::media_refresh_fs_mount_call,
+            l6max::card_insert_fs_mount_call,
+            l6max::startup_fs_mount_call,
+            l6max::update_check_fs_mount_call,
+            l6max::card_format_fs_mount_call,
         ],
     };
     sites

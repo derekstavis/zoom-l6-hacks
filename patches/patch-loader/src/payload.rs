@@ -7,17 +7,11 @@ use core::{arch::asm, ptr, slice};
 mod core_loader;
 
 #[cfg(not(sd_l6))]
-const IMAGE_BASE: usize = 0x8000_0000;
-#[cfg(sd_l6)]
-const IMAGE_BASE: usize = 0x8000_1000;
-#[cfg(not(sd_l6))]
-const IMAGE_LEN: usize = 0x107fe8;
-#[cfg(sd_l6)]
-const IMAGE_LEN: usize = 0xb72ec;
-#[cfg(not(sd_l6))]
 const REGISTRY_POINTER: usize = core_loader::registry::L6MAX_POINTER as usize;
 #[cfg(sd_l6)]
 const REGISTRY_POINTER: usize = core_loader::registry::L6_POINTER as usize;
+#[cfg(sd_l6)]
+const _: () = assert!(REGISTRY_POINTER == main_unreferenced_ram.address());
 #[cfg(not(sd_l6))]
 const REGISTRY_STOCK: u32 = core_loader::registry::L6MAX_POINTER_STOCK;
 #[cfg(sd_l6)]
@@ -147,7 +141,7 @@ unsafe fn ready() -> u32 {
     unsafe { fs_ready() }
 }
 unsafe fn find_first(path: *const u16, attributes: u32, info: *mut u8) -> i32 {
-    unsafe { fs_find_first(path, attributes, info) }
+    unsafe { fs_find_first(path, FsAttributes(attributes), info) }
 }
 unsafe fn find_next(info: *mut u8) -> i32 {
     unsafe { fs_find_next(info) }
@@ -688,51 +682,51 @@ unsafe fn after_sd_mount(drive: u32) {
 }
 
 #[cfg(sd_l6)]
-#[function_call_post_hook(fs_mount, at = 0x8000_9b90)]
-unsafe fn sd_mount_post_l6_recorder(drive: u32) {
+#[function_call_post_hook(fs_mount, at = startup_fs_mount_call)]
+unsafe fn sd_mount_post_l6_startup(drive: u32) {
     unsafe { after_sd_mount(drive) };
 }
 
 #[cfg(sd_l6)]
-#[function_call_post_hook(fs_mount, at = 0x8000_9bd0)]
-unsafe fn sd_mount_post_l6_settings(drive: u32) {
+#[function_call_post_hook(fs_mount, at = media_refresh_fs_mount_call)]
+unsafe fn sd_mount_post_l6_media_refresh(drive: u32) {
     unsafe { after_sd_mount(drive) };
 }
 
 #[cfg(not(sd_l6))]
-#[function_call_post_hook(fs_mount, at = 0x8000_e9fa)]
-unsafe fn sd_mount_post_l6max_recorder_a(drive: u32) {
+#[function_call_post_hook(fs_mount, at = media_refresh_fs_mount_call)]
+unsafe fn sd_mount_post_l6max_media_refresh(drive: u32) {
     unsafe { after_sd_mount(drive) };
 }
 
 #[cfg(not(sd_l6))]
-#[function_call_post_hook(fs_mount, at = 0x8000_ea24)]
-unsafe fn sd_mount_post_l6max_recorder_b(drive: u32) {
+#[function_call_post_hook(fs_mount, at = card_insert_fs_mount_call)]
+unsafe fn sd_mount_post_l6max_card_insert(drive: u32) {
     unsafe { after_sd_mount(drive) };
 }
 
 #[cfg(not(sd_l6))]
-#[function_call_post_hook(fs_mount, at = 0x8001_0118)]
+#[function_call_post_hook(fs_mount, at = startup_fs_mount_call)]
 unsafe fn sd_mount_post_l6max_startup(drive: u32) {
     unsafe { after_sd_mount(drive) };
 }
 
 #[cfg(not(sd_l6))]
-#[function_call_post_hook(fs_mount, at = 0x8002_bc7e)]
-unsafe fn sd_mount_post_l6max_patch(drive: u32) {
+#[function_call_post_hook(fs_mount, at = update_check_fs_mount_call)]
+unsafe fn sd_mount_post_l6max_update_check(drive: u32) {
     unsafe { after_sd_mount(drive) };
 }
 
 #[cfg(not(sd_l6))]
-#[function_call_post_hook(fs_mount, at = 0x8000_ebac)]
-unsafe fn sd_mount_post_l6max_factory(drive: u32) {
+#[function_call_post_hook(fs_mount, at = card_format_fs_mount_call)]
+unsafe fn sd_mount_post_l6max_card_format(drive: u32) {
     unsafe { after_sd_mount(drive) };
 }
 
 #[cfg(sd_l6)]
 #[function_offset_hook(
     sys_l6_initialize_and_start_scheduler,
-    at = 0x24,
+    at = sys_l6_start_scheduler_call,
     displaced_len = 4,
     guard_sha256 = "0360cab6934417a2ec4e6d8e81a452db698d5fc5f0965ae39b13d02391dc2132"
 )]
@@ -745,7 +739,7 @@ unsafe fn sd_reset_hook() {
 #[cfg(not(sd_l6))]
 #[function_offset_hook(
     sys_main_startup_initialize,
-    at = 0,
+    at = sys_main_startup_initialize,
     displaced_len = 4,
     guard_sha256 = "07f4993f36ec2892ba7daa618956f411293bf2fc693e4a3a2aebb9abd0c2ea04"
 )]

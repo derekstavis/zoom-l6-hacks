@@ -120,7 +120,7 @@ mod tests {
         // L6 1.20 declares the Thumb entry as 0x8002_f869.
         assert_eq!(l6::midi_in, 0x8002_f868);
         assert_eq!(l6max::current_window, 0x8020_2610);
-        assert_eq!(l6max::GUI_RECORDER_WINDOW, 0x8020_0408);
+        assert_eq!(l6max::gui_recorder_window, 0x8020_0408);
     }
 
     #[test]

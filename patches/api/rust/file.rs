@@ -1,8 +1,7 @@
 //! Task-context access to the stock filesystem on either model.
 
 use crate::firmware::{
-    FS_MODE_READ, FS_MODE_READ_WRITE, FS_OPEN_CREATE_READ_WRITE, FS_OPEN_READ, FS_SEEK_SET,
-    fs_close, fs_open, fs_read, fs_seek, fs_write,
+    FsMode, FsOpenFlags, FsWhence, fs_close, fs_open, fs_read, fs_seek, fs_write,
 };
 
 /// The firmware reported success but wrote fewer bytes than requested.
@@ -22,7 +21,7 @@ impl File {
     /// be readable, aligned and NUL-terminated UTF-16.
     #[inline(always)]
     pub unsafe fn open_read(path: *const u16) -> Result<Self, i32> {
-        unsafe { Self::open(path, FS_OPEN_READ, FS_MODE_READ) }
+        unsafe { Self::open(path, FsOpenFlags::READ, FsMode::READ) }
     }
 
     /// Create or replace a file with read/write permissions.
@@ -31,11 +30,11 @@ impl File {
     /// Same requirements as [Self::open_read].
     #[inline(always)]
     pub unsafe fn create(path: *const u16) -> Result<Self, i32> {
-        unsafe { Self::open(path, FS_OPEN_CREATE_READ_WRITE, FS_MODE_READ_WRITE) }
+        unsafe { Self::open(path, FsOpenFlags::CREATE_READ_WRITE, FsMode::READ_WRITE) }
     }
 
     #[inline(always)]
-    unsafe fn open(path: *const u16, flags: u32, mode: u32) -> Result<Self, i32> {
+    unsafe fn open(path: *const u16, flags: FsOpenFlags, mode: FsMode) -> Result<Self, i32> {
         let mut handle = 0;
         let status = unsafe { fs_open(&mut handle, path, flags, mode) };
         if status == 0 {
@@ -91,7 +90,7 @@ impl File {
     /// during this operation.
     #[inline(always)]
     pub unsafe fn seek_from_start(&mut self, offset: i32) -> Result<(), i32> {
-        status_result(unsafe { fs_seek(self.0, offset, FS_SEEK_SET) })
+        status_result(unsafe { fs_seek(self.0, offset, FsWhence::SET) })
     }
 
     /// Close the handle and report the firmware's close status.

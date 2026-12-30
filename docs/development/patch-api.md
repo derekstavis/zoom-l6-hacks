@@ -13,8 +13,9 @@ The root provides model-specific `crate::firmware`, shared `crate::rust`,
 hook metadata, and the selected payload modules. Direct `#[path]` mounts for
 the API and crate-level `no_std` or `no_main` flags do not belong in payload
 files. Keep patch helpers close to their consumers and declare firmware
-addresses once in the matching model and subsystem under
-[`patches/api/firmware`](../../patches/api/README.md).
+facts once in the matching model and subsystem under
+[`patches/api/firmware`](../../patches/api/README.md); see
+[what goes where](#what-goes-where).
 
 ## API at a glance
 
@@ -23,6 +24,7 @@ addresses once in the matching model and subsystem under
 | Declare callable firmware functions | `firmware_functions!` | Creates typed unsafe wrappers at revision-specific addresses. |
 | Describe firmware functions that can be patched | `define_function_hooks!` | References `firmware_functions!` declarations and adds guard, displaced-length, continuation, and dynamic-dispatch metadata. |
 | Read or write firmware globals | `firmware_variables!` with `.read()` and `.write()` | Defines typed volatile descriptors; only `mut` declarations permit writes. |
+| Name a place in firmware code | `firmware_symbols!` | Declares an untyped address: a call site, a return address, or a function whose ABI is not characterized. |
 | Hook every function entry | `#[function_entry_hook(site)]` | Adds a handler to an entry hook chain; choose `hook_continue` or `hook_done` on each path. |
 | Inject at a function instruction offset | `#[function_offset_hook(function, at = OFFSET)]` | Generates a register-preserving static veneer; `hook_continue()` replays displaced instructions and `hook_done()` skips them. |
 | Add behavior around a call to a function | `#[function_call_pre_hook(function, at = ADDRESS)]`, `#[function_call_post_hook(...)]` | Adds typed handler calls selected by the caller return address; the original `BL` stays in place. |
@@ -38,6 +40,39 @@ patched image.
 
 ## Firmware declarations
 
+### What goes where
+
+The firmware API under [`patches/api/firmware`](../../patches/api/README.md)
+holds facts about a stock firmware: where its functions and data are, how its
+records are laid out, what its stored values mean, and timings measured from
+it. Declare each one once, in the matching model, revision and subsystem
+module, with the evidence for it in its comment. Patches, host tools, the
+HLE and test scenarios all read them from there. None of them repeats a
+firmware address, offset or layout as a literal, or keeps a private copy of a
+firmware record.
+
+What a patch decides for itself stays in the patch: its own state and
+statics, the free memory it chooses to use, the events or IDs it adds, its
+configuration and its constants. The firmware API can describe what the
+firmware leaves free; the patch claims it. Host models such as the HLE
+follow the same split: a value the firmware stores or expects belongs in the
+API, while a choice the model makes belongs in the model.
+
+### Functions, variables and symbols
+
+Pick the declaration form from what the address is:
+
+| The address is | Declare it with | Example |
+| --- | --- | --- |
+| A function whose C ABI is known | `firmware_functions!` | `mixer_get_level(channel: u32) -> u32` |
+| Data: a global, record, table or buffer | `firmware_variables!`, typed | `mixer_strips: [MixerStrip; 12]` |
+| A place in code: a call site, a return address, a point inside a function, or a function whose ABI is not characterized | `firmware_symbols!` | `play_event_send_return` |
+
+Offset and call-site hooks name their place with such a symbol in `at`.
+A function that runs from a copy elsewhere, such as an OCRAM copy, is a
+function at that address too. A symbol carries no type, so prefer a function
+or a variable whenever the address has one.
+
 `firmware_functions!` binds a firmware function's C ABI signature and address.
 The wrapper sets the Thumb bit. Calls are unsafe because the signature,
 firmware revision, and task context must all be valid. The comma before `at`
@@ -46,15 +81,16 @@ is part of the syntax when a return type is present:
 ```rust
 firmware_functions! {
     pub unsafe fn mixer_get_level(channel: u32) -> u32, at 0x8000_b0b0;
-    pub unsafe fn midi_send_cc(parameter: u32, value: u32) at 0x8003_f9b0;
+    pub unsafe fn usb_midi_queue_send(data: *const u8, length: u32, cable: UsbMidiCable) at 0x8004_1f78;
 }
 
 let level = unsafe { mixer_get_level(channel) };
 ```
 
-The macro also exposes a type-level `Abi` and `ADDRESS` in the function's
-namespace. Hook declarations use those so function names, signatures, and
-addresses are not duplicated.
+The macro also exposes a type-level `Abi`, `ADDRESS` and `pointer()` in the
+function's namespace. Hook declarations use those so function names,
+signatures, and addresses are not duplicated, and `pointer()` gives the
+Thumb function pointer to compare with one the firmware stores.
 
 `firmware_variables!` creates descriptors for volatile globals. A declaration
 without `mut` is read-only; `mut` permits writes. It does not create a Rust
@@ -62,16 +98,67 @@ mutable reference or synchronize with firmware tasks:
 
 ```rust
 firmware_variables! {
-    pub message_length: u16, at 0x805e_5d4a;
-    pub mut status_word: u32, at 0x805e_5d50;
+    pub rec_mode: RecMode, at 0x8020_a9ec;
+    pub mut cfg_active_bank: ActiveBank, at 0x8020_a640;
 }
 
-let length = unsafe { message_length.read() };
-unsafe { status_word.write(1) };
+if unsafe { rec_mode.read() } == RecMode::STOPPED { /* ... */ }
+unsafe { cfg_active_bank.write(ActiveBank { slot: SettingsSlot::A, marker }) };
 ```
 
 Both operations are unsafe because the address, alignment, access permission,
-and concurrent firmware activity must be valid.
+and concurrent firmware activity must be valid. A descriptor also gives its
+address (`address()`, `as_ptr()`, `as_mut_ptr()`, and `end()` one past its
+last byte), an array's element
+(`element(i)`, which asserts `i` is in range, at compile time in a
+constant, and `element_unchecked(i)`), and a struct's field
+(`firmware_field!(variable, Type, field)`), each a descriptor with the same
+access. Read a single field or element through these rather than copying a
+large record. In a hot or size-bound path these small generic accessors can
+stay as calls in an `opt-level = "z"` build; a pointer from `as_ptr()` reads
+the same memory without them.
+
+### Types
+
+Type each declaration as precisely as the evidence allows:
+
+- A record is a `#[repr(C)]` struct with a `size_of` assert and an
+  `offset_of!` assert per field the evidence places. Name the fields the
+  firmware is seen to use and keep the rest as `reserved_*` padding.
+- A table is an array whose length is the firmware's count. Declare the
+  count as a constant when other code needs it. When the length is unknown,
+  say so in the comment rather than guessing.
+- A pointer or callback the firmware stores inside a record is `Ptr<T>` or
+  `Callback<F>`. They are the device's pointer on the target and a 4-byte
+  address on the host, so records keep the device layout in both builds. A
+  variable that holds a pointer can be a plain `*mut T`.
+- A closed set of values that only patches produce is a `#[repr(u8)]` or
+  `#[repr(u32)]` enum, such as `MenuCommand` or `BusyOverlay`.
+- An ID or state the firmware produces, or that can hold values the API does
+  not name, is a `#[repr(transparent)]` newtype with associated constants,
+  such as `WidgetId`, `UiEventId` or `RecMode`. Reading an enum from
+  firmware memory or a hook argument is undefined behavior when the firmware
+  holds a value the enum lacks; a newtype accepts any value.
+- A hooked function's parameters use newtypes, never enums, because the
+  firmware supplies them. A newtype that crosses a function call wraps a
+  `u32`, so the ABI stays the same as an integer parameter's.
+- Keep sizes, offsets inside firmware formats, timings, levels and lookup
+  tables as constants.
+
+Scenarios name variables with `symbol =`, which has no offset. A field they
+check can also be declared as its own variable, typed as the field, next to
+the record it belongs to, such as `mixer_efx_delay_time` beside
+`mixer_efx_params`.
+
+### Host builds
+
+Host tools compile the same files through
+[`tools/firmware-api`](../../tools/firmware-api), where every declaration is a
+`u32` address constant registered by name, with a function's Thumb bit clear.
+The types still compile on the host, so host code can use them: the ID
+newtypes, the enums, and `size_of` and `offset_of!` on the records, which
+match the device. Keep ARM-only code such as `global_asm!` behind
+`#[cfg(target_arch = "arm")]` so the host build still compiles.
 
 ## Files and task synchronization
 
@@ -191,8 +278,10 @@ loadable.
 
 ## Function-offset hooks
 
-An offset hook runs inside the original function at the declared byte offset
-from its entry. Its helper takes no arguments: the generated veneer saves live
+An offset hook runs inside the original function at an instruction that `at`
+names: a `firmware_symbols!` declaration of a point in that function, or the
+function itself for its entry. The macro checks at compile time that the
+point is not before the function's entry. Its helper takes no arguments: the generated veneer saves live
 registers around the helper, then resumes the stock function. `hook_continue()`
 replays the displaced instructions before resuming. `hook_done()` skips those
 displaced instructions and resumes after them; use it only when the hook
@@ -204,7 +293,7 @@ instruction sequence and live register state:
 ```rust
 #[function_offset_hook(
     midi_uart_rcv_msg_task,
-    at = 0x21e,
+    at = midi_uart_message_ready,
     displaced_len = 4,
     guard_sha256 = "...64 hex characters..."
 )]
@@ -221,8 +310,8 @@ at the next instruction. It does not return from the containing function.
 
 ## Function-call hooks
 
-A call hook names the callee and the firmware address of a `BL` instruction.
-The builder verifies that the instruction calls the declared function. The
+A call hook names the callee and, in `at`, the `firmware_symbols!`
+declaration of a `BL` instruction that calls it. The builder verifies that the instruction calls the declared function. The
 call instruction itself stays unchanged. A generated entry dispatcher checks
 the caller return address and invokes matching handlers around the normal
 callee path.
@@ -235,7 +324,7 @@ flags are caller-clobbered by the C ABI. For example, the knob dialog reacts
 after the stock mixer parameter update:
 
 ```rust
-#[function_call_post_hook(mixer_apply_channel_parameter, at = 0x8003_6c74)]
+#[function_call_post_hook(mixer_apply_channel_parameter, at = encoder_apply_parameter_call)]
 pub unsafe fn knob_changed(
     channel: u32,
     mode: u32,
@@ -253,6 +342,12 @@ unchanged. A dispatcher redirects the callee's entry and compares the saved
 caller return address with each declared `BL` site before invoking matching
 handlers. Dynamic call hooks require the callee to be marked `dynamic_dispatch`
 in the shared catalog. Offset hooks remain static-only.
+
+Each attribute registers its hook as an absolute symbol whose name describes
+the hook and whose value is the declared offset or call site, so `at` is a
+firmware declaration rather than a literal. The builder reads both from the
+symbol table and orders a payload's hooks by kind, hooked function, offset or
+call site, then handler name.
 
 For dynamic modules, files are loaded in numeric filename-prefix order. Entry
 and pre-hook handlers run in that order. Post-hook handlers run while the

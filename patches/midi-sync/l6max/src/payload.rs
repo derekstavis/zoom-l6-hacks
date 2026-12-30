@@ -51,7 +51,7 @@ unsafe fn broadcast_state() {
             }
             midi_send_cc(toggle.id as u32, raw);
         }
-        let efx_type = mixer_get_efx_type(0);
+        let efx_type = mixer_get_efx_type(0).0;
         if efx_type <= 127 {
             midi_send_cc(EFX_TYPE_ID as u32, efx_type);
         }

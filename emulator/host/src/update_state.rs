@@ -63,7 +63,7 @@ fn sample_gui(
     let current: [u8; 4] = read(l6max::current_window, 4)?
         .try_into()
         .map_err(|_| "short current window read")?;
-    let flags: [u8; 4] = read(l6max::GUI_UPDATE_PROGRESS_WINDOW, 4)?
+    let flags: [u8; 4] = read(l6max::gui_update_progress_window, 4)?
         .try_into()
         .map_err(|_| "short update progress flags read")?;
     Ok(UpdateGuiState {
@@ -164,7 +164,7 @@ mod tests {
         let read = |address, len| match address {
             0x100 => Ok(vec![0; len]),
             l6max::current_window => Ok(0x802003b4u32.to_le_bytes().to_vec()),
-            l6max::GUI_UPDATE_PROGRESS_WINDOW => Ok(0xfedcba98u32.to_le_bytes().to_vec()),
+            l6max::gui_update_progress_window => Ok(0xfedcba98u32.to_le_bytes().to_vec()),
             _ => panic!("unexpected read"),
         };
         let state = sample_gui(Model::L6max, &guards, read).unwrap();
@@ -195,7 +195,7 @@ mod tests {
             if address == l6max::current_window {
                 return Ok(0x802003b4u32.to_le_bytes().to_vec());
             }
-            if address == l6max::GUI_UPDATE_PROGRESS_WINDOW {
+            if address == l6max::gui_update_progress_window {
                 return Ok(0x100u32.to_le_bytes().to_vec());
             }
             let offset = (address - Model::L6max.main_base()) as usize;

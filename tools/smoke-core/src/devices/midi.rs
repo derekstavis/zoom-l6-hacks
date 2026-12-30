@@ -603,7 +603,13 @@ impl State {
             let mut remaining = Vec::new();
             let (expected_count, expected_status) = if session.model() == l6fw::Model::L6 {
                 let config = session.control().midi_config()?;
-                for cc in config.cc_map.into_iter().filter(|cc| *cc != 0xff) {
+                // midi-sync answers for the mixer's groups, which open the map.
+                let groups = firmware_api::l6::MIXER_GROUPS * 6;
+                let mapped = config
+                    .cc_map
+                    .get(..groups)
+                    .ok_or("L6 MIDI CC map is too short")?;
+                for &cc in mapped.iter().filter(|cc| **cc != 0xff) {
                     if let Some((_, count)) = remaining.iter_mut().find(|(mapped, _)| *mapped == cc)
                     {
                         *count += 1;
@@ -1531,11 +1537,13 @@ pub(super) struct L6MidiProbe {
     phase: u8,
 }
 fn l6_midi_expected_ccs(map: &[u8]) -> Result<Vec<u8>, String> {
-    if map.len() != 54 {
+    if map.len() != firmware_api::l6::MIDI_CC_ENTRIES {
         return Err("L6 MIDI CC map has the wrong size".into());
     }
     let result: Vec<u8> = (0..6)
-        .flat_map(|channel| (0..9).map(move |group| group * 6 + channel))
+        .flat_map(|channel| {
+            (0..firmware_api::l6::MIXER_GROUPS).map(move |group| group * 6 + channel)
+        })
         .map(|index| map[index])
         .filter(|value| *value != 0xff)
         .collect();
@@ -1897,7 +1905,7 @@ mod l6_hook_probe_tests {
     }
     #[test]
     fn map_is_channel_major_and_replies_are_ordered_with_duplicates() {
-        let mut map = [0xff; 54];
+        let mut map = [0xff; firmware_api::l6::MIDI_CC_ENTRIES];
         map[0] = 7;
         map[6] = 9;
         map[12] = 7;

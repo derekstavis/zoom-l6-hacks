@@ -381,7 +381,7 @@ fn heap_counters_cli_and_client_use_typed_guarded_snapshot() {
 #[test]
 fn midi_config_cli_and_client_use_typed_snapshot() {
     let path = socket_path();
-    let sample = json!({"atomic":false,"revision_guard":"l6_1_20_midi_routines","channel":2,"cc_map":vec![255; 54]});
+    let sample = json!({"atomic":false,"revision_guard":"l6_1_20_midi_routines","channel":2,"cc_map":vec![255; 66]});
     let server = server(
         &path,
         vec![
@@ -402,7 +402,7 @@ fn midi_config_cli_and_client_use_typed_snapshot() {
     let client = ControlClient::new(&path);
     let config = client.midi_config().unwrap();
     assert_eq!(config.channel, 2);
-    assert_eq!(config.cc_map, vec![255; 54]);
+    assert_eq!(config.cc_map, vec![255; 66]);
     let output = Command::new(env!("CARGO_BIN_EXE_l6ctl"))
         .arg("--socket")
         .arg(&path)

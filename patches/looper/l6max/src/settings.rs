@@ -60,7 +60,13 @@ pub(super) struct Node {
     action: u32,
 }
 
-const _: () = assert!(core::mem::size_of::<Node>() == MENU_NODE_LEN);
+const _: () = {
+    assert!(core::mem::size_of::<Node>() == core::mem::size_of::<MenuNode>());
+    assert!(core::mem::offset_of!(Node, title) == core::mem::offset_of!(MenuNode, title));
+    assert!(core::mem::offset_of!(Node, children) == core::mem::offset_of!(MenuNode, children));
+    assert!(core::mem::offset_of!(Node, selected) == core::mem::offset_of!(MenuNode, selected));
+    assert!(core::mem::offset_of!(Node, action) == core::mem::offset_of!(MenuNode, action));
+};
 
 impl Node {
     pub(super) const EMPTY: Self = Self {
@@ -87,9 +93,9 @@ impl Node {
         Self {
             index: index as u32,
             title: match title {
-                b"Level" => MENU_TEXT_LEVEL,
-                b"Cancel" => MENU_TEXT_CANCEL,
-                _ => unsafe { menu_text_id(title) as u16 },
+                b"Level" => TextId::LEVEL.0 as u16,
+                b"Cancel" => TextId::CANCEL.0 as u16,
+                _ => unsafe { menu_text_id(title).0 as u16 },
             },
             action: action as u32,
             ..Self::EMPTY
@@ -118,7 +124,7 @@ struct Tree {
     previous_title: u16,
     previous_context: u8,
     previous_depth: u8,
-    previous_stack: [u32; MENU_CONTROLLER_STACK_LEN],
+    previous_stack: [Ptr<MenuNode>; MENU_CONTROLLER_STACK_LEN],
 }
 
 // Owned by the UI task. Nodes and child arrays remain at fixed addresses
@@ -137,23 +143,22 @@ static mut TREE: Tree = Tree {
     previous_title: 0,
     previous_context: 0,
     previous_depth: 0,
-    previous_stack: [0; MENU_CONTROLLER_STACK_LEN],
+    previous_stack: [Ptr::NULL; MENU_CONTROLLER_STACK_LEN],
 };
 
 // The stock recorder uses context 0. Borrow its stack for the duration
 // of the Looper menu, then restore the recorder's navigation state.
-const CONTEXT: usize = 0;
-const STACK_OFFSET: usize = MENU_CONTROLLER_STACKS + CONTEXT * MENU_CONTROLLER_STACK_LEN * 4;
+const CONTEXT: usize = MenuContext::MAIN.0 as usize;
 
 pub(super) unsafe fn open(armed_setup: Option<usize>) {
     unsafe {
         let tree = &mut *addr_of_mut!(TREE);
-        let controller = MENU_CONTROLLER as *mut u8;
+        let controller = menu_controller_state.as_ptr();
         tree.previous_title = view::title_resource();
-        tree.previous_context = read_volatile(controller.add(MENU_CONTROLLER_CONTEXT));
-        tree.previous_depth = read_volatile(controller.add(MENU_CONTROLLER_DEPTHS + CONTEXT));
+        tree.previous_context = read_volatile(&raw const (*controller).context);
+        tree.previous_depth = read_volatile(&raw const (*controller).depths[CONTEXT]);
         for (index, entry) in tree.previous_stack.iter_mut().enumerate() {
-            *entry = read_volatile(controller.add(STACK_OFFSET + index * 4).cast::<u32>());
+            *entry = read_volatile(&raw const (*controller).stacks[CONTEXT][index]);
         }
 
         tree.root = Node::new(0, b"Looper settings", root_action);
@@ -165,17 +170,17 @@ pub(super) unsafe fn open(armed_setup: Option<usize>) {
         tree.root.bind(&tree.root_links, selected, false);
         tree.root.scroll = selected.saturating_sub(2) as u16;
         (*addr_of_mut!(STATE)).in_settings = true;
-        menu_nav_set(CONTEXT as u32, 0, addr_of_mut!(tree.root) as u32);
+        menu_nav_set(MenuContext(CONTEXT as u32), 0, addr_of_mut!(tree.root).cast());
         if let Some(part) = armed_setup {
             let midi = (*addr_of_mut!(STATE)).take.parts[part].source == 9;
             prepare_setup(tree, selected, midi);
             menu_nav_set(
-                CONTEXT as u32,
+                MenuContext(CONTEXT as u32),
                 1,
-                addr_of_mut!(tree.sections[selected]) as u32,
+                addr_of_mut!(tree.sections[selected]).cast(),
             );
         }
-        gui_push_window(GUI_MAIN_MENU_WINDOW);
+        gui_push_window(gui_main_menu_window.as_ptr());
     }
 }
 
@@ -185,21 +190,12 @@ pub(super) unsafe fn restore() {
         // Direct window switches skip the native Back redraw. Leaving the
         // submenu title on widget 7 blocks the recorder knob popup.
         view::restore_title(tree.previous_title);
-        let controller = MENU_CONTROLLER as *mut u8;
+        let controller = menu_controller_state.as_mut_ptr();
         for (index, entry) in tree.previous_stack.iter().enumerate() {
-            write_volatile(
-                controller.add(STACK_OFFSET + index * 4).cast::<u32>(),
-                *entry,
-            );
+            write_volatile(&raw mut (*controller).stacks[CONTEXT][index], *entry);
         }
-        write_volatile(
-            controller.add(MENU_CONTROLLER_DEPTHS + CONTEXT),
-            tree.previous_depth,
-        );
-        write_volatile(
-            controller.add(MENU_CONTROLLER_CONTEXT),
-            tree.previous_context,
-        );
+        write_volatile(&raw mut (*controller).depths[CONTEXT], tree.previous_depth);
+        write_volatile(&raw mut (*controller).context, tree.previous_context);
         #[cfg(patch_feature = "sd-playback")]
         project_menu::restore_labels();
         (*addr_of_mut!(STATE)).in_settings = false;
@@ -265,7 +261,7 @@ unsafe extern "C" fn section() -> u32 {
             }
             FIRST_CLEAR..=CLEAR_ALL => {
                 if state.transport != Transport::Stopped {
-                    gui_notification_show(13);
+                    gui_notification_show(NotificationId(13));
                     return 0;
                 }
                 choices(tree, target, &[b"Cancel", b"Clear"], 0, false);
@@ -289,11 +285,11 @@ unsafe extern "C" fn field() -> u32 {
             selected
         };
         if state.transport != Transport::Stopped && id != 1 {
-            gui_notification_show(13);
+            gui_notification_show(NotificationId(13));
             return 0;
         }
         if id == 0 && part.passes != 0 {
-            gui_notification_show(21);
+            gui_notification_show(NotificationId(21));
             return 0;
         }
         tree.field = id;
@@ -384,7 +380,7 @@ unsafe extern "C" fn choose() -> u32 {
                     state.clear_parts(mask);
                     #[cfg(patch_feature = "sd-playback")]
                     if !audio::modify(state, audio::Change::Clear(mask)) {
-                        gui_notification_show(13);
+                        gui_notification_show(NotificationId(13));
                         return 0;
                     }
                 }
@@ -396,7 +392,7 @@ unsafe extern "C" fn choose() -> u32 {
                 } else {
                     restore();
                     stop_session();
-                    gui_push_window(GUI_RECORDER_WINDOW);
+                    gui_push_window(gui_recorder_window.as_ptr());
                 }
             }
         }

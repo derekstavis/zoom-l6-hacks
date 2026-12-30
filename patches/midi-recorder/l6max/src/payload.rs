@@ -8,12 +8,6 @@ mod recorder;
 
 use recorder::Source;
 
-/// USB MIDI cable the MIDI IN jack's stream is forwarded on.
-const DIN_THRU_CABLE: u32 = 0;
-/// USB MIDI cable that carries the mixer's announcements.
-const MIXER_CONTROL_CABLE: u32 = 1;
-/// `din_midi_queue_send` route the USB cable 0 receive task uses.
-const HOST_ROUTE: u32 = 0;
 
 #[function_entry_hook(rec_start_callback)]
 pub unsafe fn midi_recorder_start(context: *mut u32) -> u32 {
@@ -36,17 +30,17 @@ pub unsafe fn midi_recorder_stop(context: *mut u32) -> u32 {
 /// The mixer's announcements and other replies to the host. Only the Mixer
 /// Control cable carries mixer moves.
 #[function_entry_hook(usb_midi_queue_send)]
-pub unsafe fn midi_recorder_mixer(data: *const u8, length: u32, cable: u32) {
-    if cable == MIXER_CONTROL_CABLE && recorder::recording() {
+pub unsafe fn midi_recorder_mixer(data: *const u8, length: u32, cable: UsbMidiCable) {
+    if cable == UsbMidiCable::MIXER_CONTROL && recorder::recording() {
         unsafe { recorder::capture(Source::Mixer, data, length as usize) };
     }
     hook_continue(data, length, cable)
 }
 
 /// Host MIDI from USB cable 0, on its way to the MIDI OUT jack.
-#[function_call_pre_hook(din_midi_queue_send, at = 0x8005_6624)]
-pub unsafe fn midi_recorder_host(data: *const u8, length: u32, route: u32) {
-    if route == HOST_ROUTE && recorder::recording() {
+#[function_call_pre_hook(din_midi_queue_send, at = usb_cable0_to_din_call)]
+pub unsafe fn midi_recorder_host(data: *const u8, length: u32, route: DinMidiRoute) {
+    if route == DinMidiRoute::HOST && recorder::recording() {
         unsafe { recorder::capture(Source::Usb, data, length as usize) };
     }
 }
@@ -55,8 +49,8 @@ pub unsafe fn midi_recorder_host(data: *const u8, length: u32, route: u32) {
 /// forwards every byte it receives there to USB cable 0 and drains that queue
 /// even with no host connected.
 #[function_entry_hook(usb_midi_endpoint_send)]
-pub unsafe fn midi_recorder_din(cable: u32, data: *const u8, length: u32) {
-    if cable == DIN_THRU_CABLE && recorder::recording() {
+pub unsafe fn midi_recorder_din(cable: UsbMidiCable, data: *const u8, length: u32) {
+    if cable == UsbMidiCable::PORT && recorder::recording() {
         unsafe { recorder::capture(Source::Din, data, length as usize) };
     }
     hook_continue(cable, data, length)

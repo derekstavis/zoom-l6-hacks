@@ -77,6 +77,34 @@ pub enum HookRegistration {
     },
 }
 
+impl HookRegistration {
+    /// Kind, hooked function, offset or call site, then handler.
+    fn order_key(&self) -> (u8, &str, u32, &str) {
+        match self {
+            Self::Entry { site, handler } => (0, site, 0, handler),
+            Self::Offset {
+                function,
+                offset,
+                registers,
+                handler,
+                ..
+            } => (1 + u8::from(*registers), function, *offset, handler),
+            Self::CallPost {
+                function,
+                address,
+                handler,
+                ..
+            } => (3, function, *address, handler),
+            Self::CallPre {
+                function,
+                address,
+                handler,
+                ..
+            } => (4, function, *address, handler),
+        }
+    }
+}
+
 /// Reuse a stock MOVW/MOVT/BX tail veneer under an absolute static redirect.
 const ABSOLUTE_TAIL: u8 = 4;
 const ABSOLUTE_LINEAR: u8 = 5;
@@ -2439,15 +2467,23 @@ pub fn hook_registrations(
     symbols: &str,
 ) -> Result<Vec<HookRegistration>, Box<dyn std::error::Error>> {
     let mut registrations = Vec::new();
-    for symbol in symbols
-        .lines()
-        .filter_map(|line| line.split_whitespace().last())
-    {
+    for line in symbols.lines() {
+        let Some(symbol) = line.split_whitespace().last() else {
+            continue;
+        };
         let Some(metadata) = symbol.strip_prefix("__l6_patch_hook_") else {
             continue;
         };
         let fields = metadata.split("__").collect::<Vec<_>>();
         let invalid = || format!("invalid hook metadata symbol {symbol}");
+        // Offset and call-site registrations are absolute symbols whose
+        // value is the hook's offset or call-site address.
+        let value = || {
+            line.split_whitespace()
+                .next()
+                .and_then(|value| u32::from_str_radix(value, 16).ok())
+                .ok_or_else(invalid)
+        };
         match fields.as_slice() {
             ["entry", site, handler] if !site.is_empty() && !handler.is_empty() => {
                 registrations.push(HookRegistration::Entry {
@@ -2458,7 +2494,6 @@ pub fn hook_registrations(
             [
                 kind @ ("offset" | "offset_frame"),
                 function,
-                offset,
                 displaced_len,
                 guard_sha256,
                 handler,
@@ -2473,18 +2508,18 @@ pub fn hook_registrations(
                 }
                 registrations.push(HookRegistration::Offset {
                     function: (*function).to_owned(),
-                    offset: u32::from_str_radix(offset, 16).map_err(|_| invalid())?,
+                    offset: value()?,
                     registers: *kind == "offset_frame",
                     displaced_len,
                     guard_sha256: (*guard_sha256).to_owned(),
                     handler: (*handler).to_owned(),
                 });
             }
-            ["pre", function, address, argument_count, handler]
-            | ["post", function, address, argument_count, handler]
+            ["pre", function, argument_count, handler]
+            | ["post", function, argument_count, handler]
                 if !function.is_empty() && !handler.is_empty() =>
             {
-                let address = u32::from_str_radix(address, 16).map_err(|_| invalid())?;
+                let address = value()?;
                 let argument_count = argument_count.parse::<usize>().map_err(|_| invalid())?;
                 let registration = if fields[0] == "pre" {
                     HookRegistration::CallPre {
@@ -2506,6 +2541,9 @@ pub fn hook_registrations(
             _ => return Err(invalid().into()),
         }
     }
+    // Hooks on one site run in this order, which follows the firmware
+    // rather than the symbol table or the handlers' names.
+    registrations.sort_by(|left, right| left.order_key().cmp(&right.order_key()));
     Ok(registrations)
 }
 
@@ -2603,7 +2641,7 @@ mod tests {
     fn offset_metadata_distinguishes_the_register_frame() {
         let guard = "a".repeat(64);
         let input = format!(
-            "0 R __l6_patch_hook_offset__test__a__4__{guard}__plain\n0 R __l6_patch_hook_offset_frame__test__10__4__{guard}__framed"
+            "0000000a a __l6_patch_hook_offset__test__4__{guard}__plain\n00000010 a __l6_patch_hook_offset_frame__test__4__{guard}__framed\n80036c74 a __l6_patch_hook_post__mixer__2__knob"
         );
         let hooks = hook_registrations(&input).unwrap();
         assert!(matches!(
@@ -2617,6 +2655,11 @@ mod tests {
                 HookRegistration::Offset {
                     offset: 0x10,
                     registers: true,
+                    ..
+                },
+                HookRegistration::CallPost {
+                    address: 0x8003_6c74,
+                    argument_count: 2,
                     ..
                 },
             ]

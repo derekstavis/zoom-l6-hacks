@@ -4,10 +4,6 @@ use core::sync::atomic::{AtomicBool, AtomicU8, AtomicU32, Ordering};
 
 mod values;
 
-// Original firmware EQ coefficient tables, not reconstructed curves.
-const EQ_GAIN_DB_TABLE: u32 = 0x800a_5138;
-const EQ_MID_FREQUENCY_HZ_TABLE: u32 = 0x800a_5738;
-
 #[used]
 #[unsafe(link_section = ".rodata.scene_prototype")]
 static SCENE_PROTOTYPE_TAG: [u8; 9] = *b"KNOB_WIN1";
@@ -21,23 +17,23 @@ struct State {
 const _: [(); 4] = [(); core::mem::size_of::<State>()];
 const _: [(); 3] = [(); core::mem::offset_of!(State, pending)];
 const MAGIC: u16 = 0x4b4e;
-const STATE_SLOT: *mut State = gui_bitmap_table_entry_0.address() as *mut State;
+const STATE_SLOT: *mut State = gui_bitmap_table.element(0).as_ptr() as *mut State;
 // Stock notification frame and body text use layers 5 and 6. Keeping the
 // dialog on layer 4 lets notifications appear above it temporarily.
 const SCENE_LAYER: u8 = 4;
 const DISPLAY_CALLBACK_SLOT: usize = 5;
 const _: () = assert!(DISPLAY_CALLBACK_SLOT < GUI_DISPLAY_CALLBACK_COUNT);
-const TITLE_WIDGET: usize = 7;
-const VALUE_WIDGET: usize = 33;
-const TITLE_BACKGROUND: usize = 10;
-const VALUE_BACKGROUND: usize = 37;
-const BLACK_BACKGROUND: usize = 48;
-const SCENE_BACKGROUNDS: [usize; 3] = [
+const TITLE_WIDGET: WidgetId = WidgetId::MENU_TITLE;
+const VALUE_WIDGET: WidgetId = WidgetId(33);
+const TITLE_BACKGROUND: BackgroundId = BackgroundId::MENU_TITLE_BAND;
+const VALUE_BACKGROUND: BackgroundId = BackgroundId(37);
+const BLACK_BACKGROUND: BackgroundId = BackgroundId(48);
+const SCENE_BACKGROUNDS: [BackgroundId; 3] = [
     TITLE_BACKGROUND,
     VALUE_BACKGROUND,
     BLACK_BACKGROUND,
 ];
-const STOCK_BACKGROUND_LAYERS: [u8; 3] = [0, 0, 8];
+const STOCK_BACKGROUND_LAYERS: [u16; 3] = [0, 0, 8];
 const DIALOG_TEXT_RESOURCE: usize = 179;
 const DIALOG_TEXT_CAPACITY: usize = 255;
 const SCENE_TIMEOUT_TICKS: u8 = 20;
@@ -217,18 +213,12 @@ unsafe fn language_tables() -> (*mut u32, *mut u16) {
     }
 }
 
-unsafe fn widget_descriptor(id: usize) -> *mut u8 {
-    unsafe {
-        let table = gui_widget_table.address() as *const u32;
-        read(table.add(id)) as *mut u8
-    }
+unsafe fn widget_descriptor(id: WidgetId) -> *mut Widget {
+    unsafe { gui_widget_table.element_unchecked(id.index()).read() }
 }
 
-unsafe fn background_descriptor(id: usize) -> *mut u8 {
-    unsafe {
-        let table = gui_background_table.address() as *const u32;
-        read(table.add(id)) as *mut u8
-    }
+unsafe fn background_descriptor(id: BackgroundId) -> *mut Background {
+    unsafe { gui_background_table.element_unchecked(id.index()).read() }
 }
 
 #[derive(Clone, Copy)]
@@ -284,7 +274,7 @@ const DIALOG_VALUE_STYLE: WidgetStyle = WidgetStyle {
     ..DIALOG_TITLE_STYLE
 };
 
-fn stock_widget_style(id: usize) -> Option<WidgetStyle> {
+fn stock_widget_style(id: WidgetId) -> Option<WidgetStyle> {
     match id {
         TITLE_WIDGET => Some(STOCK_TITLE_STYLE),
         VALUE_WIDGET => Some(STOCK_VALUE_STYLE),
@@ -292,17 +282,17 @@ fn stock_widget_style(id: usize) -> Option<WidgetStyle> {
     }
 }
 
-unsafe fn set_widget_style(id: usize, widget: *mut u8, style: WidgetStyle) {
+unsafe fn set_widget_style(id: WidgetId, widget: *mut Widget, style: WidgetStyle) {
     unsafe {
-        write(widget, style.layer);
-        write(widget.add(2) as *mut u16, style.polarity);
-        gui_set_widget_resource(id as u32, style.resource as u32);
-        write(widget.add(6) as *mut u16, style.x);
-        write(widget.add(8) as *mut u16, style.y);
-        write(widget.add(10) as *mut u16, style.width);
-        write(widget.add(12) as *mut u16, style.font);
-        write(widget.add(14), style.alignment);
-        write(widget.add(15), style.scroll);
+        write(&raw mut (*widget).layer, style.layer);
+        write(&raw mut (*widget).polarity, style.polarity);
+        gui_set_widget_resource(id, TextId(style.resource as u32));
+        write(&raw mut (*widget).x, style.x);
+        write(&raw mut (*widget).y, style.y);
+        write(&raw mut (*widget).width, style.width);
+        write(&raw mut (*widget).font, style.font);
+        write(&raw mut (*widget).alignment, style.alignment);
+        write(&raw mut (*widget).scroll, style.scroll);
     }
 }
 unsafe fn state() -> *mut State {
@@ -338,44 +328,46 @@ unsafe fn shared_text_is_available(buffer: *const u16) -> bool {
     }
 }
 
-unsafe fn widget_matches_firmware_default(widget: *const u8, id: usize) -> bool {
+unsafe fn widget_matches_firmware_default(widget: *const Widget, id: WidgetId) -> bool {
     unsafe {
         let Some(style) = stock_widget_style(id) else {
             return false;
         };
-        read(widget) == style.layer
-            && read(widget.add(2) as *const u16) == style.polarity
-            && read(widget.add(4) as *const u16) == style.resource
-            && read(widget.add(6) as *const u16) == style.x
-            && read(widget.add(8) as *const u16) == style.y
-            && read(widget.add(10) as *const u16) == style.width
-            && read(widget.add(12) as *const u16) == style.font
-            && read(widget.add(14)) == style.alignment
-            && read(widget.add(15)) == style.scroll
+        read(&raw const (*widget).layer) == style.layer
+            && read(&raw const (*widget).polarity) == style.polarity
+            && read(&raw const (*widget).resource) == style.resource
+            && read(&raw const (*widget).x) == style.x
+            && read(&raw const (*widget).y) == style.y
+            && read(&raw const (*widget).width) == style.width
+            && read(&raw const (*widget).font) == style.font
+            && read(&raw const (*widget).alignment) == style.alignment
+            && read(&raw const (*widget).scroll) == style.scroll
     }
 }
 
 unsafe fn scene_resources_are_available() -> bool {
     unsafe {
-        for widget_id in 0..GUI_WIDGET_COUNT {
-            let widget = widget_descriptor(widget_id) as *const u8;
+        for index in 0..GUI_WIDGET_COUNT {
+            let widget_id = WidgetId(index as u32);
+            let widget = widget_descriptor(widget_id) as *const Widget;
             if widget.is_null() {
                 return false;
             }
             if widget_id != TITLE_WIDGET
                 && widget_id != VALUE_WIDGET
-                && (read(widget) == SCENE_LAYER
-                    || read(widget.add(4) as *const u16) as usize == DIALOG_TEXT_RESOURCE)
+                && (read(&raw const (*widget).layer) == SCENE_LAYER
+                    || read(&raw const (*widget).resource) as usize == DIALOG_TEXT_RESOURCE)
             {
                 return false;
             }
         }
-        for background_id in 0..GUI_BACKGROUND_COUNT {
+        for index in 0..GUI_BACKGROUND_COUNT {
+            let background_id = BackgroundId(index as u32);
             if SCENE_BACKGROUNDS.contains(&background_id) {
                 continue;
             }
-            let background = background_descriptor(background_id) as *const u8;
-            if background.is_null() || read(background) as u16 == SCENE_LAYER as u16 {
+            let background = background_descriptor(background_id) as *const Background;
+            if background.is_null() || read(&raw const (*background).layer) == SCENE_LAYER as u16 {
                 return false;
             }
         }
@@ -394,7 +386,7 @@ unsafe fn scene_is_available_for_first_draw() -> bool {
             return false;
         }
         for widget_id in [TITLE_WIDGET, VALUE_WIDGET] {
-            let widget = widget_descriptor(widget_id) as *const u8;
+            let widget = widget_descriptor(widget_id) as *const Widget;
             if widget.is_null() || !widget_matches_firmware_default(widget, widget_id) {
                 return false;
             }
@@ -403,8 +395,8 @@ unsafe fn scene_is_available_for_first_draw() -> bool {
             .into_iter()
             .zip(STOCK_BACKGROUND_LAYERS)
         {
-            let background = background_descriptor(background_id) as *const u8;
-            if background.is_null() || read(background) != stock_layer {
+            let background = background_descriptor(background_id) as *const Background;
+            if background.is_null() || read(&raw const (*background).layer) != stock_layer {
                 return false;
             }
         }
@@ -412,7 +404,7 @@ unsafe fn scene_is_available_for_first_draw() -> bool {
     }
 }
 
-unsafe fn restore_widget(widget: *mut u8, id: usize) {
+unsafe fn restore_widget(widget: *mut Widget, id: WidgetId) {
     unsafe {
         let Some(style) = stock_widget_style(id) else {
             return;
@@ -434,7 +426,7 @@ unsafe fn return_descriptors() {
             .zip(STOCK_BACKGROUND_LAYERS)
         {
             let background = background_descriptor(background_id);
-            write(background, stock_layer);
+            write(&raw mut (*background).layer, stock_layer);
         }
     }
 }
@@ -488,22 +480,22 @@ unsafe fn render_scene(title_text: &[u16; 24], value_text: &[u16; 24]) {
         gui_clear_layer_rect(SCENE_LAYER as u32, 0, 0, 128, 64);
         for background_id in SCENE_BACKGROUNDS {
             let background = background_descriptor(background_id);
-            write(background, SCENE_LAYER);
+            write(&raw mut (*background).layer, SCENE_LAYER as u16);
         }
         // Paint an opaque black field and title band on the overlay layer.
         // Both text widgets draw on this same layer.
-        gui_draw_background(BLACK_BACKGROUND as u32);
-        gui_draw_background(TITLE_BACKGROUND as u32);
+        gui_draw_background(BLACK_BACKGROUND);
+        gui_draw_background(TITLE_BACKGROUND);
         let title = widget_descriptor(TITLE_WIDGET);
         set_widget_style(TITLE_WIDGET, title, DIALOG_TITLE_STYLE);
         // This firmware revision's language getter is constant zero, so the
         // generic setter resolves the same table validated during setup.
-        gui_set_widget_text(TITLE_WIDGET as u32, title_text.as_ptr() as u32);
-        gui_draw_text_widget(TITLE_WIDGET as u32);
+        gui_set_widget_text(TITLE_WIDGET, title_text.as_ptr());
+        gui_draw_text_widget(TITLE_WIDGET);
         let value = widget_descriptor(VALUE_WIDGET);
         set_widget_style(VALUE_WIDGET, value, DIALOG_VALUE_STYLE);
-        gui_set_widget_text(VALUE_WIDGET as u32, value_text.as_ptr() as u32);
-        gui_draw_text_widget(VALUE_WIDGET as u32);
+        gui_set_widget_text(VALUE_WIDGET, value_text.as_ptr());
+        gui_draw_text_widget(VALUE_WIDGET);
         // Return the descriptors as soon as the scene is drawn. A window that
         // opens while the scene shows, such as the menu, draws its title with
         // them; on layer 4 that title would be cleared with the scene.
@@ -558,7 +550,7 @@ pub unsafe extern "C" fn knob_dialog_display_tick() {
         if pointer.is_null() {
             return;
         }
-        if current_window.read() != GUI_RECORDER_WINDOW {
+        if current_window.read() != gui_recorder_window.as_ptr() {
             if (*pointer).ticks != 0 {
                 restore_scene(true);
             } else {
@@ -598,7 +590,7 @@ fn text(out: &mut [u16; 24], bytes: &[u8]) {
         *a = *b as u16;
     }
 }
-#[function_call_post_hook(mixer_apply_channel_parameter, at = 0x8003_6c74)]
+#[function_call_post_hook(mixer_apply_channel_parameter, at = encoder_apply_parameter_call)]
 pub unsafe fn knob_changed(
     channel: u32,
     mode: u32,
@@ -611,7 +603,7 @@ pub unsafe fn knob_changed(
             return;
         }
         // Only the normal recorder window: leave setup and modal dialogs alone.
-        if current_window.read() != GUI_RECORDER_WINDOW {
+        if current_window.read() != gui_recorder_window.as_ptr() {
             return;
         }
         #[cfg(any(sd_dynamic_module, static_composed))]
@@ -650,7 +642,7 @@ unsafe fn ensure_state() -> *mut State {
         let callback_slot = callback_slot.add(DISPLAY_CALLBACK_SLOT);
         let callback = knob_dialog_display_tick as usize as u32 | 1;
         let registered = read(callback_slot);
-        if gui_bitmap_table_entry_0.read() != 0
+        if !gui_bitmap_table.element(0).read().is_null()
             || (registered != 0 && registered != callback)
         {
             return core::ptr::null_mut();
@@ -669,7 +661,7 @@ unsafe fn ensure_state() -> *mut State {
         // Publish fully initialized state before making the callback visible
         // to DisplayCycle2. Slot 5 has no stock registrants, and this setup is
         // reached only from the single mixer-hook task.
-        gui_display_callback_register(DISPLAY_CALLBACK_SLOT as u32, callback);
+        gui_display_callback_register(DISPLAY_CALLBACK_SLOT as u32, knob_dialog_display_tick);
         STATE_SLOT
     }
 }
@@ -680,7 +672,7 @@ unsafe fn present(channel: u32, mode: u32) {
         let current = current_window.read();
         let pointer = state();
         if pointer.is_null()
-            || current != GUI_RECORDER_WINDOW
+            || current != gui_recorder_window.as_ptr()
             || notification_busy.read() != 0
             || notification_active.read() != 0
         {
@@ -709,12 +701,13 @@ unsafe fn present(channel: u32, mode: u32) {
             return;
         }
         let gain = if matches!(mode, 0 | 2 | 3) {
-            read((EQ_GAIN_DB_TABLE + 4 * raw) as *const f32)
+            // `raw` is at most 127, checked above.
+            read(mixer_eq_gain_db.as_ptr().cast::<f32>().add(raw as usize))
         } else {
             0.0
         };
         let frequency = if mode == 1 {
-            read((EQ_MID_FREQUENCY_HZ_TABLE + 4 * raw) as *const f32)
+            read(mixer_eq_mid_frequency_hz.as_ptr().cast::<f32>().add(raw as usize))
         } else {
             0.0
         };

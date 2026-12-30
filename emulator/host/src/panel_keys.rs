@@ -22,7 +22,7 @@ fn sample(
     if !(0x19..=0x1c).contains(&code) {
         return Err("sound-pad key code must be 25..28".into());
     }
-    let lookup = read(l6max::PANEL_KEY_TABLE + code * 8, 8)?;
+    let lookup = read(l6max::panel_key_table + code * 8, 8)?;
     if lookup.len() != 8 {
         return Err("short panel key lookup".into());
     }
@@ -100,7 +100,7 @@ mod tests {
     #[test]
     fn preserves_raw_values_and_bounds() {
         let sample = sample(25, |address, len| {
-            Ok(if address == l6max::PANEL_KEY_TABLE + 25 * 8 {
+            Ok(if address == l6max::panel_key_table + 25 * 8 {
                 [1u32.to_le_bytes(), 4u32.to_le_bytes()].concat()
             } else {
                 vec![0; len]

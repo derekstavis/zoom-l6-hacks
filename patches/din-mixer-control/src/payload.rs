@@ -12,7 +12,7 @@
 use crate::rust::prelude::*;
 #[function_offset_hook(
     midi_uart_rcv_msg_task,
-    at = 0x21e,
+    at = midi_uart_message_ready,
     displaced_len = 4,
     guard_sha256 = "c2b6e5432110b5d81a061afa4b39ab08a7c9240f645c0478ecf64fc058abba27"
 )]

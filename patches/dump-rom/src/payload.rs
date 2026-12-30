@@ -32,7 +32,6 @@ const MESSAGE_SD_CARD_FULL: u32 = 8;
 const MESSAGE_NO_SD_CARD: u32 = 9;
 const MESSAGE_SD_WRITE_ERROR: u32 = 12;
 const MESSAGE_DONE: u32 = 15;
-const BUSY_SD_CARD: u32 = 1;
 
 const SCB_CPUID: usize = 0xe000_ed00;
 const SCB_CCR: usize = 0xe000_ed14;
@@ -157,7 +156,7 @@ unsafe extern "C" fn dump_from_menu() -> u32 {
         if fs_ready() == 0 {
             MESSAGE_NO_SD_CARD
         } else {
-            gui_busy_overlay_show(BUSY_SD_CARD);
+            gui_busy_overlay_show(BusyOverlay::SdCard);
             let result = dump();
             gui_busy_overlay_hide();
             match result {
@@ -167,7 +166,7 @@ unsafe extern "C" fn dump_from_menu() -> u32 {
             }
         }
     };
-    unsafe { gui_notification_show(message) };
+    unsafe { gui_notification_show(NotificationId(message)) };
     1
 }
 

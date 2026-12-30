@@ -1,5 +1,5 @@
 {
-  "generator_source_sha256": "a32db23c939a70f62d9a03291c4cde03e76c61df69fc2a5bd2597870b31ee224",
+  "generator_source_sha256": "f908c7ddb4e9ca45fffb9c4a5e59911b31e35bd99dfce0b446d2105db149fc29",
   "l6_source_firmware_sha256": "23a81cc8b0a6bcf4497b50c95c6fcaa9fc9b4d4411b2faf08771029e7aada07d",
   "loaders": [
     {
@@ -1027,43 +1027,43 @@
     "L6": {
       "midi-recorder": 3960,
       "midi-sync": 324,
-      "rate-44k1hz": 720,
-      "rate-44k1hz+usb-host": 11096
+      "rate-44k1hz": 712,
+      "rate-44k1hz+usb-host": 11080
     },
     "L6max": {
-      "config-loader": 1916,
+      "config-loader": 1908,
       "din-mixer-control": 156,
       "dump-rom": 3132,
-      "effects room=plateau": 17512,
-      "effects room=plateau spring=plateau": 17568,
-      "effects room=plateau spring=velvet": 22668,
-      "effects room=velvet": 12252,
-      "effects room=velvet spring=plateau": 22668,
-      "effects room=velvet spring=velvet": 12336,
-      "effects spring=plateau": 17512,
-      "effects spring=velvet": 12252,
-      "knob-dialog": 2816,
-      "looper": 44040,
-      "looper+ui-preview": 12000,
-      "menu-loader": 1472,
+      "effects room=plateau": 17452,
+      "effects room=plateau spring=plateau": 17504,
+      "effects room=plateau spring=velvet": 22516,
+      "effects room=velvet": 12236,
+      "effects room=velvet spring=plateau": 22516,
+      "effects room=velvet spring=velvet": 12328,
+      "effects spring=plateau": 17452,
+      "effects spring=velvet": 12236,
+      "knob-dialog": 2796,
+      "looper": 44168,
+      "looper+ui-preview": 11972,
+      "menu-loader": 1476,
       "midi-recorder": 3376,
       "midi-sync": 692,
-      "rate-44k1hz": 764,
-      "rate-44k1hz+selectable-native": 2760,
-      "rate-44k1hz+usb-host": 11104
+      "rate-44k1hz": 756,
+      "rate-44k1hz+selectable-native": 2752,
+      "rate-44k1hz+usb-host": 11080
     }
   },
   "source_firmware_sha256": "980d92272c1f84bed200b4d2f83575202f6a00082c928d99b9e8b53af8d44461",
   "units": [
     {
-      "base": "0x801085c0",
-      "metadata_file": "config-loader-801085c0.json",
+      "base": "0x801085d0",
+      "metadata_file": "config-loader-801085d0.json",
       "model": "L6max",
       "name": "config-loader"
     },
     {
-      "base": "0x8010aa20",
-      "metadata_file": "config-loader-8010aa20.json",
+      "base": "0x8010aa30",
+      "metadata_file": "config-loader-8010aa30.json",
       "model": "L6max",
       "name": "config-loader"
     },
@@ -1080,20 +1080,20 @@
       "name": "din-mixer-control"
     },
     {
-      "base": "0x801085c0",
-      "metadata_file": "din-mixer-control-801085c0.json",
+      "base": "0x801085d0",
+      "metadata_file": "din-mixer-control-801085d0.json",
       "model": "L6max",
       "name": "din-mixer-control"
     },
     {
-      "base": "0x80108880",
-      "metadata_file": "din-mixer-control-80108880.json",
+      "base": "0x80108890",
+      "metadata_file": "din-mixer-control-80108890.json",
       "model": "L6max",
       "name": "din-mixer-control"
     },
     {
-      "base": "0x80108b00",
-      "metadata_file": "din-mixer-control-80108b00.json",
+      "base": "0x80108af0",
+      "metadata_file": "din-mixer-control-80108af0.json",
       "model": "L6max",
       "name": "din-mixer-control"
     },
@@ -1104,14 +1104,14 @@
       "name": "din-mixer-control"
     },
     {
-      "base": "0x80108d40",
-      "metadata_file": "din-mixer-control-80108d40.json",
+      "base": "0x80108d50",
+      "metadata_file": "din-mixer-control-80108d50.json",
       "model": "L6max",
       "name": "din-mixer-control"
     },
     {
-      "base": "0x80108dc0",
-      "metadata_file": "din-mixer-control-80108dc0.json",
+      "base": "0x80108db0",
+      "metadata_file": "din-mixer-control-80108db0.json",
       "model": "L6max",
       "name": "din-mixer-control"
     },
@@ -1122,8 +1122,8 @@
       "name": "din-mixer-control"
     },
     {
-      "base": "0x80109000",
-      "metadata_file": "din-mixer-control-80109000.json",
+      "base": "0x80109010",
+      "metadata_file": "din-mixer-control-80109010.json",
       "model": "L6max",
       "name": "din-mixer-control"
     },
@@ -1134,8 +1134,8 @@
       "name": "din-mixer-control"
     },
     {
-      "base": "0x801092f0",
-      "metadata_file": "din-mixer-control-801092f0.json",
+      "base": "0x80109300",
+      "metadata_file": "din-mixer-control-80109300.json",
       "model": "L6max",
       "name": "din-mixer-control"
     },
@@ -1146,14 +1146,14 @@
       "name": "din-mixer-control"
     },
     {
-      "base": "0x801095b0",
-      "metadata_file": "din-mixer-control-801095b0.json",
+      "base": "0x801095c0",
+      "metadata_file": "din-mixer-control-801095c0.json",
       "model": "L6max",
       "name": "din-mixer-control"
     },
     {
-      "base": "0x80109830",
-      "metadata_file": "din-mixer-control-80109830.json",
+      "base": "0x80109820",
+      "metadata_file": "din-mixer-control-80109820.json",
       "model": "L6max",
       "name": "din-mixer-control"
     },
@@ -1164,14 +1164,14 @@
       "name": "din-mixer-control"
     },
     {
-      "base": "0x80109a70",
-      "metadata_file": "din-mixer-control-80109a70.json",
+      "base": "0x80109a80",
+      "metadata_file": "din-mixer-control-80109a80.json",
       "model": "L6max",
       "name": "din-mixer-control"
     },
     {
-      "base": "0x80109af0",
-      "metadata_file": "din-mixer-control-80109af0.json",
+      "base": "0x80109ae0",
+      "metadata_file": "din-mixer-control-80109ae0.json",
       "model": "L6max",
       "name": "din-mixer-control"
     },
@@ -1182,8 +1182,8 @@
       "name": "din-mixer-control"
     },
     {
-      "base": "0x80109d30",
-      "metadata_file": "din-mixer-control-80109d30.json",
+      "base": "0x80109d40",
+      "metadata_file": "din-mixer-control-80109d40.json",
       "model": "L6max",
       "name": "din-mixer-control"
     },
@@ -1224,20 +1224,20 @@
       "name": "din-mixer-control"
     },
     {
-      "base": "0x8010aa20",
-      "metadata_file": "din-mixer-control-8010aa20.json",
+      "base": "0x8010aa30",
+      "metadata_file": "din-mixer-control-8010aa30.json",
       "model": "L6max",
       "name": "din-mixer-control"
     },
     {
-      "base": "0x8010ace0",
-      "metadata_file": "din-mixer-control-8010ace0.json",
+      "base": "0x8010acf0",
+      "metadata_file": "din-mixer-control-8010acf0.json",
       "model": "L6max",
       "name": "din-mixer-control"
     },
     {
-      "base": "0x8010af60",
-      "metadata_file": "din-mixer-control-8010af60.json",
+      "base": "0x8010af50",
+      "metadata_file": "din-mixer-control-8010af50.json",
       "model": "L6max",
       "name": "din-mixer-control"
     },
@@ -1248,14 +1248,14 @@
       "name": "din-mixer-control"
     },
     {
-      "base": "0x8010b1a0",
-      "metadata_file": "din-mixer-control-8010b1a0.json",
+      "base": "0x8010b1b0",
+      "metadata_file": "din-mixer-control-8010b1b0.json",
       "model": "L6max",
       "name": "din-mixer-control"
     },
     {
-      "base": "0x8010b220",
-      "metadata_file": "din-mixer-control-8010b220.json",
+      "base": "0x8010b210",
+      "metadata_file": "din-mixer-control-8010b210.json",
       "model": "L6max",
       "name": "din-mixer-control"
     },
@@ -1266,8 +1266,8 @@
       "name": "din-mixer-control"
     },
     {
-      "base": "0x8010b460",
-      "metadata_file": "din-mixer-control-8010b460.json",
+      "base": "0x8010b470",
+      "metadata_file": "din-mixer-control-8010b470.json",
       "model": "L6max",
       "name": "din-mixer-control"
     },
@@ -1278,8 +1278,8 @@
       "name": "din-mixer-control"
     },
     {
-      "base": "0x8010b750",
-      "metadata_file": "din-mixer-control-8010b750.json",
+      "base": "0x8010b760",
+      "metadata_file": "din-mixer-control-8010b760.json",
       "model": "L6max",
       "name": "din-mixer-control"
     },
@@ -1290,14 +1290,14 @@
       "name": "din-mixer-control"
     },
     {
-      "base": "0x8010ba10",
-      "metadata_file": "din-mixer-control-8010ba10.json",
+      "base": "0x8010ba20",
+      "metadata_file": "din-mixer-control-8010ba20.json",
       "model": "L6max",
       "name": "din-mixer-control"
     },
     {
-      "base": "0x8010bc90",
-      "metadata_file": "din-mixer-control-8010bc90.json",
+      "base": "0x8010bc80",
+      "metadata_file": "din-mixer-control-8010bc80.json",
       "model": "L6max",
       "name": "din-mixer-control"
     },
@@ -1308,14 +1308,14 @@
       "name": "din-mixer-control"
     },
     {
-      "base": "0x8010bed0",
-      "metadata_file": "din-mixer-control-8010bed0.json",
+      "base": "0x8010bee0",
+      "metadata_file": "din-mixer-control-8010bee0.json",
       "model": "L6max",
       "name": "din-mixer-control"
     },
     {
-      "base": "0x8010bf50",
-      "metadata_file": "din-mixer-control-8010bf50.json",
+      "base": "0x8010bf40",
+      "metadata_file": "din-mixer-control-8010bf40.json",
       "model": "L6max",
       "name": "din-mixer-control"
     },
@@ -1326,8 +1326,8 @@
       "name": "din-mixer-control"
     },
     {
-      "base": "0x8010c190",
-      "metadata_file": "din-mixer-control-8010c190.json",
+      "base": "0x8010c1a0",
+      "metadata_file": "din-mixer-control-8010c1a0.json",
       "model": "L6max",
       "name": "din-mixer-control"
     },
@@ -1362,14 +1362,14 @@
       "name": "knob-dialog"
     },
     {
-      "base": "0x801085c0",
-      "metadata_file": "knob-dialog-801085c0.json",
+      "base": "0x801085d0",
+      "metadata_file": "knob-dialog-801085d0.json",
       "model": "L6max",
       "name": "knob-dialog"
     },
     {
-      "base": "0x80108d40",
-      "metadata_file": "knob-dialog-80108d40.json",
+      "base": "0x80108d50",
+      "metadata_file": "knob-dialog-80108d50.json",
       "model": "L6max",
       "name": "knob-dialog"
     },
@@ -1380,62 +1380,62 @@
       "name": "knob-dialog"
     },
     {
-      "base": "0x8010aa20",
-      "metadata_file": "knob-dialog-8010aa20.json",
+      "base": "0x8010aa30",
+      "metadata_file": "knob-dialog-8010aa30.json",
       "model": "L6max",
       "name": "knob-dialog"
     },
     {
-      "base": "0x8010b1a0",
-      "metadata_file": "knob-dialog-8010b1a0.json",
+      "base": "0x8010b1b0",
+      "metadata_file": "knob-dialog-8010b1b0.json",
       "model": "L6max",
       "name": "knob-dialog"
     },
     {
-      "base": "0x801085c0",
-      "metadata_file": "looper-801085c0.json",
+      "base": "0x801085d0",
+      "metadata_file": "looper-801085d0.json",
       "model": "L6max",
       "name": "looper"
     },
     {
-      "base": "0x80108660",
-      "metadata_file": "looper-80108660.json",
+      "base": "0x80108670",
+      "metadata_file": "looper-80108670.json",
       "model": "L6max",
       "name": "looper"
     },
     {
-      "base": "0x80108880",
-      "metadata_file": "looper-80108880.json",
+      "base": "0x80108890",
+      "metadata_file": "looper-80108890.json",
       "model": "L6max",
       "name": "looper"
     },
     {
-      "base": "0x801088c0",
-      "metadata_file": "looper-801088c0.json",
+      "base": "0x801088d0",
+      "metadata_file": "looper-801088d0.json",
       "model": "L6max",
       "name": "looper"
     },
     {
-      "base": "0x80108920",
-      "metadata_file": "looper-80108920.json",
+      "base": "0x80108930",
+      "metadata_file": "looper-80108930.json",
       "model": "L6max",
       "name": "looper"
     },
     {
-      "base": "0x80108960",
-      "metadata_file": "looper-80108960.json",
+      "base": "0x80108970",
+      "metadata_file": "looper-80108970.json",
       "model": "L6max",
       "name": "looper"
     },
     {
-      "base": "0x80108b80",
-      "metadata_file": "looper-80108b80.json",
+      "base": "0x80108b90",
+      "metadata_file": "looper-80108b90.json",
       "model": "L6max",
       "name": "looper"
     },
     {
-      "base": "0x80108c20",
-      "metadata_file": "looper-80108c20.json",
+      "base": "0x80108c30",
+      "metadata_file": "looper-80108c30.json",
       "model": "L6max",
       "name": "looper"
     },
@@ -1452,8 +1452,8 @@
       "name": "looper"
     },
     {
-      "base": "0x801092f0",
-      "metadata_file": "looper-801092f0.json",
+      "base": "0x80109300",
+      "metadata_file": "looper-80109300.json",
       "model": "L6max",
       "name": "looper"
     },
@@ -1464,8 +1464,8 @@
       "name": "looper"
     },
     {
-      "base": "0x80109390",
-      "metadata_file": "looper-80109390.json",
+      "base": "0x801093a0",
+      "metadata_file": "looper-801093a0.json",
       "model": "L6max",
       "name": "looper"
     },
@@ -1488,20 +1488,20 @@
       "name": "looper"
     },
     {
-      "base": "0x801095b0",
-      "metadata_file": "looper-801095b0.json",
+      "base": "0x801095c0",
+      "metadata_file": "looper-801095c0.json",
       "model": "L6max",
       "name": "looper"
     },
     {
-      "base": "0x801095f0",
-      "metadata_file": "looper-801095f0.json",
+      "base": "0x80109600",
+      "metadata_file": "looper-80109600.json",
       "model": "L6max",
       "name": "looper"
     },
     {
-      "base": "0x80109650",
-      "metadata_file": "looper-80109650.json",
+      "base": "0x80109660",
+      "metadata_file": "looper-80109660.json",
       "model": "L6max",
       "name": "looper"
     },
@@ -1512,8 +1512,8 @@
       "name": "looper"
     },
     {
-      "base": "0x80109690",
-      "metadata_file": "looper-80109690.json",
+      "base": "0x801096a0",
+      "metadata_file": "looper-801096a0.json",
       "model": "L6max",
       "name": "looper"
     },
@@ -1536,8 +1536,14 @@
       "name": "looper"
     },
     {
-      "base": "0x80109950",
-      "metadata_file": "looper-80109950.json",
+      "base": "0x801098c0",
+      "metadata_file": "looper-801098c0.json",
+      "model": "L6max",
+      "name": "looper"
+    },
+    {
+      "base": "0x80109960",
+      "metadata_file": "looper-80109960.json",
       "model": "L6max",
       "name": "looper"
     },
@@ -1590,8 +1596,14 @@
       "name": "looper"
     },
     {
-      "base": "0x8010a310",
-      "metadata_file": "looper-8010a310.json",
+      "base": "0x8010a300",
+      "metadata_file": "looper-8010a300.json",
+      "model": "L6max",
+      "name": "looper"
+    },
+    {
+      "base": "0x8010a3a0",
+      "metadata_file": "looper-8010a3a0.json",
       "model": "L6max",
       "name": "looper"
     },
@@ -1614,8 +1626,8 @@
       "name": "looper"
     },
     {
-      "base": "0x8010a5d0",
-      "metadata_file": "looper-8010a5d0.json",
+      "base": "0x8010a5c0",
+      "metadata_file": "looper-8010a5c0.json",
       "model": "L6max",
       "name": "looper"
     },
@@ -1626,8 +1638,8 @@
       "name": "looper"
     },
     {
-      "base": "0x8010a670",
-      "metadata_file": "looper-8010a670.json",
+      "base": "0x8010a660",
+      "metadata_file": "looper-8010a660.json",
       "model": "L6max",
       "name": "looper"
     },
@@ -1644,62 +1656,62 @@
       "name": "looper"
     },
     {
-      "base": "0x8010aa20",
-      "metadata_file": "looper-8010aa20.json",
+      "base": "0x8010aa30",
+      "metadata_file": "looper-8010aa30.json",
       "model": "L6max",
       "name": "looper"
     },
     {
-      "base": "0x8010aac0",
-      "metadata_file": "looper-8010aac0.json",
+      "base": "0x8010aad0",
+      "metadata_file": "looper-8010aad0.json",
       "model": "L6max",
       "name": "looper"
     },
     {
-      "base": "0x8010ace0",
-      "metadata_file": "looper-8010ace0.json",
+      "base": "0x8010acf0",
+      "metadata_file": "looper-8010acf0.json",
       "model": "L6max",
       "name": "looper"
     },
     {
-      "base": "0x8010ad20",
-      "metadata_file": "looper-8010ad20.json",
+      "base": "0x8010ad30",
+      "metadata_file": "looper-8010ad30.json",
       "model": "L6max",
       "name": "looper"
     },
     {
-      "base": "0x8010ad80",
-      "metadata_file": "looper-8010ad80.json",
+      "base": "0x8010ad90",
+      "metadata_file": "looper-8010ad90.json",
       "model": "L6max",
       "name": "looper"
     },
     {
-      "base": "0x8010adc0",
-      "metadata_file": "looper-8010adc0.json",
+      "base": "0x8010add0",
+      "metadata_file": "looper-8010add0.json",
       "model": "L6max",
       "name": "looper"
     },
     {
-      "base": "0x8010afe0",
-      "metadata_file": "looper-8010afe0.json",
+      "base": "0x8010aff0",
+      "metadata_file": "looper-8010aff0.json",
       "model": "L6max",
       "name": "looper"
     },
     {
-      "base": "0x8010b040",
-      "metadata_file": "looper-8010b040.json",
+      "base": "0x8010b030",
+      "metadata_file": "looper-8010b030.json",
       "model": "L6max",
       "name": "looper"
     },
     {
-      "base": "0x8010b080",
-      "metadata_file": "looper-8010b080.json",
+      "base": "0x8010b090",
+      "metadata_file": "looper-8010b090.json",
       "model": "L6max",
       "name": "looper"
     },
     {
-      "base": "0x8010b0e0",
-      "metadata_file": "looper-8010b0e0.json",
+      "base": "0x8010b0d0",
+      "metadata_file": "looper-8010b0d0.json",
       "model": "L6max",
       "name": "looper"
     },
@@ -1716,14 +1728,14 @@
       "name": "looper"
     },
     {
-      "base": "0x8010b300",
-      "metadata_file": "looper-8010b300.json",
+      "base": "0x8010b2f0",
+      "metadata_file": "looper-8010b2f0.json",
       "model": "L6max",
       "name": "looper"
     },
     {
-      "base": "0x8010b3a0",
-      "metadata_file": "looper-8010b3a0.json",
+      "base": "0x8010b390",
+      "metadata_file": "looper-8010b390.json",
       "model": "L6max",
       "name": "looper"
     },
@@ -1752,8 +1764,8 @@
       "name": "looper"
     },
     {
-      "base": "0x8010b750",
-      "metadata_file": "looper-8010b750.json",
+      "base": "0x8010b760",
+      "metadata_file": "looper-8010b760.json",
       "model": "L6max",
       "name": "looper"
     },
@@ -1764,8 +1776,8 @@
       "name": "looper"
     },
     {
-      "base": "0x8010b7f0",
-      "metadata_file": "looper-8010b7f0.json",
+      "base": "0x8010b800",
+      "metadata_file": "looper-8010b800.json",
       "model": "L6max",
       "name": "looper"
     },
@@ -1788,20 +1800,20 @@
       "name": "looper"
     },
     {
-      "base": "0x8010ba10",
-      "metadata_file": "looper-8010ba10.json",
+      "base": "0x8010ba20",
+      "metadata_file": "looper-8010ba20.json",
       "model": "L6max",
       "name": "looper"
     },
     {
-      "base": "0x8010ba50",
-      "metadata_file": "looper-8010ba50.json",
+      "base": "0x8010ba60",
+      "metadata_file": "looper-8010ba60.json",
       "model": "L6max",
       "name": "looper"
     },
     {
-      "base": "0x8010bab0",
-      "metadata_file": "looper-8010bab0.json",
+      "base": "0x8010bac0",
+      "metadata_file": "looper-8010bac0.json",
       "model": "L6max",
       "name": "looper"
     },
@@ -1812,8 +1824,8 @@
       "name": "looper"
     },
     {
-      "base": "0x8010baf0",
-      "metadata_file": "looper-8010baf0.json",
+      "base": "0x8010bb00",
+      "metadata_file": "looper-8010bb00.json",
       "model": "L6max",
       "name": "looper"
     },
@@ -1824,8 +1836,8 @@
       "name": "looper"
     },
     {
-      "base": "0x8010bc20",
-      "metadata_file": "looper-8010bc20.json",
+      "base": "0x8010bc10",
+      "metadata_file": "looper-8010bc10.json",
       "model": "L6max",
       "name": "looper"
     },
@@ -1836,8 +1848,8 @@
       "name": "looper"
     },
     {
-      "base": "0x8010bcc0",
-      "metadata_file": "looper-8010bcc0.json",
+      "base": "0x8010bcb0",
+      "metadata_file": "looper-8010bcb0.json",
       "model": "L6max",
       "name": "looper"
     },
@@ -1848,8 +1860,14 @@
       "name": "looper"
     },
     {
-      "base": "0x8010bdb0",
-      "metadata_file": "looper-8010bdb0.json",
+      "base": "0x8010bd20",
+      "metadata_file": "looper-8010bd20.json",
+      "model": "L6max",
+      "name": "looper"
+    },
+    {
+      "base": "0x8010bdc0",
+      "metadata_file": "looper-8010bdc0.json",
       "model": "L6max",
       "name": "looper"
     },
@@ -1860,8 +1878,8 @@
       "name": "looper"
     },
     {
-      "base": "0x8010bee0",
-      "metadata_file": "looper-8010bee0.json",
+      "base": "0x8010bed0",
+      "metadata_file": "looper-8010bed0.json",
       "model": "L6max",
       "name": "looper"
     },
@@ -1878,8 +1896,8 @@
       "name": "looper"
     },
     {
-      "base": "0x8010bf80",
-      "metadata_file": "looper-8010bf80.json",
+      "base": "0x8010bf70",
+      "metadata_file": "looper-8010bf70.json",
       "model": "L6max",
       "name": "looper"
     },
@@ -1938,8 +1956,14 @@
       "name": "looper"
     },
     {
-      "base": "0x8010c770",
-      "metadata_file": "looper-8010c770.json",
+      "base": "0x8010c760",
+      "metadata_file": "looper-8010c760.json",
+      "model": "L6max",
+      "name": "looper"
+    },
+    {
+      "base": "0x8010c800",
+      "metadata_file": "looper-8010c800.json",
       "model": "L6max",
       "name": "looper"
     },
@@ -1956,8 +1980,8 @@
       "name": "looper"
     },
     {
-      "base": "0x8010c950",
-      "metadata_file": "looper-8010c950.json",
+      "base": "0x8010c940",
+      "metadata_file": "looper-8010c940.json",
       "model": "L6max",
       "name": "looper"
     },
@@ -1968,14 +1992,14 @@
       "name": "looper"
     },
     {
-      "base": "0x8010c9f0",
-      "metadata_file": "looper-8010c9f0.json",
+      "base": "0x8010c9e0",
+      "metadata_file": "looper-8010c9e0.json",
       "model": "L6max",
       "name": "looper"
     },
     {
-      "base": "0x8010ca30",
-      "metadata_file": "looper-8010ca30.json",
+      "base": "0x8010ca20",
+      "metadata_file": "looper-8010ca20.json",
       "model": "L6max",
       "name": "looper"
     },
@@ -1986,14 +2010,14 @@
       "name": "looper"
     },
     {
-      "base": "0x8010cad0",
-      "metadata_file": "looper-8010cad0.json",
+      "base": "0x8010cac0",
+      "metadata_file": "looper-8010cac0.json",
       "model": "L6max",
       "name": "looper"
     },
     {
-      "base": "0x8010cc10",
-      "metadata_file": "looper-8010cc10.json",
+      "base": "0x8010cc00",
+      "metadata_file": "looper-8010cc00.json",
       "model": "L6max",
       "name": "looper"
     },
@@ -2004,8 +2028,8 @@
       "name": "looper"
     },
     {
-      "base": "0x8010ccb0",
-      "metadata_file": "looper-8010ccb0.json",
+      "base": "0x8010cca0",
+      "metadata_file": "looper-8010cca0.json",
       "model": "L6max",
       "name": "looper"
     },
@@ -2016,14 +2040,14 @@
       "name": "looper"
     },
     {
-      "base": "0x8010d4a0",
-      "metadata_file": "looper-8010d4a0.json",
+      "base": "0x8010d490",
+      "metadata_file": "looper-8010d490.json",
       "model": "L6max",
       "name": "looper"
     },
     {
-      "base": "0x8010d540",
-      "metadata_file": "looper-8010d540.json",
+      "base": "0x8010d530",
+      "metadata_file": "looper-8010d530.json",
       "model": "L6max",
       "name": "looper"
     },
@@ -2040,14 +2064,14 @@
       "name": "looper"
     },
     {
-      "base": "0x8010d760",
-      "metadata_file": "looper-8010d760.json",
+      "base": "0x8010d750",
+      "metadata_file": "looper-8010d750.json",
       "model": "L6max",
       "name": "looper"
     },
     {
-      "base": "0x8010d800",
-      "metadata_file": "looper-8010d800.json",
+      "base": "0x8010d7f0",
+      "metadata_file": "looper-8010d7f0.json",
       "model": "L6max",
       "name": "looper"
     },
@@ -2064,14 +2088,14 @@
       "name": "looper"
     },
     {
-      "base": "0x8010e080",
-      "metadata_file": "looper-8010e080.json",
+      "base": "0x8010e070",
+      "metadata_file": "looper-8010e070.json",
       "model": "L6max",
       "name": "looper"
     },
     {
-      "base": "0x8010e120",
-      "metadata_file": "looper-8010e120.json",
+      "base": "0x8010e110",
+      "metadata_file": "looper-8010e110.json",
       "model": "L6max",
       "name": "looper"
     },
@@ -2082,8 +2106,8 @@
       "name": "looper"
     },
     {
-      "base": "0x8010e340",
-      "metadata_file": "looper-8010e340.json",
+      "base": "0x8010e330",
+      "metadata_file": "looper-8010e330.json",
       "model": "L6max",
       "name": "looper"
     },
@@ -2094,8 +2118,8 @@
       "name": "looper"
     },
     {
-      "base": "0x8010e3e0",
-      "metadata_file": "looper-8010e3e0.json",
+      "base": "0x8010e3d0",
+      "metadata_file": "looper-8010e3d0.json",
       "model": "L6max",
       "name": "looper"
     },
@@ -2112,74 +2136,74 @@
       "name": "looper"
     },
     {
-      "base": "0x8010edb0",
-      "metadata_file": "looper-8010edb0.json",
+      "base": "0x8010eda0",
+      "metadata_file": "looper-8010eda0.json",
       "model": "L6max",
       "name": "looper"
     },
     {
-      "base": "0x8010ee50",
-      "metadata_file": "looper-8010ee50.json",
+      "base": "0x8010ee40",
+      "metadata_file": "looper-8010ee40.json",
       "model": "L6max",
       "name": "looper"
     },
     {
-      "base": "0x8010f070",
-      "metadata_file": "looper-8010f070.json",
+      "base": "0x8010f060",
+      "metadata_file": "looper-8010f060.json",
       "model": "L6max",
       "name": "looper"
     },
     {
-      "base": "0x8010f110",
-      "metadata_file": "looper-8010f110.json",
+      "base": "0x8010f100",
+      "metadata_file": "looper-8010f100.json",
       "model": "L6max",
       "name": "looper"
     },
     {
-      "base": "0x801085c0",
-      "metadata_file": "looper+ui-preview-801085c0.json",
+      "base": "0x801085d0",
+      "metadata_file": "looper+ui-preview-801085d0.json",
       "model": "L6max",
       "name": "looper+ui-preview"
     },
     {
-      "base": "0x80108660",
-      "metadata_file": "looper+ui-preview-80108660.json",
+      "base": "0x80108670",
+      "metadata_file": "looper+ui-preview-80108670.json",
       "model": "L6max",
       "name": "looper+ui-preview"
     },
     {
-      "base": "0x80108880",
-      "metadata_file": "looper+ui-preview-80108880.json",
+      "base": "0x80108890",
+      "metadata_file": "looper+ui-preview-80108890.json",
       "model": "L6max",
       "name": "looper+ui-preview"
     },
     {
-      "base": "0x801088c0",
-      "metadata_file": "looper+ui-preview-801088c0.json",
+      "base": "0x801088d0",
+      "metadata_file": "looper+ui-preview-801088d0.json",
       "model": "L6max",
       "name": "looper+ui-preview"
     },
     {
-      "base": "0x80108920",
-      "metadata_file": "looper+ui-preview-80108920.json",
+      "base": "0x80108930",
+      "metadata_file": "looper+ui-preview-80108930.json",
       "model": "L6max",
       "name": "looper+ui-preview"
     },
     {
-      "base": "0x80108960",
-      "metadata_file": "looper+ui-preview-80108960.json",
+      "base": "0x80108970",
+      "metadata_file": "looper+ui-preview-80108970.json",
       "model": "L6max",
       "name": "looper+ui-preview"
     },
     {
-      "base": "0x80108b80",
-      "metadata_file": "looper+ui-preview-80108b80.json",
+      "base": "0x80108b90",
+      "metadata_file": "looper+ui-preview-80108b90.json",
       "model": "L6max",
       "name": "looper+ui-preview"
     },
     {
-      "base": "0x80108c20",
-      "metadata_file": "looper+ui-preview-80108c20.json",
+      "base": "0x80108c30",
+      "metadata_file": "looper+ui-preview-80108c30.json",
       "model": "L6max",
       "name": "looper+ui-preview"
     },
@@ -2196,8 +2220,8 @@
       "name": "looper+ui-preview"
     },
     {
-      "base": "0x801092f0",
-      "metadata_file": "looper+ui-preview-801092f0.json",
+      "base": "0x80109300",
+      "metadata_file": "looper+ui-preview-80109300.json",
       "model": "L6max",
       "name": "looper+ui-preview"
     },
@@ -2208,8 +2232,8 @@
       "name": "looper+ui-preview"
     },
     {
-      "base": "0x80109390",
-      "metadata_file": "looper+ui-preview-80109390.json",
+      "base": "0x801093a0",
+      "metadata_file": "looper+ui-preview-801093a0.json",
       "model": "L6max",
       "name": "looper+ui-preview"
     },
@@ -2232,20 +2256,20 @@
       "name": "looper+ui-preview"
     },
     {
-      "base": "0x801095b0",
-      "metadata_file": "looper+ui-preview-801095b0.json",
+      "base": "0x801095c0",
+      "metadata_file": "looper+ui-preview-801095c0.json",
       "model": "L6max",
       "name": "looper+ui-preview"
     },
     {
-      "base": "0x801095f0",
-      "metadata_file": "looper+ui-preview-801095f0.json",
+      "base": "0x80109600",
+      "metadata_file": "looper+ui-preview-80109600.json",
       "model": "L6max",
       "name": "looper+ui-preview"
     },
     {
-      "base": "0x80109650",
-      "metadata_file": "looper+ui-preview-80109650.json",
+      "base": "0x80109660",
+      "metadata_file": "looper+ui-preview-80109660.json",
       "model": "L6max",
       "name": "looper+ui-preview"
     },
@@ -2256,8 +2280,8 @@
       "name": "looper+ui-preview"
     },
     {
-      "base": "0x80109690",
-      "metadata_file": "looper+ui-preview-80109690.json",
+      "base": "0x801096a0",
+      "metadata_file": "looper+ui-preview-801096a0.json",
       "model": "L6max",
       "name": "looper+ui-preview"
     },
@@ -2280,8 +2304,14 @@
       "name": "looper+ui-preview"
     },
     {
-      "base": "0x80109950",
-      "metadata_file": "looper+ui-preview-80109950.json",
+      "base": "0x801098c0",
+      "metadata_file": "looper+ui-preview-801098c0.json",
+      "model": "L6max",
+      "name": "looper+ui-preview"
+    },
+    {
+      "base": "0x80109960",
+      "metadata_file": "looper+ui-preview-80109960.json",
       "model": "L6max",
       "name": "looper+ui-preview"
     },
@@ -2334,8 +2364,14 @@
       "name": "looper+ui-preview"
     },
     {
-      "base": "0x8010a310",
-      "metadata_file": "looper+ui-preview-8010a310.json",
+      "base": "0x8010a300",
+      "metadata_file": "looper+ui-preview-8010a300.json",
+      "model": "L6max",
+      "name": "looper+ui-preview"
+    },
+    {
+      "base": "0x8010a3a0",
+      "metadata_file": "looper+ui-preview-8010a3a0.json",
       "model": "L6max",
       "name": "looper+ui-preview"
     },
@@ -2358,8 +2394,8 @@
       "name": "looper+ui-preview"
     },
     {
-      "base": "0x8010a5d0",
-      "metadata_file": "looper+ui-preview-8010a5d0.json",
+      "base": "0x8010a5c0",
+      "metadata_file": "looper+ui-preview-8010a5c0.json",
       "model": "L6max",
       "name": "looper+ui-preview"
     },
@@ -2370,8 +2406,8 @@
       "name": "looper+ui-preview"
     },
     {
-      "base": "0x8010a670",
-      "metadata_file": "looper+ui-preview-8010a670.json",
+      "base": "0x8010a660",
+      "metadata_file": "looper+ui-preview-8010a660.json",
       "model": "L6max",
       "name": "looper+ui-preview"
     },
@@ -2388,62 +2424,62 @@
       "name": "looper+ui-preview"
     },
     {
-      "base": "0x8010aa20",
-      "metadata_file": "looper+ui-preview-8010aa20.json",
+      "base": "0x8010aa30",
+      "metadata_file": "looper+ui-preview-8010aa30.json",
       "model": "L6max",
       "name": "looper+ui-preview"
     },
     {
-      "base": "0x8010aac0",
-      "metadata_file": "looper+ui-preview-8010aac0.json",
+      "base": "0x8010aad0",
+      "metadata_file": "looper+ui-preview-8010aad0.json",
       "model": "L6max",
       "name": "looper+ui-preview"
     },
     {
-      "base": "0x8010ace0",
-      "metadata_file": "looper+ui-preview-8010ace0.json",
+      "base": "0x8010acf0",
+      "metadata_file": "looper+ui-preview-8010acf0.json",
       "model": "L6max",
       "name": "looper+ui-preview"
     },
     {
-      "base": "0x8010ad20",
-      "metadata_file": "looper+ui-preview-8010ad20.json",
+      "base": "0x8010ad30",
+      "metadata_file": "looper+ui-preview-8010ad30.json",
       "model": "L6max",
       "name": "looper+ui-preview"
     },
     {
-      "base": "0x8010ad80",
-      "metadata_file": "looper+ui-preview-8010ad80.json",
+      "base": "0x8010ad90",
+      "metadata_file": "looper+ui-preview-8010ad90.json",
       "model": "L6max",
       "name": "looper+ui-preview"
     },
     {
-      "base": "0x8010adc0",
-      "metadata_file": "looper+ui-preview-8010adc0.json",
+      "base": "0x8010add0",
+      "metadata_file": "looper+ui-preview-8010add0.json",
       "model": "L6max",
       "name": "looper+ui-preview"
     },
     {
-      "base": "0x8010afe0",
-      "metadata_file": "looper+ui-preview-8010afe0.json",
+      "base": "0x8010aff0",
+      "metadata_file": "looper+ui-preview-8010aff0.json",
       "model": "L6max",
       "name": "looper+ui-preview"
     },
     {
-      "base": "0x8010b040",
-      "metadata_file": "looper+ui-preview-8010b040.json",
+      "base": "0x8010b030",
+      "metadata_file": "looper+ui-preview-8010b030.json",
       "model": "L6max",
       "name": "looper+ui-preview"
     },
     {
-      "base": "0x8010b080",
-      "metadata_file": "looper+ui-preview-8010b080.json",
+      "base": "0x8010b090",
+      "metadata_file": "looper+ui-preview-8010b090.json",
       "model": "L6max",
       "name": "looper+ui-preview"
     },
     {
-      "base": "0x8010b0e0",
-      "metadata_file": "looper+ui-preview-8010b0e0.json",
+      "base": "0x8010b0d0",
+      "metadata_file": "looper+ui-preview-8010b0d0.json",
       "model": "L6max",
       "name": "looper+ui-preview"
     },
@@ -2460,14 +2496,14 @@
       "name": "looper+ui-preview"
     },
     {
-      "base": "0x8010b300",
-      "metadata_file": "looper+ui-preview-8010b300.json",
+      "base": "0x8010b2f0",
+      "metadata_file": "looper+ui-preview-8010b2f0.json",
       "model": "L6max",
       "name": "looper+ui-preview"
     },
     {
-      "base": "0x8010b3a0",
-      "metadata_file": "looper+ui-preview-8010b3a0.json",
+      "base": "0x8010b390",
+      "metadata_file": "looper+ui-preview-8010b390.json",
       "model": "L6max",
       "name": "looper+ui-preview"
     },
@@ -2496,8 +2532,8 @@
       "name": "looper+ui-preview"
     },
     {
-      "base": "0x8010b750",
-      "metadata_file": "looper+ui-preview-8010b750.json",
+      "base": "0x8010b760",
+      "metadata_file": "looper+ui-preview-8010b760.json",
       "model": "L6max",
       "name": "looper+ui-preview"
     },
@@ -2508,8 +2544,8 @@
       "name": "looper+ui-preview"
     },
     {
-      "base": "0x8010b7f0",
-      "metadata_file": "looper+ui-preview-8010b7f0.json",
+      "base": "0x8010b800",
+      "metadata_file": "looper+ui-preview-8010b800.json",
       "model": "L6max",
       "name": "looper+ui-preview"
     },
@@ -2532,20 +2568,20 @@
       "name": "looper+ui-preview"
     },
     {
-      "base": "0x8010ba10",
-      "metadata_file": "looper+ui-preview-8010ba10.json",
+      "base": "0x8010ba20",
+      "metadata_file": "looper+ui-preview-8010ba20.json",
       "model": "L6max",
       "name": "looper+ui-preview"
     },
     {
-      "base": "0x8010ba50",
-      "metadata_file": "looper+ui-preview-8010ba50.json",
+      "base": "0x8010ba60",
+      "metadata_file": "looper+ui-preview-8010ba60.json",
       "model": "L6max",
       "name": "looper+ui-preview"
     },
     {
-      "base": "0x8010bab0",
-      "metadata_file": "looper+ui-preview-8010bab0.json",
+      "base": "0x8010bac0",
+      "metadata_file": "looper+ui-preview-8010bac0.json",
       "model": "L6max",
       "name": "looper+ui-preview"
     },
@@ -2556,8 +2592,8 @@
       "name": "looper+ui-preview"
     },
     {
-      "base": "0x8010baf0",
-      "metadata_file": "looper+ui-preview-8010baf0.json",
+      "base": "0x8010bb00",
+      "metadata_file": "looper+ui-preview-8010bb00.json",
       "model": "L6max",
       "name": "looper+ui-preview"
     },
@@ -2568,8 +2604,8 @@
       "name": "looper+ui-preview"
     },
     {
-      "base": "0x8010bc20",
-      "metadata_file": "looper+ui-preview-8010bc20.json",
+      "base": "0x8010bc10",
+      "metadata_file": "looper+ui-preview-8010bc10.json",
       "model": "L6max",
       "name": "looper+ui-preview"
     },
@@ -2580,8 +2616,8 @@
       "name": "looper+ui-preview"
     },
     {
-      "base": "0x8010bcc0",
-      "metadata_file": "looper+ui-preview-8010bcc0.json",
+      "base": "0x8010bcb0",
+      "metadata_file": "looper+ui-preview-8010bcb0.json",
       "model": "L6max",
       "name": "looper+ui-preview"
     },
@@ -2592,8 +2628,14 @@
       "name": "looper+ui-preview"
     },
     {
-      "base": "0x8010bdb0",
-      "metadata_file": "looper+ui-preview-8010bdb0.json",
+      "base": "0x8010bd20",
+      "metadata_file": "looper+ui-preview-8010bd20.json",
+      "model": "L6max",
+      "name": "looper+ui-preview"
+    },
+    {
+      "base": "0x8010bdc0",
+      "metadata_file": "looper+ui-preview-8010bdc0.json",
       "model": "L6max",
       "name": "looper+ui-preview"
     },
@@ -2604,8 +2646,8 @@
       "name": "looper+ui-preview"
     },
     {
-      "base": "0x8010bee0",
-      "metadata_file": "looper+ui-preview-8010bee0.json",
+      "base": "0x8010bed0",
+      "metadata_file": "looper+ui-preview-8010bed0.json",
       "model": "L6max",
       "name": "looper+ui-preview"
     },
@@ -2622,8 +2664,8 @@
       "name": "looper+ui-preview"
     },
     {
-      "base": "0x8010bf80",
-      "metadata_file": "looper+ui-preview-8010bf80.json",
+      "base": "0x8010bf70",
+      "metadata_file": "looper+ui-preview-8010bf70.json",
       "model": "L6max",
       "name": "looper+ui-preview"
     },
@@ -2682,8 +2724,14 @@
       "name": "looper+ui-preview"
     },
     {
-      "base": "0x8010c770",
-      "metadata_file": "looper+ui-preview-8010c770.json",
+      "base": "0x8010c760",
+      "metadata_file": "looper+ui-preview-8010c760.json",
+      "model": "L6max",
+      "name": "looper+ui-preview"
+    },
+    {
+      "base": "0x8010c800",
+      "metadata_file": "looper+ui-preview-8010c800.json",
       "model": "L6max",
       "name": "looper+ui-preview"
     },
@@ -2700,8 +2748,8 @@
       "name": "looper+ui-preview"
     },
     {
-      "base": "0x8010c950",
-      "metadata_file": "looper+ui-preview-8010c950.json",
+      "base": "0x8010c940",
+      "metadata_file": "looper+ui-preview-8010c940.json",
       "model": "L6max",
       "name": "looper+ui-preview"
     },
@@ -2712,14 +2760,14 @@
       "name": "looper+ui-preview"
     },
     {
-      "base": "0x8010c9f0",
-      "metadata_file": "looper+ui-preview-8010c9f0.json",
+      "base": "0x8010c9e0",
+      "metadata_file": "looper+ui-preview-8010c9e0.json",
       "model": "L6max",
       "name": "looper+ui-preview"
     },
     {
-      "base": "0x8010ca30",
-      "metadata_file": "looper+ui-preview-8010ca30.json",
+      "base": "0x8010ca20",
+      "metadata_file": "looper+ui-preview-8010ca20.json",
       "model": "L6max",
       "name": "looper+ui-preview"
     },
@@ -2730,14 +2778,14 @@
       "name": "looper+ui-preview"
     },
     {
-      "base": "0x8010cad0",
-      "metadata_file": "looper+ui-preview-8010cad0.json",
+      "base": "0x8010cac0",
+      "metadata_file": "looper+ui-preview-8010cac0.json",
       "model": "L6max",
       "name": "looper+ui-preview"
     },
     {
-      "base": "0x8010cc10",
-      "metadata_file": "looper+ui-preview-8010cc10.json",
+      "base": "0x8010cc00",
+      "metadata_file": "looper+ui-preview-8010cc00.json",
       "model": "L6max",
       "name": "looper+ui-preview"
     },
@@ -2748,8 +2796,8 @@
       "name": "looper+ui-preview"
     },
     {
-      "base": "0x8010ccb0",
-      "metadata_file": "looper+ui-preview-8010ccb0.json",
+      "base": "0x8010cca0",
+      "metadata_file": "looper+ui-preview-8010cca0.json",
       "model": "L6max",
       "name": "looper+ui-preview"
     },
@@ -2760,14 +2808,14 @@
       "name": "looper+ui-preview"
     },
     {
-      "base": "0x8010d4a0",
-      "metadata_file": "looper+ui-preview-8010d4a0.json",
+      "base": "0x8010d490",
+      "metadata_file": "looper+ui-preview-8010d490.json",
       "model": "L6max",
       "name": "looper+ui-preview"
     },
     {
-      "base": "0x8010d540",
-      "metadata_file": "looper+ui-preview-8010d540.json",
+      "base": "0x8010d530",
+      "metadata_file": "looper+ui-preview-8010d530.json",
       "model": "L6max",
       "name": "looper+ui-preview"
     },
@@ -2784,14 +2832,14 @@
       "name": "looper+ui-preview"
     },
     {
-      "base": "0x8010d760",
-      "metadata_file": "looper+ui-preview-8010d760.json",
+      "base": "0x8010d750",
+      "metadata_file": "looper+ui-preview-8010d750.json",
       "model": "L6max",
       "name": "looper+ui-preview"
     },
     {
-      "base": "0x8010d800",
-      "metadata_file": "looper+ui-preview-8010d800.json",
+      "base": "0x8010d7f0",
+      "metadata_file": "looper+ui-preview-8010d7f0.json",
       "model": "L6max",
       "name": "looper+ui-preview"
     },
@@ -2808,14 +2856,14 @@
       "name": "looper+ui-preview"
     },
     {
-      "base": "0x8010e080",
-      "metadata_file": "looper+ui-preview-8010e080.json",
+      "base": "0x8010e070",
+      "metadata_file": "looper+ui-preview-8010e070.json",
       "model": "L6max",
       "name": "looper+ui-preview"
     },
     {
-      "base": "0x8010e120",
-      "metadata_file": "looper+ui-preview-8010e120.json",
+      "base": "0x8010e110",
+      "metadata_file": "looper+ui-preview-8010e110.json",
       "model": "L6max",
       "name": "looper+ui-preview"
     },
@@ -2826,8 +2874,8 @@
       "name": "looper+ui-preview"
     },
     {
-      "base": "0x8010e340",
-      "metadata_file": "looper+ui-preview-8010e340.json",
+      "base": "0x8010e330",
+      "metadata_file": "looper+ui-preview-8010e330.json",
       "model": "L6max",
       "name": "looper+ui-preview"
     },
@@ -2838,8 +2886,8 @@
       "name": "looper+ui-preview"
     },
     {
-      "base": "0x8010e3e0",
-      "metadata_file": "looper+ui-preview-8010e3e0.json",
+      "base": "0x8010e3d0",
+      "metadata_file": "looper+ui-preview-8010e3d0.json",
       "model": "L6max",
       "name": "looper+ui-preview"
     },
@@ -2856,26 +2904,26 @@
       "name": "looper+ui-preview"
     },
     {
-      "base": "0x8010edb0",
-      "metadata_file": "looper+ui-preview-8010edb0.json",
+      "base": "0x8010eda0",
+      "metadata_file": "looper+ui-preview-8010eda0.json",
       "model": "L6max",
       "name": "looper+ui-preview"
     },
     {
-      "base": "0x8010ee50",
-      "metadata_file": "looper+ui-preview-8010ee50.json",
+      "base": "0x8010ee40",
+      "metadata_file": "looper+ui-preview-8010ee40.json",
       "model": "L6max",
       "name": "looper+ui-preview"
     },
     {
-      "base": "0x8010f070",
-      "metadata_file": "looper+ui-preview-8010f070.json",
+      "base": "0x8010f060",
+      "metadata_file": "looper+ui-preview-8010f060.json",
       "model": "L6max",
       "name": "looper+ui-preview"
     },
     {
-      "base": "0x8010f110",
-      "metadata_file": "looper+ui-preview-8010f110.json",
+      "base": "0x8010f100",
+      "metadata_file": "looper+ui-preview-8010f100.json",
       "model": "L6max",
       "name": "looper+ui-preview"
     },
@@ -2904,38 +2952,38 @@
       "name": "midi-recorder"
     },
     {
-      "base": "0x801085c0",
-      "metadata_file": "midi-recorder-801085c0.json",
+      "base": "0x801085d0",
+      "metadata_file": "midi-recorder-801085d0.json",
       "model": "L6max",
       "name": "midi-recorder"
     },
     {
-      "base": "0x80108880",
-      "metadata_file": "midi-recorder-80108880.json",
+      "base": "0x80108890",
+      "metadata_file": "midi-recorder-80108890.json",
       "model": "L6max",
       "name": "midi-recorder"
     },
     {
-      "base": "0x80108b00",
-      "metadata_file": "midi-recorder-80108b00.json",
+      "base": "0x80108af0",
+      "metadata_file": "midi-recorder-80108af0.json",
       "model": "L6max",
       "name": "midi-recorder"
     },
     {
-      "base": "0x80108d40",
-      "metadata_file": "midi-recorder-80108d40.json",
+      "base": "0x80108d50",
+      "metadata_file": "midi-recorder-80108d50.json",
       "model": "L6max",
       "name": "midi-recorder"
     },
     {
-      "base": "0x80108dc0",
-      "metadata_file": "midi-recorder-80108dc0.json",
+      "base": "0x80108db0",
+      "metadata_file": "midi-recorder-80108db0.json",
       "model": "L6max",
       "name": "midi-recorder"
     },
     {
-      "base": "0x80109000",
-      "metadata_file": "midi-recorder-80109000.json",
+      "base": "0x80109010",
+      "metadata_file": "midi-recorder-80109010.json",
       "model": "L6max",
       "name": "midi-recorder"
     },
@@ -2976,38 +3024,38 @@
       "name": "midi-recorder"
     },
     {
-      "base": "0x8010aa20",
-      "metadata_file": "midi-recorder-8010aa20.json",
+      "base": "0x8010aa30",
+      "metadata_file": "midi-recorder-8010aa30.json",
       "model": "L6max",
       "name": "midi-recorder"
     },
     {
-      "base": "0x8010ace0",
-      "metadata_file": "midi-recorder-8010ace0.json",
+      "base": "0x8010acf0",
+      "metadata_file": "midi-recorder-8010acf0.json",
       "model": "L6max",
       "name": "midi-recorder"
     },
     {
-      "base": "0x8010af60",
-      "metadata_file": "midi-recorder-8010af60.json",
+      "base": "0x8010af50",
+      "metadata_file": "midi-recorder-8010af50.json",
       "model": "L6max",
       "name": "midi-recorder"
     },
     {
-      "base": "0x8010b1a0",
-      "metadata_file": "midi-recorder-8010b1a0.json",
+      "base": "0x8010b1b0",
+      "metadata_file": "midi-recorder-8010b1b0.json",
       "model": "L6max",
       "name": "midi-recorder"
     },
     {
-      "base": "0x8010b220",
-      "metadata_file": "midi-recorder-8010b220.json",
+      "base": "0x8010b210",
+      "metadata_file": "midi-recorder-8010b210.json",
       "model": "L6max",
       "name": "midi-recorder"
     },
     {
-      "base": "0x8010b460",
-      "metadata_file": "midi-recorder-8010b460.json",
+      "base": "0x8010b470",
+      "metadata_file": "midi-recorder-8010b470.json",
       "model": "L6max",
       "name": "midi-recorder"
     },
@@ -3042,20 +3090,20 @@
       "name": "midi-sync"
     },
     {
-      "base": "0x801085c0",
-      "metadata_file": "midi-sync-801085c0.json",
+      "base": "0x801085d0",
+      "metadata_file": "midi-sync-801085d0.json",
       "model": "L6max",
       "name": "midi-sync"
     },
     {
-      "base": "0x80108b00",
-      "metadata_file": "midi-sync-80108b00.json",
+      "base": "0x80108af0",
+      "metadata_file": "midi-sync-80108af0.json",
       "model": "L6max",
       "name": "midi-sync"
     },
     {
-      "base": "0x80108d40",
-      "metadata_file": "midi-sync-80108d40.json",
+      "base": "0x80108d50",
+      "metadata_file": "midi-sync-80108d50.json",
       "model": "L6max",
       "name": "midi-sync"
     },
@@ -3078,20 +3126,20 @@
       "name": "midi-sync"
     },
     {
-      "base": "0x8010aa20",
-      "metadata_file": "midi-sync-8010aa20.json",
+      "base": "0x8010aa30",
+      "metadata_file": "midi-sync-8010aa30.json",
       "model": "L6max",
       "name": "midi-sync"
     },
     {
-      "base": "0x8010af60",
-      "metadata_file": "midi-sync-8010af60.json",
+      "base": "0x8010af50",
+      "metadata_file": "midi-sync-8010af50.json",
       "model": "L6max",
       "name": "midi-sync"
     },
     {
-      "base": "0x8010b1a0",
-      "metadata_file": "midi-sync-8010b1a0.json",
+      "base": "0x8010b1b0",
+      "metadata_file": "midi-sync-8010b1b0.json",
       "model": "L6max",
       "name": "midi-sync"
     },
@@ -3132,38 +3180,38 @@
       "name": "rate-44k1hz"
     },
     {
-      "base": "0x801085c0",
-      "metadata_file": "rate-44k1hz-801085c0.json",
+      "base": "0x801085d0",
+      "metadata_file": "rate-44k1hz-801085d0.json",
       "model": "L6max",
       "name": "rate-44k1hz"
     },
     {
-      "base": "0x80108660",
-      "metadata_file": "rate-44k1hz-80108660.json",
+      "base": "0x80108670",
+      "metadata_file": "rate-44k1hz-80108670.json",
       "model": "L6max",
       "name": "rate-44k1hz"
     },
     {
-      "base": "0x80108880",
-      "metadata_file": "rate-44k1hz-80108880.json",
+      "base": "0x80108890",
+      "metadata_file": "rate-44k1hz-80108890.json",
       "model": "L6max",
       "name": "rate-44k1hz"
     },
     {
-      "base": "0x80108920",
-      "metadata_file": "rate-44k1hz-80108920.json",
+      "base": "0x80108930",
+      "metadata_file": "rate-44k1hz-80108930.json",
       "model": "L6max",
       "name": "rate-44k1hz"
     },
     {
-      "base": "0x80108b00",
-      "metadata_file": "rate-44k1hz-80108b00.json",
+      "base": "0x80108af0",
+      "metadata_file": "rate-44k1hz-80108af0.json",
       "model": "L6max",
       "name": "rate-44k1hz"
     },
     {
-      "base": "0x80108ba0",
-      "metadata_file": "rate-44k1hz-80108ba0.json",
+      "base": "0x80108b90",
+      "metadata_file": "rate-44k1hz-80108b90.json",
       "model": "L6max",
       "name": "rate-44k1hz"
     },
@@ -3174,8 +3222,8 @@
       "name": "rate-44k1hz"
     },
     {
-      "base": "0x80108dc0",
-      "metadata_file": "rate-44k1hz-80108dc0.json",
+      "base": "0x80108db0",
+      "metadata_file": "rate-44k1hz-80108db0.json",
       "model": "L6max",
       "name": "rate-44k1hz"
     },
@@ -3186,8 +3234,8 @@
       "name": "rate-44k1hz"
     },
     {
-      "base": "0x80108e60",
-      "metadata_file": "rate-44k1hz-80108e60.json",
+      "base": "0x80108e50",
+      "metadata_file": "rate-44k1hz-80108e50.json",
       "model": "L6max",
       "name": "rate-44k1hz"
     },
@@ -3216,8 +3264,8 @@
       "name": "rate-44k1hz"
     },
     {
-      "base": "0x801092f0",
-      "metadata_file": "rate-44k1hz-801092f0.json",
+      "base": "0x80109300",
+      "metadata_file": "rate-44k1hz-80109300.json",
       "model": "L6max",
       "name": "rate-44k1hz"
     },
@@ -3228,8 +3276,8 @@
       "name": "rate-44k1hz"
     },
     {
-      "base": "0x80109390",
-      "metadata_file": "rate-44k1hz-80109390.json",
+      "base": "0x801093a0",
+      "metadata_file": "rate-44k1hz-801093a0.json",
       "model": "L6max",
       "name": "rate-44k1hz"
     },
@@ -3240,38 +3288,38 @@
       "name": "rate-44k1hz"
     },
     {
-      "base": "0x801095b0",
-      "metadata_file": "rate-44k1hz-801095b0.json",
+      "base": "0x801095c0",
+      "metadata_file": "rate-44k1hz-801095c0.json",
       "model": "L6max",
       "name": "rate-44k1hz"
     },
     {
-      "base": "0x80109650",
-      "metadata_file": "rate-44k1hz-80109650.json",
+      "base": "0x80109660",
+      "metadata_file": "rate-44k1hz-80109660.json",
       "model": "L6max",
       "name": "rate-44k1hz"
     },
     {
-      "base": "0x80109830",
-      "metadata_file": "rate-44k1hz-80109830.json",
+      "base": "0x80109820",
+      "metadata_file": "rate-44k1hz-80109820.json",
       "model": "L6max",
       "name": "rate-44k1hz"
     },
     {
-      "base": "0x801098d0",
-      "metadata_file": "rate-44k1hz-801098d0.json",
+      "base": "0x801098c0",
+      "metadata_file": "rate-44k1hz-801098c0.json",
       "model": "L6max",
       "name": "rate-44k1hz"
     },
     {
-      "base": "0x80109af0",
-      "metadata_file": "rate-44k1hz-80109af0.json",
+      "base": "0x80109ae0",
+      "metadata_file": "rate-44k1hz-80109ae0.json",
       "model": "L6max",
       "name": "rate-44k1hz"
     },
     {
-      "base": "0x80109b90",
-      "metadata_file": "rate-44k1hz-80109b90.json",
+      "base": "0x80109b80",
+      "metadata_file": "rate-44k1hz-80109b80.json",
       "model": "L6max",
       "name": "rate-44k1hz"
     },
@@ -3324,38 +3372,38 @@
       "name": "rate-44k1hz"
     },
     {
-      "base": "0x8010aa20",
-      "metadata_file": "rate-44k1hz-8010aa20.json",
+      "base": "0x8010aa30",
+      "metadata_file": "rate-44k1hz-8010aa30.json",
       "model": "L6max",
       "name": "rate-44k1hz"
     },
     {
-      "base": "0x8010aac0",
-      "metadata_file": "rate-44k1hz-8010aac0.json",
+      "base": "0x8010aad0",
+      "metadata_file": "rate-44k1hz-8010aad0.json",
       "model": "L6max",
       "name": "rate-44k1hz"
     },
     {
-      "base": "0x8010ace0",
-      "metadata_file": "rate-44k1hz-8010ace0.json",
+      "base": "0x8010acf0",
+      "metadata_file": "rate-44k1hz-8010acf0.json",
       "model": "L6max",
       "name": "rate-44k1hz"
     },
     {
-      "base": "0x8010ad80",
-      "metadata_file": "rate-44k1hz-8010ad80.json",
+      "base": "0x8010ad90",
+      "metadata_file": "rate-44k1hz-8010ad90.json",
       "model": "L6max",
       "name": "rate-44k1hz"
     },
     {
-      "base": "0x8010af60",
-      "metadata_file": "rate-44k1hz-8010af60.json",
+      "base": "0x8010af50",
+      "metadata_file": "rate-44k1hz-8010af50.json",
       "model": "L6max",
       "name": "rate-44k1hz"
     },
     {
-      "base": "0x8010b000",
-      "metadata_file": "rate-44k1hz-8010b000.json",
+      "base": "0x8010aff0",
+      "metadata_file": "rate-44k1hz-8010aff0.json",
       "model": "L6max",
       "name": "rate-44k1hz"
     },
@@ -3366,8 +3414,8 @@
       "name": "rate-44k1hz"
     },
     {
-      "base": "0x8010b220",
-      "metadata_file": "rate-44k1hz-8010b220.json",
+      "base": "0x8010b210",
+      "metadata_file": "rate-44k1hz-8010b210.json",
       "model": "L6max",
       "name": "rate-44k1hz"
     },
@@ -3378,8 +3426,8 @@
       "name": "rate-44k1hz"
     },
     {
-      "base": "0x8010b2c0",
-      "metadata_file": "rate-44k1hz-8010b2c0.json",
+      "base": "0x8010b2b0",
+      "metadata_file": "rate-44k1hz-8010b2b0.json",
       "model": "L6max",
       "name": "rate-44k1hz"
     },
@@ -3408,8 +3456,8 @@
       "name": "rate-44k1hz"
     },
     {
-      "base": "0x8010b750",
-      "metadata_file": "rate-44k1hz-8010b750.json",
+      "base": "0x8010b760",
+      "metadata_file": "rate-44k1hz-8010b760.json",
       "model": "L6max",
       "name": "rate-44k1hz"
     },
@@ -3420,8 +3468,8 @@
       "name": "rate-44k1hz"
     },
     {
-      "base": "0x8010b7f0",
-      "metadata_file": "rate-44k1hz-8010b7f0.json",
+      "base": "0x8010b800",
+      "metadata_file": "rate-44k1hz-8010b800.json",
       "model": "L6max",
       "name": "rate-44k1hz"
     },
@@ -3432,38 +3480,38 @@
       "name": "rate-44k1hz"
     },
     {
-      "base": "0x8010ba10",
-      "metadata_file": "rate-44k1hz-8010ba10.json",
+      "base": "0x8010ba20",
+      "metadata_file": "rate-44k1hz-8010ba20.json",
       "model": "L6max",
       "name": "rate-44k1hz"
     },
     {
-      "base": "0x8010bab0",
-      "metadata_file": "rate-44k1hz-8010bab0.json",
+      "base": "0x8010bac0",
+      "metadata_file": "rate-44k1hz-8010bac0.json",
       "model": "L6max",
       "name": "rate-44k1hz"
     },
     {
-      "base": "0x8010bc90",
-      "metadata_file": "rate-44k1hz-8010bc90.json",
+      "base": "0x8010bc80",
+      "metadata_file": "rate-44k1hz-8010bc80.json",
       "model": "L6max",
       "name": "rate-44k1hz"
     },
     {
-      "base": "0x8010bd30",
-      "metadata_file": "rate-44k1hz-8010bd30.json",
+      "base": "0x8010bd20",
+      "metadata_file": "rate-44k1hz-8010bd20.json",
       "model": "L6max",
       "name": "rate-44k1hz"
     },
     {
-      "base": "0x8010bf50",
-      "metadata_file": "rate-44k1hz-8010bf50.json",
+      "base": "0x8010bf40",
+      "metadata_file": "rate-44k1hz-8010bf40.json",
       "model": "L6max",
       "name": "rate-44k1hz"
     },
     {
-      "base": "0x8010bff0",
-      "metadata_file": "rate-44k1hz-8010bff0.json",
+      "base": "0x8010bfe0",
+      "metadata_file": "rate-44k1hz-8010bfe0.json",
       "model": "L6max",
       "name": "rate-44k1hz"
     },
@@ -3492,26 +3540,26 @@
       "name": "rate-44k1hz"
     },
     {
-      "base": "0x80108d40",
-      "metadata_file": "rate-44k1hz+selectable-native-80108d40.json",
+      "base": "0x80108d50",
+      "metadata_file": "rate-44k1hz+selectable-native-80108d50.json",
       "model": "L6max",
       "name": "rate-44k1hz+selectable-native"
     },
     {
-      "base": "0x80108de0",
-      "metadata_file": "rate-44k1hz+selectable-native-80108de0.json",
+      "base": "0x80108df0",
+      "metadata_file": "rate-44k1hz+selectable-native-80108df0.json",
       "model": "L6max",
       "name": "rate-44k1hz+selectable-native"
     },
     {
-      "base": "0x80109000",
-      "metadata_file": "rate-44k1hz+selectable-native-80109000.json",
+      "base": "0x80109010",
+      "metadata_file": "rate-44k1hz+selectable-native-80109010.json",
       "model": "L6max",
       "name": "rate-44k1hz+selectable-native"
     },
     {
-      "base": "0x801090a0",
-      "metadata_file": "rate-44k1hz+selectable-native-801090a0.json",
+      "base": "0x801090b0",
+      "metadata_file": "rate-44k1hz+selectable-native-801090b0.json",
       "model": "L6max",
       "name": "rate-44k1hz+selectable-native"
     },
@@ -3528,8 +3576,8 @@
       "name": "rate-44k1hz+selectable-native"
     },
     {
-      "base": "0x80109a70",
-      "metadata_file": "rate-44k1hz+selectable-native-80109a70.json",
+      "base": "0x80109a80",
+      "metadata_file": "rate-44k1hz+selectable-native-80109a80.json",
       "model": "L6max",
       "name": "rate-44k1hz+selectable-native"
     },
@@ -3540,8 +3588,8 @@
       "name": "rate-44k1hz+selectable-native"
     },
     {
-      "base": "0x80109b10",
-      "metadata_file": "rate-44k1hz+selectable-native-80109b10.json",
+      "base": "0x80109b20",
+      "metadata_file": "rate-44k1hz+selectable-native-80109b20.json",
       "model": "L6max",
       "name": "rate-44k1hz+selectable-native"
     },
@@ -3552,14 +3600,14 @@
       "name": "rate-44k1hz+selectable-native"
     },
     {
-      "base": "0x80109d30",
-      "metadata_file": "rate-44k1hz+selectable-native-80109d30.json",
+      "base": "0x80109d40",
+      "metadata_file": "rate-44k1hz+selectable-native-80109d40.json",
       "model": "L6max",
       "name": "rate-44k1hz+selectable-native"
     },
     {
-      "base": "0x80109dd0",
-      "metadata_file": "rate-44k1hz+selectable-native-80109dd0.json",
+      "base": "0x80109de0",
+      "metadata_file": "rate-44k1hz+selectable-native-80109de0.json",
       "model": "L6max",
       "name": "rate-44k1hz+selectable-native"
     },
@@ -3588,26 +3636,26 @@
       "name": "rate-44k1hz+selectable-native"
     },
     {
-      "base": "0x8010b1a0",
-      "metadata_file": "rate-44k1hz+selectable-native-8010b1a0.json",
+      "base": "0x8010b1b0",
+      "metadata_file": "rate-44k1hz+selectable-native-8010b1b0.json",
       "model": "L6max",
       "name": "rate-44k1hz+selectable-native"
     },
     {
-      "base": "0x8010b240",
-      "metadata_file": "rate-44k1hz+selectable-native-8010b240.json",
+      "base": "0x8010b250",
+      "metadata_file": "rate-44k1hz+selectable-native-8010b250.json",
       "model": "L6max",
       "name": "rate-44k1hz+selectable-native"
     },
     {
-      "base": "0x8010b460",
-      "metadata_file": "rate-44k1hz+selectable-native-8010b460.json",
+      "base": "0x8010b470",
+      "metadata_file": "rate-44k1hz+selectable-native-8010b470.json",
       "model": "L6max",
       "name": "rate-44k1hz+selectable-native"
     },
     {
-      "base": "0x8010b500",
-      "metadata_file": "rate-44k1hz+selectable-native-8010b500.json",
+      "base": "0x8010b510",
+      "metadata_file": "rate-44k1hz+selectable-native-8010b510.json",
       "model": "L6max",
       "name": "rate-44k1hz+selectable-native"
     },
@@ -3624,8 +3672,8 @@
       "name": "rate-44k1hz+selectable-native"
     },
     {
-      "base": "0x8010bed0",
-      "metadata_file": "rate-44k1hz+selectable-native-8010bed0.json",
+      "base": "0x8010bee0",
+      "metadata_file": "rate-44k1hz+selectable-native-8010bee0.json",
       "model": "L6max",
       "name": "rate-44k1hz+selectable-native"
     },
@@ -3636,8 +3684,8 @@
       "name": "rate-44k1hz+selectable-native"
     },
     {
-      "base": "0x8010bf70",
-      "metadata_file": "rate-44k1hz+selectable-native-8010bf70.json",
+      "base": "0x8010bf80",
+      "metadata_file": "rate-44k1hz+selectable-native-8010bf80.json",
       "model": "L6max",
       "name": "rate-44k1hz+selectable-native"
     },
@@ -3648,14 +3696,14 @@
       "name": "rate-44k1hz+selectable-native"
     },
     {
-      "base": "0x8010c190",
-      "metadata_file": "rate-44k1hz+selectable-native-8010c190.json",
+      "base": "0x8010c1a0",
+      "metadata_file": "rate-44k1hz+selectable-native-8010c1a0.json",
       "model": "L6max",
       "name": "rate-44k1hz+selectable-native"
     },
     {
-      "base": "0x8010c230",
-      "metadata_file": "rate-44k1hz+selectable-native-8010c230.json",
+      "base": "0x8010c240",
+      "metadata_file": "rate-44k1hz+selectable-native-8010c240.json",
       "model": "L6max",
       "name": "rate-44k1hz+selectable-native"
     },
@@ -3708,38 +3756,38 @@
       "name": "rate-44k1hz+usb-host"
     },
     {
-      "base": "0x801085c0",
-      "metadata_file": "rate-44k1hz+usb-host-801085c0.json",
+      "base": "0x801085d0",
+      "metadata_file": "rate-44k1hz+usb-host-801085d0.json",
       "model": "L6max",
       "name": "rate-44k1hz+usb-host"
     },
     {
-      "base": "0x80108660",
-      "metadata_file": "rate-44k1hz+usb-host-80108660.json",
+      "base": "0x80108670",
+      "metadata_file": "rate-44k1hz+usb-host-80108670.json",
       "model": "L6max",
       "name": "rate-44k1hz+usb-host"
     },
     {
-      "base": "0x80108880",
-      "metadata_file": "rate-44k1hz+usb-host-80108880.json",
+      "base": "0x80108890",
+      "metadata_file": "rate-44k1hz+usb-host-80108890.json",
       "model": "L6max",
       "name": "rate-44k1hz+usb-host"
     },
     {
-      "base": "0x80108920",
-      "metadata_file": "rate-44k1hz+usb-host-80108920.json",
+      "base": "0x80108930",
+      "metadata_file": "rate-44k1hz+usb-host-80108930.json",
       "model": "L6max",
       "name": "rate-44k1hz+usb-host"
     },
     {
-      "base": "0x80108b00",
-      "metadata_file": "rate-44k1hz+usb-host-80108b00.json",
+      "base": "0x80108af0",
+      "metadata_file": "rate-44k1hz+usb-host-80108af0.json",
       "model": "L6max",
       "name": "rate-44k1hz+usb-host"
     },
     {
-      "base": "0x80108ba0",
-      "metadata_file": "rate-44k1hz+usb-host-80108ba0.json",
+      "base": "0x80108b90",
+      "metadata_file": "rate-44k1hz+usb-host-80108b90.json",
       "model": "L6max",
       "name": "rate-44k1hz+usb-host"
     },
@@ -3750,8 +3798,8 @@
       "name": "rate-44k1hz+usb-host"
     },
     {
-      "base": "0x80108dc0",
-      "metadata_file": "rate-44k1hz+usb-host-80108dc0.json",
+      "base": "0x80108db0",
+      "metadata_file": "rate-44k1hz+usb-host-80108db0.json",
       "model": "L6max",
       "name": "rate-44k1hz+usb-host"
     },
@@ -3762,8 +3810,8 @@
       "name": "rate-44k1hz+usb-host"
     },
     {
-      "base": "0x80108e60",
-      "metadata_file": "rate-44k1hz+usb-host-80108e60.json",
+      "base": "0x80108e50",
+      "metadata_file": "rate-44k1hz+usb-host-80108e50.json",
       "model": "L6max",
       "name": "rate-44k1hz+usb-host"
     },
@@ -3792,8 +3840,8 @@
       "name": "rate-44k1hz+usb-host"
     },
     {
-      "base": "0x801092f0",
-      "metadata_file": "rate-44k1hz+usb-host-801092f0.json",
+      "base": "0x80109300",
+      "metadata_file": "rate-44k1hz+usb-host-80109300.json",
       "model": "L6max",
       "name": "rate-44k1hz+usb-host"
     },
@@ -3804,8 +3852,8 @@
       "name": "rate-44k1hz+usb-host"
     },
     {
-      "base": "0x80109390",
-      "metadata_file": "rate-44k1hz+usb-host-80109390.json",
+      "base": "0x801093a0",
+      "metadata_file": "rate-44k1hz+usb-host-801093a0.json",
       "model": "L6max",
       "name": "rate-44k1hz+usb-host"
     },
@@ -3816,38 +3864,38 @@
       "name": "rate-44k1hz+usb-host"
     },
     {
-      "base": "0x801095b0",
-      "metadata_file": "rate-44k1hz+usb-host-801095b0.json",
+      "base": "0x801095c0",
+      "metadata_file": "rate-44k1hz+usb-host-801095c0.json",
       "model": "L6max",
       "name": "rate-44k1hz+usb-host"
     },
     {
-      "base": "0x80109650",
-      "metadata_file": "rate-44k1hz+usb-host-80109650.json",
+      "base": "0x80109660",
+      "metadata_file": "rate-44k1hz+usb-host-80109660.json",
       "model": "L6max",
       "name": "rate-44k1hz+usb-host"
     },
     {
-      "base": "0x80109830",
-      "metadata_file": "rate-44k1hz+usb-host-80109830.json",
+      "base": "0x80109820",
+      "metadata_file": "rate-44k1hz+usb-host-80109820.json",
       "model": "L6max",
       "name": "rate-44k1hz+usb-host"
     },
     {
-      "base": "0x801098d0",
-      "metadata_file": "rate-44k1hz+usb-host-801098d0.json",
+      "base": "0x801098c0",
+      "metadata_file": "rate-44k1hz+usb-host-801098c0.json",
       "model": "L6max",
       "name": "rate-44k1hz+usb-host"
     },
     {
-      "base": "0x80109af0",
-      "metadata_file": "rate-44k1hz+usb-host-80109af0.json",
+      "base": "0x80109ae0",
+      "metadata_file": "rate-44k1hz+usb-host-80109ae0.json",
       "model": "L6max",
       "name": "rate-44k1hz+usb-host"
     },
     {
-      "base": "0x80109b90",
-      "metadata_file": "rate-44k1hz+usb-host-80109b90.json",
+      "base": "0x80109b80",
+      "metadata_file": "rate-44k1hz+usb-host-80109b80.json",
       "model": "L6max",
       "name": "rate-44k1hz+usb-host"
     },
@@ -3900,38 +3948,38 @@
       "name": "rate-44k1hz+usb-host"
     },
     {
-      "base": "0x8010aa20",
-      "metadata_file": "rate-44k1hz+usb-host-8010aa20.json",
+      "base": "0x8010aa30",
+      "metadata_file": "rate-44k1hz+usb-host-8010aa30.json",
       "model": "L6max",
       "name": "rate-44k1hz+usb-host"
     },
     {
-      "base": "0x8010aac0",
-      "metadata_file": "rate-44k1hz+usb-host-8010aac0.json",
+      "base": "0x8010aad0",
+      "metadata_file": "rate-44k1hz+usb-host-8010aad0.json",
       "model": "L6max",
       "name": "rate-44k1hz+usb-host"
     },
     {
-      "base": "0x8010ace0",
-      "metadata_file": "rate-44k1hz+usb-host-8010ace0.json",
+      "base": "0x8010acf0",
+      "metadata_file": "rate-44k1hz+usb-host-8010acf0.json",
       "model": "L6max",
       "name": "rate-44k1hz+usb-host"
     },
     {
-      "base": "0x8010ad80",
-      "metadata_file": "rate-44k1hz+usb-host-8010ad80.json",
+      "base": "0x8010ad90",
+      "metadata_file": "rate-44k1hz+usb-host-8010ad90.json",
       "model": "L6max",
       "name": "rate-44k1hz+usb-host"
     },
     {
-      "base": "0x8010af60",
-      "metadata_file": "rate-44k1hz+usb-host-8010af60.json",
+      "base": "0x8010af50",
+      "metadata_file": "rate-44k1hz+usb-host-8010af50.json",
       "model": "L6max",
       "name": "rate-44k1hz+usb-host"
     },
     {
-      "base": "0x8010b000",
-      "metadata_file": "rate-44k1hz+usb-host-8010b000.json",
+      "base": "0x8010aff0",
+      "metadata_file": "rate-44k1hz+usb-host-8010aff0.json",
       "model": "L6max",
       "name": "rate-44k1hz+usb-host"
     },
@@ -3942,8 +3990,8 @@
       "name": "rate-44k1hz+usb-host"
     },
     {
-      "base": "0x8010b220",
-      "metadata_file": "rate-44k1hz+usb-host-8010b220.json",
+      "base": "0x8010b210",
+      "metadata_file": "rate-44k1hz+usb-host-8010b210.json",
       "model": "L6max",
       "name": "rate-44k1hz+usb-host"
     },
@@ -3954,8 +4002,8 @@
       "name": "rate-44k1hz+usb-host"
     },
     {
-      "base": "0x8010b2c0",
-      "metadata_file": "rate-44k1hz+usb-host-8010b2c0.json",
+      "base": "0x8010b2b0",
+      "metadata_file": "rate-44k1hz+usb-host-8010b2b0.json",
       "model": "L6max",
       "name": "rate-44k1hz+usb-host"
     },
@@ -3984,8 +4032,8 @@
       "name": "rate-44k1hz+usb-host"
     },
     {
-      "base": "0x8010b750",
-      "metadata_file": "rate-44k1hz+usb-host-8010b750.json",
+      "base": "0x8010b760",
+      "metadata_file": "rate-44k1hz+usb-host-8010b760.json",
       "model": "L6max",
       "name": "rate-44k1hz+usb-host"
     },
@@ -3996,8 +4044,8 @@
       "name": "rate-44k1hz+usb-host"
     },
     {
-      "base": "0x8010b7f0",
-      "metadata_file": "rate-44k1hz+usb-host-8010b7f0.json",
+      "base": "0x8010b800",
+      "metadata_file": "rate-44k1hz+usb-host-8010b800.json",
       "model": "L6max",
       "name": "rate-44k1hz+usb-host"
     },
@@ -4008,38 +4056,38 @@
       "name": "rate-44k1hz+usb-host"
     },
     {
-      "base": "0x8010ba10",
-      "metadata_file": "rate-44k1hz+usb-host-8010ba10.json",
+      "base": "0x8010ba20",
+      "metadata_file": "rate-44k1hz+usb-host-8010ba20.json",
       "model": "L6max",
       "name": "rate-44k1hz+usb-host"
     },
     {
-      "base": "0x8010bab0",
-      "metadata_file": "rate-44k1hz+usb-host-8010bab0.json",
+      "base": "0x8010bac0",
+      "metadata_file": "rate-44k1hz+usb-host-8010bac0.json",
       "model": "L6max",
       "name": "rate-44k1hz+usb-host"
     },
     {
-      "base": "0x8010bc90",
-      "metadata_file": "rate-44k1hz+usb-host-8010bc90.json",
+      "base": "0x8010bc80",
+      "metadata_file": "rate-44k1hz+usb-host-8010bc80.json",
       "model": "L6max",
       "name": "rate-44k1hz+usb-host"
     },
     {
-      "base": "0x8010bd30",
-      "metadata_file": "rate-44k1hz+usb-host-8010bd30.json",
+      "base": "0x8010bd20",
+      "metadata_file": "rate-44k1hz+usb-host-8010bd20.json",
       "model": "L6max",
       "name": "rate-44k1hz+usb-host"
     },
     {
-      "base": "0x8010bf50",
-      "metadata_file": "rate-44k1hz+usb-host-8010bf50.json",
+      "base": "0x8010bf40",
+      "metadata_file": "rate-44k1hz+usb-host-8010bf40.json",
       "model": "L6max",
       "name": "rate-44k1hz+usb-host"
     },
     {
-      "base": "0x8010bff0",
-      "metadata_file": "rate-44k1hz+usb-host-8010bff0.json",
+      "base": "0x8010bfe0",
+      "metadata_file": "rate-44k1hz+usb-host-8010bfe0.json",
       "model": "L6max",
       "name": "rate-44k1hz+usb-host"
     },

@@ -21,8 +21,8 @@ const MAX_PATCHES_PER_PAYLOAD: u16 = 32;
 const MAX_MENU_GROUPS: u32 = 32;
 const MAX_MENU_ITEMS: u32 = 64;
 /// Stock `.data`; anything outside it is a heap block.
-const DATA_START: usize = 0x8020_0000;
-const DATA_END: usize = 0x8020_a100;
+const DATA_START: usize = main_data.address();
+const DATA_END: usize = main_data.end();
 
 /// The Patch loader's registry, which records the SD modules it loaded.
 #[allow(dead_code, unused_attributes)]
@@ -31,12 +31,12 @@ mod patch_abi;
 use patch_abi::registry;
 
 /// Stock menus that patches can extend, indexed by `menu_parent`.
-const PARENTS: [u32; 5] = [
-    MENU_NODE_MAIN,
-    MENU_NODE_PROJECT,
-    MENU_NODE_SOUND_PAD,
-    MENU_NODE_MIXER,
-    MENU_NODE_SYSTEM,
+const PARENTS: [*mut MenuNode; 5] = [
+    menu_node_main.as_mut_ptr(),
+    menu_node_project.as_mut_ptr(),
+    menu_node_sound_pad.as_mut_ptr(),
+    menu_node_mixer.as_mut_ptr(),
+    menu_node_system.as_mut_ptr(),
 ];
 
 /// The permanent block: this header, then the text pointer and length tables.
@@ -118,67 +118,59 @@ unsafe fn add_text(state: *mut State, parts: &[&[u8]]) -> u16 {
     }
 }
 
-unsafe fn set_u32(node: *mut u8, offset: usize, value: u32) {
-    unsafe { write(node.add(offset) as *mut u32, value) }
-}
-unsafe fn set_u16(node: *mut u8, offset: usize, value: u16) {
-    unsafe { write(node.add(offset) as *mut u16, value) }
-}
-
 /// Allocate a node modeled on System: a plain, enabled, non-value-list item.
-unsafe fn new_node(title: u16, action: u32, requires: u32) -> *mut u8 {
+unsafe fn new_node(title: u16, action: Callback<MenuAction>, requires: u32) -> *mut MenuNode {
     unsafe {
-        let node = pvPortMalloc(MENU_NODE_LEN);
+        let node = pvPortMalloc(MENU_NODE_LEN) as *mut MenuNode;
         if node.is_null() {
             return node;
         }
-        let template = MENU_NODE_SYSTEM as *const u8;
-        for offset in (0..MENU_NODE_LEN).step_by(4) {
-            write(
-                node.add(offset) as *mut u32,
-                read(template.add(offset) as *const u32),
-            );
+        let template = menu_node_system.as_ptr() as *const u32;
+        for word in 0..MENU_NODE_LEN / 4 {
+            write((node as *mut u32).add(word), read(template.add(word)));
         }
-        set_u32(node, MENU_NODE_FLAGS, 0);
-        set_u32(node, MENU_NODE_REQUIRES, requires);
-        set_u16(node, MENU_NODE_TITLE, title);
-        set_u32(node, MENU_NODE_CHILDREN, 0);
-        set_u16(node, MENU_NODE_CHILD_COUNT, 0);
-        set_u16(node, MENU_NODE_SELECTED, 0);
-        set_u16(node, MENU_NODE_SCROLL, 0);
-        set_u32(node, MENU_NODE_ACTION, action);
+        write(&raw mut (*node).flags, 0);
+        write(&raw mut (*node).requires, requires);
+        write(&raw mut (*node).title, title);
+        write(&raw mut (*node).children, Ptr::NULL);
+        write(&raw mut (*node).child_count, 0);
+        write(&raw mut (*node).selected, 0);
+        write(&raw mut (*node).scroll, 0);
+        write(&raw mut (*node).action, action);
         node
     }
 }
 
-/// The stock no-op action, as stored in every node's reserved word.
-unsafe fn leaf_action() -> u32 {
-    unsafe { read((MENU_NODE_SYSTEM as *const u8).add(MENU_NODE_RESERVED) as *const u32) }
+/// The stock no-op action, which every stock node stores.
+unsafe fn leaf_action() -> Callback<MenuAction> {
+    unsafe { firmware_field!(menu_node_system, MenuNode, reserved).read() }
+}
+
+/// The stock action that opens a node's children.
+unsafe fn submenu_action() -> Callback<MenuAction> {
+    unsafe { firmware_field!(menu_node_system, MenuNode, action).read() }
 }
 
 /// Append `node` to `parent`'s children. The parent gets a new child array
 /// one entry longer. The previous array is left in place: stock arrays live
 /// in `.data`, and a replaced patch array is a few words.
-unsafe fn append_child(parent: *mut u8, node: *mut u8) -> bool {
+unsafe fn append_child(parent: *mut MenuNode, node: *mut MenuNode) -> bool {
     unsafe {
-        let old = read(parent.add(MENU_NODE_CHILDREN) as *const u32) as *const u32;
-        let count = read(parent.add(MENU_NODE_CHILD_COUNT) as *const u16) as usize;
-        let new = pvPortMalloc((count + 1) * 4) as *mut u32;
+        let old = read(&raw const (*parent).children).get();
+        let count = read(&raw const (*parent).child_count) as usize;
+        let new = pvPortMalloc((count + 1) * size_of::<Ptr<MenuNode>>()) as *mut Ptr<MenuNode>;
         if new.is_null() {
             return false;
         }
         for index in 0..count {
             write(new.add(index), read(old.add(index)));
         }
-        set_u32(node, MENU_NODE_INDEX, count as u32);
-        write(new.add(count), node as u32);
+        write(&raw mut (*node).index, count as u32);
+        write(new.add(count), Ptr::new(node));
         // The array is complete before the parent points at it, and the count
         // grows only after the pointer, so the menu never reads past the end.
-        write(parent.add(MENU_NODE_CHILDREN) as *mut u32, new as u32);
-        write(
-            parent.add(MENU_NODE_CHILD_COUNT) as *mut u16,
-            (count + 1) as u16,
-        );
+        write(&raw mut (*parent).children, Ptr::new(new));
+        write(&raw mut (*parent).child_count, (count + 1) as u16);
         true
     }
 }
@@ -187,7 +179,7 @@ unsafe fn append_child(parent: *mut u8, node: *mut u8) -> bool {
 /// the payload declares to its parent menu.
 unsafe fn add_payload(state: *mut State, info: *const PatchInfo, from_sd: bool) {
     unsafe {
-        let patches = read(addr_of!((*state).patches)) as *mut u8;
+        let patches = read(addr_of!((*state).patches)) as *mut MenuNode;
         let count = read(addr_of!((*info).patch_count)).min(MAX_PATCHES_PER_PAYLOAD);
         let records = read(addr_of!((*info).patches));
         for index in 0..count as usize {
@@ -247,23 +239,23 @@ unsafe fn add_menu_group(state: *mut State, mut items: &[MenuItem]) {
                     !child.is_null() && append_child(node, child)
                 })
             {
-                append_child(parent as *mut u8, node);
+                append_child(parent, node);
             }
         }
     }
 }
 
-unsafe fn add_menu_node(state: *mut State, item: &MenuItem, submenu: bool) -> *mut u8 {
+unsafe fn add_menu_node(state: *mut State, item: &MenuItem, submenu: bool) -> *mut MenuNode {
     unsafe {
         let title = add_text(state, &[&item.title]);
         if title == 0 {
             return core::ptr::null_mut();
         }
         let action = if submenu {
-            read((MENU_NODE_SYSTEM as *const u8).add(MENU_NODE_ACTION) as *const u32)
+            submenu_action()
         } else {
             match item.action {
-                Some(action) => action as usize as u32,
+                Some(action) => Callback::new(action),
                 None => leaf_action(),
             }
         };
@@ -339,7 +331,7 @@ unsafe fn add_sd_modules(state: *mut State) {
                 let title = add_text(state, &[b"Unnamed SD patch"]);
                 let node = new_node(title, leaf_action(), 0);
                 if !node.is_null() {
-                    append_child(read(addr_of!((*state).patches)) as *mut u8, node);
+                    append_child(read(addr_of!((*state).patches)) as *mut MenuNode, node);
                 }
             }
         }
@@ -381,13 +373,12 @@ unsafe fn install() -> *mut State {
         write(text_pointers_slot(), text_pointers(state) as u32);
 
         let title = add_text(state, &[b"Patches"]);
-        let submenu = read((MENU_NODE_SYSTEM as *const u8).add(MENU_NODE_ACTION) as *const u32);
-        let patches = new_node(title, submenu, 0);
+        let patches = new_node(title, submenu_action(), 0);
         if patches.is_null() {
             return state;
         }
         write(addr_of!((*state).patches) as *mut u32, patches as u32);
-        append_child(MENU_NODE_SYSTEM as *mut u8, patches);
+        append_child(menu_node_system.as_mut_ptr(), patches);
         add_static_payloads(state);
         state
     }

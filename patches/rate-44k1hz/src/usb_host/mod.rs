@@ -44,7 +44,7 @@ struct Playback {
     sd_l6,
     function_offset_hook(
         usb_start_initializer,
-        at = 6,
+        at = usb_start_stack_setup,
         displaced_len = 4,
         guard_sha256 = "38685404b3cde8dfd5352e2f326f718183a81bdc32afbc327f822ced486e2c61"
     )
@@ -53,7 +53,7 @@ struct Playback {
     not(sd_l6),
     function_offset_hook(
         usb_start_initializer,
-        at = 6,
+        at = usb_start_stack_setup,
         displaced_len = 4,
         guard_sha256 = "c391ae5541cd5095c33e5c181a27bfea8c3d1bb17b111d7bc611f3117fd3acb4"
     )
@@ -63,7 +63,7 @@ unsafe fn usb_prepare_converter() {
     // The initialized firmware table restores the stock pointer on boot.
     // Keep the stock profile if allocation fails.
     unsafe {
-        if usb_audio_clock_rates.read() == [1, usb_audio_stock_rates.address() as u32] {
+        if usb_audio_clock_rates.read().is_stock() {
             let raw = pvPortMalloc(size_of::<Converter>()).cast::<Converter>();
             if !raw.is_null() {
                 ptr::write_bytes(raw, 0, 1);
@@ -71,7 +71,10 @@ unsafe fn usb_prepare_converter() {
                     (*raw).rates = [MIXER_HZ, USB_HZ];
                     (*raw).playback.phase = MIXER_STEP;
                     fence(Ordering::Release);
-                    usb_audio_clock_rates.write([2, raw as u32]);
+                    usb_audio_clock_rates.write(UsbClockRates {
+                        count: 2,
+                        rates: Ptr::new(raw.cast::<u32>()),
+                    });
                 } else {
                     vPortFree(raw.cast());
                 }
@@ -82,9 +85,9 @@ unsafe fn usb_prepare_converter() {
 }
 
 unsafe fn converter() -> *mut Converter {
-    let [count, list] = unsafe { usb_audio_clock_rates.read() };
-    if count == 2 && list != 0 && list != usb_audio_stock_rates.address() as u32 {
-        list as *mut Converter
+    let rates = unsafe { usb_audio_clock_rates.read() };
+    if rates.count == 2 && !rates.rates.is_null() && !rates.is_stock() {
+        rates.rates.get_mut().cast::<Converter>()
     } else {
         ptr::null_mut()
     }

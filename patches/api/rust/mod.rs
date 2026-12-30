@@ -331,12 +331,74 @@ impl<T, Access> FirmwareVariable<T, Access> {
     pub const fn address(&self) -> usize {
         self.address
     }
+
+    /// The address one past the variable's last byte.
+    pub const fn end(&self) -> usize {
+        self.address + core::mem::size_of::<T>()
+    }
+
+    /// The variable as a typed pointer.
+    pub const fn as_ptr(&self) -> *const T {
+        self.address as *const T
+    }
+
+    pub const fn as_mut_ptr(&self) -> *mut T {
+        self.address as *mut T
+    }
+
+    /// The part of the variable `offset` bytes in, with the same access.
+    ///
+    /// # Safety
+    /// A `U` must sit `offset` bytes into every `T`. Prefer `firmware_field!`,
+    /// which takes the offset and type from a field.
+    pub const unsafe fn project<U>(&self, offset: usize) -> FirmwareVariable<U, Access> {
+        unsafe { FirmwareVariable::new(self.address + offset) }
+    }
+
+    #[doc(hidden)]
+    pub const unsafe fn project_as<U>(
+        &self,
+        offset: usize,
+        _field: fn(*const T) -> *const U,
+    ) -> FirmwareVariable<U, Access> {
+        unsafe { self.project(offset) }
+    }
+}
+
+impl<T, Access, const N: usize> FirmwareVariable<[T; N], Access> {
+    /// Element `index`, with the same access. Panics past the end.
+    pub const fn element(&self, index: usize) -> FirmwareVariable<T, Access> {
+        assert!(index < N);
+        unsafe { self.element_unchecked(index) }
+    }
+
+    /// Element `index`, with the same access.
+    ///
+    /// # Safety
+    /// `index` must be less than `N`.
+    pub const unsafe fn element_unchecked(&self, index: usize) -> FirmwareVariable<T, Access> {
+        unsafe { FirmwareVariable::new(self.address + index * core::mem::size_of::<T>()) }
+    }
+}
+
+/// A field of a firmware variable whose type is a struct, with the
+/// variable's access: `firmware_field!(window, Window, previous).read()`.
+#[macro_export]
+macro_rules! firmware_field {
+    ($variable:expr, $type:ty, $field:ident) => {
+        unsafe {
+            $variable.project_as(core::mem::offset_of!($type, $field), |record: *const $type| {
+                unsafe { &raw const (*record).$field }
+            })
+        }
+    };
 }
 
 impl<T: Copy> FirmwareVariable<T, ReadOnly> {
     /// # Safety
     /// The bound firmware must map `address` to a readable, aligned `T` for
     /// the duration of this access.
+    #[inline(always)]
     pub unsafe fn read(&self) -> T {
         unsafe { core::ptr::read_volatile(self.address as *const T) }
     }
@@ -346,6 +408,7 @@ impl<T: Copy> FirmwareVariable<T, ReadWrite> {
     /// # Safety
     /// The bound firmware must map `address` to a readable, aligned `T` for
     /// the duration of this access.
+    #[inline(always)]
     pub unsafe fn read(&self) -> T {
         unsafe { core::ptr::read_volatile(self.address as *const T) }
     }
@@ -353,6 +416,7 @@ impl<T: Copy> FirmwareVariable<T, ReadWrite> {
     /// # Safety
     /// The bound firmware must map `address` to a writable, aligned `T`, and
     /// the write must be valid in the current firmware/task context.
+    #[inline(always)]
     pub unsafe fn write(&self, value: T) {
         unsafe { core::ptr::write_volatile(self.address as *mut T, value) }
     }
@@ -365,8 +429,16 @@ macro_rules! firmware_functions {
             #[allow(non_snake_case)]
             #[doc(hidden)]
             $vis mod $name {
+                #[allow(unused_imports)]
+                use super::*;
                 pub type Abi = unsafe extern "C" fn($($arg_ty),*) $(-> $result)?;
                 pub const ADDRESS: usize = $address;
+
+                /// The function as a Thumb function pointer.
+                #[inline(always)]
+                pub fn pointer() -> Abi {
+                    unsafe { core::mem::transmute(ADDRESS | 1usize) }
+                }
             }
 
             #[allow(non_snake_case)]

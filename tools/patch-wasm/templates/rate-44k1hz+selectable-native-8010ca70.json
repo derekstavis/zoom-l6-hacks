@@ -8,7 +8,7 @@
       "continuation_slot_offset": 96,
       "length": 4,
       "symbol": "notify_rate_save",
-      "target": "0x8010d22c"
+      "target": "0x8010d224"
     },
     {
       "address": "0x80021240",
@@ -17,7 +17,7 @@
       "continuation_slot_offset": 108,
       "length": 6,
       "symbol": "select_native_audio_clock",
-      "target": "0x8010d264"
+      "target": "0x8010d25c"
     },
     {
       "address": "0x8002aac0",
@@ -26,7 +26,7 @@
       "continuation_slot_offset": 120,
       "length": 4,
       "symbol": "native_recorder_source_format",
-      "target": "0x8010d210"
+      "target": "0x8010d208"
     },
     {
       "address": "0x8002e64e",
@@ -65,21 +65,21 @@
       "target": "0x8010cb6c"
     },
     {
-      "address": "0x8000e2e0",
-      "continuation_handler": null,
-      "continuation_site": null,
-      "continuation_slot_offset": null,
-      "length": 4,
-      "symbol": "__l6_offset_veneer_pad_open_float_rate",
-      "target": "0x8010cba4"
-    },
-    {
       "address": "0x8000e298",
       "continuation_handler": null,
       "continuation_site": null,
       "continuation_slot_offset": null,
       "length": 4,
       "symbol": "__l6_offset_veneer_pad_open_pcm_rate",
+      "target": "0x8010cba4"
+    },
+    {
+      "address": "0x8000e2e0",
+      "continuation_handler": null,
+      "continuation_site": null,
+      "continuation_slot_offset": null,
+      "length": 4,
+      "symbol": "__l6_offset_veneer_pad_open_float_rate",
       "target": "0x8010cbdc"
     },
     {
@@ -112,9 +112,9 @@
   ],
   "model": "L6max",
   "name": "rate-44k1hz+selectable-native",
-  "patch_info_offset": 2728,
+  "patch_info_offset": 2720,
   "payload_file": "rate-44k1hz+selectable-native-8010ca70.bin",
-  "payload_length": 2760,
+  "payload_length": 2752,
   "window_byte_total": 64,
   "windows": [
     {
@@ -153,12 +153,12 @@
       "payload_offset": 282
     },
     {
-      "firmware_address": "0x8000e2e0",
+      "firmware_address": "0x8000e298",
       "length": 4,
       "payload_offset": 338
     },
     {
-      "firmware_address": "0x8000e298",
+      "firmware_address": "0x8000e2e0",
       "length": 4,
       "payload_offset": 394
     },

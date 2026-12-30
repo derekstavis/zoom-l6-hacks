@@ -11,6 +11,30 @@
       "target": "0x801096e8"
     }
   ],
+  "layout": {
+    "continuations": [
+      {
+        "offset": 584,
+        "site": "panel_handle_main_button_event"
+      }
+    ],
+    "hooks": [
+      {
+        "handler": "looper_panel_event",
+        "kind": "entry",
+        "offset": 72,
+        "site": "panel_handle_main_button_event"
+      }
+    ],
+    "sites": [
+      {
+        "address": 2147707456,
+        "displaced_len": 4,
+        "name": "panel_handle_main_button_event",
+        "runtime_address": 0
+      }
+    ]
+  },
   "model": "L6max",
   "name": "looper+ui-preview",
   "patch_info_offset": 528,

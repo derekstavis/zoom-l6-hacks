@@ -110,6 +110,203 @@
       "target": "0x80109dbc"
     }
   ],
+  "layout": {
+    "continuations": [
+      {
+        "offset": 48,
+        "site": "native_audio_clock_select"
+      },
+      {
+        "offset": 76,
+        "site": "rec_set_source_format"
+      },
+      {
+        "offset": 24,
+        "site": "cfg_autosave"
+      }
+    ],
+    "hooks": [
+      {
+        "handler": "notify_rate_save",
+        "kind": "entry",
+        "offset": 1972,
+        "site": "cfg_autosave"
+      },
+      {
+        "handler": "select_native_audio_clock",
+        "kind": "entry",
+        "offset": 2028,
+        "site": "native_audio_clock_select"
+      },
+      {
+        "handler": "native_recorder_source_format",
+        "kind": "entry",
+        "offset": 1944,
+        "site": "rec_set_source_format"
+      },
+      {
+        "handler": "draw_restart_choices",
+        "kind": {
+          "offset": {
+            "offset": 374,
+            "registers": false
+          }
+        },
+        "offset": 1752,
+        "site": "gui_confirmation_draw"
+      },
+      {
+        "handler": "initialize_native_usb_clock",
+        "kind": {
+          "offset": {
+            "offset": 6,
+            "registers": false
+          }
+        },
+        "offset": 1812,
+        "site": "usb_start_initializer"
+      },
+      {
+        "handler": "draw_restart_title",
+        "kind": {
+          "offset": {
+            "offset": 280,
+            "registers": true
+          }
+        },
+        "offset": 1788,
+        "site": "gui_confirmation_draw"
+      },
+      {
+        "handler": "native_pad_mixer_rate",
+        "kind": {
+          "offset": {
+            "offset": 0,
+            "registers": true
+          }
+        },
+        "offset": 1888,
+        "site": "pad_mixer_rate"
+      },
+      {
+        "handler": "pad_open_pcm_rate",
+        "kind": {
+          "offset": {
+            "offset": 224,
+            "registers": true
+          }
+        },
+        "offset": 2228,
+        "site": "pad_open_wave"
+      },
+      {
+        "handler": "pad_open_float_rate",
+        "kind": {
+          "offset": {
+            "offset": 296,
+            "registers": true
+          }
+        },
+        "offset": 2200,
+        "site": "pad_open_wave"
+      },
+      {
+        "handler": "pad_assignment_rate",
+        "kind": {
+          "offset": {
+            "offset": 328,
+            "registers": true
+          }
+        },
+        "offset": 2160,
+        "site": "pad_validate_wave"
+      },
+      {
+        "handler": "native_recorded_file_rate",
+        "kind": {
+          "offset": {
+            "offset": 0,
+            "registers": true
+          }
+        },
+        "offset": 1916,
+        "site": "rec_file_rate"
+      },
+      {
+        "handler": "reject_non_native_recorder_track",
+        "kind": {
+          "offset": {
+            "offset": 248,
+            "registers": true
+          }
+        },
+        "offset": 2256,
+        "site": "rec_scan_audio_track_files"
+      }
+    ],
+    "sites": [
+      {
+        "address": 2147619392,
+        "displaced_len": 6,
+        "name": "native_audio_clock_select",
+        "runtime_address": 0
+      },
+      {
+        "address": 2147839528,
+        "displaced_len": 6,
+        "name": "usb_start_initializer",
+        "runtime_address": 0
+      },
+      {
+        "address": 2147529688,
+        "displaced_len": 4,
+        "name": "rec_file_rate",
+        "runtime_address": 0
+      },
+      {
+        "address": 2147528680,
+        "displaced_len": 4,
+        "name": "pad_mixer_rate",
+        "runtime_address": 0
+      },
+      {
+        "address": 2147658432,
+        "displaced_len": 4,
+        "name": "rec_set_source_format",
+        "runtime_address": 0
+      },
+      {
+        "address": 2147515912,
+        "displaced_len": 4,
+        "name": "rec_scan_audio_track_files",
+        "runtime_address": 0
+      },
+      {
+        "address": 2147541432,
+        "displaced_len": 4,
+        "name": "pad_open_wave",
+        "runtime_address": 0
+      },
+      {
+        "address": 2147542144,
+        "displaced_len": 4,
+        "name": "pad_validate_wave",
+        "runtime_address": 0
+      },
+      {
+        "address": 2147533512,
+        "displaced_len": 4,
+        "name": "cfg_autosave",
+        "runtime_address": 0
+      },
+      {
+        "address": 2147673304,
+        "displaced_len": 4,
+        "name": "gui_confirmation_draw",
+        "runtime_address": 0
+      }
+    ]
+  },
   "model": "L6max",
   "name": "rate-44k1hz+selectable-native",
   "patch_info_offset": 2720,

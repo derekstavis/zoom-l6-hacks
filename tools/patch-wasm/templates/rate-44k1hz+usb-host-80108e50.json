@@ -29,6 +29,63 @@
       "target": "0x80108eb8"
     }
   ],
+  "layout": {
+    "continuations": [
+      {
+        "offset": 44,
+        "site": "usb_capture_from_mixer"
+      },
+      {
+        "offset": 68,
+        "site": "usb_playback_to_mixer"
+      }
+    ],
+    "hooks": [
+      {
+        "handler": "usb_capture_convert",
+        "kind": "entry",
+        "offset": 420,
+        "site": "usb_capture_from_mixer"
+      },
+      {
+        "handler": "usb_playback_convert",
+        "kind": "entry",
+        "offset": 944,
+        "site": "usb_playback_to_mixer"
+      },
+      {
+        "handler": "usb_prepare_converter",
+        "kind": {
+          "offset": {
+            "offset": 6,
+            "registers": false
+          }
+        },
+        "offset": 1420,
+        "site": "usb_start_initializer"
+      }
+    ],
+    "sites": [
+      {
+        "address": 2147839528,
+        "displaced_len": 6,
+        "name": "usb_start_initializer",
+        "runtime_address": 0
+      },
+      {
+        "address": 2147812664,
+        "displaced_len": 4,
+        "name": "usb_capture_from_mixer",
+        "runtime_address": 0
+      },
+      {
+        "address": 2147812384,
+        "displaced_len": 4,
+        "name": "usb_playback_to_mixer",
+        "runtime_address": 0
+      }
+    ]
+  },
   "model": "L6max",
   "name": "rate-44k1hz+usb-host",
   "patch_info_offset": 11056,

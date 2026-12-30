@@ -151,18 +151,16 @@ fn patched_package(
     model: l6fw::Model,
     selected: &[String],
     loader: bool,
-) -> Result<Vec<u8>, String> {
+) -> Result<(Vec<u8>, serde_json::Value), String> {
     let package = stock_package(options, stock, model)?;
     let names: Vec<&str> = selected.iter().map(String::as_str).collect();
-    patch_wasm::apply_patches_with_loader(&package, &names, loader)
-        .map(|(patched, _)| patched)
-        .map_err(|e| {
-            let mut all = selected.to_vec();
-            if loader {
-                all.push("the SD Patch loader".into());
-            }
-            format!("cannot apply {}: {e}", all.join(", "))
-        })
+    patch_wasm::apply_patches_with_loader(&package, &names, loader).map_err(|e| {
+        let mut all = selected.to_vec();
+        if loader {
+            all.push("the SD Patch loader".into());
+        }
+        format!("cannot apply {}: {e}", all.join(", "))
+    })
 }
 
 /// Bring a device to the selected patches. Returns the directory to boot from.
@@ -214,7 +212,7 @@ pub fn prepare(
         return Ok(stock.to_path_buf());
     }
     let loader = !sd_selected.is_empty() || !effect_replacements.is_empty();
-    let patched = patched_package(options, stock, model, &selected, loader)?;
+    let (patched, report) = patched_package(options, stock, model, &selected, loader)?;
     let parent = directory.parent().unwrap();
     fs::create_dir_all(parent).map_err(|e| e.to_string())?;
     let file = parent.join("patched-firmware.partial");
@@ -222,6 +220,13 @@ pub fn prepare(
     let unpacked = l6fw::unpack(&file, &directory);
     let _ = fs::remove_file(&file);
     unpacked?;
+    // Beside the image, as a firmware build's: an HLE machine takes the
+    // payloads' layout from it.
+    fs::write(
+        directory.join("patch.json"),
+        serde_json::to_vec_pretty(&report).map_err(|e| e.to_string())?,
+    )
+    .map_err(|e| e.to_string())?;
     if let (Some(state), Some(installed)) = (state, installed) {
         let main = fs::read(directory.join("main_firmware.bin")).map_err(|e| e.to_string())?;
         let hash = format!("{:x}", Sha256::digest(&main));

@@ -49,6 +49,95 @@
       "target": "0x8010bf7c"
     }
   ],
+  "layout": {
+    "continuations": [
+      {
+        "offset": 29152,
+        "site": "dsp_live_frame_mixer"
+      },
+      {
+        "offset": 29128,
+        "site": "dsp_live_ainr_veneer"
+      },
+      {
+        "offset": 29184,
+        "site": "panel_handle_main_button_event"
+      },
+      {
+        "offset": 29104,
+        "site": "din_midi_queue_send"
+      }
+    ],
+    "hooks": [
+      {
+        "handler": "looper_usb_input",
+        "kind": "entry",
+        "offset": 1572,
+        "site": "din_midi_queue_send"
+      },
+      {
+        "handler": "looper_output",
+        "kind": "entry",
+        "offset": 264,
+        "site": "dsp_live_ainr_veneer"
+      },
+      {
+        "handler": "looper_input",
+        "kind": "entry",
+        "offset": 72,
+        "site": "dsp_live_frame_mixer"
+      },
+      {
+        "handler": "looper_panel_event",
+        "kind": "entry",
+        "offset": 968,
+        "site": "panel_handle_main_button_event"
+      },
+      {
+        "handler": "looper_din_input",
+        "kind": {
+          "offset": {
+            "offset": 570,
+            "registers": false
+          }
+        },
+        "offset": 27684,
+        "site": "midi_uart_rcv_msg_task"
+      }
+    ],
+    "sites": [
+      {
+        "address": 2148516104,
+        "displaced_len": 10,
+        "name": "dsp_live_frame_mixer",
+        "runtime_address": 539129536
+      },
+      {
+        "address": 2148552164,
+        "displaced_len": 10,
+        "name": "dsp_live_ainr_veneer",
+        "runtime_address": 0
+      },
+      {
+        "address": 2147707456,
+        "displaced_len": 4,
+        "name": "panel_handle_main_button_event",
+        "runtime_address": 0
+      },
+      {
+        "address": 2147739344,
+        "displaced_len": 4,
+        "name": "midi_uart_rcv_msg_task",
+        "runtime_address": 0
+      },
+      {
+        "address": 2147752536,
+        "displaced_len": 4,
+        "name": "din_midi_queue_send",
+        "runtime_address": 0
+      }
+    ]
+  },
   "model": "L6max",
   "name": "looper",
   "patch_info_offset": 1824,

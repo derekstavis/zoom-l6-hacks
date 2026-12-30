@@ -11,6 +11,30 @@
       "target": "0x80108ebc"
     }
   ],
+  "layout": {
+    "continuations": [
+      {
+        "offset": 24,
+        "site": "midi_in"
+      }
+    ],
+    "hooks": [
+      {
+        "handler": "midi_in_hook",
+        "kind": "entry",
+        "offset": 364,
+        "site": "midi_in"
+      }
+    ],
+    "sites": [
+      {
+        "address": 2147743688,
+        "displaced_len": 4,
+        "name": "midi_in",
+        "runtime_address": 0
+      }
+    ]
+  },
   "model": "L6max",
   "name": "midi-sync",
   "patch_info_offset": 668,

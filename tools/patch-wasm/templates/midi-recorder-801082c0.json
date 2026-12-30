@@ -47,6 +47,99 @@
       "target": "0x80108384"
     }
   ],
+  "layout": {
+    "continuations": [
+      {
+        "offset": 56,
+        "site": "rec_start_callback"
+      },
+      {
+        "offset": 88,
+        "site": "rec_stop_callback"
+      },
+      {
+        "offset": 136,
+        "site": "usb_midi_queue_send"
+      },
+      {
+        "offset": 32,
+        "site": "din_midi_queue_send"
+      },
+      {
+        "offset": 112,
+        "site": "usb_midi_endpoint_send"
+      }
+    ],
+    "hooks": [
+      {
+        "handler": "midi_recorder_start",
+        "kind": "entry",
+        "offset": 2520,
+        "site": "rec_start_callback"
+      },
+      {
+        "handler": "midi_recorder_stop",
+        "kind": "entry",
+        "offset": 2924,
+        "site": "rec_stop_callback"
+      },
+      {
+        "handler": "midi_recorder_din",
+        "kind": "entry",
+        "offset": 2328,
+        "site": "usb_midi_endpoint_send"
+      },
+      {
+        "handler": "midi_recorder_mixer",
+        "kind": "entry",
+        "offset": 2452,
+        "site": "usb_midi_queue_send"
+      },
+      {
+        "handler": "midi_recorder_host",
+        "kind": {
+          "call": {
+            "address": 2147837476,
+            "post": false
+          }
+        },
+        "offset": 2400,
+        "site": "din_midi_queue_send"
+      }
+    ],
+    "sites": [
+      {
+        "address": 2147775080,
+        "displaced_len": 6,
+        "name": "rec_start_callback",
+        "runtime_address": 0
+      },
+      {
+        "address": 2147775288,
+        "displaced_len": 4,
+        "name": "rec_stop_callback",
+        "runtime_address": 0
+      },
+      {
+        "address": 2147753848,
+        "displaced_len": 4,
+        "name": "usb_midi_queue_send",
+        "runtime_address": 0
+      },
+      {
+        "address": 2147752536,
+        "displaced_len": 4,
+        "name": "din_midi_queue_send",
+        "runtime_address": 0
+      },
+      {
+        "address": 2147813512,
+        "displaced_len": 4,
+        "name": "usb_midi_endpoint_send",
+        "runtime_address": 0
+      }
+    ]
+  },
   "model": "L6max",
   "name": "midi-recorder",
   "patch_info_offset": 3348,

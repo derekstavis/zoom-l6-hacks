@@ -1,5 +1,122 @@
 {
   "base": "0x800b82f0",
+  "layout": {
+    "continuations": [
+      {
+        "offset": 4616,
+        "site": "fs_mount"
+      },
+      {
+        "offset": 4628,
+        "site": "midi_in"
+      },
+      {
+        "offset": 4652,
+        "site": "rec_start_callback"
+      },
+      {
+        "offset": 4668,
+        "site": "rec_stop_callback"
+      },
+      {
+        "offset": 4640,
+        "site": "midi_send"
+      },
+      {
+        "offset": 4604,
+        "site": "din_midi_queue_send"
+      },
+      {
+        "offset": 4680,
+        "site": "usb_midi_endpoint_send"
+      }
+    ],
+    "hooks": [
+      {
+        "handler": "sd_reset_hook",
+        "kind": {
+          "offset": {
+            "offset": 36,
+            "registers": false
+          }
+        },
+        "offset": 2696,
+        "site": "sys_l6_initialize_and_start_scheduler"
+      },
+      {
+        "handler": "sd_mount_post_l6_startup",
+        "kind": {
+          "call": {
+            "address": 2147523472,
+            "post": true
+          }
+        },
+        "offset": 2682,
+        "site": "fs_mount"
+      },
+      {
+        "handler": "sd_mount_post_l6_media_refresh",
+        "kind": {
+          "call": {
+            "address": 2147523536,
+            "post": true
+          }
+        },
+        "offset": 2682,
+        "site": "fs_mount"
+      }
+    ],
+    "sites": [
+      {
+        "address": 2147881816,
+        "displaced_len": 4,
+        "name": "fs_mount",
+        "runtime_address": 0
+      },
+      {
+        "address": 2147914016,
+        "displaced_len": 6,
+        "name": "sys_l6_initialize_and_start_scheduler",
+        "runtime_address": 0
+      },
+      {
+        "address": 2147678312,
+        "displaced_len": 4,
+        "name": "midi_in",
+        "runtime_address": 0
+      },
+      {
+        "address": 2147799136,
+        "displaced_len": 6,
+        "name": "rec_start_callback",
+        "runtime_address": 0
+      },
+      {
+        "address": 2147799296,
+        "displaced_len": 4,
+        "name": "rec_stop_callback",
+        "runtime_address": 0
+      },
+      {
+        "address": 2147687280,
+        "displaced_len": 4,
+        "name": "midi_send",
+        "runtime_address": 0
+      },
+      {
+        "address": 2147685816,
+        "displaced_len": 4,
+        "name": "din_midi_queue_send",
+        "runtime_address": 0
+      },
+      {
+        "address": 2147732232,
+        "displaced_len": 4,
+        "name": "usb_midi_endpoint_send",
+        "runtime_address": 0
+      }
+    ]
+  },
   "model": "L6",
   "name": "patch-loader",
   "patch_info_offset": 6976,

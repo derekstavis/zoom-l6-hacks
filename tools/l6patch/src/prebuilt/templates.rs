@@ -489,6 +489,13 @@ fn build_loader_template(
             .ok_or("identity record precedes the loader")?,
         "windows": windows.iter().map(|window| serde_json::json!({"payload_offset":window.payload_offset,"firmware_address":format!("{:#x}",window.firmware_address),"length":window.length})).collect::<Vec<_>>(),
         "sites": sites,
+        "layout": crate::layout::unit_layout(
+            &loader_hook_sites,
+            &loader_registrations,
+            &symbols,
+            loader_base,
+            true,
+        )?,
     });
     Ok((template, windows, metadata))
 }
@@ -548,6 +555,7 @@ struct Unit<'a> {
     patch_info_offset: u32,
     knob_callback_offset: Option<u32>,
     workspaces: Vec<patch_core::startup::Workspace>,
+    layout: patch_core::layout::UnitLayout,
 }
 
 /// Ties a unit builder's input and output lifetimes, which a closure
@@ -722,8 +730,15 @@ fn model_templates(
         let output = output.join(format!("{name}-{base:08x}"));
         fs::create_dir_all(&output)?;
         let (real, symbols) = compile(source, &patch.root, &output, name, base)?;
-        let workspaces =
-            patch_compile::startup_workspaces(&output.join(format!("{name}.payload.elf")), base)?;
+        let elf = output.join(format!("{name}.payload.elf"));
+        let workspaces = patch_compile::startup_workspaces(&elf, base)?;
+        let layout = crate::layout::unit_layout(
+            &function_hook_sites(&elf)?,
+            &hook_registrations(&symbols)?,
+            &symbols,
+            base,
+            false,
+        )?;
         let (sentinel, _) =
             compile_sentinel(&patch.sentinel_source, &patch.root, &output, name, base)?;
         let windows = find_windows(&real, &sentinel, &patch.value_to_address)?;
@@ -771,6 +786,7 @@ fn model_templates(
             patch_info_offset,
             knob_callback_offset,
             workspaces,
+            layout,
         })
     });
     let mut chains = resolved_profiles
@@ -872,6 +888,7 @@ fn model_templates(
         if let Some(offset) = unit.knob_callback_offset {
             metadata["knob_callback_offset"] = serde_json::json!(offset);
         }
+        metadata["layout"] = serde_json::to_value(&unit.layout)?;
         fs::write(templates_dir.join(&payload_file), &unit.template)?;
         fs::write(
             templates_dir.join(&metadata_file),

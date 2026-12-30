@@ -38,6 +38,79 @@
       "target": "0x8010865c"
     }
   ],
+  "layout": {
+    "continuations": [
+      {
+        "offset": 44,
+        "site": "cfg_runtime_init"
+      },
+      {
+        "offset": 92,
+        "site": "cfg_write_bank"
+      },
+      {
+        "offset": 68,
+        "site": "cfg_set_setup_required"
+      }
+    ],
+    "hooks": [
+      {
+        "handler": "config_boot",
+        "kind": "entry",
+        "offset": 844,
+        "site": "cfg_runtime_init"
+      },
+      {
+        "handler": "config_factory_reset",
+        "kind": "entry",
+        "offset": 900,
+        "site": "cfg_set_setup_required"
+      },
+      {
+        "handler": "config_write_bank",
+        "kind": "entry",
+        "offset": 976,
+        "site": "cfg_write_bank"
+      },
+      {
+        "handler": "config_read_bank",
+        "kind": {
+          "offset": {
+            "offset": 260,
+            "registers": true
+          }
+        },
+        "offset": 1440,
+        "site": "cfg_bank_load"
+      }
+    ],
+    "sites": [
+      {
+        "address": 2147530160,
+        "displaced_len": 4,
+        "name": "cfg_runtime_init",
+        "runtime_address": 0
+      },
+      {
+        "address": 2147703960,
+        "displaced_len": 4,
+        "name": "cfg_bank_load",
+        "runtime_address": 0
+      },
+      {
+        "address": 2147704944,
+        "displaced_len": 4,
+        "name": "cfg_write_bank",
+        "runtime_address": 0
+      },
+      {
+        "address": 2147531408,
+        "displaced_len": 4,
+        "name": "cfg_set_setup_required",
+        "runtime_address": 0
+      }
+    ]
+  },
   "model": "L6max",
   "name": "config-loader",
   "patch_info_offset": 1876,

@@ -12,6 +12,7 @@ include!(concat!(env!("OUT_DIR"), "/generated_catalog.rs"));
 
 pub mod catalog;
 pub mod compose;
+pub mod layout;
 pub mod plan;
 pub mod startup;
 pub use catalog::{

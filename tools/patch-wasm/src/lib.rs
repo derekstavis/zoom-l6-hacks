@@ -13,6 +13,7 @@ use l6fw::Model;
 use patch_core::{
     Delivery, HookEdit, Plan, WASM_PATCHES,
     compose::{self, Continuation, Image, Loader, LoaderHook, UnitHook, compose},
+    layout::{Layout, UnitLayout},
     supports_wasm_patch, verify_firmware_for,
 };
 use serde_json::Value;
@@ -37,6 +38,7 @@ struct Unit {
     patch_info_offset: u32,
     knob_callback_offset: Option<u32>,
     workspaces: Vec<patch_core::startup::Workspace>,
+    layout: UnitLayout,
 }
 
 #[derive(Clone)]
@@ -64,6 +66,7 @@ struct LoaderUnit {
     windows: Vec<Window>,
     sites: Vec<LoaderSite>,
     patch_info_offset: u32,
+    layout: UnitLayout,
 }
 
 fn parse_hex(value: &Value) -> Result<u32, String> {
@@ -165,7 +168,14 @@ fn parse_unit(payload: &[u8], metadata_json: &str) -> Result<Unit, String> {
         } else {
             serde_json::from_value(meta["workspaces"].clone()).map_err(|e| e.to_string())?
         },
+        layout: unit_layout(&meta)?,
     })
+}
+
+/// Where the unit meets the stock firmware, for the high-level emulator.
+fn unit_layout(meta: &Value) -> Result<UnitLayout, String> {
+    serde_json::from_value(meta["layout"].clone())
+        .map_err(|error| format!("template metadata layout: {error}"))
 }
 
 fn patch_info_offset(meta: &Value) -> Result<u32, String> {
@@ -259,6 +269,7 @@ fn parse_loader(payload: &[u8], metadata_json: &str) -> Result<LoaderUnit, Strin
         windows,
         sites,
         patch_info_offset: patch_info_offset(&meta)?,
+        layout: unit_layout(&meta)?,
     })
 }
 
@@ -450,6 +461,7 @@ pub fn apply_patches_with_loader(
     let mut applied_report = Vec::new();
     let mut diagnostic_hooks = Vec::new();
     let mut loader = None;
+    let mut loader_layout = None;
     if install_patch_loader {
         let loader_base = base;
         let unit = find_loader(model, loader_base, &ordered)?;
@@ -512,6 +524,7 @@ pub fn apply_patches_with_loader(
             "reserved_end": format!("{:#x}", unit.reserve_end),
         }));
         base = (payload_end + 15) & !15;
+        loader_layout = Some(unit.layout.clone());
         loader = Some(Loader {
             base: loader_base,
             payload,
@@ -523,6 +536,8 @@ pub fn apply_patches_with_loader(
     }
     let mut units = Vec::new();
     let mut knob_callbacks = Vec::new();
+    let mut unit_layouts = Vec::new();
+    let mut unit_heads = Vec::new();
     for &name in &ordered {
         let unit = find_unit(name, model, base)?;
         knob_callbacks.push(unit.knob_callback_offset.map(|offset| unit.base + offset));
@@ -550,6 +565,14 @@ pub fn apply_patches_with_loader(
                 }),
             })
             .collect();
+        unit_heads.extend(
+            unit.hooks
+                .iter()
+                .zip(&unit.continuation_slots)
+                .filter(|(_, slot)| slot.is_some())
+                .map(|(hook, _)| (hook.address, hook.target)),
+        );
+        unit_layouts.push((base + unit.patch_info_offset, unit.layout.clone()));
         let next = (base + payload.len() as u32 + 15) & !15;
         units.push(compose::Unit {
             name: name.to_owned(),
@@ -570,6 +593,24 @@ pub fn apply_patches_with_loader(
         slot_end,
     };
     let composition = compose(image, loader.as_ref(), units)?;
+    let mut layout = Layout::default();
+    let mut loader_heads = Vec::new();
+    if let (Some(loader), Some(part)) = (&loader, &loader_layout) {
+        layout.add(patch_core::layout::Unit::loader(loader), part);
+        loader_heads = loader
+            .hooks
+            .iter()
+            .map(|hook| (hook.address, hook.target))
+            .collect();
+    }
+    for ((name, placed), (identity, part)) in
+        ordered.iter().zip(&composition.placed).zip(&unit_layouts)
+    {
+        let unit =
+            patch_core::layout::Unit::placed(name, vec![(*name).to_owned()], placed, *identity);
+        layout.add(unit, part);
+    }
+    layout.set_heads(&loader_heads, &unit_heads);
     for ((name, placed), callback) in ordered.iter().zip(composition.placed).zip(knob_callbacks) {
         let mut entry = serde_json::json!({
             "name": name,
@@ -605,6 +646,7 @@ pub fn apply_patches_with_loader(
         "update_sha256": format!("{:x}", Sha256::digest(&packed)),
         "version": std::str::from_utf8(&model.patched_version()).unwrap(),
         "usage": "Patched in your browser from your own upload. Verified in emulation only; physical bootloader acceptance is unverified.",
+        patch_core::layout::REPORT_KEY: layout,
     });
     Ok((packed, report))
 }

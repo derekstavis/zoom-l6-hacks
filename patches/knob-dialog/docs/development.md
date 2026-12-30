@@ -32,6 +32,34 @@ position for pan.
 The channel number is omitted. Further turns refresh the dialog and restart its
 two-second display timeout. Blue buttons remain usable while it is visible.
 
+## Values received by MIDI
+
+A firmware build also queues a dialog event when Mixer Control via MIDI
+changes a channel setting.
+The MIDI handler posts UI event `0x66 + parameter`; the UI event dispatcher
+tail-calls `mixer_apply_midi_parameter` (`0x80052bd8`) at `0x800365ce` with the
+parameter and value. That `B.W` is the routine's only direct branch in MAIN
+1.10, so a call hook cannot match a return address and the patch uses a
+static entry hook. It runs on the UI task, the same task as `knob_changed`,
+and reuses its mailbox: the display callback still reads the current mixer
+value when it renders.
+
+Parameters come in groups of eight channels: High, Freq, Mid, Low, Sub-Mix,
+Aux1, Aux2, Efx, Pan and Level map to the dialog modes; Mute and the global
+parameters (`0x50` and above) show nothing. The patch declares
+**System → MIDI Knob Values** with **Show** and **Hide** for menu-loader and
+stores a `knob-dialog` boolean (key 1, default on) through config-loader.
+Both are optional peers: without menu-loader the items are not shown, and
+without config-loader the preference reads as its default, so values are
+shown. The hook reads the preference once and keeps it in one byte of payload
+data; the menu actions update that byte and request a settings save.
+
+The site is static-only (`dynamic_dispatch: false`), because adding a dynamic
+site would need a new Patch loader. SD builds (`sd_dynamic_module`) leave
+out `src/midi.rs`, so the SD module is unchanged. Package features would have
+been the natural switch, but packages with SD card models cannot declare them
+yet.
+
 ## Source layout
 
 - `src/payload.rs`: payload entry point, slot-5 display callback, dialog
@@ -39,6 +67,8 @@ two-second display timeout. Blue buttons remain usable while it is visible.
   notification semaphore.
 - `src/firmware.rs`: bindings to original firmware functions and data.
 - `src/values.rs`: parameter value formatting.
+- `src/midi.rs`: the firmware-only MIDI entry hook, menu items and
+  preference.
 - `linker/link.ld`: payload placement (base `PAYLOAD_BASE` comes from the builder: `0x80108000` when built first) and prohibition on reserved mutable RAM.
 - The `knob_changed` post-call handler is declared with
   `#[function_call_post_hook(mixer_apply_channel_parameter, at = 0x8003_6c74)]`.

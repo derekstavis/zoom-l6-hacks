@@ -16,4 +16,17 @@ choose **Stop & Exit** in Looper, turn a knob on the home screen to see its valu
 Level and send percentages show where the control is set. They are not
 measurements of the signal level.
 
+## Values received by MIDI
+
+When knob-dialog is installed in firmware, the popup also appears when a
+channel setting changes through **Mixer Control via MIDI**, for example from a
+MIDI controller. It shows the same values as turning the knob.
+
+With [Custom menus](../menu-loader/README.md) and
+[Config loader](../config-loader/README.md) also installed, choose
+**Menu → System → MIDI Knob Values → Hide** when a controller sends a steady
+stream of changes, such as a modulated send, and the popup would stay open.
+**Show** turns it back on. The choice is saved and starts as **Show**.
+Knob-dialog loaded from the SD card shows panel knob turns only.
+
 [Development notes](docs/development.md)

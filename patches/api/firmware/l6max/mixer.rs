@@ -27,6 +27,11 @@ firmware_functions! {
     pub unsafe fn mixer_apply_effect_type_from_mixer(force_refresh: u32) at 0x8008_8dd8;
     pub unsafe fn mixer_apply_channel_parameter(channel: u32, mode: u32, absolute: u32, delta: i32, value: u32) at 0x8005_3b28;
     pub unsafe fn mixer_channel_index(channel: u32) -> u32, at 0x8005_64b0;
+    /// Applies Mixer Control via MIDI parameter `parameter` (0x00-0x5d): eight
+    /// channels each of High, Freq, Mid, Low, Sub-Mix, Aux1, Aux2, Efx, Pan,
+    /// Level and Mute, then the globals. The UI event dispatcher tail-calls it
+    /// at `0x800365ce` for event `0x66 + parameter`.
+    pub unsafe fn mixer_apply_midi_parameter(parameter: u32, value: u32) at 0x8005_2bd8;
 }
 
 firmware_variables! {

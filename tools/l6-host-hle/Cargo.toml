@@ -1,0 +1,26 @@
+[package]
+name = "l6-host-hle"
+description = "High-level emulation of the L6 and L6max firmware for host tests of patch code"
+version.workspace = true
+edition.workspace = true
+publish.workspace = true
+license.workspace = true
+
+[lints]
+workspace = true
+
+[dependencies]
+arm-exec-protocol = { path = "../arm-exec-protocol" }
+clap.workspace = true
+libc.workspace = true
+l6max-host.workspace = true
+patch-core.workspace = true
+memmap2.workspace = true
+sd-image.workspace = true
+firmware-api.workspace = true
+l6fw.workspace = true
+l6nor.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+sha2.workspace = true
+patch-abi = { path = "../patch-abi", default-features = false }

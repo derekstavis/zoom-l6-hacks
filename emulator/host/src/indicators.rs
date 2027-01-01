@@ -258,7 +258,7 @@ pub fn l6max_record_led(main_gpio: [u32; 5]) -> bool {
 /// L6 MASTER meter segments in bottom-to-top order, as observed in the
 /// panel's 16-bit shift register. Unlike the L6max matrix, these columns
 /// occupy the upper byte of the sampled latch.
-const L6_MASTER_METER_PINS: [[(usize, usize); 6]; 2] = [
+pub const L6_MASTER_METER_PINS: [[(usize, usize); 6]; 2] = [
     [(3, 13), (4, 13), (5, 13), (6, 13), (7, 13), (0, 11)],
     [(3, 12), (4, 12), (5, 12), (6, 12), (7, 12), (0, 10)],
 ];
@@ -277,7 +277,7 @@ pub fn l6_master_meter_levels(levels: [[u8; 24]; 8]) -> [u8; 2] {
 /// L6 mute, mono, USB, phantom-power, and compressor lamps measured from
 /// sequential panel events and stock USB Mixer Control CCs. These positions
 /// are model-specific; the L6max LED table does not cover the six mute lamps.
-const L6_BUTTON_PINS: [(usize, u32); 12] = [
+pub const L6_BUTTON_PINS: [(usize, u32); 12] = [
     (4, 1 << 11),
     (4, 1 << 10),
     (5, 1 << 11),
@@ -298,7 +298,7 @@ pub fn l6_button_leds(rows: [u32; 8]) -> [bool; 12] {
 
 /// L6 SOUND PAD playback lamps in physical pad order, mapped from the
 /// firmware's playback blink task and repeated QEMU indicator-row traces.
-const L6_SOUND_PAD_PINS: [(usize, u32); 4] =
+pub const L6_SOUND_PAD_PINS: [(usize, u32); 4] =
     [(3, 1 << 15), (3, 1 << 14), (4, 1 << 15), (4, 1 << 14)];
 
 pub fn l6_sound_pad_leds(rows: [u32; 8]) -> [bool; 4] {
@@ -307,7 +307,7 @@ pub fn l6_sound_pad_leds(rows: [u32; 8]) -> [bool; 4] {
 
 /// Five L6 effect-selection lamps in the order printed on the faceplate.
 /// Successive EFX SEL events cycle through these independent outputs.
-const L6_EFFECT_PINS: [(usize, u32); 5] = [
+pub const L6_EFFECT_PINS: [(usize, u32); 5] = [
     (0, 1 << 12), // Hall (CC 00)
     (1, 1 << 13), // Room (CC 1A)
     (1, 1 << 12), // Spring (CC 33)
@@ -321,7 +321,7 @@ pub fn l6_effect_leds(rows: [u32; 8]) -> [bool; 5] {
 
 /// L6 channel-strip modes, in faceplate order. These pins were observed
 /// changing with their corresponding firmware selector events.
-const L6_MODE_PINS: [(usize, u32); 9] = [
+pub const L6_MODE_PINS: [(usize, u32); 9] = [
     (0, 1 << 9), // HIGH
     (0, 1 << 8), // FREQ
     (1, 1 << 9), // MID
@@ -338,20 +338,23 @@ pub fn l6_mode_leds(rows: [u32; 8]) -> [bool; 9] {
 }
 
 /// L6 scene lamps in faceplate order, measured while saving A, B, and C.
-const L6_SCENE_PINS: [(usize, u32); 3] = [(2, 1 << 11), (2, 1 << 10), (3, 1 << 11)];
+pub const L6_SCENE_PINS: [(usize, u32); 3] = [(2, 1 << 11), (2, 1 << 10), (3, 1 << 11)];
 
 pub fn l6_scene_leds(rows: [u32; 8]) -> [bool; 3] {
     L6_SCENE_PINS.map(|(row, mask)| rows[row] & mask != 0)
 }
 
 /// L6 Record button lamp, observed after its MAIN event 31 press.
+pub const L6_RECORD_PIN: (usize, u32) = (1, 1 << 10);
+/// L6 Play/Stop lamp, observed during recorder playback.
+pub const L6_PLAY_PIN: (usize, u32) = (7, 1 << 9);
+
 pub fn l6_record_led(rows: [u32; 8]) -> bool {
-    rows[1] & (1 << 10) != 0
+    rows[L6_RECORD_PIN.0] & L6_RECORD_PIN.1 != 0
 }
 
-/// L6 Play/Stop lamp, observed during recorder playback.
 pub fn l6_play_led(rows: [u32; 8]) -> bool {
-    rows[7] & (1 << 9) != 0
+    rows[L6_PLAY_PIN.0] & L6_PLAY_PIN.1 != 0
 }
 
 /// L6 TAP lamp, which blinks at the delay tempo while Delay or Echo is

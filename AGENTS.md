@@ -112,6 +112,12 @@ patch-owned state out of the firmware API, per
 `l6dbg` still contains literal addresses; move one to a declaration when you
 touch it.
 
+L6 and L6max scenarios also run on the high-level emulator; report its results apart
+from QEMU's and never as qualification. Use them to find failures before a QEMU
+suite or accounting refresh. Close an HLE-only failure or accounting difference in the HLE's
+models, from behavior observed on QEMU, never in a patch or case. See
+`docs/development/tools/l6-host-hle.md`.
+
 A source commit or QEMU version string does not identify a QEMU executable.
 The driver pins external QEMU binaries and explicitly marks their source as
 unattested.

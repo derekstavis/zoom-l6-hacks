@@ -61,7 +61,7 @@ scaffold through emulator qualification.
 it also installs the experimental Patch loader, which loads SD modules at
 startup. `module` writes one composed SD module under `PATCHES/`. Both write a
 `patch.json` report. A firmware build's report also records the payloads'
-`layout` (`patch_core::layout`): each unit's place, buffers and hooks.
+`layout`, which the [high-level emulator](l6-host-hle.md#patches-run-as-themselves) reads.
 
 On L6max, `--effect room=velvet` assigns a custom effect to a stock effect
 slot, in either command. A firmware build compiles the effect router, the

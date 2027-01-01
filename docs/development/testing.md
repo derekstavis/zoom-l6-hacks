@@ -69,7 +69,8 @@ Options choose what a run tests, without editing files:
 | Option | Purpose |
 | --- | --- |
 | `--config FILE` | Use another configuration instead of `config.toml` in the working directory. |
-| `--qemu BINARY` | Test another QEMU. Without it, the driver uses the repository's, building it unless `--no-build` is given. The report records the hash of the binary used, and a run fails if it changes. |
+| `--qemu BINARY` | Test another QEMU. Without it, the driver uses the repository's, building it unless `--no-build` is given. The report records the hash of the binary used, and a run fails if it changes. An `l6-host-hle` binary runs L6 and L6max cases on the [high-level emulator](tools/l6-host-hle.md#running-scenarios). |
+| `--hle-speed N` | Run the HLE's guest clock up to N times faster than real time. Refused for QEMU. See [the guest clock](tools/l6-host-hle.md#the-guest-clock). |
 | `--app PATH` | The macOS `.app` or Linux AppDir for the packaged application cases. Without it, those cases are BLOCKED. |
 
 Card spec details:
@@ -243,7 +244,8 @@ Validation is tiered; see [Test strategy](#test-strategy). Runtime varies with
 matrix size, host and backend.
 
 Up to `--jobs N` cases boot a guest at once (by default a quarter of the
-host's cores, at least 1). Planning artifacts and keying tests run on every
+host's cores, at least 1, or every core on the
+[HLE](tools/l6-host-hle.md#running-scenarios)). Planning artifacts and keying tests run on every
 core, a little ahead of the guests, so a run whose tests are mostly
 [up to date](#records) is not limited to N. Every execution holds a share of the cores
 (cores divided by N): a guest holds one of the N slots and its share, and a
@@ -399,7 +401,7 @@ Outcomes:
 | PASS | Ran and passed |
 | FAIL | Its fixture failed to build, the image our patch tools built is not the one they reported or a step needs the stock image the patches replaced, or it ran and failed |
 | XFAIL, XPASS | Failed as expected; passed despite an expected failure |
-| BLOCKED | Did not run, or its result is not valid: missing configuration or `--app`, unsupported backend, the configured package is for another model or not the supported stock image, the run was interrupted, or QEMU or the executable changed during the case |
+| BLOCKED | Did not run, or its result is not valid: missing configuration or `--app`, unsupported backend (including a case that needs the ARM debugger on the [high-level emulator](tools/l6-host-hle.md#limits)), the configured package is for another model or not the supported stock image, the run was interrupted, or QEMU or the executable changed during the case |
 | FLAKY | Failed, then passed on a retry. Never counted as a pass |
 
 A broken patch build, or a patched image that differs from its build report,
@@ -790,6 +792,10 @@ affect, and invariant tests that need no guest keep the smaller tiers honest.
 | Periodically, and when a shared patch layer changes | `--suite deep --verify` | every combination, thousands of cases |
 | Periodically, on the current harness | `--suite deep --verify --force 'test.*'` | every combination |
 | When prebuilt assets or their workloads change | every `*.matrix.prebuilt.*` case with `--resource-accounting` | the changed prebuilt bundles |
+
+The [high-level emulator](tools/l6-host-hle.md#when-to-use-the-hle) runs any of these
+tiers about 10× faster. Use it to find failures and stale measurements before a QEMU run.
+Its results never replace that run.
 
 **No-boot checks first.** `cargo test` (including the `l6test` invariants
 below), `cargo l6test list`, `cargo l6patch prebuilt --check` and the

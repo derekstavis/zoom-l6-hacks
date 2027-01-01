@@ -79,6 +79,9 @@ pub struct Options {
     /// Leave all guest CPUs paused after QMP setup so a diagnostic can attach
     /// GDB breakpoints before firmware execution begins.
     pub start_paused: bool,
+    /// Guest milliseconds per wall millisecond on an HLE machine, at most.
+    /// QEMU runs in real time and refuses it.
+    pub hle_speed: Option<f64>,
 }
 
 const ACCELERATOR: &str = "tcg,thread=single";
@@ -87,6 +90,15 @@ const MAIN_ICOUNT: &str = "shift=1,align=on,sleep=on";
 #[cfg(test)]
 mod timing_tests {
     use super::Options;
+
+    #[test]
+    fn hle_speed_is_a_positive_finite_number() {
+        let options = Options::parse_args(["--hle-speed".into(), "4".into()]).unwrap();
+        assert_eq!(options.hle_speed, Some(4.0));
+        for bad in ["0", "-1", "inf", "NaN", "fast"] {
+            assert!(super::parse_hle_speed(bad).is_err(), "{bad}");
+        }
+    }
 
     #[test]
     fn usb_cable_can_be_present_without_starting_the_midi_bridge() {
@@ -222,6 +234,10 @@ pub struct EngineArgs {
     /// Leave both guests paused after launch.
     #[arg(long)]
     start_paused: bool,
+    /// Run an HLE machine's guest clock this many times faster than real
+    /// time, at most.
+    #[arg(long, value_name = "SPEED", value_parser = parse_hle_speed)]
+    hle_speed: Option<f64>,
     #[arg(long, hide = true)]
     ui_input_smoke: bool,
 }
@@ -426,6 +442,7 @@ impl Options {
             gdb_socket: args.gdb_socket,
             control_socket: args.control_socket,
             start_paused: args.start_paused,
+            hle_speed: args.hle_speed,
         };
         options.apply_config(args.config, workspace)?;
         Ok(options)
@@ -693,6 +710,125 @@ impl Engine {
                     .ok_or("--audio-device must contain a nonempty id= field")
             })
             .transpose()?;
+        if options.hle_speed.is_some() && !is_hle(&qemu) {
+            return Err("--hle-speed needs an HLE machine: QEMU runs in real time".into());
+        }
+        if is_hle(&qemu) {
+            let layouts = hle_layouts(&firmware, &logs, options.state_dir.as_deref());
+            let (panel_qmp_parent, panel_qmp_guest) =
+                UnixStream::pair().map_err(|e| e.to_string())?;
+            let mut command = Command::new(&qemu);
+            command
+                .arg("machine")
+                .arg("--main-input-fd")
+                .arg(main_input_guest.as_raw_fd().to_string())
+                .arg("--panel-input-fd")
+                .arg(panel_input_guest.as_raw_fd().to_string())
+                .arg("--qmp-fd")
+                .arg(qmp_guest.as_raw_fd().to_string())
+                .arg("--qmp-fd")
+                .arg(panel_qmp_guest.as_raw_fd().to_string())
+                .arg("--display-fd")
+                .arg(display_fd.to_string())
+                .arg("--usb-fd")
+                .arg(usb_guest.as_raw_fd().to_string())
+                .arg("--din-fd")
+                .arg(din_midi_guest.as_raw_fd().to_string())
+                .arg("--firmware")
+                .arg(firmware.join("main_firmware.bin"))
+                .current_dir(&logs)
+                .stdin(Stdio::null())
+                .stdout(Stdio::null())
+                .stderr(Stdio::from(
+                    File::create(logs.join("engine.stderr")).map_err(|e| e.to_string())?,
+                ));
+            if let Some(sd) = &sd {
+                command.arg("--sd").arg(sd);
+            }
+            if let Some(speed) = options.hle_speed {
+                command.arg("--speed").arg(speed.to_string());
+            }
+            command.env("L6_AUDIO_INPUT_DIR", options.audio_input_directory());
+            // The HLE runs payload code in the ARM worker built beside it.
+            if std::env::var_os("L6_ARM_EXEC").is_none()
+                && let Some(worker) = std::path::Path::new(&qemu)
+                    .parent()
+                    .map(|directory| directory.join("l6-arm-exec"))
+                    .filter(|worker| worker.is_file())
+            {
+                command.env("L6_ARM_EXEC", worker);
+            }
+            // QEMU writes its log to the SD trace file while that is on.
+            let trace = if options.trace_sd {
+                "sdhci.trace"
+            } else {
+                "engine.trace"
+            };
+            command.arg("--trace").arg(logs.join(trace));
+            if let Some(directory) = &options.state_dir {
+                command.arg("--state-dir").arg(directory);
+            }
+            for layout in &layouts {
+                command.arg("--layout").arg(layout);
+            }
+            let mut fds = vec![
+                main_input_guest.as_raw_fd(),
+                panel_input_guest.as_raw_fd(),
+                qmp_guest.as_raw_fd(),
+                panel_qmp_guest.as_raw_fd(),
+                display_fd,
+                usb_guest.as_raw_fd(),
+                din_midi_guest.as_raw_fd(),
+            ];
+            if let Some((_, guest)) = &resource_socket {
+                fds.push(guest.as_raw_fd());
+                command.arg("--qmp-fd").arg(guest.as_raw_fd().to_string());
+            }
+            engine.usb = Some(Arc::new(
+                crate::usb::UsbHost::new(usb_host).map_err(|e| e.to_string())?,
+            ));
+            // Only the selected IPC and display descriptors survive exec.
+            unsafe {
+                command.pre_exec(move || {
+                    for &fd in &fds {
+                        let flags = libc::fcntl(fd, libc::F_GETFD);
+                        if flags < 0
+                            || libc::fcntl(fd, libc::F_SETFD, flags & !libc::FD_CLOEXEC) < 0
+                        {
+                            return Err(io::Error::last_os_error());
+                        }
+                    }
+                    Ok(())
+                });
+            }
+            engine.children.push(
+                command
+                    .spawn()
+                    .map_err(|e| format!("start HLE machine: {e}"))?,
+            );
+            drop((link_main, link_panel, control_main, control_panel));
+            let handshake = |parent| {
+                QmpClient::connect(parent).map_err(|e| {
+                    let detail = fs::read_to_string(logs.join("engine.stderr")).unwrap_or_default();
+                    format!("HLE QMP handshake: {e}; HLE: {detail}")
+                })
+            };
+            engine.management.push(handshake(qmp_parent)?);
+            if let Some((parent, guest)) = resource_socket {
+                drop(guest);
+                engine.resource_monitor = Some(handshake(parent)?);
+            }
+            engine.management.push(handshake(panel_qmp_parent)?);
+            return Self::finish_start(
+                engine,
+                options,
+                model,
+                &logs,
+                main_input,
+                panel_input,
+                din_midi_host,
+            );
+        }
         let machine_type = "l6max-main";
         let machine = audio_id.map_or_else(
             || machine_type.to_owned(),
@@ -920,6 +1056,29 @@ impl Engine {
                     fs::read_to_string(logs.join("engine-panel.stderr")).unwrap_or_default();
                 format!("panel QMP handshake:{e}; QEMU: {detail}")
             })?);
+        Self::finish_start(
+            engine,
+            options,
+            model,
+            &logs,
+            main_input,
+            panel_input,
+            din_midi_host,
+        )
+    }
+
+    /// What starting an engine does once its machine processes run: check
+    /// they started, connect the cable, resume the guest and start the host
+    /// bridges.
+    fn finish_start(
+        mut engine: Engine,
+        options: &Options,
+        model: l6fw::Model,
+        logs: &std::path::Path,
+        main_input: EngineInput,
+        panel_input: EngineInput,
+        din_midi_host: UnixStream,
+    ) -> Result<Engine, String> {
         if !engine.connected() {
             return Err("a firmware process exited during startup".into());
         }
@@ -1243,4 +1402,64 @@ impl Drop for Engine {
             let _ = child.wait();
         }
     }
+}
+
+/// The reports whose `layout` an HLE machine may take its payloads from:
+/// the one beside the image it boots and every composer's report in the
+/// case's directory (the state's parent, which a restart's logs sit below),
+/// so a MAIN an update installed finds its own. A staged patched update's
+/// report is `patched-update.json`. The HLE picks the report whose patched
+/// image is the MAIN it runs.
+fn hle_layouts(
+    firmware: &std::path::Path,
+    logs: &std::path::Path,
+    state: Option<&std::path::Path>,
+) -> Vec<PathBuf> {
+    fn collect(directory: &std::path::Path, depth: usize, reports: &mut Vec<PathBuf>) {
+        let Ok(entries) = std::fs::read_dir(directory) else {
+            return;
+        };
+        for entry in entries.flatten() {
+            let path = entry.path();
+            if path.is_dir() {
+                if depth > 0 {
+                    collect(&path, depth - 1, reports);
+                }
+            } else if path
+                .file_name()
+                .is_some_and(|name| name == "patch.json" || name == "patched-update.json")
+            {
+                reports.push(path);
+            }
+        }
+    }
+    let mut reports = Vec::new();
+    collect(firmware, 0, &mut reports);
+    collect(logs, 3, &mut reports);
+    if let Some(case) = state
+        .and_then(std::path::Path::parent)
+        .filter(|case| logs.starts_with(case) && *case != logs)
+    {
+        collect(case, 3, &mut reports);
+    }
+    reports.sort();
+    reports.dedup();
+    reports
+}
+
+/// A guest clock speed: a finite number above zero.
+pub fn parse_hle_speed(text: &str) -> Result<f64, String> {
+    match text.parse::<f64>() {
+        Ok(speed) if speed.is_finite() && speed > 0.0 => Ok(speed),
+        _ => Err(format!("{text:?} is not a speed above zero")),
+    }
+}
+
+/// Whether `machine` is the high-level emulator rather than QEMU. It serves
+/// the same interfaces, so the engine only changes how it starts it.
+pub fn is_hle(machine: &std::path::Path) -> bool {
+    machine
+        .file_name()
+        .and_then(|name| name.to_str())
+        .is_some_and(|name| name.starts_with("l6-host-hle"))
 }

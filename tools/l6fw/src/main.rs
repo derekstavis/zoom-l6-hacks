@@ -24,6 +24,8 @@ enum Command {
     UpdateChecksum { input: PathBuf, output: PathBuf },
     /// Report the sizes and digests of the update images.
     UpdateImages { input: PathBuf },
+    /// Extract an L6max MAIN image's GUI fonts and bitmaps as JSON.
+    GuiAssets { main: PathBuf, output: PathBuf },
 }
 
 fn run() -> Result<(), String> {
@@ -34,6 +36,12 @@ fn run() -> Result<(), String> {
             output,
             recompute_checksum,
         } => repack(&input, &output, recompute_checksum),
+        Command::GuiAssets { main, output } => {
+            let image = std::fs::read(main).map_err(|error| error.to_string())?;
+            let assets = l6fw::gui_assets::l6max(&image)?;
+            let json = serde_json::to_vec(&assets).map_err(|error| error.to_string())?;
+            std::fs::write(output, json).map_err(|error| error.to_string())
+        }
         Command::UpdateChecksum { input, output } => {
             let mut package = std::fs::read(input).map_err(|error| error.to_string())?;
             l6fw::update::recompute_checksum(&mut package).map_err(|error| error.to_string())?;

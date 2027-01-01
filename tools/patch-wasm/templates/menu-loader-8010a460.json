@@ -11,6 +11,30 @@
       "target": "0x8010a7c0"
     }
   ],
+  "layout": {
+    "continuations": [
+      {
+        "offset": 12,
+        "site": "menu_window_enter"
+      }
+    ],
+    "hooks": [
+      {
+        "handler": "menu_window_enter_hook",
+        "kind": "entry",
+        "offset": 864,
+        "site": "menu_window_enter"
+      }
+    ],
+    "sites": [
+      {
+        "address": 2147733424,
+        "displaced_len": 6,
+        "name": "menu_window_enter",
+        "runtime_address": 0
+      }
+    ]
+  },
   "model": "L6max",
   "name": "menu-loader",
   "patch_info_offset": 1452,

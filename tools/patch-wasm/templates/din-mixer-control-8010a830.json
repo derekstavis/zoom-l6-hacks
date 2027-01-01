@@ -11,6 +11,30 @@
       "target": "0x8010a830"
     }
   ],
+  "layout": {
+    "continuations": [],
+    "hooks": [
+      {
+        "handler": "din_mixer_forward",
+        "kind": {
+          "offset": {
+            "offset": 542,
+            "registers": false
+          }
+        },
+        "offset": 36,
+        "site": "midi_uart_rcv_msg_task"
+      }
+    ],
+    "sites": [
+      {
+        "address": 2147739344,
+        "displaced_len": 4,
+        "name": "midi_uart_rcv_msg_task",
+        "runtime_address": 0
+      }
+    ]
+  },
   "model": "L6max",
   "name": "din-mixer-control",
   "patch_info_offset": 132,

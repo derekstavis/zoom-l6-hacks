@@ -12,6 +12,35 @@
     }
   ],
   "knob_callback_offset": 1420,
+  "layout": {
+    "continuations": [
+      {
+        "offset": 180,
+        "site": "mixer_apply_channel_parameter"
+      }
+    ],
+    "hooks": [
+      {
+        "handler": "knob_changed",
+        "kind": {
+          "call": {
+            "address": 2147708020,
+            "post": true
+          }
+        },
+        "offset": 0,
+        "site": "mixer_apply_channel_parameter"
+      }
+    ],
+    "sites": [
+      {
+        "address": 2147826472,
+        "displaced_len": 4,
+        "name": "mixer_apply_channel_parameter",
+        "runtime_address": 0
+      }
+    ]
+  },
   "model": "L6max",
   "name": "knob-dialog",
   "patch_info_offset": 2772,

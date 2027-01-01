@@ -3,6 +3,7 @@
 //! Never edits its input.
 mod catalog_output;
 pub mod hook_report;
+pub mod layout;
 pub mod prebuilt;
 mod scaffold;
 use patch_compile::{
@@ -616,6 +617,11 @@ pub fn build(options: BuildRequest) -> Result<(), Box<dyn std::error::Error>> {
     let initial_payload = end;
     let mut applied = Vec::new();
     let mut loader = None;
+    let mut layout = patch_core::layout::Layout::default();
+    let mut loader_part = None;
+    let mut loader_heads = Vec::new();
+    let mut unit_heads = Vec::new();
+    let mut unit_parts = Vec::new();
     if options.mode == BuildMode::PatchLoader {
         let root = Path::new(env!("CARGO_MANIFEST_DIR"))
             .join("../../patches/patch-loader")
@@ -680,6 +686,17 @@ pub fn build(options: BuildRequest) -> Result<(), Box<dyn std::error::Error>> {
             });
             dispatch_sites.push(serde_json::json!({"address":address,"target":dispatch,"fallback":fallback,"length":length,"function":site.name}));
         }
+        loader_part = Some(layout::unit_layout(
+            &catalog,
+            &registrations,
+            &symbols,
+            end,
+            true,
+        )?);
+        loader_heads = loader_hooks
+            .iter()
+            .map(|hook| (hook.address, hook.target))
+            .collect();
         applied.push(serde_json::json!({"name":"patch-loader", "payload_address":format!("{end:#x}"), "payload_length":payload.len(), "hooks":installed_hooks, "original_midi_in":format!("{:#x}", symbol(&symbols, "original_midi_in")?)}));
         applied.push(serde_json::json!({"name":"dynamic-dispatch", "sites":dispatch_sites}));
         let loader_base = end;
@@ -789,6 +806,16 @@ pub fn build(options: BuildRequest) -> Result<(), Box<dyn std::error::Error>> {
         } else {
             None
         };
+        unit_parts.push((
+            symbol(&symbols, patch_compile::PATCH_INFO_SYMBOL)?,
+            layout::unit_layout(&sites, &registrations, &symbols, base, false)?,
+        ));
+        unit_heads.extend(
+            hooks
+                .iter()
+                .filter(|hook| hook.continuation_site.is_some())
+                .map(|hook| (hook.address, hook.target)),
+        );
         let unit_symbols = (name == EFFECT_UNIT_NAME).then(|| symbols.clone());
         compiled.push((registrations, hooks, knob_callback, unit_symbols));
         base = next;
@@ -802,6 +829,21 @@ pub fn build(options: BuildRequest) -> Result<(), Box<dyn std::error::Error>> {
         slot_end,
     };
     let composition = compose(image, loader.as_ref(), units)?;
+    if let (Some(loader), Some(part)) = (&loader, &loader_part) {
+        layout.add(patch_core::layout::Unit::loader(loader), part);
+    }
+    for (((name, members), placed), (identity, part)) in unit_members
+        .iter()
+        .zip(&composition.placed)
+        .zip(&unit_parts)
+    {
+        let members = members.iter().map(|(member, _)| member.clone()).collect();
+        layout.add(
+            patch_core::layout::Unit::placed(name, members, placed, *identity),
+            part,
+        );
+    }
+    layout.set_heads(&loader_heads, &unit_heads);
     for (((name, members), placed), (registrations, hooks, knob_callback, unit_symbols)) in
         unit_members.iter().zip(composition.placed).zip(compiled)
     {
@@ -890,7 +932,7 @@ pub fn build(options: BuildRequest) -> Result<(), Box<dyn std::error::Error>> {
     let (update_name, trailer_offset) = (model.package_file_name(), model.main_trailer_offset());
     fs::write(output.join(update_name), &packed)?;
     let version_range = trailer_offset + 4..trailer_offset + 8;
-    let report = serde_json::json!({"model":model.label(),"source_sha256":digest,"patched_sha256":format!("{:x}",Sha256::digest(&firmware)),"image_length":firmware.len(),"resident_free_bytes":composition.resident_free_bytes,"payload_address":format!("{initial_payload:#x}"),"patches":applied,"update_package":update_name,"update_sha256":format!("{:x}",Sha256::digest(&packed)),"version":String::from_utf8_lossy(&packed[version_range]),"usage":"Repacked update for emulator validation; physical bootloader acceptance unverified"});
+    let report = serde_json::json!({"model":model.label(),"source_sha256":digest,"patched_sha256":format!("{:x}",Sha256::digest(&firmware)),"image_length":firmware.len(),"resident_free_bytes":composition.resident_free_bytes,"payload_address":format!("{initial_payload:#x}"),"patches":applied,"update_package":update_name,"update_sha256":format!("{:x}",Sha256::digest(&packed)),"version":String::from_utf8_lossy(&packed[version_range]),"usage":"Repacked update for emulator validation; physical bootloader acceptance unverified",patch_core::layout::REPORT_KEY:layout});
     fs::write(
         output.join("patch.json"),
         serde_json::to_string_pretty(&report)?,

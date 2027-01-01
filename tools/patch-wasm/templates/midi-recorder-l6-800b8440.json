@@ -56,6 +56,115 @@
       "target": "0x800b852c"
     }
   ],
+  "layout": {
+    "continuations": [
+      {
+        "offset": 132,
+        "site": "sys_l6_initialize_and_start_scheduler"
+      },
+      {
+        "offset": 80,
+        "site": "rec_start_callback"
+      },
+      {
+        "offset": 108,
+        "site": "rec_stop_callback"
+      },
+      {
+        "offset": 56,
+        "site": "midi_send"
+      },
+      {
+        "offset": 32,
+        "site": "din_midi_queue_send"
+      },
+      {
+        "offset": 164,
+        "site": "usb_midi_endpoint_send"
+      }
+    ],
+    "hooks": [
+      {
+        "handler": "midi_recorder_mixer",
+        "kind": "entry",
+        "offset": 2464,
+        "site": "midi_send"
+      },
+      {
+        "handler": "midi_recorder_start",
+        "kind": "entry",
+        "offset": 2560,
+        "site": "rec_start_callback"
+      },
+      {
+        "handler": "midi_recorder_stop",
+        "kind": "entry",
+        "offset": 2940,
+        "site": "rec_stop_callback"
+      },
+      {
+        "handler": "midi_recorder_reset",
+        "kind": "entry",
+        "offset": 2532,
+        "site": "sys_l6_initialize_and_start_scheduler"
+      },
+      {
+        "handler": "midi_recorder_din",
+        "kind": "entry",
+        "offset": 2340,
+        "site": "usb_midi_endpoint_send"
+      },
+      {
+        "handler": "midi_recorder_host",
+        "kind": {
+          "call": {
+            "address": 2147754290,
+            "post": false
+          }
+        },
+        "offset": 2412,
+        "site": "din_midi_queue_send"
+      }
+    ],
+    "sites": [
+      {
+        "address": 2147914016,
+        "displaced_len": 6,
+        "name": "sys_l6_initialize_and_start_scheduler",
+        "runtime_address": 0
+      },
+      {
+        "address": 2147799136,
+        "displaced_len": 6,
+        "name": "rec_start_callback",
+        "runtime_address": 0
+      },
+      {
+        "address": 2147799296,
+        "displaced_len": 4,
+        "name": "rec_stop_callback",
+        "runtime_address": 0
+      },
+      {
+        "address": 2147687280,
+        "displaced_len": 4,
+        "name": "midi_send",
+        "runtime_address": 0
+      },
+      {
+        "address": 2147685816,
+        "displaced_len": 4,
+        "name": "din_midi_queue_send",
+        "runtime_address": 0
+      },
+      {
+        "address": 2147732232,
+        "displaced_len": 4,
+        "name": "usb_midi_endpoint_send",
+        "runtime_address": 0
+      }
+    ]
+  },
   "model": "L6",
   "name": "midi-recorder",
   "patch_info_offset": 3936,

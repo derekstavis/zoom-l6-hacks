@@ -1,5 +1,285 @@
 {
   "base": "0x80108000",
+  "layout": {
+    "continuations": [
+      {
+        "offset": 4852,
+        "site": "fs_mount"
+      },
+      {
+        "offset": 4908,
+        "site": "midi_in"
+      },
+      {
+        "offset": 4920,
+        "site": "mixer_apply_channel_parameter"
+      },
+      {
+        "offset": 4840,
+        "site": "dsp_stream_callback"
+      },
+      {
+        "offset": 4812,
+        "site": "dsp_effect_processing_dispatch"
+      },
+      {
+        "offset": 4828,
+        "site": "dsp_effect_workspace_clear"
+      },
+      {
+        "offset": 4956,
+        "site": "mixer_set_efx_type"
+      },
+      {
+        "offset": 4932,
+        "site": "mixer_apply_effect_type"
+      },
+      {
+        "offset": 4944,
+        "site": "mixer_apply_effect_type_from_mixer"
+      },
+      {
+        "offset": 4980,
+        "site": "rec_play_start_callback"
+      },
+      {
+        "offset": 4996,
+        "site": "rec_play_stop_callback"
+      },
+      {
+        "offset": 5008,
+        "site": "rec_start_callback"
+      },
+      {
+        "offset": 5028,
+        "site": "rec_stop_callback"
+      },
+      {
+        "offset": 4968,
+        "site": "panel_handle_main_button_event"
+      },
+      {
+        "offset": 4896,
+        "site": "l6max_tap_press_handler"
+      },
+      {
+        "offset": 4876,
+        "site": "l6max_panel_select_parameter_mode"
+      },
+      {
+        "offset": 4864,
+        "site": "l6max_encoder_ring_pattern_apply"
+      },
+      {
+        "offset": 5052,
+        "site": "usb_midi_queue_send"
+      },
+      {
+        "offset": 4800,
+        "site": "din_midi_queue_send"
+      },
+      {
+        "offset": 5040,
+        "site": "usb_midi_endpoint_send"
+      }
+    ],
+    "hooks": [
+      {
+        "handler": "sd_reset_hook",
+        "kind": {
+          "offset": {
+            "offset": 0,
+            "registers": false
+          }
+        },
+        "offset": 2896,
+        "site": "sys_main_startup_initialize"
+      },
+      {
+        "handler": "sd_mount_post_l6max_media_refresh",
+        "kind": {
+          "call": {
+            "address": 2147543546,
+            "post": true
+          }
+        },
+        "offset": 2882,
+        "site": "fs_mount"
+      },
+      {
+        "handler": "sd_mount_post_l6max_card_insert",
+        "kind": {
+          "call": {
+            "address": 2147543588,
+            "post": true
+          }
+        },
+        "offset": 2882,
+        "site": "fs_mount"
+      },
+      {
+        "handler": "sd_mount_post_l6max_card_format",
+        "kind": {
+          "call": {
+            "address": 2147543980,
+            "post": true
+          }
+        },
+        "offset": 2882,
+        "site": "fs_mount"
+      },
+      {
+        "handler": "sd_mount_post_l6max_startup",
+        "kind": {
+          "call": {
+            "address": 2147549464,
+            "post": true
+          }
+        },
+        "offset": 2882,
+        "site": "fs_mount"
+      },
+      {
+        "handler": "sd_mount_post_l6max_update_check",
+        "kind": {
+          "call": {
+            "address": 2147662974,
+            "post": true
+          }
+        },
+        "offset": 2882,
+        "site": "fs_mount"
+      }
+    ],
+    "sites": [
+      {
+        "address": 2147970608,
+        "displaced_len": 4,
+        "name": "fs_mount",
+        "runtime_address": 0
+      },
+      {
+        "address": 2147548680,
+        "displaced_len": 4,
+        "name": "sys_main_startup_initialize",
+        "runtime_address": 0
+      },
+      {
+        "address": 2147743688,
+        "displaced_len": 4,
+        "name": "midi_in",
+        "runtime_address": 0
+      },
+      {
+        "address": 2147826472,
+        "displaced_len": 4,
+        "name": "mixer_apply_channel_parameter",
+        "runtime_address": 0
+      },
+      {
+        "address": 2147901824,
+        "displaced_len": 4,
+        "name": "dsp_stream_callback",
+        "runtime_address": 0
+      },
+      {
+        "address": 2147499096,
+        "displaced_len": 8,
+        "name": "dsp_effect_processing_dispatch",
+        "runtime_address": 0
+      },
+      {
+        "address": 2147632760,
+        "displaced_len": 4,
+        "name": "dsp_effect_workspace_clear",
+        "runtime_address": 0
+      },
+      {
+        "address": 2147532152,
+        "displaced_len": 4,
+        "name": "mixer_set_efx_type",
+        "runtime_address": 0
+      },
+      {
+        "address": 2147828544,
+        "displaced_len": 4,
+        "name": "mixer_apply_effect_type",
+        "runtime_address": 0
+      },
+      {
+        "address": 2148044248,
+        "displaced_len": 4,
+        "name": "mixer_apply_effect_type_from_mixer",
+        "runtime_address": 0
+      },
+      {
+        "address": 2147773824,
+        "displaced_len": 6,
+        "name": "rec_play_start_callback",
+        "runtime_address": 0
+      },
+      {
+        "address": 2147773960,
+        "displaced_len": 4,
+        "name": "rec_play_stop_callback",
+        "runtime_address": 0
+      },
+      {
+        "address": 2147775080,
+        "displaced_len": 6,
+        "name": "rec_start_callback",
+        "runtime_address": 0
+      },
+      {
+        "address": 2147775288,
+        "displaced_len": 4,
+        "name": "rec_stop_callback",
+        "runtime_address": 0
+      },
+      {
+        "address": 2147707456,
+        "displaced_len": 4,
+        "name": "panel_handle_main_button_event",
+        "runtime_address": 0
+      },
+      {
+        "address": 2147832936,
+        "displaced_len": 4,
+        "name": "l6max_tap_press_handler",
+        "runtime_address": 0
+      },
+      {
+        "address": 2147826608,
+        "displaced_len": 4,
+        "name": "l6max_panel_select_parameter_mode",
+        "runtime_address": 0
+      },
+      {
+        "address": 2147534064,
+        "displaced_len": 4,
+        "name": "l6max_encoder_ring_pattern_apply",
+        "runtime_address": 0
+      },
+      {
+        "address": 2147753848,
+        "displaced_len": 4,
+        "name": "usb_midi_queue_send",
+        "runtime_address": 0
+      },
+      {
+        "address": 2147752536,
+        "displaced_len": 4,
+        "name": "din_midi_queue_send",
+        "runtime_address": 0
+      },
+      {
+        "address": 2147813512,
+        "displaced_len": 4,
+        "name": "usb_midi_endpoint_send",
+        "runtime_address": 0
+      }
+    ]
+  },
   "model": "L6max",
   "name": "patch-loader",
   "patch_info_offset": 9288,

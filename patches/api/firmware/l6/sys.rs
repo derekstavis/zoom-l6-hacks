@@ -1,5 +1,32 @@
 // L6 MAIN 1.20 startup bindings.
 
+#[allow(unused_imports)]
+use super::*;
+
+firmware_symbols! {
+    /// End of the stock MAIN image (exclusive): the update package's MAIN
+    /// length, 0xb_72ec bytes from 0x8000_1000. Firmware patch payloads go after it.
+    pub main_image_end at 0x800b_82ec;
+}
+
+firmware_variables! {
+    /// The startup scatter-load table.
+    pub startup_region_table: [StartupRegion; STARTUP_REGIONS], at 0x800a_7fc0;
+}
+
+pub const STARTUP_REGIONS: usize = 8;
+
+// The ARM compiler's scatter-load row handlers. Each takes its row's load
+// address, execution address and length.
+firmware_functions! {
+    /// Copies the region word by word.
+    pub unsafe fn startup_region_copy(load: *const u8, execution: *mut u8, length: usize) at 0x8007_ab58;
+    /// Zeroes the region.
+    pub unsafe fn startup_region_zero(load: *const u8, execution: *mut u8, length: usize) at 0x8007_ab68;
+    /// Expands the ARM compiler's compressed RW data.
+    pub unsafe fn startup_region_decompress(load: *const u8, execution: *mut u8, length: usize) at 0x8000_1994;
+}
+
 firmware_functions! {
     pub unsafe fn sys_l6_initialize_and_start_scheduler() at 0x8006_9120;
 }
@@ -30,11 +57,20 @@ firmware_symbols! {
 firmware_variables! {
     /// Events waiting in the MAIN task's queue.
     pub main_event_queue_pending: u32, at 0x8059_ff20;
-    /// Sound Pad 1's WAV path (UTF-16) in the active assignment record.
-    pub sound_pad1_path: u16, at 0x8033_2524;
+    /// The pads' WAV paths (UTF-16), which open the 0xc34-byte active
+    /// assignment record.
+    pub sound_pad_paths: [SoundPadPath; 4], at 0x8033_2524;
+    /// Sound Pad 1's path in `sound_pad_paths`, named for scenarios.
+    pub sound_pad1_path: SoundPadPath, at 0x8033_2524;
     /// Sound Pad 1's play mode from its SD assignment; 0 is one-shot.
     pub sound_pad1_play_mode: u8, at 0x8032_ed8c;
 }
+
+/// The bytes each pad's path takes in `sound_pad_paths`: the assignment
+/// reset writes the four paths this far apart.
+pub const SOUND_PAD_PATH_BYTES: u32 = 0x20a;
+/// A pad's UTF-16 path.
+pub type SoundPadPath = [u16; SOUND_PAD_PATH_BYTES as usize / 2];
 
 firmware_symbols! {
     /// Main's startup calls, in order. Main calls the first four and then
@@ -75,9 +111,15 @@ firmware_functions! {
 }
 
 firmware_variables! {
-    /// midi-recorder's state root in its firmware build: RAM below `.data`
-    /// (0x800e2400) that the firmware never references, next to the Patch
-    /// loader's registry root at 0x800e0000. Reset leaves it as it was, so
-    /// the patch clears it as the firmware starts.
-    pub midi_recorder_root: u32, at 0x800e_0004;
+    /// The RAM below `.data` (0x800e2400), from the start of the writable
+    /// region the scatter table maps, that the firmware never references.
+    /// Reset leaves it as it was. Patches claim words in it.
+    pub mut main_unreferenced_ram: [u32; 0x900], at 0x800e_0000;
+}
+
+firmware_symbols! {
+    // Hook sites: call instructions and points inside functions.
+    /// The `sys_l6_initialize_and_start_scheduler` call that starts the
+    /// scheduler.
+    pub sys_l6_start_scheduler_call at 0x8006_9144;
 }

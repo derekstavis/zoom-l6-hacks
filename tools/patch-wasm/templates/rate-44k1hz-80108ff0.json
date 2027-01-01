@@ -8,7 +8,7 @@
       "continuation_slot_offset": 60,
       "length": 6,
       "symbol": "select_native_audio_clock",
-      "target": "0x8010922c"
+      "target": "0x80109224"
     },
     {
       "address": "0x8002aac0",
@@ -17,7 +17,7 @@
       "continuation_slot_offset": 72,
       "length": 4,
       "symbol": "native_recorder_source_format",
-      "target": "0x8010921c"
+      "target": "0x80109214"
     },
     {
       "address": "0x80056e2e",
@@ -38,21 +38,21 @@
       "target": "0x80109060"
     },
     {
-      "address": "0x8000e2e0",
-      "continuation_handler": null,
-      "continuation_site": null,
-      "continuation_slot_offset": null,
-      "length": 4,
-      "symbol": "__l6_offset_veneer_pad_open_float_rate",
-      "target": "0x80109098"
-    },
-    {
       "address": "0x8000e298",
       "continuation_handler": null,
       "continuation_site": null,
       "continuation_slot_offset": null,
       "length": 4,
       "symbol": "__l6_offset_veneer_pad_open_pcm_rate",
+      "target": "0x80109098"
+    },
+    {
+      "address": "0x8000e2e0",
+      "continuation_handler": null,
+      "continuation_site": null,
+      "continuation_slot_offset": null,
+      "length": 4,
+      "symbol": "__l6_offset_veneer_pad_open_float_rate",
       "target": "0x801090d0"
     },
     {
@@ -85,9 +85,9 @@
   ],
   "model": "L6max",
   "name": "rate-44k1hz",
-  "patch_info_offset": 740,
+  "patch_info_offset": 732,
   "payload_file": "rate-44k1hz-80108ff0.bin",
-  "payload_length": 764,
+  "payload_length": 756,
   "window_byte_total": 52,
   "windows": [
     {
@@ -111,12 +111,12 @@
       "payload_offset": 142
     },
     {
-      "firmware_address": "0x8000e2e0",
+      "firmware_address": "0x8000e298",
       "length": 4,
       "payload_offset": 198
     },
     {
-      "firmware_address": "0x8000e298",
+      "firmware_address": "0x8000e2e0",
       "length": 4,
       "payload_offset": 254
     },

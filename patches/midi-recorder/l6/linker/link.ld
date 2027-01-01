@@ -3,7 +3,7 @@ SECTIONS {
   . = PAYLOAD_BASE;
   .text : { KEEP(*(.text.midi_recorder_start)) *(.text*) *(.rodata*) }
   /* The MAIN image is read-only on L6: the firmware build keeps its root in
-     a reserved RAM word (midi_recorder_root) and this section is empty. */
+     a reserved RAM word (main_unreferenced_ram[1]) and this section is empty. */
   .midi_recorder_root : { KEEP(*(.data.midi_recorder_root)) }
   .patch_hooks : { KEEP(*(.patch_hooks)) }
   .state (NOLOAD) : { *(.data*) *(.bss*) }

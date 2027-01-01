@@ -140,15 +140,15 @@ pub(crate) fn button_packets(model: Model, control: &str) -> Result<[String; 2],
         use firmware_api::l6;
         (
             l6::panel_key_position(id),
-            l6::PANEL_KEY_PRESS,
-            l6::PANEL_KEY_RELEASE,
+            (l6::PanelStatus::KeyPress as u8),
+            (l6::PanelStatus::KeyRelease as u8),
         )
     } else {
         use firmware_api::l6max;
         (
             l6max::panel_key_position(id),
-            l6max::PANEL_KEY_PRESS,
-            l6max::PANEL_KEY_RELEASE,
+            (l6max::PanelStatus::KeyPress as u8),
+            (l6max::PanelStatus::KeyRelease as u8),
         )
     };
     let (row, col) = position.ok_or_else(|| {

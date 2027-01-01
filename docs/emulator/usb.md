@@ -180,6 +180,15 @@ Endpoint numbers IN 1, 2, 4 and OUT 2, 3 are used in every mode, plus IN 5
 and OUT 6 as a card reader. IN 3, 6, 7 and OUT 1, 4, 5, 7 are unused in every
 mode. The RT1040 controller provides endpoint numbers 0–7 in each direction.
 
+L6 1.20's normal device, captured from QEMU with an `l6dbg`
+`usb-descriptors` step, is PID `089f` with a 598-byte configuration. It has
+the same interfaces and endpoints, but each streaming interface has three
+alternates: 1 carries two channels of 24-bit PCM, 2 every channel as 24-bit
+PCM and 3 every channel as 32-bit floats. Playback has 4 channels and
+capture 12; the endpoints take 112-byte and 336-byte packets. The
+[firmware API](../../patches/api/firmware/l6/usb_descriptors.rs) declares
+the descriptors.
+
 ## USB audio
 
 The direct USB test host schedules isochronous IN and OUT transfers in

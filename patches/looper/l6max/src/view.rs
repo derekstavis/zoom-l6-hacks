@@ -4,7 +4,7 @@ use super::*;
 const BACKGROUND_LAYER: u32 = 2;
 const SHAPE_LAYER: u32 = 3;
 const TEXT_LAYER: u32 = 4;
-const WIDGET_ID: usize = 7;
+const WIDGET_ID: WidgetId = WidgetId::MENU_TITLE;
 const WIDTH: u32 = GUI_DISPLAY_WIDTH;
 const HEIGHT: u32 = GUI_DISPLAY_HEIGHT;
 const CHECKERBOARD_BITMAP: usize = 23;
@@ -41,35 +41,13 @@ const fn icon(rows: [&[u8; 7]; 7]) -> [u16; 7] {
     columns
 }
 
-#[repr(C)]
-struct StockBitmap {
-    width: u16,
-    height: u16,
-    pixels: *const u16,
-}
-
-#[repr(C)]
-struct Widget {
-    layer: u8,
-    reserved: u8,
-    polarity: u16,
-    resource: u16,
-    x: u16,
-    y: u16,
-    width: u16,
-    font: u16,
-    alignment: u8,
-    scroll: u8,
-}
-
 pub(super) unsafe fn title_resource() -> u16 {
-    let widgets = gui_widget_table.address() as *const *const Widget;
-    let title = unsafe { read_volatile(widgets.add(WIDGET_ID)) };
+    let title = unsafe { gui_widget_table.element_unchecked(WIDGET_ID.index()).read() };
     unsafe { read_volatile(&raw const (*title).resource) }
 }
 
 pub(super) unsafe fn restore_title(resource: u16) {
-    unsafe { gui_set_widget_resource(WIDGET_ID as u32, u32::from(resource)) };
+    unsafe { gui_set_widget_resource(WIDGET_ID, TextId(u32::from(resource))) };
 }
 
 impl Widget {
@@ -103,17 +81,16 @@ impl Display {
         self.bitmap(x, y, width, height, pixels, layer);
     }
 
-    fn stock_bitmap(id: usize) -> &'static StockBitmap {
-        // The stock table begins at the address of slot 0. Our fixed IDs point
-        // to original descriptors, whose pixel storage outlives the draw.
-        let table = gui_bitmap_table_entry_0.address() as *const *const StockBitmap;
-        unsafe { &*read_volatile(table.add(id)) }
+    fn stock_bitmap(id: usize) -> &'static Bitmap {
+        // Our fixed IDs point to original descriptors, whose pixel storage
+        // outlives the draw.
+        unsafe { &*gui_bitmap_table.element_unchecked(id).read() }
     }
 
     fn bitmap(&self, x: u32, y: u32, width: u32, height: u32, pixels: *const u16, layer: u32) {
         let command = GuiBitmapCommand {
             opcode: 0,
-            pixels,
+            pixels: Ptr::new(pixels),
             layer,
             x,
             y,
@@ -136,15 +113,15 @@ impl Display {
         // another UI event can use the stock widget.
         widget.resource = self.resource as u16;
         unsafe {
-            let widgets = gui_widget_table.address() as *mut *const Widget;
+            let slot = gui_widget_table.element_unchecked(WIDGET_ID.index());
             let resources = gui_text_pointers_by_language.read() as *mut *const u16;
-            let original = read_volatile(widgets.add(WIDGET_ID));
+            let original = slot.read();
             let resource = read_volatile(resources.add(self.resource));
-            write_volatile(widgets.add(WIDGET_ID), &widget);
+            slot.write(&raw const widget as *mut Widget);
             write_volatile(resources.add(self.resource), text.as_ptr());
-            gui_draw_text_widget(WIDGET_ID as u32);
+            gui_draw_text_widget(WIDGET_ID);
             write_volatile(resources.add(self.resource), resource);
-            write_volatile(widgets.add(WIDGET_ID), original);
+            slot.write(original);
         }
     }
 
@@ -226,7 +203,7 @@ impl Display {
         let checker = Self::stock_bitmap(CHECKERBOARD_BITMAP);
         let mut divider = [0; PART_HEIGHT.div_ceil(8) as usize];
         for (page, pixels) in divider.iter_mut().enumerate() {
-            *pixels = unsafe { *checker.pixels.add(page * usize::from(checker.width)) };
+            *pixels = unsafe { *checker.pixels.get().add(page * usize::from(checker.width)) };
         }
         let column_width = WIDTH as u16 / PART_COUNT as u16;
         for (index, part) in state.take.parts.iter().enumerate() {
@@ -346,7 +323,7 @@ pub(super) unsafe fn clear() {
 }
 
 pub(super) unsafe fn draw(state: &State) {
-    let resource = unsafe { menu_text_id(b"Looper text") } as usize;
+    let resource = unsafe { menu_text_id(b"Looper text") }.index();
     if resource == 0 {
         return;
     }

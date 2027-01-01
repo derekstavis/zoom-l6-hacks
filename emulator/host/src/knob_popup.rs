@@ -183,7 +183,7 @@ fn read_snapshot(
     read: &mut impl FnMut(u32, usize) -> Result<Vec<u8>, String>,
 ) -> Result<Snapshot, String> {
     let window = read_word(read, l6max::current_window)?;
-    let state = read(l6max::gui_bitmap_table_entry_0, 4)?
+    let state = read(l6max::gui_bitmap_table, 4)?
         .try_into()
         .map_err(|_| "short dialog state")?;
     let callback = read_word(read, l6max::gui_display_callback_table + 20)?;
@@ -239,7 +239,7 @@ fn read_background_bitmap_id(
 fn read_preflight_state(
     read: &mut impl FnMut(u32, usize) -> Result<Vec<u8>, String>,
 ) -> Result<(Vec<u8>, Vec<u8>), String> {
-    let state = read(l6max::gui_bitmap_table_entry_0, 4)?;
+    let state = read(l6max::gui_bitmap_table, 4)?;
     let callback = read(l6max::gui_display_callback_table + 20, 4)?;
     Ok((state, callback))
 }
@@ -250,8 +250,8 @@ fn read_restoration(
 ) -> Result<RestorationSnapshot, String> {
     Ok(RestorationSnapshot {
         window: read(l6max::current_window, 4)?,
-        signature: read(l6max::gui_bitmap_table_entry_0, 2)?,
-        bitmap: read(l6max::gui_bitmap_table_entry_0 + 36 * 4, 4)?,
+        signature: read(l6max::gui_bitmap_table, 2)?,
+        bitmap: read(l6max::gui_bitmap_table + 36 * 4, 4)?,
         bitmap_descriptor: read(pointers.bitmap_descriptor, 8)?,
         notification_semaphore: read(l6max::notification_slot, 4)?,
         text_resources: read(pointers.text_table + 229 * 4, 8)?,
@@ -285,8 +285,8 @@ fn read_navigation(
             }
         }};
     }
-    field!(signature, l6max::gui_bitmap_table_entry_0, 2);
-    field!(bitmap, l6max::gui_bitmap_table_entry_0 + 36 * 4, 4);
+    field!(signature, l6max::gui_bitmap_table, 2);
+    field!(bitmap, l6max::gui_bitmap_table + 36 * 4, 4);
     field!(bitmap_descriptor, p.bitmap_descriptor, 8);
     field!(notification_semaphore, l6max::notification_slot, 4);
     field!(shared_contents, p.shared_resource, 512);
@@ -313,7 +313,7 @@ impl Reader<'_> {
                 .map_err(|error| error.to_string())
         };
         Ok(GuardState {
-            state: read_word(&mut read, l6max::gui_bitmap_table_entry_0)?,
+            state: read_word(&mut read, l6max::gui_bitmap_table)?,
             callback: read_word(&mut read, l6max::gui_display_callback_table + 20)?,
             window: read_word(&mut read, l6max::current_window)?,
         })
@@ -376,7 +376,11 @@ impl Reader<'_> {
     /// Channel-one pan byte for the guarded L6max mixer layout.
     pub fn pan(&self) -> Result<u8, String> {
         self.qmp
-            .read_memory(0, l6max::mixer_first_channel_pan, 1)
+            .read_memory(
+                0,
+                l6max::mixer_strips + core::mem::offset_of!(l6max::MixerStrip, pan) as u32,
+                1,
+            )
             .map_err(|error| error.to_string())?
             .first()
             .copied()
@@ -465,20 +469,20 @@ impl Reader<'_> {
     /// Current dialog signature bytes.
     pub fn state_signature(&self) -> Result<Vec<u8>, String> {
         self.qmp
-            .read_memory(0, l6max::gui_bitmap_table_entry_0, 2)
+            .read_memory(0, l6max::gui_bitmap_table, 2)
             .map_err(|e| e.to_string())
     }
     /// Current pointer for bitmap 36.
     pub fn bitmap36(&self) -> Result<Vec<u8>, String> {
         self.qmp
-            .read_memory(0, l6max::gui_bitmap_table_entry_0 + 36 * 4, 4)
+            .read_memory(0, l6max::gui_bitmap_table + 36 * 4, 4)
             .map_err(|e| e.to_string())
     }
 
     /// Dialog inactivity countdown byte, sampled independently.
     pub fn countdown_ticks(&self) -> Result<u8, String> {
         self.qmp
-            .read_memory(0, l6max::gui_bitmap_table_entry_0 + 2, 1)
+            .read_memory(0, l6max::gui_bitmap_table + 2, 1)
             .map_err(|error| error.to_string())?
             .first()
             .copied()
@@ -488,7 +492,7 @@ impl Reader<'_> {
     /// Dialog callback mailbox byte, sampled independently.
     pub fn mailbox(&self) -> Result<u8, String> {
         self.qmp
-            .read_memory(0, l6max::gui_bitmap_table_entry_0 + 3, 1)
+            .read_memory(0, l6max::gui_bitmap_table + 3, 1)
             .map_err(|error| error.to_string())?
             .first()
             .copied()
@@ -606,14 +610,14 @@ impl OverlayReader {
         deadline: std::time::Instant,
         check: &dyn Fn() -> Result<(), String>,
     ) -> Result<u8, String> {
-        self.byte_before_checked(l6max::gui_bitmap_table_entry_0 + 2, deadline, check)
+        self.byte_before_checked(l6max::gui_bitmap_table + 2, deadline, check)
     }
     pub fn mailbox_before_checked(
         &self,
         deadline: std::time::Instant,
         check: &dyn Fn() -> Result<(), String>,
     ) -> Result<u8, String> {
-        self.byte_before_checked(l6max::gui_bitmap_table_entry_0 + 3, deadline, check)
+        self.byte_before_checked(l6max::gui_bitmap_table + 3, deadline, check)
     }
     pub fn level_before_checked(
         &self,
@@ -1479,8 +1483,8 @@ mod tests {
         let read = |invalid_pointer: bool| {
             move |address: u32, size: usize| -> Result<Vec<u8>, String> {
                 let word = if address == l6max::current_window {
-                    Some(l6max::GUI_RECORDER_WINDOW)
-                } else if address == l6max::gui_bitmap_table_entry_0 {
+                    Some(l6max::gui_recorder_window)
+                } else if address == l6max::gui_bitmap_table {
                     Some(0xff01_4b4e)
                 } else if address == l6max::gui_display_callback_table + 20 {
                     Some(0x8000_0001)
@@ -1558,8 +1562,8 @@ mod restoration_tests {
             calls,
             vec![
                 (l6max::current_window, 4),
-                (l6max::gui_bitmap_table_entry_0, 2),
-                (l6max::gui_bitmap_table_entry_0 + 36 * 4, 4),
+                (l6max::gui_bitmap_table, 2),
+                (l6max::gui_bitmap_table + 36 * 4, 4),
                 (0x100, 8),
                 (l6max::notification_slot, 4),
                 (0x300, 512),
@@ -1619,8 +1623,8 @@ mod restoration_tests {
             calls,
             vec![
                 (l6max::current_window, 4),
-                (l6max::gui_bitmap_table_entry_0, 2),
-                (l6max::gui_bitmap_table_entry_0 + 36 * 4, 4),
+                (l6max::gui_bitmap_table, 2),
+                (l6max::gui_bitmap_table + 36 * 4, 4),
                 (0x100, 8),
                 (l6max::notification_slot, 4),
                 (0x200 + 229 * 4, 8),
@@ -1655,7 +1659,7 @@ mod preflight_order_tests {
         assert_eq!(
             reads,
             [
-                (l6max::gui_bitmap_table_entry_0, 4),
+                (l6max::gui_bitmap_table, 4),
                 (l6max::gui_display_callback_table + 20, 4)
             ]
         );

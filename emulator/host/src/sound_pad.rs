@@ -65,7 +65,7 @@ fn sample(
             .chain(std::iter::once(0))
             .flat_map(u16::to_le_bytes)
             .collect();
-        if expected.len() > 1024 {
+        if expected.len() > size_of::<l6::SoundPadPath>() {
             return Err("sound-pad path is too long".into());
         }
         Some(read(l6::sound_pad1_path, expected.len())? == expected)

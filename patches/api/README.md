@@ -22,14 +22,15 @@ Host tools compile the same declarations through
 [`tools/firmware-api`](../../tools/firmware-api), which turns each function,
 variable and symbol into a `u32` address constant of the same name. Tests and
 diagnostics name firmware addresses through it rather than repeating literals,
-so a firmware address is declared once per revision. Entries without a known
-signature use `firmware_symbols!`; keep ARM-only code such as `global_asm!`
-behind `#[cfg(target_arch = "arm")]` so the host build still compiles.
+so a firmware address is declared once per revision. The
+[firmware declarations guide](../../docs/development/patch-api.md#firmware-declarations)
+says what belongs here rather than in a patch, which form an address takes and
+how to type it.
 
 Each model's `mod.rs` re-exports its subsystem modules, so payloads and
-host consumers can still use the same flat names. Keep feature state and
-private helpers in the patch itself. Check a revision-specific address
-against the supported stock image before adding it.
+host consumers can still use the same flat names. `stored.rs` holds the types
+both models share, such as `Ptr` and `Callback`. Check a revision-specific
+address against the supported stock image before adding it.
 
 FreeRTOS functions keep their upstream names and live in `rtos.rs`, including
 the heap functions `pvPortMalloc` and `vPortFree`. Firmware-owned semaphore

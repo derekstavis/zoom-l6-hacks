@@ -21,7 +21,10 @@ behavior. Reuse an existing patch, hook site, or fixture before adding one.
   with a typed assertion, prepared state, and reviewed OLED reference when
   relevant. Check `results.json` before reporting a result, and commit the baseline diff the run leaves.
 - Read the [patch API](../../../docs/development/patch-api.md) before choosing a
-  hook. Put verified model-and-revision addresses in the shared firmware API.
+  hook. Put verified model-and-revision firmware facts in the shared firmware
+  API, typed per its [firmware declarations](../../../docs/development/patch-api.md#firmware-declarations)
+  rules (functions, typed variables, newtypes for firmware values); keep the
+  patch's own state, IDs and chosen memory in the patch.
   Use [`static_buffers!`](../../../docs/development/patch-api.md#boot-reserved-static-buffers)
   for large boot-reserved buffers in firmware-installed patches.
   For custom DSP, read the [effect contract](../../../docs/development/effect-replacements.md).

@@ -53,9 +53,12 @@ and start from an existing case for that delivery path.
 ## Implement and qualify
 
 1. Reuse the [Rust patch API](patch-api.md) and existing model-specific bindings.
-   Declare newly verified addresses once in `patches/api/firmware/` for the
-   applicable model and revision. Record the evidence behind a hook and
-   preserve the stock continuation where the hook contract calls for it.
+   Declare newly verified firmware facts once in `patches/api/firmware/` for
+   the applicable model and revision, typed as the
+   [firmware declarations guide](patch-api.md#firmware-declarations) describes,
+   and keep the patch's own state and choices in the patch. Record the
+   evidence behind a hook and preserve the stock continuation where the hook
+   contract calls for it.
 2. Build the patch with [`l6patch`](tools/l6patch.md#firmware-and-sd-modules)
    and review `patch.json` for the selected members, firmware identity,
    placement, hook guards, and memory usage. Before combining patches, check

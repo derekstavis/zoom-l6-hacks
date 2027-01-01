@@ -1,5 +1,8 @@
 // L6max MAIN 1.10 recorder callback bindings.
 
+#[allow(unused_imports)]
+use super::*;
+
 firmware_functions! {
     /// Queued Recorder callbacks receive the recorder control context. The
     /// current firmware callbacks may ignore it, but forwarding it preserves
@@ -12,8 +15,22 @@ firmware_functions! {
 }
 
 firmware_variables! {
-    /// Recorder state byte read by the stock Rec/Play callbacks.
-    pub rec_mode: u8, at 0x8020_a9ec;
+    /// Read by the stock Rec/Play callbacks.
+    pub rec_mode: RecMode, at 0x8020_a9ec;
+}
+
+/// The recorder's state, a byte. A newtype: the firmware may store states this
+/// API does not name.
+#[repr(transparent)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+pub struct RecMode(pub u8);
+
+impl RecMode {
+    pub const STOPPED: Self = Self(0);
+    /// While a take records.
+    pub const RECORDING: Self = Self(1);
+    /// Once playback runs.
+    pub const PLAYING: Self = Self(2);
 }
 
 firmware_symbols! {
@@ -100,4 +117,17 @@ firmware_symbols! {
     pub pad_open_wave at 0x8000_e1b8;
     /// Validates the file selected for a sound pad before assignment.
     pub pad_validate_wave at 0x8000_e480;
+}
+
+firmware_symbols! {
+    // Hook sites: call instructions and points inside functions.
+    /// The `pad_open_wave` instruction that loads a PCM file's rate.
+    pub pad_open_wave_pcm_rate at 0x8000_e298;
+    /// The `pad_open_wave` instruction that loads a float file's rate.
+    pub pad_open_wave_float_rate at 0x8000_e2e0;
+    /// The `pad_validate_wave` block that converts a file whose rate is not
+    /// the native one, after the parser and format checks succeed.
+    pub pad_validate_wave_rate at 0x8000_e5c8;
+    /// The point in `rec_scan_audio_track_files` that checks a track's rate.
+    pub rec_scan_track_rate at 0x8000_7f00;
 }

@@ -175,7 +175,7 @@ unsafe fn config_factory_reset(required: u8) {
 
 #[function_offset_hook(
     cfg_bank_load,
-    at = 0x104,
+    at = cfg_bank_load_nor_read,
     displaced_len = 6,
     guard_sha256 = "4053511605a17f331aff85dd62db8b57757f48699b3173bf3ad5c6c3155c2642"
 )]
@@ -234,7 +234,7 @@ impl BankIo for FirmwareBank {
     }
 
     fn select(&mut self, slot: u32, marker: u32) {
-        unsafe { cfg_active_bank.write([slot, marker]) }
+        unsafe { cfg_active_bank.write(ActiveBank { slot: SettingsSlot(slot), marker }) }
     }
 }
 
@@ -250,7 +250,7 @@ unsafe fn rotate(state: *mut State, stock: *const u8) {
         page.seal();
         let published = bank::commit(
             &mut FirmwareBank { stock },
-            active,
+            [active.slot.0, active.marker],
             page.as_bytes(),
             &mut (*state).readback,
         );

@@ -81,13 +81,13 @@ static mut PICKER: Picker = Picker {
     reverse: false,
 };
 
-pub(super) fn owns_key(key: u32) -> bool {
-    (UI_EVENT_PLAY_STOP..=UI_EVENT_MENU + 3).contains(&key)
+pub(super) fn owns_key(key: UiEventId) -> bool {
+    (UiEventId::PLAY_STOP.0..=UiEventId::MENU.0 + 3).contains(&key.0)
 }
 
 pub(super) unsafe fn open(target: *mut Node, state: &State) -> u32 {
     if state.transport != Transport::Stopped || audio::project_busy() {
-        unsafe { gui_notification_show(13) };
+        unsafe { gui_notification_show(NotificationId(13)) };
         return 0;
     }
     unsafe {
@@ -117,9 +117,9 @@ unsafe extern "C" fn browse_first() -> u32 {
 unsafe extern "C" fn save_project() -> u32 {
     unsafe {
         if audio::modify(&*addr_of_mut!(STATE), audio::Change::Save) {
-            gui_periodic_callback_register(UPDATE_SLOT, refresh as *const () as u32, 100);
+            gui_periodic_callback_register(UPDATE_SLOT, refresh, 100);
         } else {
-            gui_notification_show(13);
+            gui_notification_show(NotificationId(13));
         }
     }
     0
@@ -142,9 +142,9 @@ fn browse(anchor: Option<Folder>, reverse: bool) {
 fn start(command: ProjectCommand) {
     unsafe {
         if audio::project_command(command) {
-            gui_periodic_callback_register(UPDATE_SLOT, refresh as *const () as u32, 100);
+            gui_periodic_callback_register(UPDATE_SLOT, refresh, 100);
         } else {
-            gui_notification_show(13);
+            gui_notification_show(NotificationId(13));
         }
     }
 }
@@ -169,7 +169,7 @@ pub(super) unsafe fn apply(reply: &ProjectReply, now: u32) {
         match reply {
             ProjectReply::Page(page) if page.len > 0 => {
                 if !show(page, (*addr_of_mut!(STATE)).project) {
-                    gui_notification_show(13);
+                    gui_notification_show(NotificationId(13));
                 }
             }
             ProjectReply::Page(_) => {
@@ -245,7 +245,7 @@ unsafe fn show(page: &ProjectPage, current: Option<Folder>) -> bool {
         let lengths = gui_text_lengths_by_language.read() as *mut u16;
         // menu_text_id also checks that these are the loader's extended tables.
         for (label, key) in picker.labels.iter_mut().zip(LABEL_KEYS) {
-            label.id = menu_text_id(key) as u16;
+            label.id = menu_text_id(key).0 as u16;
             if label.id == 0 {
                 return false;
             }
@@ -302,9 +302,9 @@ unsafe fn show(page: &ProjectPage, current: Option<Folder>) -> bool {
             active.unwrap_or(0),
             active.is_some(),
         );
-        menu_controller(1);
-        menu_nav_set(0, 2, addr_of_mut!(picker.list) as u32);
-        menu_controller(0);
+        menu_controller(MenuCommand::Leave);
+        menu_nav_set(MenuContext::MAIN, 2, addr_of_mut!(picker.list).cast());
+        menu_controller(MenuCommand::Draw);
         true
     }
 }

@@ -11,12 +11,12 @@
       "target": "0x801080c0"
     }
   ],
-  "knob_callback_offset": 1456,
+  "knob_callback_offset": 1420,
   "model": "L6max",
   "name": "knob-dialog",
-  "patch_info_offset": 2792,
+  "patch_info_offset": 2772,
   "payload_file": "knob-dialog-80108000.bin",
-  "payload_length": 2816,
+  "payload_length": 2796,
   "window_byte_total": 4,
   "windows": [
     {

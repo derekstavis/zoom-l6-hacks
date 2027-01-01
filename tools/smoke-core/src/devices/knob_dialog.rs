@@ -352,7 +352,7 @@ pub(super) fn run_knob_dialog_ready(
         let window = observed.window;
         let busy = observed.notification_busy;
         let active = observed.notification_active;
-        if window == l6max::GUI_RECORDER_WINDOW
+        if window == l6max::gui_recorder_window
             && busy == 0
             && active == 0
             && recorder_controls_visible(&display, &recorder_reference)
@@ -449,7 +449,7 @@ pub(super) fn run_knob_dialog_guard(
         loop {
             session.poll()?;
             let window = word(l6max::current_window)?;
-            if (window == l6max::GUI_RECORDER_WINDOW) == recorder {
+            if (window == l6max::gui_recorder_window) == recorder {
                 return Ok(window);
             }
             if inputs
@@ -527,16 +527,16 @@ pub(super) fn run_knob_dialog_guard(
     let inputs = input_observer(session)?;
     // Check the first-use guard on an actual non-recorder screen before
     // the dialog has initialized state or claimed its display callback.
-    use firmware_api::l6max::GUI_RECORDER_WINDOW;
+    use firmware_api::l6max::gui_recorder_window;
     if u32::from_le_bytes(
         read_main_memory(session, l6max::current_window, 4)?
             .try_into()
             .unwrap(),
-    ) != GUI_RECORDER_WINDOW
+    ) != gui_recorder_window
     {
         return Err("knob-dialog test did not start from the recorder screen".into());
     }
-    if read_main_memory(session, l6max::gui_bitmap_table_entry_0, 4)? != 0u32.to_le_bytes()
+    if read_main_memory(session, l6max::gui_bitmap_table, 4)? != 0u32.to_le_bytes()
         || read_main_memory(session, l6max::gui_display_callback_table + 20, 4)?
             != 0u32.to_le_bytes()
     {
@@ -878,11 +878,11 @@ pub(super) fn begin_preflight(
             .collect())
     };
     let original_window = read_main_memory(session, l6max::current_window, 4)?;
-    let original_bitmap = read_main_memory(session, l6max::gui_bitmap_table_entry_0 + 36 * 4, 4)?;
-    let original_bitmap_descriptor = read_main_memory(session, l6max::GUI_BITMAP_36_DESCRIPTOR, 8)?;
-    let original_state_handle = read_main_memory(session, l6max::gui_bitmap_table_entry_0, 4)?;
+    let original_bitmap = read_main_memory(session, l6max::gui_bitmap_table + 36 * 4, 4)?;
+    let original_bitmap_descriptor = read_main_memory(session, l6max::gui_bitmap_36_descriptor, 8)?;
+    let original_state_handle = read_main_memory(session, l6max::gui_bitmap_table, 4)?;
     if u32::from_le_bytes(original_bitmap.clone().try_into().unwrap())
-        != l6max::GUI_BITMAP_36_DESCRIPTOR
+        != l6max::gui_bitmap_36_descriptor
     {
         return Err(
             "stock bitmap-table entry 36 did not point at its guarded ROM descriptor".into(),
@@ -1546,7 +1546,7 @@ pub(super) fn sample_callback_race(
     }
     let callback = race.callback.ok_or("missing race callback")?;
     stop_main_guest(session)?;
-    let state = read_main_memory(session, l6max::gui_bitmap_table_entry_0, 4)?;
+    let state = read_main_memory(session, l6max::gui_bitmap_table, 4)?;
     let slot = read_main_memory(session, l6max::gui_display_callback_table + 20, 4)?;
     let frame_unchanged = race.frame.as_ref().ok_or("callback race frame missing")? == baseline;
     let rejected = frame_unchanged
@@ -1756,7 +1756,7 @@ pub(super) fn activation_trigger(
     let deadline = shared.0 + Duration::from_secs(shared.3);
     remaining_debug_wait(shared, panel_guest_ms(&inputs), shared.3)?;
     stop_main_guest_before(session, deadline)?;
-    let before = activation_read(session, l6max::gui_bitmap_table_entry_0, 4, shared)?;
+    let before = activation_read(session, l6max::gui_bitmap_table, 4, shared)?;
     let slot = activation_word(session, l6max::gui_display_callback_table + 20, shared)?;
     let semaphore = activation_read(session, context.notification_semaphore + 56, 4, shared)?;
     if !activation_baseline_ready(&before, slot, callback, &semaphore) {
@@ -1808,7 +1808,7 @@ pub(super) fn activation_wait(
         activation_local_check(session, start, guest, deadline)?;
         let state = activation_read_local(
             session,
-            l6max::gui_bitmap_table_entry_0,
+            l6max::gui_bitmap_table,
             4,
             shared,
             start,
@@ -1844,7 +1844,7 @@ pub(super) fn activation_wait(
             activation_local_check(session, start, guest, deadline)?;
             let stopped = activation_read_local(
                 session,
-                l6max::gui_bitmap_table_entry_0,
+                l6max::gui_bitmap_table,
                 4,
                 shared,
                 start,
@@ -1900,7 +1900,7 @@ pub(super) fn activation_sample(
     if context.activation_phase != 2 {
         return Err("activation sample out of order".into());
     }
-    let state = activation_read(session, l6max::gui_bitmap_table_entry_0, 4, shared)?;
+    let state = activation_read(session, l6max::gui_bitmap_table, 4, shared)?;
     let slot = activation_word(session, l6max::gui_display_callback_table + 20, shared)?;
     let heap = activation_read(session, l6max::xFreeBytesRemaining, 16, shared)?
         .chunks_exact(4)
@@ -1910,7 +1910,7 @@ pub(super) fn activation_sample(
         == 0u32.to_le_bytes();
     let valid = u16::from_le_bytes(state[..2].try_into().unwrap()) == 0x4b4e
         && slot & 1 == 1
-        && activation_read(session, l6max::gui_bitmap_table_entry_0 + 3, 1, shared)?
+        && activation_read(session, l6max::gui_bitmap_table + 3, 1, shared)?
             == u8::MAX.to_le_bytes()
         && state[2] != 0
         && activation_read(session, context.widget7, 16, shared)? == context.original_widget7
@@ -2047,7 +2047,7 @@ fn validate_opened_overlay(
     paused_observation(
         || stop_main_guest(session).map_err(|error| error.to_string()),
         || {
-            let state = read_main_memory(session, l6max::gui_bitmap_table_entry_0, 4)
+            let state = read_main_memory(session, l6max::gui_bitmap_table, 4)
                 .map_err(|error| error.to_string())?;
             let slot = read_main_memory(session, l6max::gui_display_callback_table + 20, 4)
                 .map_err(|error| error.to_string())?;
@@ -2241,7 +2241,7 @@ pub(super) fn begin_task_probe(
         .as_mut()
         .ok_or("missing knob-dialog debugger")?;
     validate_opened_overlay(session, debugger, opened)?;
-    const KNOB_CALL_SITE: u32 = 0x8003_6c74;
+    const KNOB_CALL_SITE: u32 = firmware_api::l6max::encoder_apply_parameter_call;
     let call = read_main_memory(session, KNOB_CALL_SITE, 4)?;
     let hook_entry = thumb_bl_target(
         KNOB_CALL_SITE,
@@ -4368,7 +4368,7 @@ pub(super) fn expect_notification_invariants(
         };
         let start = pending.guest_start.ok_or("missing notification start")?;
         let now = panel_guest_ms(&input_observer(session)?);
-        return Err(format!("stock notification expiry damaged or prematurely removed the custom scene: callback {callback:02x?} vs {active_slot5:08x}, resource pointer {pointer:02x?} vs {:08x}, resource {:?} vs {:?}, ticks {}, window {:02x?}, notification active {} busy {}, guest ms since notification {}", context.shared_resource_pointer, utf16(&resource), utf16(&pending.text_before), read_main_memory(session, l6max::gui_bitmap_table_entry_0 + 2, 1)?[0], read_main_memory(session, l6max::current_window, 4)?, read_main_memory(session, l6max::notification_active, 1)?[0], read_main_memory(session, l6max::notification_busy, 1)?[0], now.wrapping_sub(start)).into());
+        return Err(format!("stock notification expiry damaged or prematurely removed the custom scene: callback {callback:02x?} vs {active_slot5:08x}, resource pointer {pointer:02x?} vs {:08x}, resource {:?} vs {:?}, ticks {}, window {:02x?}, notification active {} busy {}, guest ms since notification {}", context.shared_resource_pointer, utf16(&resource), utf16(&pending.text_before), read_main_memory(session, l6max::gui_bitmap_table + 2, 1)?[0], read_main_memory(session, l6max::current_window, 4)?, read_main_memory(session, l6max::notification_active, 1)?[0], read_main_memory(session, l6max::notification_busy, 1)?[0], now.wrapping_sub(start)).into());
     }
     if clear {
         let now = panel_guest_ms(&input_observer(session)?);
@@ -4583,7 +4583,7 @@ pub(super) fn inject_invalid_signature(
     let deadline = shared.0 + Duration::from_secs(shared.3);
     remaining_debug_wait(shared, panel_guest_ms(&inputs), shared.3)?;
     stop_main_guest_before(session, deadline)?;
-    let address = l6max::gui_bitmap_table_entry_0;
+    let address = l6max::gui_bitmap_table;
     let original = activation_read(session, address, 4, shared)?;
     l6ctl::verify_bitmap_probe_state(
         original
@@ -4665,7 +4665,7 @@ pub(super) fn sample_invalid_signature(
         .as_mut()
         .ok_or("missing signature probe")?;
     stop_main_guest(session)?;
-    let state = l6max::gui_bitmap_table_entry_0;
+    let state = l6max::gui_bitmap_table;
     pending.rejected = Some(
         read_main_memory(session, state, 4)? == pending.invalid.to_le_bytes()
             && read_main_memory(session, state + 36 * 4, 4)? == context.original_bitmap,
@@ -4687,7 +4687,7 @@ pub(super) fn restore_invalid_signature(
         .as_ref()
         .ok_or("missing signature probe")?;
     let rejected = pending.rejected.ok_or("missing signature sample")?;
-    let current = activation_read(session, l6max::gui_bitmap_table_entry_0, 4, shared);
+    let current = activation_read(session, l6max::gui_bitmap_table, 4, shared);
     let guard = match current {
         Ok(bytes) if bytes == pending.invalid.to_le_bytes() => Ok(()),
         Ok(_) => Err("invalid bitmap signature changed before restoration".to_owned()),
@@ -4701,16 +4701,11 @@ pub(super) fn restore_invalid_signature(
     let inputs = input_observer(session)?;
     let deadline = shared.0 + Duration::from_secs(shared.3);
     let debugger = context.debugger.as_mut().ok_or("missing knob debugger")?;
-    debugger.write_before(
-        l6max::gui_bitmap_table_entry_0,
-        &pending.original,
-        deadline,
-        || {
-            remaining_debug_wait(shared, panel_guest_ms(&inputs), shared.3)
-                .map(|_| ())
-                .map_err(|e| std::io::Error::other(e.to_string()))
-        },
-    )?;
+    debugger.write_before(l6max::gui_bitmap_table, &pending.original, deadline, || {
+        remaining_debug_wait(shared, panel_guest_ms(&inputs), shared.3)
+            .map(|_| ())
+            .map_err(|e| std::io::Error::other(e.to_string()))
+    })?;
     remaining_debug_wait(shared, panel_guest_ms(&inputs), shared.3)?;
     debugger.resume_guest_before(deadline)?;
     if !rejected {
@@ -4777,9 +4772,9 @@ pub(super) fn inject_invalid_tag(
     let deadline = shared.0 + Duration::from_secs(shared.3);
     remaining_debug_wait(shared, panel_guest_ms(&inputs), shared.3)?;
     stop_main_guest_before(session, deadline)?;
-    let state = activation_read(session, l6max::gui_bitmap_table_entry_0, 4, shared)?;
+    let state = activation_read(session, l6max::gui_bitmap_table, 4, shared)?;
     l6ctl::verify_bitmap_probe_state(state.try_into().map_err(|_| "short bitmap state")?, true)?;
-    let address = l6max::gui_bitmap_table_entry_0 + 3;
+    let address = l6max::gui_bitmap_table + 3;
     debugger.write_before(address, &[tag], deadline, || {
         remaining_debug_wait(shared, panel_guest_ms(&inputs), shared.3)
             .map(|_| ())
@@ -4824,12 +4819,10 @@ pub(super) fn wait_invalid_tag(
             Instant::now(),
             guest_timeout_ms,
             || {
-                Ok(read_main_memory_before(
-                    session,
-                    l6max::gui_bitmap_table_entry_0 + 3,
-                    1,
-                    deadline,
-                )? == [0xff])
+                Ok(
+                    read_main_memory_before(session, l6max::gui_bitmap_table + 3, 1, deadline)?
+                        == [0xff],
+                )
             },
         )?;
         remaining_debug_wait(shared, panel_guest_ms(&inputs), shared.3)?;
@@ -4867,8 +4860,7 @@ pub(super) fn confirm_invalid_tag(
     let debugger = context.debugger.as_mut().ok_or("missing knob debugger")?;
     remaining_debug_wait(shared, panel_guest_ms(&inputs), shared.3)?;
     stop_main_guest_before(session, deadline)?;
-    let discarded =
-        activation_read(session, l6max::gui_bitmap_table_entry_0 + 3, 1, shared)? == [0xff];
+    let discarded = activation_read(session, l6max::gui_bitmap_table + 3, 1, shared)? == [0xff];
     remaining_debug_wait(shared, panel_guest_ms(&inputs), shared.3)?;
     debugger.resume_guest_before(deadline)?;
     if !discarded {
@@ -4984,7 +4976,7 @@ impl State {
             let guest_start = step_guest;
             let wall_deadline = step_started + Duration::from_secs(wall_timeout_s);
             let initial = reader.snapshot(false).map_err(std::io::Error::other)?;
-            if initial.window != l6max::GUI_RECORDER_WINDOW {
+            if initial.window != l6max::gui_recorder_window {
                 return Err(format!(
                     "knob-dialog-popup needs the recorder screen, found window {:#010x}",
                     initial.window

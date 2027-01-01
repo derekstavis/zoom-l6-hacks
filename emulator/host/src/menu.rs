@@ -23,25 +23,29 @@ fn active_cursor(
     read: &mut impl FnMut(u32, usize) -> Result<Vec<u8>, String>,
 ) -> Result<Option<usize>, String> {
     const STACK_BYTES: usize = l6max::MENU_CONTROLLER_STACK_LEN * 4;
-    const CONTROLLER_BYTES: usize =
-        l6max::MENU_CONTROLLER_STACKS + l6max::MENU_CONTROLLER_CONTEXT_COUNT * STACK_BYTES;
-    let bytes = read(l6max::MENU_CONTROLLER, CONTROLLER_BYTES)?;
+    const CONTROLLER_BYTES: usize = core::mem::offset_of!(l6max::MenuController, stacks)
+        + l6max::MENU_CONTROLLER_CONTEXT_COUNT * STACK_BYTES;
+    let bytes = read(l6max::menu_controller_state, CONTROLLER_BYTES)?;
     let bytes: [u8; CONTROLLER_BYTES] = bytes.try_into().map_err(|_| "short menu controller")?;
-    let context = usize::from(bytes[l6max::MENU_CONTROLLER_CONTEXT]);
+    let context = usize::from(bytes[core::mem::offset_of!(l6max::MenuController, context)]);
     if context >= l6max::MENU_CONTROLLER_CONTEXT_COUNT {
         return Ok(None);
     }
-    let depth = usize::from(bytes[l6max::MENU_CONTROLLER_DEPTHS + context]);
+    let depth = usize::from(bytes[core::mem::offset_of!(l6max::MenuController, depths) + context]);
     if depth >= l6max::MENU_CONTROLLER_STACK_LEN {
         return Ok(None);
     }
-    let entry = l6max::MENU_CONTROLLER_STACKS + context * STACK_BYTES + depth * 4;
+    let entry =
+        core::mem::offset_of!(l6max::MenuController, stacks) + context * STACK_BYTES + depth * 4;
     if u32::from_le_bytes(bytes[entry..entry + 4].try_into().unwrap()) != node {
         return Ok(None);
     }
-    let row = l6max::MENU_CONTROLLER_VISIBLE_ROW;
+    let row = core::mem::offset_of!(l6max::MenuController, visible_row);
     let visible = usize::from(u16::from_le_bytes(bytes[row..row + 2].try_into().unwrap()));
-    let scroll = read(node + l6max::MENU_NODE_SCROLL as u32, 2)?;
+    let scroll = read(
+        node + core::mem::offset_of!(l6max::MenuNode, scroll) as u32,
+        2,
+    )?;
     let scroll = usize::from(u16::from_le_bytes(
         scroll.try_into().map_err(|_| "short menu scroll offset")?,
     ));
@@ -58,11 +62,11 @@ fn snapshot_with(
         return Err("menu path exceeds observation bounds".into());
     }
     let root = match menu {
-        "main" => l6max::MENU_NODE_MAIN,
-        "project" => l6max::MENU_NODE_PROJECT,
-        "sound-pad" => l6max::MENU_NODE_SOUND_PAD,
-        "mixer" => l6max::MENU_NODE_MIXER,
-        "system" => l6max::MENU_NODE_SYSTEM,
+        "main" => l6max::menu_node_main,
+        "project" => l6max::menu_node_project,
+        "sound-pad" => l6max::menu_node_sound_pad,
+        "mixer" => l6max::menu_node_mixer,
+        "system" => l6max::menu_node_system,
         _ => return Err(format!("unknown menu {menu:?}")),
     };
     fn word(
@@ -123,7 +127,7 @@ fn snapshot_with(
         Ok(result)
     }
     let window = word(&mut read, l6max::current_window)?;
-    if window == l6max::GUI_RECORDER_WINDOW {
+    if window == l6max::gui_recorder_window {
         return Err("expect-menu: the menu is not open; the recorder screen is showing".into());
     }
     let mut node = root;
@@ -198,20 +202,21 @@ mod tests {
                 memory.insert(address + i as u32, *b);
             }
         };
-        let mut controller = [0; l6max::MENU_CONTROLLER_STACKS
+        let mut controller = [0; core::mem::offset_of!(l6max::MenuController, stacks)
             + l6max::MENU_CONTROLLER_CONTEXT_COUNT * l6max::MENU_CONTROLLER_STACK_LEN * 4];
-        controller[l6max::MENU_CONTROLLER_STACKS..l6max::MENU_CONTROLLER_STACKS + 4]
+        controller[core::mem::offset_of!(l6max::MenuController, stacks)
+            ..core::mem::offset_of!(l6max::MenuController, stacks) + 4]
             .copy_from_slice(&0x8020_0300u32.to_le_bytes());
-        put(l6max::MENU_CONTROLLER, &controller);
+        put(l6max::menu_controller_state, &controller);
         put(0x8020_0318, &[0, 0]);
         put(l6max::current_window, &1u32.to_le_bytes());
         put(
             l6max::gui_text_pointers_by_language,
             &0x8020_0100u32.to_le_bytes(),
         );
-        put(l6max::MENU_NODE_SYSTEM + 0x14, &1u16.to_le_bytes());
+        put(l6max::menu_node_system + 0x14, &1u16.to_le_bytes());
         put(
-            l6max::MENU_NODE_SYSTEM + 0x10,
+            l6max::menu_node_system + 0x10,
             &0x8020_0200u32.to_le_bytes(),
         );
         put(0x8020_0200, &0x8020_0300u32.to_le_bytes());

@@ -22,7 +22,7 @@ pub struct Config {
     pub revision_guard: String,
     pub atomic: bool,
     pub channel: u8,
-    /// 54 raw mapping entries in firmware order; 0xff means unmapped.
+    /// The 66 raw mapping entries in firmware order; 0xff means unmapped.
     pub cc_map: Vec<u8>,
 }
 
@@ -47,8 +47,8 @@ fn sample(
     if channel > 15 {
         return Err(format!("invalid configured L6 MIDI channel {channel}"));
     }
-    let cc_map = read(l6::midi_cc_map, 54)?;
-    if cc_map.len() != 54 {
+    let cc_map = read(l6::midi_cc_map, l6::MIDI_CC_ENTRIES)?;
+    if cc_map.len() != l6::MIDI_CC_ENTRIES {
         return Err("short MIDI CC map read".into());
     }
     Ok(Config {
@@ -86,7 +86,7 @@ mod tests {
     fn guarded_sample_preserves_mapping_duplicates_and_unmapped() {
         let zero_hash = format!("{:x}", Sha256::digest([0; 64]));
         let guards = [(0x100, zero_hash.as_str())];
-        let mut map = vec![0xff; 54];
+        let mut map = vec![0xff; l6::MIDI_CC_ENTRIES];
         map[0] = 83;
         map[1] = 83;
         let result = sample(Model::L6, &guards, |address, len| match address {
@@ -133,13 +133,13 @@ mod tests {
                 return Ok(vec![1]);
             }
             if address == l6::midi_cc_map {
-                return Ok(vec![0xff; 54]);
+                return Ok(vec![0xff; l6::MIDI_CC_ENTRIES]);
             }
             let offset = (address - Model::L6.main_base()) as usize;
             Ok(image[offset..offset + len].to_vec())
         })
         .unwrap();
         assert_eq!(result.channel, 1);
-        assert_eq!(result.cc_map, vec![0xff; 54]);
+        assert_eq!(result.cc_map, vec![0xff; l6::MIDI_CC_ENTRIES]);
     }
 }

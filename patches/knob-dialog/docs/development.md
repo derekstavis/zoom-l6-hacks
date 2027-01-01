@@ -41,7 +41,7 @@ two-second display timeout. Blue buttons remain usable while it is visible.
 - `src/values.rs`: parameter value formatting.
 - `linker/link.ld`: payload placement (base `PAYLOAD_BASE` comes from the builder: `0x80108000` when built first) and prohibition on reserved mutable RAM.
 - The `knob_changed` post-call handler is declared with
-  `#[function_call_post_hook(mixer_apply_channel_parameter, at = 0x8003_6c74)]`.
+  `#[function_call_post_hook(mixer_apply_channel_parameter, at = encoder_apply_parameter_call)]`.
   The builder validates the call target and generates the callee-entry dispatcher.
 
 The host build and package integration live in
